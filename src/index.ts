@@ -109,16 +109,18 @@ async function handleEmby(request: Request, env: Env, segments: string[]): Promi
     });
   }
   if (path === "/System/ActivityLog/Entries") return json({ Items: [], TotalRecordCount: 0 });
-  if (path === "/Library/MediaFolders") return json({ Items: [], TotalRecordCount: 0 });
+  // MediaFolders 复用库视图（rust-em 同款）；VirtualFolders 是另一种结构
+  if (path === "/Library/MediaFolders") return embyViews(env, "1");
   if (path === "/ScheduledTasks/Running/RefreshLibrary") return json([]);
   if (path === "/Library/VirtualFolders") {
     const rows = await env.DB.prepare("SELECT * FROM libraries ORDER BY id").all();
     return json(rows.results.map((row: any) => ({
       Name: row.name,
-      Id: `lib_${row.id}`,
-      CollectionType: row.type,
+      Locations: [row.path],
+      CollectionType: row.type === "movies" ? "movies" : "tvshows",
+      LibraryOptions: { PathInfos: [{ Path: row.path }] },
       ItemId: `lib_${row.id}`,
-      Path: row.path,
+      Id: `lib_${row.id}`,
     })));
   }
   if (path === "/ScheduledTasks") return json([]);

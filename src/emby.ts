@@ -157,17 +157,39 @@ function itemDto(row: ItemRow): Record<string, unknown> {
   };
 }
 
-function viewDto(library: LibraryRow): Record<string, unknown> {
+function viewDto(library: LibraryRow, childCount = 0): Record<string, unknown> {
+  const idStr = `lib_${library.id}`;
+  const zeroTime = "0001-01-01T00:00:00.0000000Z";
+  const collectionType = library.type === "movies" ? "movies" : "tvshows";
   return {
     Name: library.name,
-    Id: `lib_${library.id}`,
     ServerId: "rust-em-cf-server",
-    Type: "CollectionFolder",
+    Id: idStr,
+    Guid: idStr,
+    Etag: `libetag_${library.id}`,
+    DateCreated: zeroTime,
+    DateModified: zeroTime,
+    CanDelete: false,
+    CanDownload: false,
+    PresentationUniqueKey: idStr,
+    SortName: library.name,
+    ForcedSortName: library.name,
+    ExternalUrls: [],
+    Taglines: [],
+    RemoteTrailers: [],
+    ProviderIds: {},
     IsFolder: true,
+    ParentId: "2",
+    Type: "CollectionFolder",
     MediaType: "Video",
-    CollectionType: library.type === "movies" ? "movies" : "tvshows",
-    ImageTags: {},
+    CollectionType: collectionType,
     UserData: { Played: false, PlayCount: 0, IsFavorite: false, PlaybackPositionTicks: 0 },
+    ChildCount: childCount > 0 ? childCount : 1,
+    DisplayPreferencesId: idStr,
+    ImageTags: {},
+    BackdropImageTags: [],
+    LockedFields: [],
+    LockData: false,
   };
 }
 
@@ -267,7 +289,13 @@ export async function embyUser(env: Env, id: string): Promise<Response> {
 
 export async function embyViews(env: Env, userId: string): Promise<Response> {
   const result = await env.DB.prepare("SELECT * FROM libraries ORDER BY id").all<LibraryRow>();
-  return json({ Items: result.results.map(viewDto), TotalRecordCount: result.results.length });
+  // 每库真实条目数（客户端显示"X 个项目"）
+  const counts = await env.DB.prepare(
+    "SELECT library_id, COUNT(*) AS n FROM items WHERE type IN ('Movie','movies','Series','tvshows') GROUP BY library_id",
+  ).all<{ library_id: number; n: number }>();
+  const countMap = new Map(counts.results.map((r) => [r.library_id, r.n]));
+  const items = result.results.map((lib) => viewDto(lib, countMap.get(lib.id) ?? 0));
+  return json({ Items: items, TotalRecordCount: items.length });
 }
 
 export async function embyItems(env: Env, url: URL, user: UserRow): Promise<Response> {
