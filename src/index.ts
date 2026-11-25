@@ -22,13 +22,9 @@ import { json, tokenFromRequest } from "./util";
 import {
   webAlistList,
   webConfig,
-  webDeleteLibrary,
   webItems,
   webLibraries,
   webLogin,
-  webScan,
-  webScanStatus,
-  webScanStep,
   webSaveSettings,
   webChangePassword,
   webDebug,
@@ -36,9 +32,9 @@ import {
 
 function systemInfo(): Response {
   return json({
-    ServerName: "cfem",
+    ServerName: "rust-em-cf",
     Version: "4.8.0.0",
-    Id: "cfem-server",
+    Id: "rust-em-cf-server",
     OperatingSystem: "Cloudflare Workers",
     OperatingSystemDisplayName: "Cloudflare Workers",
     HasPendingRestart: false,
@@ -51,9 +47,9 @@ function systemInfo(): Response {
 
 function publicInfo(): Response {
   return json({
-    ServerName: "cfem",
+    ServerName: "rust-em-cf",
     Version: "4.8.0.0",
-    Id: "cfem-server",
+    Id: "rust-em-cf-server",
     OperatingSystem: "Cloudflare Workers",
     StartupWizardCompleted: true,
   });
@@ -148,18 +144,7 @@ async function handleWeb(request: Request, env: Env, segments: string[]): Promis
   if (path === "/api/user/password" && method === "POST") return webChangePassword(request, env);
   if (path === "/api/alist/list") return webAlistList(request, env);
   if (path === "/api/libraries") return webLibraries(request, env);
-  if (segments[0] === "api" && segments[1] === "libraries" && segments[2] && segments[3] === "scan" && method === "POST") {
-    return webScan(request, env, Number(segments[2]));
-  }
-  if (segments[0] === "api" && segments[1] === "libraries" && segments[2] && method === "DELETE") {
-    return webDeleteLibrary(request, env, Number(segments[2]));
-  }
-  if (segments[0] === "api" && segments[1] === "scan" && segments[2] && segments[3] === "step" && method === "POST") {
-    return webScanStep(request, env, Number(segments[2]));
-  }
-  if (segments[0] === "api" && segments[1] === "scan" && segments[2]) {
-    return webScanStatus(request, env, Number(segments[2]));
-  }
+  // 扫描已移到 GitHub Actions；保留只读列表，禁用在线扫描/改库
   if (path === "/api/debug") return webDebug(request, env);
   if (path === "/api/items") return webItems(request, env);
   return json({ error: "not found" }, 404);

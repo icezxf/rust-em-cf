@@ -1,0 +1,19 @@
+defaults:
+  alist_url: https://ali.icefire000.eu.org
+  page_size: 200
+  refresh: false
+  delay_ms: 400
+  jitter_ms: 200
+  incremental: true
+
+libraries:
+  - id: 1
+    name: 电影
+    type: movies
+    paths:
+      - /strm/movies
+  - id: 2
+    name: 剧集
+    type: tvshows
+    paths:
+      - /strm/tvshows

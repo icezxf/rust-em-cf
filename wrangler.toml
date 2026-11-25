@@ -1,4 +1,4 @@
-name = "cfem"
+name = "rust-em-cf"
 main = "src/index.ts"
 compatibility_date = "2026-11-01"
 
@@ -8,8 +8,8 @@ binding = "ASSETS"
 
 [[d1_databases]]
 binding = "DB"
-database_name = "cfem"
-database_id = "924d6503-6aae-4ddf-84ef-0d13ec1df093"
+database_name = "rust-em-cf-db"
+database_id = "61b19046-ff85-4f11-9b8e-ed6ff5e46540"
 
 [observability]
 enabled = true
