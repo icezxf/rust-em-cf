@@ -7,6 +7,7 @@ export interface Env {
   GH_TOKEN?: string;
   MEDIA_REPO?: string;
   MEDIA_BRANCH?: string;
+  OPENLIST_URL?: string;
 }
 
 export interface UserRow {

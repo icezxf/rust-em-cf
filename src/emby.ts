@@ -400,7 +400,25 @@ export async function embyStream(request: Request, env: Env, id: string): Promis
   }
   if (!url) return new Response("no url", { status: 404 });
 
-  // 跟随一次跳转拿真实直链；视频流不经过 Worker
+  // openlist /d/ 链接：直接 302 给客户端，让 openlist 按客户端 IP 生成直链。
+  // 绝不在 Worker 侧代解析——网盘（115 等）常绑请求方 IP，用 Worker 出口 IP 换到的链客户端用不了。
+  const isOpenlistDirect = (() => {
+    try {
+      const u = new URL(url);
+      const ol = env.OPENLIST_URL ? new URL(env.OPENLIST_URL) : null;
+      if (ol && u.host === ol.host && u.pathname.startsWith("/d/")) return true;
+      // 没配域名时，只凭 /d/ 路径也做保守判断（避免误伤其它站）
+      return /\/d\//.test(u.pathname) && !env.OPENLIST_URL;
+    } catch { return false; }
+  })();
+  if (isOpenlistDirect) {
+    return new Response(null, {
+      status: 302,
+      headers: { Location: url, "Cache-Control": "no-store" },
+    });
+  }
+
+  // 其它链接：跟随一次跳转拿真实直链；视频流不经过 Worker
   const target = await resolvePlaybackUrl(
     url,
     request.headers.get("User-Agent") || "Mozilla/5.0",

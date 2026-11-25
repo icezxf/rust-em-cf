@@ -1,0 +1,40 @@
+name: Sync openlist strm
+
+on:
+  schedule:
+    - cron: '37 1,13 * * *'   # UTC，约北京 09:37 / 21:37
+  workflow_dispatch:
+
+concurrency:
+  group: sync-openlist
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Sync strm from openlist
+        env:
+          OPENLIST_URL: ${{ secrets.OPENLIST_URL }}
+          OPENLIST_TOKEN: ${{ secrets.OPENLIST_TOKEN }}
+          OPENLIST_USER: ${{ secrets.OPENLIST_USER }}
+          OPENLIST_PASSWORD: ${{ secrets.OPENLIST_PASSWORD }}
+        run: node scripts/sync-openlist.mjs
+      - name: Commit and push strm changes
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add public/media/
+          if git diff --cached --quiet; then
+            echo "strm 无变化"
+          else
+            git commit -m "chore: sync strm from openlist"
+            git push
+          fi

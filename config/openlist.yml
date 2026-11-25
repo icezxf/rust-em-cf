@@ -1,0 +1,8 @@
+# openlist -> 仓库 public/media/ 的同步规则
+# alist_path: openlist 里的目录路径
+# local_dir:  写到 public/media/ 下的子目录（与 config/libraries.yml 的 paths 对应）
+rules:
+  - alist_path: /电影
+    local_dir: movies
+  - alist_path: /剧集
+    local_dir: tvshows
