@@ -12,6 +12,10 @@ import {
   embyPublicUsers,
   embySeasons,
   embyAncestors,
+  embyPerson,
+  embyPersonItems,
+  embyPersonImage,
+  embySubtitle,
   embySessions,
   embyStream,
   embyDownload,
@@ -158,11 +162,11 @@ async function handleEmby(request: Request, env: Env, segments: string[], ctx?: 
     return embyItems(env, new URL(request.url), user);
   }
   if (segments[0] === "Items" && segments.length === 4 && segments[2] === "Images") {
-    return embyImage(env, segments[1], segments[3]);
+    return embyImage(env, segments[1], segments[3], Number(new URL(request.url).searchParams.get("index") ?? "") || undefined);
   }
   // 带索引的图片：/Items/{id}/Images/{type}/{index}（详情页剧照会这样请求）
   if (segments[0] === "Items" && segments.length === 5 && segments[2] === "Images") {
-    return embyImage(env, segments[1], segments[3]);
+    return embyImage(env, segments[1], segments[3], Number(segments[4]) || undefined);
   }
   // 人物/用户图片也走同一套兜底
   if ((segments[0] === "Users" || segments[0] === "Persons") && segments.length >= 4 && segments[2] === "Images") {
@@ -173,7 +177,13 @@ async function handleEmby(request: Request, env: Env, segments: string[], ctx?: 
     return embyPlaybackInfo(env, segments[1], token, new URL(request.url).origin);
   }
   if (segments[0] === "Items" && segments.length === 3 && segments[2] === "Download") return embyDownload(request, env, segments[1]);
-  if (segments[0] === "Persons") return emptyResult();
+  // 演员：/Persons[/{id}[/Items|/Images/{type}]]
+  if (segments[0] === "Persons") {
+    if (segments.length >= 4 && segments[2] === "Images") return embyPersonImage(env, segments[1]);
+    if (segments.length >= 3 && segments[2] === "Items") return embyPersonItems(env, segments[1], new URL(request.url));
+    if (segments.length >= 2) return embyPerson(env, segments[1]);
+    return emptyResult();
+  }
   if (segments[0] === "Studios" && segments.length >= 2) return emptyResult();
   if (segments[0] === "api" && segments[1] === "danmu") return emptyResult();
   if (segments[0] === "Items" && segments.length === 2) return embyItemDetail(env, segments[1], tokenFromRequest(request) || "", new URL(request.url).origin);
@@ -190,6 +200,17 @@ async function handleEmby(request: Request, env: Env, segments: string[], ctx?: 
   if (segments[0] === "Shows" && segments[2] === "Seasons") return embySeasons(env, segments[1]);
   if (segments[0] === "Shows" && segments[2] === "Episodes") {
     return embyEpisodes(env, segments[1], new URL(request.url));
+  }
+
+  // 字幕：/Videos/{id}/Subtitles/{idx}/Stream[.ext]、/Items/{id}/Subtitles/...
+  if ((segments[0] === "Videos" || segments[0] === "videos" || segments[0] === "Items")
+      && segments.length >= 4 && segments[2] === "Subtitles") {
+    return embySubtitle(env, segments[1], segments[3]);
+  }
+  // 带 source_id 的字幕路径
+  if ((segments[0] === "Videos" || segments[0] === "videos")
+      && segments.length >= 6 && segments[3] === "Subtitles") {
+    return embySubtitle(env, segments[1], segments[5]);
   }
 
   if ((segments[0] === "Videos" || segments[0] === "videos") && segments.length >= 3) {

@@ -450,10 +450,23 @@ export async function embyEpisodes(env: Env, seriesId: string, url: URL): Promis
   return json({ Items: items, TotalRecordCount: items.length });
 }
 
-export async function embyImage(env: Env, id: string, type: string): Promise<Response> {
-  const row = await env.DB.prepare("SELECT poster, fanart FROM items WHERE id = ?1")
-    .bind(Number(id)).first<{ poster: string | null; fanart: string | null }>();
-  const path = type.toLowerCase().startsWith("backdrop") || type.toLowerCase() === "fanart" ? row?.fanart : row?.poster;
+export async function embyImage(env: Env, id: string, type: string, index?: number): Promise<Response> {
+  const row = await env.DB.prepare("SELECT poster, fanart, logo_path, thumb_path, banner_path, stills FROM items WHERE id = ?1")
+    .bind(Number(id)).first<{
+      poster: string | null; fanart: string | null; logo_path: string | null;
+      thumb_path: string | null; banner_path: string | null; stills: string | null;
+    }>();
+  const t = type.toLowerCase();
+  let stills: string[] = [];
+  try { stills = row?.stills ? JSON.parse(row.stills) : []; } catch { /* ignore */ }
+  const path = t.startsWith("backdrop") || t === "fanart"
+    ? (stills.length && typeof index === "number" && stills[index] ? stills[index] : row?.fanart || stills[0] || null)
+    : t === "logo" ? row?.logo_path
+    : t === "thumb" ? row?.thumb_path || row?.poster
+    : t === "banner" ? row?.banner_path
+    : t === "screenshot" || t === "scene"
+      ? (typeof index === "number" && stills[index] ? stills[index] : stills[0] || null)
+    : row?.poster;
   if (path) {
     try {
       if (/^https?:\/\//i.test(path)) {
@@ -529,18 +542,19 @@ function normalizeStreams(raw: string | null | undefined, estBitrate: number): R
 }
 
 /** 构造完整的 Emby MediaSource（详情和 PlaybackInfo 共用；Hills 等客户端直接从详情取 DirectStreamUrl 播放） */
-function fullMediaSource(row: ItemRow, token: string, origin: string, playSessionId: string): Record<string, unknown> {
+function fullMediaSource(row: ItemRow, token: string, origin: string, playSessionId: string, partIdx = 0): Record<string, unknown> {
   const runTimeTicks = Math.max(0, row.runtime) * 10_000_000;
   const size = row.size || 0;
   const estBitrate = size > 0 && runTimeTicks > 0 ? Math.floor((size * 8) / (runTimeTicks / 10_000_000)) : 0;
+  const msId = partIdx > 0 ? `${row.id}_cd${partIdx}` : String(row.id);
   const streamUrl = new URL(
-    `/emby/Videos/${row.id}/stream?MediaSourceId=${row.id}&PlaySessionId=${playSessionId}&api_key=${encodeURIComponent(token)}`,
+    `/emby/Videos/${row.id}/stream?MediaSourceId=${msId}&PlaySessionId=${playSessionId}&api_key=${encodeURIComponent(token)}`,
     origin,
   ).toString();
   // 优先用数据库里 mediainfo 生成的真实媒体流（对齐 rust-em：只补缺失字段，不覆盖）
   const mediaStreams = normalizeStreams(row.media_streams, estBitrate);
   return {
-    Id: String(row.id),
+    Id: msId,
     ItemId: String(row.id),
     PlaySessionId: playSessionId,
     Path: streamUrl,
@@ -577,10 +591,14 @@ export async function embyPlaybackInfo(env: Env, id: string, token: string, orig
   const row = await env.DB.prepare("SELECT * FROM items WHERE id = ?1").bind(Number(id)).first<ItemRow>();
   if (!row) return json({ error: "not found" }, 404);
   const playSessionId = crypto.randomUUID();
-  return json({
-    MediaSources: [fullMediaSource(row, token, origin, playSessionId)],
-    PlaySessionId: playSessionId,
-  });
+  // 多分片：每个 part 一个 MediaSource（MediaSourceId 带 _cdN，stream 按后缀取分片）
+  let partCount = 1;
+  try {
+    const p = row.parts ? JSON.parse(row.parts) : [];
+    if (Array.isArray(p) && p.length > 1) partCount = p.length;
+  } catch { /* ignore */ }
+  const sources = Array.from({ length: partCount }, (_, i) => fullMediaSource(row, token, origin, playSessionId, i));
+  return json({ MediaSources: sources, PlaySessionId: playSessionId });
 }
 
 async function resolvePlaybackUrl(url: string, userAgent: string, referer?: string | null): Promise<string | null> {
@@ -617,7 +635,7 @@ async function resolvePlaybackUrl(url: string, userAgent: string, referer?: stri
 
 /** 下载：直接 302 到 strm 里的原始直链（对齐 rust-em emby_download） */
 export async function embyDownload(request: Request, env: Env, id: string): Promise<Response> {
-  const row = await env.DB.prepare("SELECT strm_url, strm_path FROM items WHERE id = ?1").bind(Number(id)).first<ItemRow>();
+  const row = await env.DB.prepare("SELECT * FROM items WHERE id = ?1").bind(Number(id)).first<ItemRow>();
   if (!row) return new Response("not found", { status: 404 });
   let url = (row.strm_url || "").replace(/&amp;/g, "&");
   if (!url && row.strm_path && /^public\/media\//i.test(row.strm_path)) {
@@ -688,8 +706,23 @@ async function resolveOpenlistDirect(strmUrl: string, env: Env, ua = ""): Promis
 
 export async function embyStream(request: Request, env: Env, id: string, ctx?: ExecutionContext): Promise<Response> {
   const row = await env.DB.prepare("SELECT * FROM items WHERE id = ?1").bind(Number(id)).first<ItemRow>();
+  // 分片索引：MediaSourceId 形如 {id}_cd2
+  const msid = new URL(request.url).searchParams.get("MediaSourceId") || "";
+  const cdMatch = msid.match(/_cd(\d+)$/);
+  const partIdx = cdMatch ? Number(cdMatch[1]) : 0;
   if (!row) return new Response("not found", { status: 404 });
-  let url = (row.strm_url || "").replace(/&amp;/g, "&");
+  let url = "";
+  try {
+    const partsArr = row.parts ? JSON.parse(row.parts) : [];
+    if (Array.isArray(partsArr) && partsArr.length > 1 && partIdx > 0 && partsArr[partIdx]) {
+      const rawStrm = await githubRaw(partsArr[partIdx], env);
+      if (rawStrm) {
+        const txt = await rawStrm.text();
+        url = txt.split(/\r?\n/).map((x) => x.trim()).find((x) => /^https?:\/\//i.test(x)) || "";
+      }
+    }
+  } catch { /* ignore */ }
+  if (!url) url = (row.strm_url || "").replace(/&amp;/g, "&");
   if (!url && row.strm_path && /^public\/media\//i.test(row.strm_path)) {
     // 兜底：D1 没存到直链时，从 GitHub raw 读取仓库里的 .strm 文本
     try {
@@ -899,4 +932,99 @@ export async function embyLogout(request: Request, env: Env): Promise<Response> 
 export async function requireUser(request: Request, env: Env): Promise<UserRow | null> {
   const token = tokenFromRequest(request);
   return token ? await userByToken(env, token) : null;
+}
+
+/* ---------- 演员（Persons） ---------- */
+
+/** /Persons/{id} 或 /Persons/person_{name} */
+export async function embyPerson(env: Env, rawId: string): Promise<Response> {
+  const name = decodeURIComponent(rawId.replace(/^person_/, ""));
+  const row = await env.DB.prepare(
+    "SELECT * FROM persons WHERE id = ?1 OR name = ?2 LIMIT 1",
+  ).bind(Number(rawId) || -1, name).first<Record<string, any>>();
+  if (!row) return new Response(JSON.stringify({ error: "not found" }), { status: 404, headers: { "Content-Type": "application/json" } });
+  const pid = `person_${encodeURIComponent(row.name)}`;
+  const hasThumb = Boolean(row.thumb);
+  return json({
+    Name: row.name,
+    Id: pid,
+    ServerId: "rust-em-cf-server",
+    Type: "Person",
+    IsFolder: false,
+    Overview: row.overview || "",
+    BirthDate: row.birthday || null,
+    DeathDate: row.deathday || null,
+    BirthPlace: row.birthplace || null,
+    ProductionYear: 0,
+    ImageTags: hasThumb ? { Primary: `tag_${pid}` } : {},
+    BackdropImageTags: [],
+    ProviderIds: row.tmdb_id ? { Tmdb: String(row.tmdb_id) } : {},
+    UserData: { Played: false, PlayCount: 0, IsFavorite: false, PlaybackPositionTicks: 0 },
+  });
+}
+
+/** /Persons/{id}/Items：该演员参演的作品 */
+export async function embyPersonItems(env: Env, rawId: string, url: URL): Promise<Response> {
+  const name = decodeURIComponent(rawId.replace(/^person_/, ""));
+  const person = await env.DB.prepare("SELECT name FROM persons WHERE id = ?1 OR name = ?2 LIMIT 1")
+    .bind(Number(rawId) || -1, name).first<{ name: string }>();
+  const realName = person?.name || name;
+  const limit = Math.min(200, Number(url.searchParams.get("Limit")) || 100);
+  // actors 列存 JSON，用 LIKE 粗筛后在 JS 里精确匹配
+  const rows = await env.DB.prepare(
+    "SELECT * FROM items WHERE actors LIKE ?1 AND type IN ('Movie','movies','Series') LIMIT ?2",
+  ).bind(`%${realName}%`, limit).all<ItemRow>();
+  const items = rows.results
+    .filter((r) => {
+      try {
+        const arr = r.actors ? JSON.parse(r.actors) : [];
+        return Array.isArray(arr) && arr.some((a: any) => a?.name === realName);
+      } catch { return false; }
+    })
+    .map(itemDto);
+  return json({ Items: items, TotalRecordCount: items.length });
+}
+
+/** /Persons/{id}/Images/{type}：演员头像（远程 URL 直接代理） */
+export async function embyPersonImage(env: Env, rawId: string): Promise<Response> {
+  const name = decodeURIComponent(rawId.replace(/^person_/, ""));
+  const row = await env.DB.prepare("SELECT thumb FROM persons WHERE id = ?1 OR name = ?2 LIMIT 1")
+    .bind(Number(rawId) || -1, name).first<{ thumb: string | null }>();
+  const thumb = row?.thumb || "";
+  if (thumb && /^https?:\/\//i.test(thumb)) {
+    try {
+      const res = await fetch(thumb, { signal: AbortSignal.timeout(15000) });
+      if (res.ok) {
+        return new Response(res.body, {
+          headers: { "Content-Type": res.headers.get("Content-Type") || "image/jpeg", "Cache-Control": "public, max-age=86400" },
+        });
+      }
+    } catch { /* fall through */ }
+  }
+  if (thumb) {
+    const raw = await githubRaw(thumb, env);
+    if (raw) {
+      return new Response(raw.body, {
+        headers: { "Content-Type": raw.headers.get("Content-Type") || "image/jpeg", "Cache-Control": "public, max-age=86400" },
+      });
+    }
+  }
+  return new Response(PNG, { headers: { "Content-Type": "image/png" } });
+}
+
+/** /Videos/{id}/Subtitles/{index}/Stream：外挂字幕 */
+export async function embySubtitle(env: Env, id: string, index: string): Promise<Response> {
+  const row = await env.DB.prepare("SELECT media_streams FROM items WHERE id = ?1").bind(Number(id)).first<ItemRow>();
+  if (!row?.media_streams) return new Response("not found", { status: 404 });
+  let streams: any[] = [];
+  try { streams = JSON.parse(row.media_streams); } catch { /* ignore */ }
+  const want = Number(index);
+  const st = streams.find((s) => Number(s.Index) === want) || streams.filter((s) => s.Type === "Subtitle")[want];
+  const p = st?.Path || "";
+  if (!p) return new Response("not found", { status: 404 });
+  const raw = await githubRaw(p, env);
+  if (!raw) return new Response("not found", { status: 404 });
+  const codec = String(st.Codec || "").toLowerCase();
+  const mime = codec === "ass" || codec === "ssa" ? "text/x-ssa" : codec === "vtt" ? "text/vtt" : "application/x-subrip";
+  return new Response(raw.body, { headers: { "Content-Type": `${mime}; charset=utf-8`, "Cache-Control": "public, max-age=86400" } });
 }
