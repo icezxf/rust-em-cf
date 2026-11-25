@@ -28,26 +28,33 @@ function parseYaml(text) {
   const out = { defaults: {}, libraries: [] };
   let section = null; let current = null;
   for (const raw of text.split(/\r?\n/)) {
-    const line = raw.replace(/\s+#.*$/, '');
-    if (!line.trim() || /^\s*#/.test(line)) continue;
-    if (/^defaults:\s*$/.test(line)) { section = 'defaults'; continue; }
-    if (/^libraries:\s*$/.test(line)) { section = 'libraries'; continue; }
-    const item = line.match(/^\s{2}-\s+(.*)$/);
-    if (section === 'libraries' && item && !/^\s+-\s/.test(raw)) {
-      current = {}; out.libraries.push(current);
-      const kv = item[1].match(/^([^:]+):\s*(.*)$/);
-      if (kv) current[kv[1].trim()] = unquote(kv[2]);
-      continue;
+    const stripped = raw.replace(/\s+#.*$/, '');
+    if (!stripped.trim() || /^\s*#/.test(raw)) continue;
+    const indent = stripped.match(/^ */)[0].length;
+    const body = stripped.trim();
+    if (/^defaults:\s*$/.test(body)) { section = 'defaults'; current = null; continue; }
+    if (/^libraries:\s*$/.test(body)) { section = 'libraries'; current = null; continue; }
+    if (section === 'libraries') {
+      // 缩进 2 的 "- ..." 表示一个新媒体库
+      if (indent === 2 && body.startsWith('- ')) {
+        current = {}; out.libraries.push(current);
+        const kv = body.slice(2).match(/^([^:]+):\s*(.*)$/);
+        if (kv) current[kv[1].trim()] = unquote(kv[2]);
+        continue;
+      }
+      // 缩进 >=4 的 "- ..." 是 paths 列表项
+      if (current && indent >= 4 && body.startsWith('- ')) {
+        current.paths = current.paths || []; current.paths.push(unquote(body.slice(2))); continue;
+      }
+      // 库字段
+      if (current) {
+        const kv = body.match(/^([^:]+):\s*(.*)$/);
+        if (kv) current[kv[1].trim()] = unquote(kv[2]);
+      }
+    } else if (section === 'defaults') {
+      const kv = body.match(/^([^:]+):\s*(.*)$/);
+      if (kv) out.defaults[kv[1].trim()] = unquote(kv[2]);
     }
-    const list = line.match(/^\s+-\s+(.+)$/);
-    if (list && section === 'libraries' && current) {
-      current.paths = current.paths || []; current.paths.push(unquote(list[1])); continue;
-    }
-    const kv = line.match(/^\s+([^:]+):\s*(.*)$/);
-    if (!kv) continue;
-    const key = kv[1].trim(); const val = unquote(kv[2]);
-    if (section === 'defaults') out.defaults[key] = val;
-    else if (section === 'libraries' && current) current[key] = val;
   }
   return out;
 }
@@ -317,7 +324,9 @@ async function scanLibrary(lib, existing) {
     } catch (e) { console.warn(`读取水位失败，改为全量: ${e.message}`); }
   }
   for (const lib of cfg.libraries) await scanLibrary(lib, existing);
+  const sql = statements.join(';\n');
+  if (!sql.trim()) { console.log('无条目变化，跳过 D1 写入。'); return; }
   console.log(`\n写入 D1: ${statements.length} 条语句...`);
-  d1Exec(statements.join(';\n') + ';');
+  d1Exec(sql + ';');
   console.log('完成。');
 })().catch((e) => { console.error(e); process.exit(1); });
