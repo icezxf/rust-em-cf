@@ -106,6 +106,18 @@ async function listDir(p) {
   }
   return out;
 }
+/** 从 strm 的 /d/ 链接解析出 openlist 真实目录路径 */
+function realDirFromStrm(content, baseUrl) {
+  const line = content.split(/\r?\n/).map((s) => s.trim()).find((s) => /^https?:\/\//i.test(s));
+  if (!line) return '';
+  try {
+    const u = new URL(line);
+    const p = decodeURIComponent(u.pathname.replace(/^\/d/, ''));
+    const idx = p.lastIndexOf('/');
+    return idx > 0 ? p.slice(0, idx) : ''; // 去掉文件名，得到真实目录
+  } catch { return ''; }
+}
+
 async function download(entry, localPath) {
   let url = '';
   let headers = { 'User-Agent': 'rust-em-cf-sync/0.1' };
@@ -120,15 +132,30 @@ async function download(entry, localPath) {
     if (url.startsWith('/')) url = `${BASE}${url}`;
     headers.Authorization = TOKEN;
   }
-  const res = await fetch(url, {
-    headers,
-    signal: AbortSignal.timeout(30000),
-  });
+  const res = await fetch(url, { headers, signal: AbortSignal.timeout(30000) });
   if (!res.ok) throw new Error(`下载失败 ${entry.path}: HTTP ${res.status}`);
   const buf = Buffer.from(await res.arrayBuffer());
   fs.mkdirSync(path.dirname(localPath), { recursive: true });
   fs.writeFileSync(localPath, buf);
   downloads++;
+  return buf.toString('utf8');
+}
+
+/** 从真实存储目录补下载 nfo / mediainfo.json（虚拟 strm 库里这些文件取不到） */
+async function downloadRealMeta(realDir, localDir) {
+  if (!realDir) return;
+  const d = await api('/api/fs/list', { path: realDir, password: '', page: 1, per_page: 200, refresh: false });
+  if (d.code !== 200) return;
+  for (const e of (d.data?.content || [])) {
+    if (e.is_dir) continue;
+    if (!/\.(nfo|json)$/i.test(e.name)) continue;
+    const localPath = path.join(MEDIA_ROOT, localDir, e.name);
+    try {
+      await download({ path: `${realDir}/${e.name}`, name: e.name, thumb: '' }, localPath);
+    } catch (err) {
+      console.warn(`  补下载元数据失败 ${e.name}: ${err.message}`);
+    }
+  }
 }
 
 async function walk(alistDir, localDir, stateKey) {
@@ -139,11 +166,20 @@ async function walk(alistDir, localDir, stateKey) {
     if (e.is_dir) {
       await walk(alistPath, path.join(localDir, e.name), stateKey);
     } else if (EXTS.some((x) => e.name.toLowerCase().endsWith(x.toLowerCase()))) {
+      // 虚拟 strm 库里的 nfo 取不到，跳过；稍后从真实目录补齐
+      if (/\.nfo$/i.test(e.name)) { continue; }
       const key = `${stateKey}:${alistPath}`;
       const mtime = e.modified ? Date.parse(e.modified) : 0;
       if (state[key] === mtime && fs.existsSync(localPath)) { skipped++; continue; }
       try {
-        await download({ path: alistPath, name: e.name, thumb: e.thumb }, localPath);
+        let content = '';
+        if (/\.strm$/i.test(e.name)) {
+          content = await download({ path: alistPath, name: e.name, thumb: e.thumb }, localPath);
+          const realDir = realDirFromStrm(content, BASE);
+          await downloadRealMeta(realDir, path.dirname(localPath));
+        } else {
+          await download({ path: alistPath, name: e.name, thumb: e.thumb }, localPath);
+        }
         state[key] = mtime;
       } catch (err) {
         console.warn(`  跳过下载失败 ${e.name}: ${err.message}`);
