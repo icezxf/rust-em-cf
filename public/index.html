@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CFEM</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div id="login" class="login">
+    <h1>CFEM</h1>
+    <p class="hint">Cloudflare Worker + AList + D1 的 Emby 兼容服务</p>
+    <input id="username" placeholder="用户名" value="admin">
+    <input id="password" type="password" placeholder="密码">
+    <button id="login-btn">登录</button>
+    <p id="login-error" class="error"></p>
+  </div>
+
+  <div id="app" class="hidden">
+    <header>
+      <strong>CFEM</strong>
+      <span id="alist-state" class="badge"></span>
+      <button id="logout" class="ghost">退出</button>
+    </header>
+
+    <section class="panel">
+      <h2>设置</h2>
+      <div class="form-row">
+        <input id="alist-url" placeholder="AList 地址，如 https://alist.example.com">
+        <input id="alist-token" type="password" placeholder="AList Token">
+        <button id="save-settings">保存 AList</button>
+      </div>
+      <div id="settings-state" class="hint"></div>
+      <button id="debug-btn" class="ghost" style="margin-top:10px">诊断</button>
+      <pre id="debug-output" class="hint" style="white-space:pre-wrap;max-height:260px;overflow:auto"></pre>
+      <div class="form-row" style="margin-top:10px">
+        <input id="old-password" type="password" placeholder="当前密码">
+        <input id="new-password" type="password" placeholder="新密码（至少 4 位）">
+        <button id="change-password" class="ghost">修改密码</button>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>媒体库</h2>
+      <div id="libraries" class="chips"></div>
+      <div id="library-list" class="library-list"></div>
+      <div class="form-row">
+        <input id="lib-name" placeholder="媒体库名称">
+        <select id="lib-type"><option value="movies">电影</option><option value="tvshows">剧集</option></select>
+        <input id="lib-path" placeholder="AList 路径，如 /阿里云盘/电影">
+        <button id="browse-btn" class="ghost">浏览</button>
+        <button id="add-lib">添加</button>
+        <button id="scan-btn" class="ghost">扫描</button>
+      </div>
+      <div id="scan-state" class="hint"></div>
+    </section>
+
+    <section class="panel">
+      <h2>媒体</h2>
+      <div id="items" class="grid"></div>
+      <button id="load-more" class="ghost hidden">加载更多</button>
+    </section>
+  </div>
+
+  <div id="modal" class="modal hidden">
+    <div class="modal-box">
+      <button id="modal-close" class="ghost close">×</button>
+      <div id="modal-body"></div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
