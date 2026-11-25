@@ -1,4 +1,4 @@
-name: Scan Local Media to D1
+name: Scan Media and Deploy
 
 on:
   push:
@@ -41,3 +41,13 @@ jobs:
           else
             node scripts/scan-offline.mjs
           fi
+      - name: Deploy Worker and static media
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          for i in 1 2 3; do
+            npx wrangler deploy && exit 0
+            echo "deploy 重试 $i"; sleep 10
+          done
+          exit 1
