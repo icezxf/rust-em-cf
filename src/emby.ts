@@ -41,7 +41,8 @@ async function githubRaw(repoPath: string, env: Env): Promise<Response | null> {
 
 function itemType(type: string): string {
   switch (type) {
-    case "movies": return "Movie";
+    case "movies":
+    case "Movie": return "Movie";
     case "tvshows":
     case "Series": return "Series";
     case "Season": return "Season";
