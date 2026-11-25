@@ -103,6 +103,14 @@ async function handleEmby(request: Request, env: Env, segments: string[]): Promi
     return json({ Items: [], TotalRecordCount: 0 });
   }
   if (path.startsWith("/Users/") && segments.length === 2) return embyUser(env, segments[1]);
+  // /Users/{uid}/Items/{itemId} 详情（必须排在列表之前）
+  if (path.startsWith("/Users/") && segments.length === 4 && segments[2] === "Items") {
+    return embyItemDetail(env, segments[3]);
+  }
+  // /Users/{uid}/Items/ 空 id：返回空详情，避免客户端误当有效项
+  if (path.startsWith("/Users/") && segments.length === 3 && segments[2] === "Items") {
+    return json({ error: "not found" }, 404);
+  }
   if (path.startsWith("/Users/") && segments.length >= 3 && segments[2] === "Items") {
     return embyItems(env, new URL(request.url), user);
   }
@@ -154,11 +162,47 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     const segments = url.pathname.split("/").filter(Boolean);
+
+    // 记录 emby 请求到 D1，供排查客户端兼容问题（只留最近 300 条）
+    let response: Response;
+    const isEmby = segments[0] === "emby" || ["System", "Users", "Items", "Videos", "videos", "Shows", "Sessions", "Library"].includes(segments[0]);
+    try {
+      response = await dispatch(request, env, segments);
+    } catch (e) {
+      if (isEmby) {
+        await logRequest(env, request, 500).catch(() => {});
+      }
+      throw e;
+    }
+    if (isEmby) {
+      await logRequest(env, request, response.status).catch(() => {});
+    }
+    return response;
+  },
+};
+
+async function dispatch(request: Request, env: Env, segments: string[]): Promise<Response> {
+  const url = new URL(request.url);
     if (segments[0] === "api") return handleWeb(request, env, segments);
     if (segments[0] === "emby") return handleEmby(request, env, segments.slice(1));
     if (["System", "Users", "Items", "Videos", "videos", "Shows", "Sessions", "Genres", "Tags", "Years", "Studios", "OfficialRatings", "Library", "Auth", "DisplayPreferences", "ScheduledTasks"].includes(segments[0])) {
       return handleEmby(request, env, segments);
     }
     return env.ASSETS.fetch(request);
-  },
-};
+}
+
+async function logRequest(env: Env, request: Request, status: number): Promise<void> {
+  const url = new URL(request.url);
+  const token = (url.searchParams.get("api_key") || url.searchParams.get("token") ||
+    (request.headers.get("X-Emby-Token")) || "").slice(0, 8);
+  await env.DB.prepare(
+    "INSERT INTO req_log (ts, method, path, query, status, token) VALUES (?1,?2,?3,?4,?5,?6)"
+  ).bind(
+    Math.floor(Date.now() / 1000), request.method, url.pathname,
+    url.search.slice(0, 300), status, token,
+  ).run();
+  // 简单清理：超过 300 条删旧的（低频，出错忽略）
+  await env.DB.prepare(
+    "DELETE FROM req_log WHERE id NOT IN (SELECT id FROM req_log ORDER BY id DESC LIMIT 300)"
+  ).run().catch(() => {});
+}

@@ -113,6 +113,7 @@ function itemDto(row: ItemRow): Record<string, unknown> {
     Tags: row.tags ? row.tags.split(" / ") : [],
     MediaSources: (type === "Movie" || type === "Episode") ? [{
       Id: String(row.id),
+      ItemId: String(row.id),
       Protocol: "Http",
       SupportsDirectPlay: true,
       Container: "mp4",
@@ -371,6 +372,7 @@ export async function embyPlaybackInfo(env: Env, id: string, token: string, orig
   return json({
     MediaSources: [{
       Id: String(row.id),
+      ItemId: String(row.id),
       PlaySessionId: playSessionId,
       Path: streamUrl,
       DirectStreamUrl: streamUrl,

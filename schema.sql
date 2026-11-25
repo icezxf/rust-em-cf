@@ -89,3 +89,14 @@ CREATE TABLE IF NOT EXISTS user_data (
   PRIMARY KEY (user_id, item_id)
 );
 CREATE INDEX IF NOT EXISTS idx_user_data_item ON user_data(item_id);
+
+CREATE TABLE IF NOT EXISTS req_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ts INTEGER NOT NULL,
+  method TEXT NOT NULL,
+  path TEXT NOT NULL,
+  query TEXT,
+  status INTEGER,
+  token TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_req_log_ts ON req_log(ts);
