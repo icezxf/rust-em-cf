@@ -105,7 +105,7 @@ async function handleEmby(request: Request, env: Env, segments: string[]): Promi
   if (path.startsWith("/Users/") && segments.length === 2) return embyUser(env, segments[1]);
   // /Users/{uid}/Items/{itemId} 详情（必须排在列表之前）
   if (path.startsWith("/Users/") && segments.length === 4 && segments[2] === "Items") {
-    return embyItemDetail(env, segments[3]);
+    return embyItemDetail(env, segments[3], tokenFromRequest(request) || "", new URL(request.url).origin);
   }
   // /Users/{uid}/Items/ 空 id：返回空详情，避免客户端误当有效项
   if (path.startsWith("/Users/") && segments.length === 3 && segments[2] === "Items") {
@@ -125,7 +125,7 @@ async function handleEmby(request: Request, env: Env, segments: string[]): Promi
     const token = tokenFromRequest(request) || "";
     return embyPlaybackInfo(env, segments[1], token, new URL(request.url).origin);
   }
-  if (segments[0] === "Items" && segments.length === 2) return embyItemDetail(env, segments[1]);
+  if (segments[0] === "Items" && segments.length === 2) return embyItemDetail(env, segments[1], tokenFromRequest(request) || "", new URL(request.url).origin);
 
   if (segments[0] === "Shows" && segments[2] === "Seasons") return embySeasons(env, segments[1]);
   if (segments[0] === "Shows" && segments[2] === "Episodes") {

@@ -300,11 +300,16 @@ export async function embyLatest(env: Env, url: URL): Promise<Response> {
   return json(rows.results.map(itemDto));
 }
 
-export async function embyItemDetail(env: Env, id: string): Promise<Response> {
+export async function embyItemDetail(env: Env, id: string, token: string, origin: string): Promise<Response> {
   const row = await env.DB.prepare("SELECT * FROM items WHERE id = ?1").bind(Number(id)).first<ItemRow>();
   if (!row) return json({ error: "not found" }, 404);
   const dto = itemDto(row);
-  dto.MediaSources = row.type === "Movie" || row.type === "Episode" ? dto.MediaSources : [];
+  // 详情也带完整 MediaSources：Hills 等客户端直接从详情取 DirectStreamUrl，不走 PlaybackInfo
+  if (row.type === "Movie" || row.type === "Episode" || row.type === "movies") {
+    dto.MediaSources = [fullMediaSource(row, token, origin, crypto.randomUUID())];
+  } else {
+    dto.MediaSources = [];
+  }
   return json(dto);
 }
 
@@ -354,54 +359,60 @@ export async function embyImage(env: Env, id: string, type: string): Promise<Res
   return new Response(PNG, { headers: { "Content-Type": "image/png", "Cache-Control": "public, max-age=3600" } });
 }
 
-export async function embyPlaybackInfo(env: Env, id: string, token: string, origin: string): Promise<Response> {
-  const row = await env.DB.prepare("SELECT * FROM items WHERE id = ?1").bind(Number(id)).first<ItemRow>();
-  if (!row) return json({ error: "not found" }, 404);
+/** 构造完整的 Emby MediaSource（详情和 PlaybackInfo 共用；Hills 等客户端直接从详情取 DirectStreamUrl 播放） */
+function fullMediaSource(row: ItemRow, token: string, origin: string, playSessionId: string): Record<string, unknown> {
   const runTimeTicks = Math.max(0, row.runtime) * 10_000_000;
   const size = row.size || 0;
   const estBitrate = size > 0 && runTimeTicks > 0 ? Math.floor((size * 8) / (runTimeTicks / 10_000_000)) : 0;
-  const playSessionId = crypto.randomUUID();
-  // Path/DirectStreamUrl 都指向 Worker 的 stream 端点（客户端请求 Worker → 302 到网盘）
-  const streamUrl = new URL(`/emby/Videos/${row.id}/stream?MediaSourceId=${row.id}&PlaySessionId=${playSessionId}&api_key=${encodeURIComponent(token)}`, origin).toString();
-  // 客户端严格反序列化 MediaStream 时缺 IsDefault/IsForced/IsExternal 会崩，给一条最小 Video 流兜底
+  const streamUrl = new URL(
+    `/emby/Videos/${row.id}/stream?MediaSourceId=${row.id}&PlaySessionId=${playSessionId}&api_key=${encodeURIComponent(token)}`,
+    origin,
+  ).toString();
   const mediaStreams = [{
     Index: 0, Type: "Video", Codec: "h264", IsDefault: true, IsForced: false, IsExternal: false,
     IsTextSubtitleStream: false, SupportsExternalStream: false, Protocol: "File",
     Width: 0, Height: 0, BitRate: estBitrate, DisplayTitle: "1080p H264",
   }];
+  return {
+    Id: String(row.id),
+    ItemId: String(row.id),
+    PlaySessionId: playSessionId,
+    Path: streamUrl,
+    DirectStreamUrl: streamUrl,
+    Protocol: "Http",
+    Container: "mp4",
+    Name: "Direct Play",
+    Type: "Default",
+    VideoType: "VideoFile",
+    IsRemote: true,
+    RunTimeTicks: runTimeTicks,
+    Size: size,
+    Bitrate: estBitrate,
+    DefaultAudioStreamIndex: -1,
+    DefaultSubtitleStreamIndex: -1,
+    SupportsDirectPlay: true,
+    SupportsDirectStream: true,
+    SupportsProbing: true,
+    SupportsTranscoding: false,
+    SupportsExternalStream: false,
+    IsInfiniteStream: false,
+    RequiresOpening: false,
+    RequiresClosing: false,
+    RequiresLooping: false,
+    ReadAtNativeFramerate: false,
+    IgnoreDts: false,
+    IgnoreIndex: false,
+    GenPtsInput: false,
+    MediaStreams: mediaStreams,
+  };
+}
+
+export async function embyPlaybackInfo(env: Env, id: string, token: string, origin: string): Promise<Response> {
+  const row = await env.DB.prepare("SELECT * FROM items WHERE id = ?1").bind(Number(id)).first<ItemRow>();
+  if (!row) return json({ error: "not found" }, 404);
+  const playSessionId = crypto.randomUUID();
   return json({
-    MediaSources: [{
-      Id: String(row.id),
-      ItemId: String(row.id),
-      PlaySessionId: playSessionId,
-      Path: streamUrl,
-      DirectStreamUrl: streamUrl,
-      Protocol: "Http",
-      Container: "mp4",
-      Name: "Direct Play",
-      Type: "Default",
-      VideoType: "VideoFile",
-      IsRemote: true,
-      RunTimeTicks: runTimeTicks,
-      Size: size,
-      Bitrate: estBitrate,
-      DefaultAudioStreamIndex: -1,
-      DefaultSubtitleStreamIndex: -1,
-      SupportsDirectPlay: true,
-      SupportsDirectStream: true,
-      SupportsProbing: true,
-      SupportsTranscoding: false,
-      SupportsExternalStream: false,
-      IsInfiniteStream: false,
-      RequiresOpening: false,
-      RequiresClosing: false,
-      RequiresLooping: false,
-      ReadAtNativeFramerate: false,
-      IgnoreDts: false,
-      IgnoreIndex: false,
-      GenPtsInput: false,
-      MediaStreams: mediaStreams,
-    }],
+    MediaSources: [fullMediaSource(row, token, origin, playSessionId)],
     PlaySessionId: playSessionId,
   });
 }
