@@ -607,15 +607,14 @@ export async function embyStream(request: Request, env: Env, id: string): Promis
   }
   if (!url) return new Response("no url", { status: 404 });
 
-  // openlist /d/ 链接不带认证访问会 500，必须先调 /api/fs/get 换成签名直链再 302。
-  // 签名直链（CDN，X-Amz-Expires 约 15 分钟）可被客户端直接访问，无需 openlist 登录。
+  // openlist /d/ 链接：直接 302 给客户端，由 openlist 按「客户端自己的 IP/UA」生成临时直链。
+  // 绝不能在 Worker 侧预解析成签名直链——115 等网盘绑定请求方 IP，
+  // 用 Worker 出口 IP 换来的签名客户端拿到会被拒（播放失败）。
   if (isOpenlistDirectUrl(url, env)) {
-    const direct = await resolveOpenlistDirect(url, env);
-    if (direct) {
-      return new Response(null, { status: 302, headers: { Location: direct, "Cache-Control": "no-store" } });
-    }
-    // 解析失败：退回原始链接（至少比 500 强，部分部署 allow list 后可用）
-    return new Response(null, { status: 302, headers: { Location: url, "Cache-Control": "no-store" } });
+    return new Response(null, {
+      status: 302,
+      headers: { Location: url, "Cache-Control": "no-store" },
+    });
   }
 
   // 其它链接：跟随一次跳转拿真实直链；视频流不经过 Worker
