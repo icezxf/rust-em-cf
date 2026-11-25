@@ -422,6 +422,7 @@ async function scanLibrary(lib, existing) {
           writers: seriesMeta.writers || '', trailer: seriesMeta.trailer || '',
         } : {};
         upsertItem(lib.id, { id: seriesId, title: seriesMeta.title || s.title, type: 'Series',
+          series: seriesMeta.title || s.title,
           strmPath: `series:${s.title}`, poster: resolveAsset(tvShowDir, seriesMeta.poster) || seriesPoster,
           fanart: resolveAsset(tvShowDir, seriesMeta.fanart) || seriesFanart,
           plot: seriesMeta.plot, year: seriesMeta.year, genres: seriesMeta.genres, tags: seriesMeta.tags,
@@ -431,6 +432,7 @@ async function scanLibrary(lib, existing) {
           seasonNumber: season, poster, fanart, plot: seasonMeta.plot, year: seasonMeta.year,
           genres: seasonMeta.genres, tags: seasonMeta.tags, runtime: seasonMeta.runtime, mtime });
         upsertItem(lib.id, { ...common, title: meta.title || cleanTitle(name), type: 'Episode',
+          series: seriesMeta.title || s.title,  // 所属剧名，客户端列表直接用
           seriesId, parentId: seasonId, seasonNumber: season, episodeNumber: episode });
       }
       scanned++;

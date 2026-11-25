@@ -122,7 +122,7 @@ function itemDto(row: ItemRow): Record<string, unknown> {
     SeriesId: (isEpisode || isSeason) && seriesId ? String(seriesId) : null,
     SeasonId: isEpisode ? (parentId ? String(parentId) : null) : isSeason ? String(row.id) : null,
     // 只有单集/季才带所属剧名，否则客户端会把 Movie 当剧集处理
-    SeriesName: null,
+    SeriesName: (isEpisode || isSeason) ? (row.series || null) : null,
     SeasonName: isEpisode ? `Season ${row.season_number || 1}` : null,
     EpisodeTitle: isEpisode ? row.title : null,
     CommunityRating: Number(row.rating) || 0,
@@ -407,19 +407,47 @@ export async function embyItemDetail(env: Env, id: string, token: string, origin
 }
 
 export async function embySeasons(env: Env, seriesId: string): Promise<Response> {
+  const sid = Number(seriesId);
   const rows = await env.DB.prepare("SELECT * FROM items WHERE type = 'Season' AND parent_id = ?1 ORDER BY season_number")
-    .bind(Number(seriesId)).all<ItemRow>();
-  return json({ Items: rows.results.map(itemDto), TotalRecordCount: rows.results.length });
+    .bind(sid).all<ItemRow>();
+  // 每季真实集数（客户端显示"共 N 集"）
+  const counts = await env.DB.prepare(
+    "SELECT parent_id, COUNT(*) AS n FROM items WHERE type = 'Episode' AND series_id = ?1 GROUP BY parent_id",
+  ).bind(sid).all<{ parent_id: number; n: number }>();
+  const countMap = new Map(counts.results.map((r) => [Number(r.parent_id), Number(r.n)]));
+  // 剧集级信息（SeriesName 让客户端在季列表里也知道属于哪部剧）
+  const seriesRow = await env.DB.prepare("SELECT title, series FROM items WHERE id = ?1").bind(sid)
+    .first<{ title: string; series: string | null }>();
+  const seriesName = seriesRow?.title || "";
+  const items = rows.results.map((row) => {
+    const dto = itemDto(row);
+    const n = countMap.get(row.id) ?? 0;
+    dto.ChildCount = n;
+    dto.RecursiveItemCount = n;
+    dto.SeriesName = seriesName;
+    dto.SeriesId = String(sid);
+    return dto;
+  });
+  return json({ Items: items, TotalRecordCount: items.length });
 }
 
 export async function embyEpisodes(env: Env, seriesId: string, url: URL): Promise<Response> {
   const seasonId = url.searchParams.get("SeasonId");
+  const sid = Number(seriesId);
   const rows = seasonId
     ? await env.DB.prepare("SELECT * FROM items WHERE type = 'Episode' AND parent_id = ?1 ORDER BY episode_number")
         .bind(Number(seasonId)).all<ItemRow>()
     : await env.DB.prepare("SELECT * FROM items WHERE type = 'Episode' AND series_id = ?1 ORDER BY season_number, episode_number")
-        .bind(Number(seriesId)).all<ItemRow>();
-  return json({ Items: rows.results.map(itemDto), TotalRecordCount: rows.results.length });
+        .bind(sid).all<ItemRow>();
+  const seriesRow = await env.DB.prepare("SELECT title FROM items WHERE id = ?1").bind(sid).first<{ title: string }>();
+  const seriesName = seriesRow?.title || "";
+  const items = rows.results.map((row) => {
+    const dto = itemDto(row);
+    dto.SeriesName = seriesName;
+    dto.SeriesId = String(sid);
+    return dto;
+  });
+  return json({ Items: items, TotalRecordCount: items.length });
 }
 
 export async function embyImage(env: Env, id: string, type: string): Promise<Response> {
@@ -452,6 +480,54 @@ export async function embyImage(env: Env, id: string, type: string): Promise<Res
   return new Response(PNG, { headers: { "Content-Type": "image/png", "Cache-Control": "public, max-age=3600" } });
 }
 
+/** 挑默认音轨/字幕：优先 IsDefault，否则第一条 */
+function pickDefault(streams: Record<string, unknown>[], type: string): number {
+  let first = -1;
+  for (const s of streams) {
+    if (s.Type !== type) continue;
+    const idx = typeof s.Index === "number" ? s.Index : -1;
+    if (first === -1) first = idx;
+    if (s.IsDefault === true) return idx;
+  }
+  return first;
+}
+
+/** 补齐媒体流必填字段（严格客户端缺 IsDefault/IsForced/IsExternal 会解码失败） */
+function normalizeStreams(raw: string | null | undefined, estBitrate: number): Record<string, unknown>[] {
+  let arr: any[] = [];
+  try { const p = raw ? JSON.parse(raw) : []; if (Array.isArray(p)) arr = p; } catch { /* ignore */ }
+  if (!arr.length) {
+    return [{
+      Index: 0, Type: "Video", Codec: "h264", IsDefault: true, IsForced: false, IsExternal: false,
+      IsTextSubtitleStream: false, SupportsExternalStream: false, Protocol: "File",
+      Width: 0, Height: 0, BitRate: estBitrate, DisplayTitle: "1080p H264",
+    }];
+  }
+  return arr.map((s, i) => {
+    const o: Record<string, unknown> = { ...s };
+    if (typeof o.Index !== "number") o.Index = i;
+    if (typeof o.IsDefault !== "boolean") o.IsDefault = o.Type === "Video";
+    if (typeof o.IsForced !== "boolean") o.IsForced = false;
+    if (typeof o.IsExternal !== "boolean") o.IsExternal = false;
+    if (typeof o.SupportsExternalStream !== "boolean") o.SupportsExternalStream = o.Type === "Subtitle";
+    if (typeof o.IsTextSubtitleStream !== "boolean") o.IsTextSubtitleStream = o.Type === "Subtitle";
+    if (!o.Protocol) o.Protocol = "File";
+    if (typeof o.BitRate !== "number") o.BitRate = 0;
+    if (!o.DisplayTitle) {
+      const codec = String(o.Codec || "").toUpperCase();
+      if (o.Type === "Video") {
+        const h = Number(o.Height) || 0;
+        const res = h >= 2160 ? "4K" : h >= 1080 ? "1080p" : h >= 720 ? "720p" : "";
+        o.DisplayTitle = `${res} ${codec}`.trim();
+      } else {
+        const lang = String(o.Language || o.DisplayLanguage || "");
+        o.DisplayTitle = `${lang} ${codec}`.trim() || codec;
+      }
+    }
+    return o;
+  });
+}
+
 /** 构造完整的 Emby MediaSource（详情和 PlaybackInfo 共用；Hills 等客户端直接从详情取 DirectStreamUrl 播放） */
 function fullMediaSource(row: ItemRow, token: string, origin: string, playSessionId: string): Record<string, unknown> {
   const runTimeTicks = Math.max(0, row.runtime) * 10_000_000;
@@ -461,11 +537,8 @@ function fullMediaSource(row: ItemRow, token: string, origin: string, playSessio
     `/emby/Videos/${row.id}/stream?MediaSourceId=${row.id}&PlaySessionId=${playSessionId}&api_key=${encodeURIComponent(token)}`,
     origin,
   ).toString();
-  const mediaStreams = [{
-    Index: 0, Type: "Video", Codec: "h264", IsDefault: true, IsForced: false, IsExternal: false,
-    IsTextSubtitleStream: false, SupportsExternalStream: false, Protocol: "File",
-    Width: 0, Height: 0, BitRate: estBitrate, DisplayTitle: "1080p H264",
-  }];
+  // 优先用数据库里 mediainfo 生成的真实媒体流（对齐 rust-em：只补缺失字段，不覆盖）
+  const mediaStreams = normalizeStreams(row.media_streams, estBitrate);
   return {
     Id: String(row.id),
     ItemId: String(row.id),
@@ -481,8 +554,8 @@ function fullMediaSource(row: ItemRow, token: string, origin: string, playSessio
     RunTimeTicks: runTimeTicks,
     Size: size,
     Bitrate: estBitrate,
-    DefaultAudioStreamIndex: -1,
-    DefaultSubtitleStreamIndex: -1,
+    DefaultAudioStreamIndex: pickDefault(mediaStreams, "Audio"),
+    DefaultSubtitleStreamIndex: pickDefault(mediaStreams, "Subtitle"),
     SupportsDirectPlay: true,
     SupportsDirectStream: true,
     SupportsProbing: true,
