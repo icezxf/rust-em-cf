@@ -66,16 +66,19 @@ function itemDto(row: ItemRow): Record<string, unknown> {
   const parentId = row.parent_id;
   const seriesId = row.series_id;
 
-  // ParentId：客户端靠它构建层级导航
+  // ParentId：客户端靠它构建层级导航（Series/Season 用负数 ID，不能用 >0 判断）
   const parentIdOut = isSeason
-    ? (parentId && parentId > 0 ? String(parentId) : `lib_${libraryId}`)
+    ? (parentId ? String(parentId) : `lib_${libraryId}`)
     : isEpisode
-    ? (parentId && parentId > 0 ? String(parentId) : seriesId ? String(seriesId) : `lib_${libraryId}`)
+    ? (parentId ? String(parentId) : seriesId ? String(seriesId) : `lib_${libraryId}`)
     : `lib_${libraryId}`;
 
   // 该库无 series 名称列，SeriesName 留给客户端靠 SeriesId 关联
   const hasPoster = Boolean(row.poster);
   const hasFanart = Boolean(row.fanart);
+  const genresArr = row.genres ? row.genres.split(" / ").filter(Boolean) : [];
+  const tagsArr = row.tags ? row.tags.split(" / ").filter(Boolean) : [];
+  const isPlayable = type === "Movie" || type === "Episode";
 
   return {
     Name: row.title,
@@ -86,7 +89,12 @@ function itemDto(row: ItemRow): Record<string, unknown> {
     IsFolder: isFolder(rawType),
     MediaType: "Video",
     ProductionYear: Number(row.year) || 0,
+    PremiereDate: row.year ? `${row.year}-01-01T00:00:00.0000000Z` : null,
+    ReleaseDate: row.year ? `${row.year}-01-01T00:00:00.0000000Z` : null,
     Overview: row.plot || "",
+    OriginalTitle: row.title,
+    SortName: row.title,
+    ForcedSortName: row.title,
     IndexNumber: isEpisode ? row.episode_number : isSeason ? row.season_number : null,
     ParentIndexNumber: isEpisode ? row.season_number : null,
     SeriesId: (isEpisode || isSeason) && seriesId ? String(seriesId) : null,
@@ -94,24 +102,38 @@ function itemDto(row: ItemRow): Record<string, unknown> {
     // 只有单集/季才带所属剧名，否则客户端会把 Movie 当剧集处理
     SeriesName: null,
     SeasonName: isEpisode ? `Season ${row.season_number || 1}` : null,
+    EpisodeTitle: isEpisode ? row.title : null,
     CommunityRating: 0,
+    OfficialRating: null,
     RunTimeTicks: ticks,
     Size: row.size || 0,
+    Bitrate: 0,
     DateCreated: isoDate(row.mtime || nowSec()),
-    PrimaryImageAspectRatio: 0.6666666666666666,
+    PrimaryImageAspectRatio: isEpisode ? 1.7777777777777777 : 0.6666666666666666,
     Container: "mp4",
+    MediaSourceCount: isPlayable ? 1 : 0,
     CanDelete: false,
     CanDownload: false,
+    CanDeleteFromFolders: [],
     LocationType: "FileSystem",
     Status: "Released",
+    Genres: genresArr,
+    GenreItems: genresArr.map((g) => ({ Name: g, Id: g })),
+    Tags: tagsArr,
+    TagItems: tagsArr.map((t) => ({ Name: t, Id: t })),
+    Taglines: [],
+    Studios: [],
+    People: [],
+    ProviderIds: {},
+    ProductionLocations: [],
+    ExternalUrls: [],
     ImageTags: hasPoster ? { Primary: `tag_${row.id}` } : {},
     BackdropImageTags: hasFanart ? [`backdrop_${row.id}`] : [],
     RecursiveItemCount: 0,
     ChildCount: 0,
-    Path: row.strm_url || row.strm_path,
-    Genres: row.genres ? row.genres.split(" / ") : [],
-    Tags: row.tags ? row.tags.split(" / ") : [],
-    MediaSources: (type === "Movie" || type === "Episode") ? [{
+    SeasonCount: 0,
+    Path: row.strm_path || "",
+    MediaSources: isPlayable ? [{
       Id: String(row.id),
       ItemId: String(row.id),
       Protocol: "Http",
@@ -123,11 +145,14 @@ function itemDto(row: ItemRow): Record<string, unknown> {
       RunTimeTicks: ticks,
     }] : [],
     UserData: {
+      ItemId: String(row.id),
+      Key: String(row.id),
       Played: false,
       PlayCount: 0,
       IsFavorite: false,
       PlaybackPositionTicks: 0,
       PlayedPercentage: 0,
+      LastPlayedDate: null,
     },
   };
 }
@@ -304,11 +329,29 @@ export async function embyItemDetail(env: Env, id: string, token: string, origin
   const row = await env.DB.prepare("SELECT * FROM items WHERE id = ?1").bind(Number(id)).first<ItemRow>();
   if (!row) return json({ error: "not found" }, 404);
   const dto = itemDto(row);
+  const t = itemType(row.type);
+  // Series/Season 补上子项统计，客户端用来显示季数/集数
+  if (t === "Series") {
+    const c = await env.DB.prepare(
+      "SELECT (SELECT COUNT(*) FROM items WHERE series_id = ?1 AND type='Season') AS seasons, (SELECT COUNT(*) FROM items WHERE series_id = ?1 AND type='Episode') AS eps",
+    ).bind(row.id).first<{ seasons: number; eps: number }>();
+    dto.SeasonCount = c?.seasons ?? 0;
+    dto.ChildCount = c?.seasons ?? 0;
+    dto.RecursiveItemCount = c?.eps ?? 0;
+  } else if (t === "Season") {
+    const c = await env.DB.prepare("SELECT COUNT(*) AS eps FROM items WHERE parent_id = ?1 AND type='Episode'")
+      .bind(row.id).first<{ eps: number }>();
+    dto.ChildCount = c?.eps ?? 0;
+    dto.RecursiveItemCount = c?.eps ?? 0;
+  }
   // 详情也带完整 MediaSources：Hills 等客户端直接从详情取 DirectStreamUrl，不走 PlaybackInfo
-  if (row.type === "Movie" || row.type === "Episode" || row.type === "movies") {
+  if (t === "Movie" || t === "Episode") {
     dto.MediaSources = [fullMediaSource(row, token, origin, crypto.randomUUID())];
+    dto.MediaSourceCount = 1;
+    dto.Container = "mkv";
   } else {
     dto.MediaSources = [];
+    dto.MediaSourceCount = 0;
   }
   return json(dto);
 }
@@ -638,6 +681,31 @@ export async function embyFilters(env: Env, url: URL): Promise<Response> {
   const t = (await tags.json() as { Items: unknown[] }).Items;
   const y = (await years.json() as { Items: unknown[] }).Items;
   return json({ Genres: g, Tags: t, OfficialRatings: [], Years: y });
+}
+
+/** 祖先链（面包屑）：从直接父级往上到媒体库，供客户端导航 */
+export async function embyAncestors(env: Env, id: string): Promise<Response> {
+  const startId = Number(id);
+  if (!Number.isFinite(startId)) return json([]);
+  const chain: Record<string, unknown>[] = [];
+  let cur = startId;
+  for (let i = 0; i < 8; i++) {
+    const row = await env.DB.prepare("SELECT id, title, type, parent_id, series_id FROM items WHERE id = ?1")
+      .bind(cur).first<{ id: number; title: string; type: string; parent_id: number | null; series_id: number | null }>();
+    if (!row) break;
+    if (row.id !== startId) {
+      const t = itemType(row.type);
+      chain.push({
+        Id: String(row.id), Name: row.title, Type: t,
+        IsFolder: isFolder(row.type), ServerId: "rust-em-cf-server",
+      });
+    }
+    const next = row.type === "Episode" ? (row.parent_id || 0) : row.type === "Season" ? (row.series_id || 0) : 0;
+    // 注意：Series/Season 用负数稳定 ID，不能用 <=0 判断结束
+    if (!next) break;
+    cur = next;
+  }
+  return json(chain);
 }
 
 /** 通用空结果（客户端探测型接口） */

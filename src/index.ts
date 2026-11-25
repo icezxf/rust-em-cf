@@ -11,6 +11,7 @@ import {
   embyPlaying,
   embyPublicUsers,
   embySeasons,
+  embyAncestors,
   embySessions,
   embyStream,
   embyDownload,
@@ -174,10 +175,12 @@ async function handleEmby(request: Request, env: Env, segments: string[]): Promi
   if (segments[0] === "Studios" && segments.length >= 2) return emptyResult();
   if (segments[0] === "api" && segments[1] === "danmu") return emptyResult();
   if (segments[0] === "Items" && segments.length === 2) return embyItemDetail(env, segments[1], tokenFromRequest(request) || "", new URL(request.url).origin);
-  // 客户端探测型子接口：返回空，避免 404 卡住客户端
+  // 客户端探测型子接口：返回空，避免 404 卡住客户端（Ancestors/Similar 单独实现）
   if (segments[0] === "Items" && segments.length >= 3) {
     const sub = segments[2];
-    if (["Similar", "Ancestors", "ThumbnailSet", "LocalTrailers", "SpecialFeatures", "ThemeMedia", "Refresh"].includes(sub)) return emptyResult();
+    if (["ThumbnailSet", "LocalTrailers", "SpecialFeatures", "ThemeMedia", "Refresh"].includes(sub)) return emptyResult();
+    if (sub === "Similar") return emptyResult();
+    if (sub === "Ancestors") return embyAncestors(env, segments[1]);
   }
   if ((segments[0] === "Shows" || segments[0] === "Movies") && segments.length >= 4 && segments[2] === "Similar") return emptyResult();
   if (segments[0] === "Shows" && segments.length >= 4 && segments[2] === "Intros") return emptyResult();
