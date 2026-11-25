@@ -120,8 +120,8 @@ function parseNfo(xml) {
   if (!xml) return {};
   // 先剥离 CDATA 包裹，再处理普通标签；否则 <[^>]+> 会把 CDATA 整段吞掉
   const clean = (v) => {
-    let s = v.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1'); // 保留 CDATA 内文本
-    s = s.replace(/<[^>]+>/g, '');                          // 去掉内部 HTML 标签
+    let s = v.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1');
+    s = s.replace(/<[^>]+>/g, '');
     return decodeXml(s);
   };
   const one = (tag) => {
@@ -133,15 +133,57 @@ function parseNfo(xml) {
     for (const m of xml.matchAll(re)) { const v = clean(m[1]); if (v) out.push(v); }
     return out;
   };
+  // 多属性块（actor/director/streamdetail 等）
+  const blocks = (tag) => {
+    const out = [];
+    const re = new RegExp(`<${tag}[^>]*>([\\s\\S]*?)</${tag}>`, 'gi');
+    for (const m of xml.matchAll(re)) {
+      const inner = m[1];
+      const g = (t) => { const mm = inner.match(new RegExp(`<${t}[^>]*>([\\s\\S]*?)</${t}>`, 'i')); return mm ? clean(mm[1]) : ''; };
+      out.push({ name: g('name'), role: g('role'), thumb: g('thumb'), tmdbid: g('tmdbid'), biography: g('biography'), birthday: g('birthday'), deathday: g('deathday'), birthplace: g('birthplace') });
+    }
+    return out;
+  };
+  // 评分：优先 <rating><value> / <ratings><rating><value> / <userrating>
+  const ratingBlock = xml.match(/<ratings?>[\s\S]*?<value>([\d.]+)<\/value>/i);
+  const ratingVal = ratingBlock ? Number(ratingBlock[1]) : (Number(one('rating')) || 0);
   const secs = Number(one('durationinseconds'));
   const mins = Number(one('runtime') || one('duration'));
   const premiere = one('premiered') || one('releasedate');
+  // uniqueid: <uniqueid type="tmdb">123</uniqueid>
+  const uid = {};
+  for (const m of xml.matchAll(/<uniqueid[^>]*type="([^"]+)"[^>]*>([\s\S]*?)<\/uniqueid>/gi)) {
+    uid[m[1].toLowerCase()] = clean(m[2]);
+  }
+  const actors = blocks('actor').filter((a) => a.name);
   return {
-    title: one('title') || '', plot: one('plot') || one('outline') || '',
+    title: one('title') || '',
+    original_title: one('originaltitle') || '',
+    sort_title: one('sorttitle') || '',
+    plot: one('plot') || one('outline') || '',
+    tagline: one('tagline') || '',
     year: one('year') || (premiere.length >= 4 ? premiere.slice(0, 4) : ''),
-    genres: many('genre').join(' / '), tags: many('tag').join(' / '),
+    premiered: one('premiered') || '',
+    releasedate: one('releasedate') || one('premiered') || '',
+    genres: many('genre').join(' / '),
+    tags: many('tag').join(' / '),
+    directors: many('director').join(' / '),
+    writers: many('credits').join(' / ') || many('writer').join(' / '),
+    studios: many('studio').join(' / '),
+    country: many('country').join(' / '),
+    language: many('language').join(' / '),
+    mpaa: one('mpaa') || one('certification') || '',
+    num: one('num') || '',
+    label: one('label') || '',
+    set_name: many('set').join(' / '),
+    trailer: one('trailer') || '',
+    rating: Number.isFinite(ratingVal) ? ratingVal : 0,
     runtime: secs > 0 ? Math.floor(secs) : (mins > 0 ? Math.floor(mins * 60) : 0),
     poster: one('poster'), fanart: one('fanart'),
+    logo: one('clearlogo'), thumb: one('thumb'),
+    actors,
+    tmdb_id: uid.tmdb || one('tmdbid') || '',
+    imdb_id: uid.imdb || '',
   };
 }
 const resolveAsset = (dir, v) => {
@@ -161,21 +203,23 @@ function esc(v) {
   return `'${String(v).replace(/'/g, "''")}'`;
 }
 function upsertItem(libId, v) {
-  const cols = ['library_id','title','type','strm_path','strm_url','poster','fanart','plot','year','genres','tags','runtime','size','mtime','series_id','season_number','episode_number','parent_id','updated_at'];
-  let colList = cols;
-  let vals = [libId, v.title, v.type, v.strmPath, v.strmUrl || '', v.poster || '', v.fanart || '', v.plot || '', v.year || '', v.genres || '', v.tags || '', v.runtime || 0, v.size || 0, v.mtime || 0, v.seriesId || '', v.seasonNumber || '', v.episodeNumber || '', v.parentId || '', v.mtime || 0];
-  if (v.id) { colList = ['id', ...cols]; vals = [v.id, ...vals]; }
+  const cols = ['library_id','title','type','strm_path','strm_url','poster','fanart','plot','year','genres','tags','runtime','size','mtime','series_id','season_number','episode_number','parent_id','updated_at',
+    'logo_path','thumb_path','banner_path','rating','mpaa','directors','actors','num','premiered','tagline','studios','tmdb_id','imdb_id','series','label','set_name',
+    'original_title','sort_title','country','language','writers','trailer','releasedate','media_streams','date_created','primary_image_aspect_ratio','stills'];
+  const base = [libId, v.title, v.type, v.strmPath, v.strmUrl || '', v.poster || '', v.fanart || '', v.plot || '', v.year || '', v.genres || '', v.tags || '', v.runtime || 0, v.size || 0, v.mtime || 0, v.seriesId || '', v.seasonNumber || '', v.episodeNumber || '', v.parentId || '', v.mtime || 0,
+    v.logo || '', v.thumb || '', v.banner || '', v.rating || 0, v.mpaa || '', v.directors || '', v.actors || '', v.num || '', v.premiered || '', v.tagline || '', v.studios || '', v.tmdbId || '', v.imdbId || '', v.series || '', v.label || '', v.setName || '',
+    v.originalTitle || '', v.sortTitle || '', v.country || '', v.language || '', v.writers || '', v.trailer || '', v.releasedate || '', v.mediaStreams || '', v.mtime || 0, v.aspectRatio || 0, v.stills || ''];
+  const colList = v.id ? ['id', ...cols] : cols;
+  const vals = v.id ? [v.id, ...base] : base;
+  // 只更新"新值非空"的字段，避免二次扫描把已有元数据清空
+  const keep = ['title','type','plot','year','genres','tags','rating','mpaa','directors','actors','num','premiered','tagline','studios','tmdb_id','imdb_id','series','label','set_name','original_title','sort_title','country','language','writers','trailer','releasedate','logo_path','thumb_path','banner_path','media_streams','stills'];
+  const upd = keep.map((c) => `${c}=COALESCE(NULLIF(excluded.${c},''),items.${c})`).join(',');
   statements.push(
     `INSERT INTO items (${colList.join(',')}) VALUES (${vals.map(esc).join(',')}) ` +
-    `ON CONFLICT(library_id,strm_path) DO UPDATE SET ` +
-    `title=excluded.title,type=excluded.type,` +
+    `ON CONFLICT(library_id,strm_path) DO UPDATE SET ${upd},` +
     `strm_url=COALESCE(NULLIF(excluded.strm_url,''),items.strm_url),` +
     `poster=COALESCE(NULLIF(excluded.poster,''),items.poster),` +
     `fanart=COALESCE(NULLIF(excluded.fanart,''),items.fanart),` +
-    `plot=COALESCE(NULLIF(excluded.plot,''),items.plot),` +
-    `year=COALESCE(NULLIF(excluded.year,''),items.year),` +
-    `genres=COALESCE(NULLIF(excluded.genres,''),items.genres),` +
-    `tags=COALESCE(NULLIF(excluded.tags,''),items.tags),` +
     `runtime=CASE WHEN excluded.runtime>0 THEN excluded.runtime ELSE items.runtime END,` +
     `size=CASE WHEN excluded.size>0 THEN excluded.size ELSE items.size END,` +
     `mtime=excluded.mtime,series_id=excluded.series_id,season_number=excluded.season_number,` +
@@ -248,6 +292,28 @@ async function scanLibrary(lib, existing) {
       return '';
     };
     // 通用海报：poster.jpg / season01-poster.jpg / xxx-poster.jpg 都认
+    // mediainfo.json：含真实时长/大小/媒体流（NFO 里常缺 runtime）
+    const mediainfoMap = new Map();
+    for (const f of files) {
+      if (/\.json$/i.test(f) && /mediainfo/i.test(path.basename(f))) {
+        mediainfoMap.set(path.basename(f).toLowerCase().replace(/-?mediainfo\.json$/i, ''), f);
+      }
+    }
+    const readMediainfo = (baseName) => {
+      const f = mediainfoMap.get(baseName.toLowerCase());
+      if (!f) return null;
+      try {
+        const raw = JSON.parse(fs.readFileSync(f, 'utf8'));
+        const src = (Array.isArray(raw) ? raw[0] : raw) || {};
+        const ms = src.MediaSourceInfo || src;
+        const ticks = Number(ms.RunTimeTicks) || 0;
+        return {
+          runtime: ticks > 0 ? Math.floor(ticks / 10_000_000) : 0,
+          size: Number(ms.Size) || 0,
+          mediaStreams: Array.isArray(ms.MediaStreams) ? JSON.stringify(ms.MediaStreams) : '',
+        };
+      } catch { return null; }
+    };
     const genericPoster = images.find((f) => /^poster\.(jpg|jpeg|png|webp)$/i.test(path.basename(f)))
       || images.find((f) => /^season\s*\d+[-_ ]?poster\.(jpg|jpeg|png|webp)$/i.test(path.basename(f)))
       || images.find((f) => /[-_]poster\.(jpg|jpeg|png|webp)$/i.test(path.basename(f)));
@@ -255,6 +321,14 @@ async function scanLibrary(lib, existing) {
       || images.find((f) => /^(fanart|backdrop)[-_].*\.(jpg|jpeg|png|webp)$/i.test(path.basename(f)));
     const defaultPoster = genericPoster ? webPath(genericPoster) : '';
     const defaultFanart = genericFanart ? webPath(genericFanart) : '';
+    // logo / thumb / banner / 剧照（对齐 rust-em 的图片字段）
+    const pickImg = (res) => { const f = images.find((x) => res.test(path.basename(x))); return f ? webPath(f) : ''; };
+    const logoPath = pickImg(/^(clearlogo|logo)[-_.]/i) || pickImg(/^(clearlogo|logo)\.(png|jpg|jpeg|webp)$/i);
+    const bannerPath = pickImg(/^(banner)[-_.]/i) || pickImg(/^banner\.(png|jpg|jpeg|webp)$/i);
+    const thumbPath = pickImg(/^thumb\.(png|jpg|jpeg|webp)$/i);
+    const stills = images
+      .filter((x) => /\b(thumb|fanart\d*|backdrop\d*|screenshot\d*)\b/i.test(path.basename(x)))
+      .map((x) => webPath(x));
 
     // 剧集根目录（用于 tvshow.nfo / 剧集海报）
     const tvShowDir = (() => {
@@ -293,9 +367,38 @@ async function scanLibrary(lib, existing) {
       const meta = nfoPath ? readNfo(nfoPath) : {};
       const poster = resolveAsset(dir, meta.poster) || findAsset(base, 'poster') || defaultPoster;
       const fanart = resolveAsset(dir, meta.fanart) || findAsset(base, 'fanart') || defaultFanart;
+      // 完整元数据（对齐 rust-em 的 items 字段）
+      const metaExtra = {
+        rating: meta.rating || 0,
+        mpaa: meta.mpaa || '',
+        directors: meta.directors || '',
+        actors: meta.actors && meta.actors.length ? JSON.stringify(meta.actors) : '',
+        num: meta.num || '',
+        premiered: meta.premiered || '',
+        releasedate: meta.releasedate || '',
+        tagline: meta.tagline || '',
+        studios: meta.studios || '',
+        tmdbId: meta.tmdb_id || '',
+        imdbId: meta.imdb_id || '',
+        label: meta.label || '',
+        setName: meta.set_name || '',
+        originalTitle: meta.original_title || '',
+        sortTitle: meta.sort_title || '',
+        country: meta.country || '',
+        language: meta.language || '',
+        writers: meta.writers || '',
+        trailer: meta.trailer || '',
+        logo: logoPath, thumb: thumbPath, banner: bannerPath,
+        stills: JSON.stringify(stills),
+        aspectRatio: 0.6666666666666666,
+      };
+      const mi = readMediainfo(base);
       const common = { strmPath: web, strmUrl: url, poster, fanart, plot: meta.plot,
         year: meta.year || yearFromName(name), genres: meta.genres, tags: meta.tags,
-        runtime: meta.runtime, size: st.size, mtime };
+        runtime: (mi && mi.runtime) || meta.runtime,
+        size: (mi && mi.size) || st.size,
+        mediaStreams: (mi && mi.mediaStreams) || '',
+        mtime, ...metaExtra };
 
       if (lib.type === 'movies') {
         upsertItem(lib.id, { ...common, title: meta.title || cleanTitle(name), type: 'Movie' });
@@ -306,11 +409,23 @@ async function scanLibrary(lib, existing) {
         const episode = parsed?.episode ?? 0;
         const seriesId = stableId(`series:${s.title}`);
         const seasonId = stableId(`season:${s.title}:${season}`);
+        const seriesExtra = seriesMeta.title ? {
+          rating: seriesMeta.rating || 0, mpaa: seriesMeta.mpaa || '',
+          directors: seriesMeta.directors || '',
+          actors: seriesMeta.actors && seriesMeta.actors.length ? JSON.stringify(seriesMeta.actors) : '',
+          premiered: seriesMeta.premiered || '', releasedate: seriesMeta.releasedate || '',
+          tagline: seriesMeta.tagline || '', studios: seriesMeta.studios || '',
+          tmdbId: seriesMeta.tmdb_id || '', imdbId: seriesMeta.imdb_id || '',
+          label: seriesMeta.label || '', setName: seriesMeta.set_name || '',
+          originalTitle: seriesMeta.original_title || '', sortTitle: seriesMeta.sort_title || '',
+          country: seriesMeta.country || '', language: seriesMeta.language || '',
+          writers: seriesMeta.writers || '', trailer: seriesMeta.trailer || '',
+        } : {};
         upsertItem(lib.id, { id: seriesId, title: seriesMeta.title || s.title, type: 'Series',
           strmPath: `series:${s.title}`, poster: resolveAsset(tvShowDir, seriesMeta.poster) || seriesPoster,
           fanart: resolveAsset(tvShowDir, seriesMeta.fanart) || seriesFanart,
           plot: seriesMeta.plot, year: seriesMeta.year, genres: seriesMeta.genres, tags: seriesMeta.tags,
-          runtime: seriesMeta.runtime, mtime });
+          runtime: seriesMeta.runtime, mtime, ...seriesExtra });
         upsertItem(lib.id, { id: seasonId, title: seasonMeta.title || `Season ${season}`, type: 'Season',
           strmPath: `season:${s.title}:${season}`, seriesId, parentId: seriesId,
           seasonNumber: season, poster, fanart, plot: seasonMeta.plot, year: seasonMeta.year,

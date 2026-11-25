@@ -79,6 +79,28 @@ function itemDto(row: ItemRow): Record<string, unknown> {
   const genresArr = row.genres ? row.genres.split(" / ").filter(Boolean) : [];
   const tagsArr = row.tags ? row.tags.split(" / ").filter(Boolean) : [];
   const isPlayable = type === "Movie" || type === "Episode";
+  const split = (v?: string | null) => (v ? v.split(" / ").map((x) => x.trim()).filter(Boolean) : []);
+  const studiosArr = split(row.studios);
+  const countries = split(row.country);
+  let people: Record<string, unknown>[] = [];
+  try {
+    const arr = row.actors ? JSON.parse(row.actors) : [];
+    if (Array.isArray(arr)) {
+      people = arr.filter((a: any) => a && a.name).map((a: any, i: number) => ({
+        Name: a.name,
+        Id: `person_${encodeURIComponent(a.name)}`,
+        Role: a.role || "",
+        Type: "Actor",
+        PrimaryImageTag: a.thumb ? `tag_person_${i}` : undefined,
+        ImageTags: a.thumb ? { Primary: `tag_person_${i}` } : {},
+      }));
+    }
+  } catch { /* ignore */ }
+  const providerIds: Record<string, string> = {};
+  if (row.tmdb_id) providerIds.Tmdb = String(row.tmdb_id);
+  if (row.imdb_id) providerIds.Imdb = String(row.imdb_id);
+  const taglines = row.tagline ? [row.tagline] : [];
+  const aspectRatio = type === "Episode" ? 1.7777777777777777 : 0.6666666666666666;
 
   return {
     Name: row.title,
@@ -89,12 +111,12 @@ function itemDto(row: ItemRow): Record<string, unknown> {
     IsFolder: isFolder(rawType),
     MediaType: "Video",
     ProductionYear: Number(row.year) || 0,
-    PremiereDate: row.year ? `${row.year}-01-01T00:00:00.0000000Z` : null,
-    ReleaseDate: row.year ? `${row.year}-01-01T00:00:00.0000000Z` : null,
+    PremiereDate: row.premiered || (row.year ? `${row.year}-01-01T00:00:00.0000000Z` : null),
+    ReleaseDate: row.releasedate || row.premiered || (row.year ? `${row.year}-01-01T00:00:00.0000000Z` : null),
     Overview: row.plot || "",
-    OriginalTitle: row.title,
-    SortName: row.title,
-    ForcedSortName: row.title,
+    OriginalTitle: row.original_title || row.title,
+    SortName: row.sort_title || row.title,
+    ForcedSortName: row.sort_title || row.title,
     IndexNumber: isEpisode ? row.episode_number : isSeason ? row.season_number : null,
     ParentIndexNumber: isEpisode ? row.season_number : null,
     SeriesId: (isEpisode || isSeason) && seriesId ? String(seriesId) : null,
@@ -103,13 +125,13 @@ function itemDto(row: ItemRow): Record<string, unknown> {
     SeriesName: null,
     SeasonName: isEpisode ? `Season ${row.season_number || 1}` : null,
     EpisodeTitle: isEpisode ? row.title : null,
-    CommunityRating: 0,
-    OfficialRating: null,
+    CommunityRating: Number(row.rating) || 0,
+    OfficialRating: row.mpaa || null,
     RunTimeTicks: ticks,
     Size: row.size || 0,
     Bitrate: 0,
     DateCreated: isoDate(row.mtime || nowSec()),
-    PrimaryImageAspectRatio: isEpisode ? 1.7777777777777777 : 0.6666666666666666,
+    PrimaryImageAspectRatio: aspectRatio,
     Container: "mp4",
     MediaSourceCount: isPlayable ? 1 : 0,
     CanDelete: false,
@@ -121,11 +143,11 @@ function itemDto(row: ItemRow): Record<string, unknown> {
     GenreItems: genresArr.map((g) => ({ Name: g, Id: g })),
     Tags: tagsArr,
     TagItems: tagsArr.map((t) => ({ Name: t, Id: t })),
-    Taglines: [],
-    Studios: [],
-    People: [],
-    ProviderIds: {},
-    ProductionLocations: [],
+    Taglines: taglines,
+    Studios: studiosArr.map((n) => ({ Name: n, Id: n })),
+    People: people,
+    ProviderIds: providerIds,
+    ProductionLocations: countries,
     ExternalUrls: [],
     ImageTags: hasPoster ? { Primary: `tag_${row.id}` } : {},
     BackdropImageTags: hasFanart ? [`backdrop_${row.id}`] : [],
@@ -553,7 +575,7 @@ function isOpenlistDirectUrl(url: string, env: Env): boolean {
  * /d/ 不带认证会 500；/api/fs/get 返回的 raw_url 会 302 到 CDN 签名直链，
  * 该直链自带签名、客户端无需 openlist 登录即可播放。
  */
-async function resolveOpenlistDirect(strmUrl: string, env: Env): Promise<string | null> {
+async function resolveOpenlistDirect(strmUrl: string, env: Env, ua = ""): Promise<string | null> {
   const base = (env.OPENLIST_URL || "").replace(/\/+$/, "");
   const token = env.OPENLIST_TOKEN;
   if (!base || !token) return null;
@@ -570,7 +592,7 @@ async function resolveOpenlistDirect(strmUrl: string, env: Env): Promise<string 
     try {
       const res = await fetch(`${base}/api/fs/get`, {
         method: "POST",
-        headers: { Authorization: token, "Content-Type": "application/json" },
+        headers: { Authorization: token, "Content-Type": "application/json", ...(ua ? { "User-Agent": ua } : {}) },
         body: JSON.stringify({ path: realPath, password: "" }),
         signal: AbortSignal.timeout(25000),
       });
@@ -584,7 +606,7 @@ async function resolveOpenlistDirect(strmUrl: string, env: Env): Promise<string 
   if (!raw) return null;
   // 再跟一次：raw_url -> CDN 签名直链（客户端少一跳，兼容只跟一次重定向的播放器）
   try {
-    const hop = await fetch(raw, { redirect: "manual", signal: AbortSignal.timeout(20000) });
+    const hop = await fetch(raw, { redirect: "manual", signal: AbortSignal.timeout(20000), headers: ua ? { "User-Agent": ua } : {} });
     const loc = hop.headers.get("Location");
     if (loc) return new URL(loc, raw).toString();
   } catch { /* 跟随失败就用 raw_url */ }
@@ -607,14 +629,37 @@ export async function embyStream(request: Request, env: Env, id: string): Promis
   }
   if (!url) return new Response("no url", { status: 404 });
 
-  // openlist /d/ 链接：直接 302 给客户端，由 openlist 按「客户端自己的 IP/UA」生成临时直链。
-  // 绝不能在 Worker 侧预解析成签名直链——115 等网盘绑定请求方 IP，
-  // 用 Worker 出口 IP 换来的签名客户端拿到会被拒（播放失败）。
+  // openlist /d/ 链接：302 给客户端。
+  // 走缓存：首次解析后把最终 CDN 直链按 (条目/客户端IP/UA) 缓存 5 分钟，
+  // 拖进度条时命中缓存即可秒回，不必每次让 openlist 重新生成签名链。
   if (isOpenlistDirectUrl(url, env)) {
-    return new Response(null, {
-      status: 302,
-      headers: { Location: url, "Cache-Control": "no-store" },
-    });
+    const ua = request.headers.get("User-Agent") || "";
+    const clientIp = request.headers.get("CF-Connecting-IP") || "";
+    const cacheKey = `https://play-cache.internal/${row.id}?ip=${encodeURIComponent(clientIp)}&ua=${encodeURIComponent(ua.slice(0, 48))}`;
+    const cache = (globalThis as any).caches?.default;
+    if (cache) {
+      try {
+        const hit = await cache.match(cacheKey);
+        if (hit) {
+          const resolved = await hit.text();
+          if (resolved) {
+            return new Response(null, { status: 302, headers: { Location: resolved, "Cache-Control": "private, max-age=300" } });
+          }
+        }
+      } catch { /* 缓存不可用则继续解析 */ }
+    }
+    // 先用客户端 UA 让 openlist 生成签名链（UA 会影响 115 取链结果）
+    const resolved = await resolveOpenlistDirect(url, env, ua);
+    if (resolved) {
+      if (cache) {
+        try {
+          await cache.put(cacheKey, new Response(resolved, { headers: { "Cache-Control": "max-age=300" } }));
+        } catch { /* ignore */ }
+      }
+      return new Response(null, { status: 302, headers: { Location: resolved, "Cache-Control": "private, max-age=300" } });
+    }
+    // 解析失败：退回 /d/ 让客户端自己跟随（首次播放保底可用）
+    return new Response(null, { status: 302, headers: { Location: url, "Cache-Control": "no-store" } });
   }
 
   // 其它链接：跟随一次跳转拿真实直链；视频流不经过 Worker

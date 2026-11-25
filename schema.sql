@@ -58,6 +58,13 @@ CREATE TABLE IF NOT EXISTS items (
   episode_number INTEGER,
   parent_id INTEGER,
   updated_at INTEGER NOT NULL DEFAULT 0,
+  logo_path TEXT, thumb_path TEXT, banner_path TEXT,
+  rating REAL DEFAULT 0, mpaa TEXT, directors TEXT, actors TEXT, num TEXT,
+  premiered TEXT, tagline TEXT, studios TEXT, tmdb_id TEXT, imdb_id TEXT,
+  series TEXT, label TEXT, set_name TEXT, strm_content TEXT, stills TEXT, parts TEXT,
+  original_title TEXT, sort_title TEXT, country TEXT, language TEXT, writers TEXT,
+  trailer TEXT, releasedate TEXT, media_streams TEXT, date_created INTEGER DEFAULT 0,
+  primary_image_aspect_ratio REAL DEFAULT 0, original_language TEXT,
   UNIQUE(library_id, strm_path)
 );
 

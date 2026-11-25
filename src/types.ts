@@ -45,6 +45,37 @@ export interface ItemRow {
   season_number: number | null;
   episode_number: number | null;
   parent_id: number | null;
+  // 对齐 rust-em 的扩展字段（D1 已迁移）
+  logo_path?: string | null;
+  thumb_path?: string | null;
+  banner_path?: string | null;
+  rating?: number | null;
+  mpaa?: string | null;
+  directors?: string | null;
+  actors?: string | null;
+  num?: string | null;
+  premiered?: string | null;
+  tagline?: string | null;
+  studios?: string | null;
+  tmdb_id?: string | null;
+  imdb_id?: string | null;
+  series?: string | null;
+  label?: string | null;
+  set_name?: string | null;
+  strm_content?: string | null;
+  stills?: string | null;
+  parts?: string | null;
+  original_title?: string | null;
+  sort_title?: string | null;
+  country?: string | null;
+  language?: string | null;
+  writers?: string | null;
+  trailer?: string | null;
+  releasedate?: string | null;
+  media_streams?: string | null;
+  date_created?: number | null;
+  primary_image_aspect_ratio?: number | null;
+  original_language?: string | null;
 }
 
 export interface SessionRow {
