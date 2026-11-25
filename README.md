@@ -18,7 +18,7 @@ Cloudflare Worker (rust-em-cf)
   ├─ Emby API (/emby/* 及根路径兼容)
   ├─ Web API (/api/*) + 静态页面
   ├─ D1      媒体库 / 条目 / Token / 会话
-  └─ ASSETS  public/media 下的图片、strm 静态托管
+  └─ GH raw  用 GH_TOKEN 读仓库里的图片/strm，代理给客户端（私有仓库）
         │
         ▼
      strm 里的网盘直链（客户端播放，视频不经过 Worker）
@@ -54,7 +54,7 @@ libraries:
 - 触发：`public/media/**` 或配置有 push；每天 UTC 02:17/14:17 定时；手动 Run workflow。
 - 增量：默认按文件 `mtime` 跳过未变化的 `.strm`；`--full` 全量重扫。
 - 逻辑与原版一致：NFO 解析（标题/简介/年份/类型/标签/时长）、同目录图片匹配、剧集 `SxxExx`/Season 目录识别、Series/Season/Episode 三级入库、稳定 ID。
-- 图片路径存为 `/media/...`，由 ASSETS 直接托管，Worker 只做转发，无需 R2。
+- 图片路径存为仓库相对路径 `public/media/...`，Worker 用 `GH_TOKEN` 从 GitHub raw 读取后代理给客户端（不进 Worker bundle，不占 CF 存储）。raw 响应在边缘缓存 24h。
 
 ## 播放
 
@@ -80,11 +80,16 @@ npx wrangler d1 execute rust-em-cf-db --remote --file=./schema.sql
 
 ```
 CF_D1_DATABASE_ID     61b19046-ff85-4f11-9b8e-ed6ff5e46540
-CLOUDFLARE_API_TOKEN  <有 D1 Edit 权限的 token>
+CLOUDFLARE_API_TOKEN  <有 D1 Edit + Workers Scripts Edit 权限的 token>
 CLOUDFLARE_ACCOUNT_ID <account id>
 ```
 
-Worker 管理员密码（本地/CI）：`npx wrangler secret put ADMIN_PASSWORD`。
+Worker 的 Secret（`wrangler secret put`，不进 GitHub Actions）：
+```
+ADMIN_PASSWORD  <登录密码>
+GH_TOKEN        <能读本私有仓库的 GitHub token；Worker 用它代理图片>
+```
+可选环境变量 `MEDIA_REPO`（默认 `icezxf/rust-em-cf`）、`MEDIA_BRANCH`（默认 `main`）。
 
 ### 3. 部署 Worker
 

@@ -4,6 +4,9 @@ export interface Env {
   ALIST_URL?: string;
   ALIST_TOKEN?: string;
   ADMIN_PASSWORD?: string;
+  GH_TOKEN?: string;
+  MEDIA_REPO?: string;
+  MEDIA_BRANCH?: string;
 }
 
 export interface UserRow {

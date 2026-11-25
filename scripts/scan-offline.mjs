@@ -89,10 +89,10 @@ function d1Query(sql) {
 }
 
 /* ---------- 路径辅助 ---------- */
-// public/media/... -> /media/...（ASSETS 绑定根目录是 public/）
+// 绝对路径 -> 仓库相对路径 public/media/...（Worker 据此拼 GitHub raw URL 代理图片）
 const webPath = (abs) => {
-  const rel = path.relative(path.join(ROOT, 'public'), abs).split(path.sep).join('/');
-  return '/' + rel.replace(/^\/+/, '');
+  const rel = path.relative(ROOT, abs).split(path.sep).join('/');
+  return rel.replace(/^\/+/, '');
 };
 const join = (dir, name) => path.join(dir, name);
 const cleanTitle = (n) => n.replace(/\.strm$/i, '').replace(/[._]+/g, ' ').trim();

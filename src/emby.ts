@@ -20,6 +20,25 @@ const PNG = Uint8Array.from([
   0x42, 0x60, 0x82,
 ]);
 
+/** 从 GitHub raw 读取仓库媒体文件（私有仓库需带 GH_TOKEN）。repoPath 形如 public/media/xxx.jpg */
+async function githubRaw(repoPath: string, env: Env): Promise<Response | null> {
+  const token = env.GH_TOKEN;
+  if (!token) return null;
+  const repo = env.MEDIA_REPO || "icezxf/rust-em-cf";
+  const branch = env.MEDIA_BRANCH || "main";
+  const clean = repoPath.replace(/^\/+/, "").split("/").map(encodeURIComponent).join("/");
+  const url = `https://raw.githubusercontent.com/${repo}/${branch}/${clean}`;
+  try {
+    const res = await fetch(url, {
+      headers: { Authorization: `Bearer ${token}`, "User-Agent": "rust-em-cf" },
+      cf: { cacheTtl: 86400, cacheEverything: true } as Record<string, unknown>,
+    } as RequestInit);
+    return res.ok ? res : null;
+  } catch {
+    return null;
+  }
+}
+
 function itemType(type: string): string {
   return type;
 }
@@ -289,13 +308,12 @@ export async function embyImage(env: Env, id: string, type: string): Promise<Res
           });
         }
       } else {
-        // 本地静态图片：/media/... 由 ASSETS 绑定（public/ 根目录）托管，直接转发
-        const assetPath = path.startsWith('/') ? path.slice(1) : path;
-        const response = await env.ASSETS.fetch(new Request(new URL(`/${assetPath}`, "https://assets.local").toString()));
-        if (response.ok) {
+        // 图片留在 GitHub 仓库，Worker 用 GH_TOKEN 从 raw 代理读取
+        const response = await githubRaw(path, env);
+        if (response) {
           const type = response.headers.get("Content-Type") || (/\.png$/i.test(path) ? "image/png" : "image/jpeg");
           return new Response(response.body, {
-            headers: { "Content-Type": type, "Cache-Control": "public, max-age=3600" },
+            headers: { "Content-Type": type, "Cache-Control": "public, max-age=86400" },
           });
         }
       }
@@ -370,12 +388,12 @@ export async function embyStream(request: Request, env: Env, id: string): Promis
   const row = await env.DB.prepare("SELECT * FROM items WHERE id = ?1").bind(Number(id)).first<ItemRow>();
   if (!row) return new Response("not found", { status: 404 });
   let url = (row.strm_url || "").replace(/&amp;/g, "&");
-  if (!url && row.strm_path && /^\/media\//i.test(row.strm_path)) {
-    // 兜底：D1 没存到直链时，从 ASSETS 读取仓库里的 .strm 文本
+  if (!url && row.strm_path && /^public\/media\//i.test(row.strm_path)) {
+    // 兜底：D1 没存到直链时，从 GitHub raw 读取仓库里的 .strm 文本
     try {
-      const res = await env.ASSETS.fetch(new Request(new URL(row.strm_path, "https://assets.local").toString()));
-      if (res.ok) {
-        const content = await res.text();
+      const raw = await githubRaw(row.strm_path, env);
+      if (raw) {
+        const content = await raw.text();
         url = content.split(/\r?\n/).map((s) => s.trim()).find((s) => /^https?:\/\//i.test(s)) || "";
       }
     } catch { /* ignore */ }
