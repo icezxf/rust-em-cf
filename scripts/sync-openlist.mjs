@@ -15,7 +15,7 @@ const MEDIA_ROOT = path.join(ROOT, 'public/media');
 const CFG_PATH = path.join(ROOT, 'config/openlist.yml');
 const STATE_FILE = path.join(ROOT, '.sync-state.json');
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'; // QMS 用固定 UA 取 115 直链
-const CONCURRENCY = 5;                 // 并发下载数（QMS worker pool 思路）
+const CONCURRENCY = 10;                 // 并发下载数（QMS worker pool 思路）
 const PAGE_SIZE = 500;                 // 一次尽量多列（openlist clamp 到 500）
 
 function unquote(s) { return String(s || '').trim().replace(/^['"]|['"]$/, ''); }
@@ -102,7 +102,7 @@ async function fetchToLocal(pathOrThumb, localPath, isImage) {
     if (url.startsWith('/')) url = `${BASE}${url}`;
     headers.Authorization = TOKEN;
   }
-  const res = await fetch(url, { headers, signal: AbortSignal.timeout(20000) });
+  const res = await fetch(url, { headers, signal: AbortSignal.timeout(12000) });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const buf = Buffer.from(await res.arrayBuffer());
   fs.mkdirSync(path.dirname(localPath), { recursive: true });
@@ -213,17 +213,25 @@ function queueMetaFromLocal() {
 
 /** 补下载 nfo/mediainfo（每个真实目录只 list 一次） */
 async function fetchMeta() {
-  for (const m of pendingMeta) {
-    try {
-      const d = await api('/api/fs/list', { path: m.realDir, password: '', page: 1, per_page: 200, refresh: false });
-      for (const e of (d.content || [])) {
-        if (e.is_dir || !/\.(nfo|json)$/i.test(e.name)) continue;
-        const localPath = path.join(m.localDir, e.name);
-        if (fs.existsSync(localPath)) continue;
-        enqueue({ label: e.name, run: () => fetchToLocal(`${m.realDir}/${e.name}`, localPath, false) });
-      }
-    } catch (e) { console.warn(`  真实目录元数据失败 ${m.realDir}: ${e.message}`); }
+  // 并发列真实目录（QMS worker pool），只下扫描器需要的 .nfo（跳过 mediainfo.json，砍掉一半请求）
+  let cursor = 0;
+  async function listWorker() {
+    for (;;) {
+      const i = cursor++;
+      if (i >= pendingMeta.length) return;
+      const m = pendingMeta[i];
+      try {
+        const d = await api('/api/fs/list', { path: m.realDir, password: '', page: 1, per_page: 200, refresh: false });
+        for (const e of (d.content || [])) {
+          if (e.is_dir || !/\.nfo$/i.test(e.name)) continue;
+          const localPath = path.join(m.localDir, e.name);
+          if (fs.existsSync(localPath)) continue;
+          enqueue({ label: e.name, run: () => fetchToLocal(`${m.realDir}/${e.name}`, localPath, false) });
+        }
+      } catch (e) { console.warn(`  真实目录元数据失败 ${m.realDir}: ${e.message}`); }
+    }
   }
+  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, pendingMeta.length || 1) }, () => listWorker()));
   await runWorkers();
 }
 
