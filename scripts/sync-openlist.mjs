@@ -71,6 +71,7 @@ async function login() {
   const res = await fetch(`${BASE}/api/auth/login`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ username: USER, password: PASS }),
+    signal: AbortSignal.timeout(20000),
   });
   const p = await res.json();
   if (p.code !== 200 || !p.data?.token) throw new Error(`openlist 登录失败: ${p.message || p.code}`);
@@ -84,6 +85,7 @@ async function api(endpoint, body) {
       method: 'POST',
       headers: { Authorization: TOKEN, 'Content-Type': 'application/json', 'User-Agent': 'rust-em-cf-sync/0.1' },
       body: JSON.stringify(body),
+      signal: AbortSignal.timeout(15000),
     });
     if (res.status === 429 || res.status >= 500) { await sleep(1000 * (attempt + 1) ** 2); continue; }
     const payload = await res.json();
