@@ -118,13 +118,19 @@ function decodeXml(v) {
 }
 function parseNfo(xml) {
   if (!xml) return {};
+  // 先剥离 CDATA 包裹，再处理普通标签；否则 <[^>]+> 会把 CDATA 整段吞掉
+  const clean = (v) => {
+    let s = v.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1'); // 保留 CDATA 内文本
+    s = s.replace(/<[^>]+>/g, '');                          // 去掉内部 HTML 标签
+    return decodeXml(s);
+  };
   const one = (tag) => {
     const m = xml.match(new RegExp(`<${tag}[^>]*>([\\s\\S]*?)</${tag}>`, 'i'));
-    return m ? decodeXml(m[1].replace(/<[^>]+>/g, '')) : '';
+    return m ? clean(m[1]) : '';
   };
   const many = (tag) => {
     const out = []; const re = new RegExp(`<${tag}[^>]*>([\\s\\S]*?)</${tag}>`, 'gi');
-    for (const m of xml.matchAll(re)) { const v = decodeXml(m[1].replace(/<[^>]+>/g, '')); if (v) out.push(v); }
+    for (const m of xml.matchAll(re)) { const v = clean(m[1]); if (v) out.push(v); }
     return out;
   };
   const secs = Number(one('durationinseconds'));
