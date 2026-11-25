@@ -146,10 +146,7 @@ async function handleEmby(request: Request, env: Env, segments: string[]): Promi
   if (path.startsWith("/Users/") && segments.length === 4 && segments[2] === "Items") {
     return embyItemDetail(env, segments[3], tokenFromRequest(request) || "", new URL(request.url).origin);
   }
-  // /Users/{uid}/Items/ 空 id：返回空详情，避免客户端误当有效项
-  if (path.startsWith("/Users/") && segments.length === 3 && segments[2] === "Items") {
-    return json({ error: "not found" }, 404);
-  }
+  // /Users/{uid}/Items -> 列表（含客户端带空 id 的请求，不能返回 404）
   if (path.startsWith("/Users/") && segments.length >= 3 && segments[2] === "Items") {
     return embyItems(env, new URL(request.url), user);
   }

@@ -238,6 +238,8 @@ async function scanLibrary(lib, existing) {
       for (const b of [base, titleBase].filter(Boolean)) {
         const l = b.toLowerCase();
         [`${l}-${kind}`, `${l}.${kind}`, `${l}_${kind}`].forEach((c) => candidates.add(c));
+        // 剧集常见命名：与 strm 完全同名（如 "剧名 - S01E01 - 第 1 集.jpg"）当作海报
+        if (kind === 'poster') candidates.add(l);
       }
       for (const img of images) {
         const stem = path.basename(img).toLowerCase().replace(/\.(jpg|jpeg|png|webp)$/i, '');
@@ -245,8 +247,12 @@ async function scanLibrary(lib, existing) {
       }
       return '';
     };
-    const genericPoster = images.find((f) => /^poster\.(jpg|jpeg|png|webp)$/i.test(path.basename(f)));
-    const genericFanart = images.find((f) => /^(fanart|backdrop)\.(jpg|jpeg|png|webp)$/i.test(path.basename(f)));
+    // 通用海报：poster.jpg / season01-poster.jpg / xxx-poster.jpg 都认
+    const genericPoster = images.find((f) => /^poster\.(jpg|jpeg|png|webp)$/i.test(path.basename(f)))
+      || images.find((f) => /^season\s*\d+[-_ ]?poster\.(jpg|jpeg|png|webp)$/i.test(path.basename(f)))
+      || images.find((f) => /[-_]poster\.(jpg|jpeg|png|webp)$/i.test(path.basename(f)));
+    const genericFanart = images.find((f) => /^(fanart|backdrop)\.(jpg|jpeg|png|webp)$/i.test(path.basename(f)))
+      || images.find((f) => /^(fanart|backdrop)[-_].*\.(jpg|jpeg|png|webp)$/i.test(path.basename(f)));
     const defaultPoster = genericPoster ? webPath(genericPoster) : '';
     const defaultFanart = genericFanart ? webPath(genericFanart) : '';
 
