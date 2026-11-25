@@ -1,4 +1,3 @@
-import { Alist } from "./alist";
 import {
   authenticate,
   createSession,
@@ -290,10 +289,13 @@ export async function embyImage(env: Env, id: string, type: string): Promise<Res
           });
         }
       } else {
-        const response = await (await Alist.fromEnv(env)).readBinary(path);
+        // 本地静态图片：/media/... 由 ASSETS 绑定（public/ 根目录）托管，直接转发
+        const assetPath = path.startsWith('/') ? path.slice(1) : path;
+        const response = await env.ASSETS.fetch(new Request(new URL(`/${assetPath}`, "https://assets.local").toString()));
         if (response.ok) {
+          const type = response.headers.get("Content-Type") || (/\.png$/i.test(path) ? "image/png" : "image/jpeg");
           return new Response(response.body, {
-            headers: { "Content-Type": response.headers.get("Content-Type") || "image/jpeg", "Cache-Control": "public, max-age=3600" },
+            headers: { "Content-Type": type, "Cache-Control": "public, max-age=3600" },
           });
         }
       }
@@ -368,30 +370,19 @@ export async function embyStream(request: Request, env: Env, id: string): Promis
   const row = await env.DB.prepare("SELECT * FROM items WHERE id = ?1").bind(Number(id)).first<ItemRow>();
   if (!row) return new Response("not found", { status: 404 });
   let url = (row.strm_url || "").replace(/&amp;/g, "&");
-  if (!url && row.strm_path) {
+  if (!url && row.strm_path && /^\/media\//i.test(row.strm_path)) {
+    // 兜底：D1 没存到直链时，从 ASSETS 读取仓库里的 .strm 文本
     try {
-      const content = await (await Alist.fromEnv(env)).readText(row.strm_path);
-      url = content.split(/\r?\n/).map((s) => s.trim()).find((s) => /^https?:\/\//i.test(s)) || "";
-    } catch {
-      return new Response("strm read failed", { status: 404 });
-    }
+      const res = await env.ASSETS.fetch(new Request(new URL(row.strm_path, "https://assets.local").toString()));
+      if (res.ok) {
+        const content = await res.text();
+        url = content.split(/\r?\n/).map((s) => s.trim()).find((s) => /^https?:\/\//i.test(s)) || "";
+      }
+    } catch { /* ignore */ }
   }
   if (!url) return new Response("no url", { status: 404 });
 
-  // AList /d/ 直链：交给客户端自己访问，让 AList 为客户端 IP 生成临时直链。
-  // 服务端先解析会把 Worker 出口 IP 的 tempauth 交给客户端，SharePoint 可能拒绝。
-  try {
-    const alist = await Alist.fromEnv(env);
-    if (alist.isDirectLink(url)) {
-      return new Response(null, {
-        status: 302,
-        headers: { Location: url, "Cache-Control": "no-store" },
-      });
-    }
-  } catch {
-    // AList 未配置时继续按普通 URL 解析
-  }
-
+  // 跟随一次跳转拿真实直链；视频流不经过 Worker
   const target = await resolvePlaybackUrl(
     url,
     request.headers.get("User-Agent") || "Mozilla/5.0",

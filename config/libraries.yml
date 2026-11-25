@@ -1,9 +1,5 @@
 defaults:
-  alist_url: https://ali.icefire000.eu.org
-  page_size: 200
-  refresh: false
-  delay_ms: 400
-  jitter_ms: 200
+  # 媒体文件来自仓库 public/media/ 目录，扫描由 GitHub Actions 完成
   incremental: true
 
 libraries:
@@ -11,9 +7,9 @@ libraries:
     name: 电影
     type: movies
     paths:
-      - /strm/movies
+      - movies
   - id: 2
     name: 剧集
     type: tvshows
     paths:
-      - /strm/tvshows
+      - tvshows
