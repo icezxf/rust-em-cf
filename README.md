@@ -78,8 +78,12 @@ GitHub 仓库 Settings → Secrets and variables → Actions：
 
 ```
 ALIST_URL             https://ali.icefire000.eu.org
+# AList 凭据二选一：
+#  A) 用户名+密码（推荐，脚本自动登录并在 token 过期时重登）
 ALIST_USER            <alist 用户名>
 ALIST_PASSWORD        <alist 密码>
+#  B) 现成 token（过期需手动更新；与 A 至少给一组）
+ALIST_TOKEN           <alist token>
 CF_D1_DATABASE_ID     61b19046-ff85-4f11-9b8e-ed6ff5e46540
 CLOUDFLARE_API_TOKEN  <有 D1 Edit 权限的 token>
 CLOUDFLARE_ACCOUNT_ID <account id>
