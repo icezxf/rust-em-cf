@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: '37 1,13 * * *'   # UTC，约北京 09:37 / 21:37
   workflow_dispatch:
+    inputs:
+      meta_only:
+        description: '只补 nfo/mediainfo（读本地 strm，跳过虚拟库遍历）'
+        type: boolean
+        default: false
 
 concurrency:
   group: sync-openlist
@@ -26,7 +31,12 @@ jobs:
           OPENLIST_TOKEN: ${{ secrets.OPENLIST_TOKEN }}
           OPENLIST_USER: ${{ secrets.OPENLIST_USER }}
           OPENLIST_PASSWORD: ${{ secrets.OPENLIST_PASSWORD }}
-        run: node scripts/sync-openlist.mjs
+        run: |
+          if [ "${{ github.event.inputs.meta_only }}" = "true" ]; then
+            node scripts/sync-openlist.mjs --meta-only
+          else
+            node scripts/sync-openlist.mjs
+          fi
       - name: Commit and push strm changes
         run: |
           git config user.name "github-actions[bot]"

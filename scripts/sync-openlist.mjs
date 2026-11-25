@@ -162,25 +162,37 @@ async function scanDir(alistDir, localDir, stateKey) {
           const content = fs.readFileSync(localPath, 'utf8');
           state[key] = mtime;
           const realDir = realDirFromStrm(content);
-          if (realDir && !seenReal.has(realDir)) {
-            seenReal.add(realDir);
-            pendingMeta.push({ realDir, localDir: path.dirname(localPath) });
-          }
+          addMetaDirs(realDir, path.dirname(localPath));
           return;
         }
         const content = await fetchToLocal(alistPath, localPath, false);
         state[key] = mtime;
-        const realDir = realDirFromStrm(content);
-        if (realDir && !seenReal.has(realDir)) {
-          seenReal.add(realDir);
-          pendingMeta.push({ realDir, localDir: path.dirname(localPath) });
-        }
+        addMetaDirs(realDirFromStrm(content), path.dirname(localPath));
       }});
     }
   }
 }
 const pendingMeta = [];
 const seenReal = new Set();
+
+/** 把 strm 的真实目录 + （剧集时）上级剧集目录排入待补元数据；本地目录一一对应 */
+function addMetaDirs(realDir, localDir) {
+  if (!realDir) return;
+  if (!seenReal.has(realDir)) {
+    seenReal.add(realDir);
+    pendingMeta.push({ realDir, localDir });
+  }
+  // 剧集：单集在 Season 目录，tvshow.nfo/season 海报在上级剧集目录
+  const base = path.posix.basename(realDir);
+  if (/^(season|s)\s*\d+$/i.test(base)) {
+    const realParent = path.posix.dirname(realDir);
+    const localParent = path.dirname(localDir);
+    if (realParent && realParent !== realDir && !seenReal.has(realParent)) {
+      seenReal.add(realParent);
+      pendingMeta.push({ realDir: realParent, localDir: localParent });
+    }
+  }
+}
 
 /** 遍历本地 strm 解析真实路径，排入 nfo/mediainfo 补下载任务 */
 function queueMetaFromLocal() {
@@ -192,11 +204,7 @@ function queueMetaFromLocal() {
       if (!/\.strm$/i.test(e.name)) continue;
       try {
         const content = fs.readFileSync(p, 'utf8');
-        const realDir = realDirFromStrm(content);
-        if (realDir && !seenReal.has(realDir)) {
-          seenReal.add(realDir);
-          pendingMeta.push({ realDir, localDir: path.dirname(p) });
-        }
+        addMetaDirs(realDirFromStrm(content), path.dirname(p));
       } catch { /* ignore */ }
     }
   };
