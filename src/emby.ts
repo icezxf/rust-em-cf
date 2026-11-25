@@ -467,6 +467,54 @@ export async function embyDownload(request: Request, env: Env, id: string): Prom
   return new Response(null, { status: 302, headers: { Location: url, "Cache-Control": "no-store" } });
 }
 
+/** 判断是否为 openlist 的 /d/ 播放链接 */
+function isOpenlistDirectUrl(url: string, env: Env): boolean {
+  try {
+    const u = new URL(url);
+    if (u.pathname.startsWith("/d/")) return true;
+    const ol = env.OPENLIST_URL ? new URL(env.OPENLIST_URL) : null;
+    return Boolean(ol && u.host === ol.host);
+  } catch { return false; }
+}
+
+/**
+ * 把 openlist 的 /d/ 链接换成可公开访问的签名直链。
+ * /d/ 不带认证会 500；/api/fs/get 返回的 raw_url 会 302 到 CDN 签名直链，
+ * 该直链自带签名、客户端无需 openlist 登录即可播放。
+ */
+async function resolveOpenlistDirect(strmUrl: string, env: Env): Promise<string | null> {
+  const base = (env.OPENLIST_URL || "").replace(/\/+$/, "");
+  const token = env.OPENLIST_TOKEN;
+  if (!base || !token) return null;
+  let realPath = "";
+  try {
+    const u = new URL(strmUrl);
+    realPath = decodeURIComponent(u.pathname.replace(/^\/d/, ""));
+  } catch { return null; }
+  if (!realPath) return null;
+
+  try {
+    const res = await fetch(`${base}/api/fs/get`, {
+      method: "POST",
+      headers: { Authorization: token, "Content-Type": "application/json" },
+      body: JSON.stringify({ path: realPath, password: "" }),
+      signal: AbortSignal.timeout(15000),
+    });
+    const payload = await res.json() as { code: number; data?: { raw_url?: string } };
+    if (payload.code !== 200) return null;
+    let raw = payload.data?.raw_url || "";
+    if (!raw) return null;
+    if (raw.startsWith("/")) raw = `${base}${raw}`;
+    // 再跟一次：raw_url -> CDN 签名直链（客户端少一跳，兼容只跟一次重定向的播放器）
+    try {
+      const hop = await fetch(raw, { redirect: "manual", signal: AbortSignal.timeout(12000) });
+      const loc = hop.headers.get("Location");
+      if (loc) return new URL(loc, raw).toString();
+    } catch { /* 跟随失败就用 raw_url */ }
+    return raw;
+  } catch { return null; }
+}
+
 export async function embyStream(request: Request, env: Env, id: string): Promise<Response> {
   const row = await env.DB.prepare("SELECT * FROM items WHERE id = ?1").bind(Number(id)).first<ItemRow>();
   if (!row) return new Response("not found", { status: 404 });
@@ -483,22 +531,15 @@ export async function embyStream(request: Request, env: Env, id: string): Promis
   }
   if (!url) return new Response("no url", { status: 404 });
 
-  // openlist /d/ 链接：直接 302 给客户端，让 openlist 按客户端 IP 生成直链。
-  // 绝不在 Worker 侧代解析——网盘（115 等）常绑请求方 IP，用 Worker 出口 IP 换到的链客户端用不了。
-  const isOpenlistDirect = (() => {
-    try {
-      const u = new URL(url);
-      const ol = env.OPENLIST_URL ? new URL(env.OPENLIST_URL) : null;
-      if (ol && u.host === ol.host && u.pathname.startsWith("/d/")) return true;
-      // 没配域名时，只凭 /d/ 路径也做保守判断（避免误伤其它站）
-      return /\/d\//.test(u.pathname) && !env.OPENLIST_URL;
-    } catch { return false; }
-  })();
-  if (isOpenlistDirect) {
-    return new Response(null, {
-      status: 302,
-      headers: { Location: url, "Cache-Control": "no-store" },
-    });
+  // openlist /d/ 链接不带认证访问会 500，必须先调 /api/fs/get 换成签名直链再 302。
+  // 签名直链（CDN，X-Amz-Expires 约 15 分钟）可被客户端直接访问，无需 openlist 登录。
+  if (isOpenlistDirectUrl(url, env)) {
+    const direct = await resolveOpenlistDirect(url, env);
+    if (direct) {
+      return new Response(null, { status: 302, headers: { Location: direct, "Cache-Control": "no-store" } });
+    }
+    // 解析失败：退回原始链接（至少比 500 强，部分部署 allow list 后可用）
+    return new Response(null, { status: 302, headers: { Location: url, "Cache-Control": "no-store" } });
   }
 
   // 其它链接：跟随一次跳转拿真实直链；视频流不经过 Worker

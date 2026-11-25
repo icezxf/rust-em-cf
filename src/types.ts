@@ -8,6 +8,7 @@ export interface Env {
   MEDIA_REPO?: string;
   MEDIA_BRANCH?: string;
   OPENLIST_URL?: string;
+  OPENLIST_TOKEN?: string;
 }
 
 export interface UserRow {

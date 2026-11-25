@@ -157,6 +157,14 @@ async function handleEmby(request: Request, env: Env, segments: string[]): Promi
   if (segments[0] === "Items" && segments.length === 4 && segments[2] === "Images") {
     return embyImage(env, segments[1], segments[3]);
   }
+  // 带索引的图片：/Items/{id}/Images/{type}/{index}（详情页剧照会这样请求）
+  if (segments[0] === "Items" && segments.length === 5 && segments[2] === "Images") {
+    return embyImage(env, segments[1], segments[3]);
+  }
+  // 人物/用户图片也走同一套兜底
+  if ((segments[0] === "Users" || segments[0] === "Persons") && segments.length >= 4 && segments[2] === "Images") {
+    return embyImage(env, segments[1], segments[3]);
+  }
   if (segments[0] === "Items" && segments.length === 3 && segments[2] === "PlaybackInfo") {
     const token = tokenFromRequest(request) || "";
     return embyPlaybackInfo(env, segments[1], token, new URL(request.url).origin);
