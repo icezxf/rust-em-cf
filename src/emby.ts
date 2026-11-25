@@ -564,26 +564,31 @@ async function resolveOpenlistDirect(strmUrl: string, env: Env): Promise<string 
   } catch { return null; }
   if (!realPath) return null;
 
-  try {
-    const res = await fetch(`${base}/api/fs/get`, {
-      method: "POST",
-      headers: { Authorization: token, "Content-Type": "application/json" },
-      body: JSON.stringify({ path: realPath, password: "" }),
-      signal: AbortSignal.timeout(15000),
-    });
-    const payload = await res.json() as { code: number; data?: { raw_url?: string } };
-    if (payload.code !== 200) return null;
-    let raw = payload.data?.raw_url || "";
-    if (!raw) return null;
-    if (raw.startsWith("/")) raw = `${base}${raw}`;
-    // 再跟一次：raw_url -> CDN 签名直链（客户端少一跳，兼容只跟一次重定向的播放器）
+  // fs/get 最多试 2 次：CF → openlist（境内）偶发慢，单次超时就误退回 500 链接
+  let raw = "";
+  for (let attempt = 0; attempt < 2 && !raw; attempt++) {
     try {
-      const hop = await fetch(raw, { redirect: "manual", signal: AbortSignal.timeout(12000) });
-      const loc = hop.headers.get("Location");
-      if (loc) return new URL(loc, raw).toString();
-    } catch { /* 跟随失败就用 raw_url */ }
-    return raw;
-  } catch { return null; }
+      const res = await fetch(`${base}/api/fs/get`, {
+        method: "POST",
+        headers: { Authorization: token, "Content-Type": "application/json" },
+        body: JSON.stringify({ path: realPath, password: "" }),
+        signal: AbortSignal.timeout(25000),
+      });
+      const payload = await res.json() as { code: number; data?: { raw_url?: string } };
+      if (payload.code === 200) {
+        raw = payload.data?.raw_url || "";
+        if (raw.startsWith("/")) raw = `${base}${raw}`;
+      }
+    } catch { /* 重试 */ }
+  }
+  if (!raw) return null;
+  // 再跟一次：raw_url -> CDN 签名直链（客户端少一跳，兼容只跟一次重定向的播放器）
+  try {
+    const hop = await fetch(raw, { redirect: "manual", signal: AbortSignal.timeout(20000) });
+    const loc = hop.headers.get("Location");
+    if (loc) return new URL(loc, raw).toString();
+  } catch { /* 跟随失败就用 raw_url */ }
+  return raw;
 }
 
 export async function embyStream(request: Request, env: Env, id: string): Promise<Response> {
