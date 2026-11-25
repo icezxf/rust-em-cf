@@ -1,8 +1,17 @@
 # openlist -> 仓库 public/media/ 的同步规则
-# alist_path: openlist 里的目录路径
+# alist_path: openlist 上 strm 库的根目录（已生成好 strm/nfo/jpg）
 # local_dir:  写到 public/media/ 下的子目录（与 config/libraries.yml 的 paths 对应）
 rules:
-  - alist_path: /电影
+  - alist_path: /strm/电影
     local_dir: movies
-  - alist_path: /剧集
+  - alist_path: /strm/电视剧
     local_dir: tvshows
+
+# 需要同步的文件扩展名
+ext:
+  - .strm
+  - .nfo
+  - .jpg
+  - .jpeg
+  - .png
+  - .webp
