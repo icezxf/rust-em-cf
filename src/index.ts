@@ -60,7 +60,7 @@ function publicInfo(): Response {
   });
 }
 
-async function handleEmby(request: Request, env: Env, segments: string[]): Promise<Response> {
+async function handleEmby(request: Request, env: Env, segments: string[], ctx?: ExecutionContext): Promise<Response> {
   const method = request.method;
   const path = `/${segments.join("/")}`;
 
@@ -197,7 +197,7 @@ async function handleEmby(request: Request, env: Env, segments: string[]): Promi
     const direct = action === "stream" || action === "original.mp4" || action === "original.strm"
       || action.startsWith("stream.") || action.startsWith("original.");
     const withSource = segments.length >= 4 && (segments[3] === "stream" || segments[3].startsWith("stream."));
-    if (direct || withSource) return embyStream(request, env, segments[1]);
+    if (direct || withSource) return embyStream(request, env, segments[1], ctx);
   }
 
   return json({ error: "not found" }, 404);
@@ -219,7 +219,7 @@ async function handleWeb(request: Request, env: Env, segments: string[]): Promis
 }
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
     const segments = url.pathname.split("/").filter(Boolean);
 
@@ -227,7 +227,7 @@ export default {
     let response: Response;
     const isEmby = segments[0] === "emby" || ["System", "Users", "Items", "Videos", "videos", "Shows", "Sessions", "Library"].includes(segments[0]);
     try {
-      response = await dispatch(request, env, segments);
+      response = await dispatch(request, env, segments, ctx);
     } catch (e) {
       if (isEmby) {
         await logRequest(env, request, 500).catch(() => {});
@@ -241,12 +241,12 @@ export default {
   },
 };
 
-async function dispatch(request: Request, env: Env, segments: string[]): Promise<Response> {
+async function dispatch(request: Request, env: Env, segments: string[], ctx?: ExecutionContext): Promise<Response> {
   const url = new URL(request.url);
     if (segments[0] === "api") return handleWeb(request, env, segments);
-    if (segments[0] === "emby") return handleEmby(request, env, segments.slice(1));
+    if (segments[0] === "emby") return handleEmby(request, env, segments.slice(1), ctx);
     if (["System", "Users", "Items", "Videos", "videos", "Shows", "Sessions", "Genres", "Tags", "Years", "Studios", "OfficialRatings", "Library", "Auth", "DisplayPreferences", "ScheduledTasks"].includes(segments[0])) {
-      return handleEmby(request, env, segments);
+      return handleEmby(request, env, segments, ctx);
     }
     return env.ASSETS.fetch(request);
 }

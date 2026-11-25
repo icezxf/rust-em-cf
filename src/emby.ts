@@ -686,7 +686,7 @@ async function resolveOpenlistDirect(strmUrl: string, env: Env, ua = ""): Promis
   return raw;
 }
 
-export async function embyStream(request: Request, env: Env, id: string): Promise<Response> {
+export async function embyStream(request: Request, env: Env, id: string, ctx?: ExecutionContext): Promise<Response> {
   const row = await env.DB.prepare("SELECT * FROM items WHERE id = ?1").bind(Number(id)).first<ItemRow>();
   if (!row) return new Response("not found", { status: 404 });
   let url = (row.strm_url || "").replace(/&amp;/g, "&");
@@ -721,17 +721,18 @@ export async function embyStream(request: Request, env: Env, id: string): Promis
         }
       } catch { /* 缓存不可用则继续解析 */ }
     }
-    // 先用客户端 UA 让 openlist 生成签名链（UA 会影响 115 取链结果）
-    const resolved = await resolveOpenlistDirect(url, env, ua);
-    if (resolved) {
-      if (cache) {
+    // 未命中：立刻 302 到 /d/（秒开，由 openlist 按客户端 IP 生成链），
+    // 同时后台预热缓存，后续拖进度条直接命中 CDN 直链，不必再等 openlist 解析。
+    if (cache && ctx) {
+      ctx.waitUntil((async () => {
         try {
-          await cache.put(cacheKey, new Response(resolved, { headers: { "Cache-Control": "max-age=300" } }));
+          const resolved = await resolveOpenlistDirect(url, env, ua);
+          if (resolved) {
+            await cache.put(cacheKey, new Response(resolved, { headers: { "Cache-Control": "max-age=300" } }));
+          }
         } catch { /* ignore */ }
-      }
-      return new Response(null, { status: 302, headers: { Location: resolved, "Cache-Control": "private, max-age=300" } });
+      })());
     }
-    // 解析失败：退回 /d/ 让客户端自己跟随（首次播放保底可用）
     return new Response(null, { status: 302, headers: { Location: url, "Cache-Control": "no-store" } });
   }
 
