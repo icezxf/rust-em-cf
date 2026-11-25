@@ -13,8 +13,12 @@ import {
   embySeasons,
   embySessions,
   embyStream,
+  embyDownload,
   embyUser,
   embyViews,
+  filterFacet,
+  searchHints,
+  emptyResult,
   requireUser,
 } from "./emby";
 import type { Env } from "./types";
@@ -77,10 +81,35 @@ async function handleEmby(request: Request, env: Env, segments: string[]): Promi
   if (path === "/Sessions/Playing/Stopped" && method === "POST") return embyPlaying(request, env, user, true);
 
   if (path === "/Items/Filters" || path === "/Items/Filters2") return embyFilters(env, new URL(request.url));
-  if (path === "/Genres" || path === "/Tags" || path === "/Studios" || path === "/OfficialRatings") {
-    return json({ Items: [], TotalRecordCount: 0 });
+  // 筛选维度：从 D1 真实数据生成（对齐 rust-em）
+  if (path === "/Genres") return filterFacet(env, "genres", "genre", new URL(request.url));
+  if (path === "/Tags") return filterFacet(env, "tags", "tag", new URL(request.url));
+  if (path === "/Years") return filterFacet(env, "year", "year", new URL(request.url));
+  // 该库无 studios/mpaa 列，返回空数组兜底（客户端可接受）
+  if (path === "/Studios" || path === "/OfficialRatings") return emptyResult();
+  if (path === "/Search/Hints") return searchHints(env, new URL(request.url));
+  if (path === "/Items/Counts") return json({ Movies: 0, Series: 0, Episodes: 0, Items: 0 });
+  if (path === "/Branding/Configuration") return json({ LoginDisclaimer: "", CustomCss: "", SplashscreenEnabled: false });
+  if (path === "/System/Configuration") {
+    return json({
+      EnableCaseSensitiveItemIds: false,
+      DisableLiveTvChannelUserDataName: false,
+      MetadataPath: "",
+      MetadataNetworkPath: "",
+      PreferredMetadataLanguage: "zh-CN",
+      PreferredMetadataCountryCode: "CN",
+      ServerName: "rust-em-cf",
+      SortRemoveWords: [],
+      IsStartupWizardCompleted: true,
+      DisplaySpecialsWithinSeasons: true,
+      EnableFolderView: true,
+      EnableGroupingMoviesIntoCollections: false,
+      EnableGroupingShowsIntoCollections: false,
+    });
   }
-  if (path === "/Years") return json({ Items: [], TotalRecordCount: 0 });
+  if (path === "/System/ActivityLog/Entries") return json({ Items: [], TotalRecordCount: 0 });
+  if (path === "/Library/MediaFolders") return json({ Items: [], TotalRecordCount: 0 });
+  if (path === "/ScheduledTasks/Running/RefreshLibrary") return json([]);
   if (path === "/Library/VirtualFolders") {
     const rows = await env.DB.prepare("SELECT * FROM libraries ORDER BY id").all();
     return json(rows.results.map((row: any) => ({
@@ -100,8 +129,18 @@ async function handleEmby(request: Request, env: Env, segments: string[]): Promi
     return embyLatest(env, new URL(request.url));
   }
   if (path.startsWith("/Users/") && path.endsWith("/Items/Resume")) {
-    return json({ Items: [], TotalRecordCount: 0 });
+    return emptyResult();
   }
+  if (path.startsWith("/Users/") && path.endsWith("/Items/NextUp")) {
+    return emptyResult();
+  }
+  if (path.startsWith("/Users/") && path.endsWith("/Items/Root")) {
+    return emptyResult();
+  }
+  if (path.startsWith("/Users/") && (path.endsWith("/Suggestions") || path.endsWith("/Items/Suggestions"))) {
+    return emptyResult();
+  }
+  if (path === "/Shows/NextUp") return emptyResult();
   if (path.startsWith("/Users/") && segments.length === 2) return embyUser(env, segments[1]);
   // /Users/{uid}/Items/{itemId} 详情（必须排在列表之前）
   if (path.startsWith("/Users/") && segments.length === 4 && segments[2] === "Items") {
@@ -125,7 +164,18 @@ async function handleEmby(request: Request, env: Env, segments: string[]): Promi
     const token = tokenFromRequest(request) || "";
     return embyPlaybackInfo(env, segments[1], token, new URL(request.url).origin);
   }
+  if (segments[0] === "Items" && segments.length === 3 && segments[2] === "Download") return embyDownload(request, env, segments[1]);
+  if (segments[0] === "Persons") return emptyResult();
+  if (segments[0] === "Studios" && segments.length >= 2) return emptyResult();
+  if (segments[0] === "api" && segments[1] === "danmu") return emptyResult();
   if (segments[0] === "Items" && segments.length === 2) return embyItemDetail(env, segments[1], tokenFromRequest(request) || "", new URL(request.url).origin);
+  // 客户端探测型子接口：返回空，避免 404 卡住客户端
+  if (segments[0] === "Items" && segments.length >= 3) {
+    const sub = segments[2];
+    if (["Similar", "Ancestors", "ThumbnailSet", "LocalTrailers", "SpecialFeatures", "ThemeMedia", "Refresh"].includes(sub)) return emptyResult();
+  }
+  if ((segments[0] === "Shows" || segments[0] === "Movies") && segments.length >= 4 && segments[2] === "Similar") return emptyResult();
+  if (segments[0] === "Shows" && segments.length >= 4 && segments[2] === "Intros") return emptyResult();
 
   if (segments[0] === "Shows" && segments[2] === "Seasons") return embySeasons(env, segments[1]);
   if (segments[0] === "Shows" && segments[2] === "Episodes") {

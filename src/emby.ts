@@ -449,6 +449,24 @@ async function resolvePlaybackUrl(url: string, userAgent: string, referer?: stri
   return /^https?:\/\//i.test(trimmed) ? trimmed : null;
 }
 
+/** 下载：直接 302 到 strm 里的原始直链（对齐 rust-em emby_download） */
+export async function embyDownload(request: Request, env: Env, id: string): Promise<Response> {
+  const row = await env.DB.prepare("SELECT strm_url, strm_path FROM items WHERE id = ?1").bind(Number(id)).first<ItemRow>();
+  if (!row) return new Response("not found", { status: 404 });
+  let url = (row.strm_url || "").replace(/&amp;/g, "&");
+  if (!url && row.strm_path && /^public\/media\//i.test(row.strm_path)) {
+    try {
+      const raw = await githubRaw(row.strm_path, env);
+      if (raw) {
+        const text = await raw.text();
+        url = text.split(/\r?\n/).map((s) => s.trim()).find((s) => /^https?:\/\//i.test(s)) || "";
+      }
+    } catch { /* ignore */ }
+  }
+  if (!url) return new Response("no url", { status: 404 });
+  return new Response(null, { status: 302, headers: { Location: url, "Cache-Control": "no-store" } });
+}
+
 export async function embyStream(request: Request, env: Env, id: string): Promise<Response> {
   const row = await env.DB.prepare("SELECT * FROM items WHERE id = ?1").bind(Number(id)).first<ItemRow>();
   if (!row) return new Response("not found", { status: 404 });
@@ -540,19 +558,72 @@ export async function embyPlaying(request: Request, env: Env, user: UserRow, sto
   return new Response(null, { status: 204 });
 }
 
-export async function embyFilters(env: Env, url: URL): Promise<Response> {
+/** 从 items 的某个分隔字段去重生成 Emby 筛选维度（Genre/Tag/Studio/OfficialRating） */
+export async function filterFacet(env: Env, column: string, kind: string, url: URL): Promise<Response> {
   const parent = url.searchParams.get("ParentId") || "";
-  const libId = parent.startsWith("lib_") ? Number(parent.slice(4)) : null;
-  const years = libId
-    ? await env.DB.prepare("SELECT DISTINCT year FROM items WHERE library_id = ?1 AND year IS NOT NULL AND year != ''")
-        .bind(libId).all<{ year: string }>()
-    : await env.DB.prepare("SELECT DISTINCT year FROM items WHERE year IS NOT NULL AND year != ''").all<{ year: string }>();
-  return json({
-    Genres: [],
-    Tags: [],
-    OfficialRatings: [],
-    Years: years.results.map((r) => Number(r.year)).filter((n) => n > 0).sort((a, b) => b - a),
+  let sql = `SELECT ${column} AS v FROM items WHERE ${column} IS NOT NULL AND ${column} != ''`;
+  const args: unknown[] = [];
+  if (parent.startsWith("lib_")) {
+    const libId = Number(parent.slice(4));
+    if (Number.isFinite(libId)) { sql += " AND library_id = ?"; args.push(libId); }
+  }
+  const types = (url.searchParams.get("IncludeItemTypes") || "").toLowerCase();
+  const conds: string[] = [];
+  if (types.includes("movie")) conds.push("type IN ('Movie','movies')");
+  if (types.includes("series")) conds.push("type IN ('Series','tvshows')");
+  if (types.includes("episode")) conds.push("type = 'Episode'");
+  if (conds.length) sql += ` AND (${conds.join(" OR ")})`;
+  const rows = await env.DB.prepare(sql).bind(...args).all<{ v: string }>();
+  const set = new Set<string>();
+  for (const r of rows.results) for (const part of (r.v || "").split(" / ")) {
+    const t = part.trim(); if (t) set.add(t);
+  }
+  const names = [...set].sort();
+  const items = names.map((name) => ({
+    Name: name, Id: `${kind}_${name}`, ServerId: "rust-em-cf-server",
+    Type: kind.charAt(0).toUpperCase() + kind.slice(1), IsFolder: false, MediaType: "Video",
+    PrimaryImageAspectRatio: 0.6666666666666666, ImageTags: {}, BackdropImageTags: [],
+    ImageBlurHashes: {}, LocationType: "FileSystem",
+    UserData: { PlaybackPositionTicks: 0, PlayCount: 0, IsFavorite: false, Played: false, PlayedPercentage: 0, UnplayedItemCount: 1 },
+  }));
+  return json({ Items: items, TotalRecordCount: items.length });
+}
+
+export async function embyFilters(env: Env, url: URL): Promise<Response> {
+  const genres = await filterFacet(env, "genres", "genre", url);
+  const tags = await filterFacet(env, "tags", "tag", url);
+  const years = await filterFacet(env, "year", "year", url);
+  const g = (await genres.json() as { Items: unknown[] }).Items;
+  const t = (await tags.json() as { Items: unknown[] }).Items;
+  const y = (await years.json() as { Items: unknown[] }).Items;
+  return json({ Genres: g, Tags: t, OfficialRatings: [], Years: y });
+}
+
+/** 通用空结果（客户端探测型接口） */
+export function emptyResult(): Response {
+  return json({ Items: [], TotalRecordCount: 0 });
+}
+
+/** 搜索提示（对齐 rust-em emby_search_hints） */
+export async function searchHints(env: Env, url: URL): Promise<Response> {
+  const term = (url.searchParams.get("SearchTerm") || "").trim();
+  if (!term) return json({ SearchHints: [], TotalRecordCount: 0 });
+  const limit = Math.min(50, Math.max(1, Number(url.searchParams.get("Limit")) || 20));
+  const rows = await env.DB.prepare(
+    "SELECT id, title, type, year, poster FROM items WHERE title LIKE ?1 ORDER BY id DESC LIMIT ?2",
+  ).bind(`%${term}%`, limit).all<{ id: number; title: string; type: string; year: string | null; poster: string | null }>();
+  const hints = rows.results.map((r) => {
+    const type = itemType(r.type);
+    const hasPoster = Boolean(r.poster);
+    return {
+      ItemId: String(r.id), Id: String(r.id), Name: r.title, Type: type,
+      ProductionYear: Number(r.year) || 0,
+      ImageTags: hasPoster ? { Primary: `tag_${r.id}` } : {},
+      PrimaryImageTag: hasPoster ? `tag_${r.id}` : "",
+      MatchedTerm: term,
+    };
   });
+  return json({ SearchHints: hints, TotalRecordCount: hints.length });
 }
 
 export async function embyLogout(request: Request, env: Env): Promise<Response> {
