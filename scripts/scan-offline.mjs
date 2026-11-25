@@ -7,7 +7,10 @@
  *   node scripts/scan-offline.mjs --full     # 全量重扫
  *
  * 环境变量(仓库 Secrets):
- *   ALIST_URL, ALIST_USER, ALIST_PASSWORD
+ *   ALIST_URL
+ *   二选一凭据:
+ *     ALIST_USER + ALIST_PASSWORD  (推荐：脚本自动登录，token 48h 内自动续)
+ *     ALIST_TOKEN                  (直接用现成 token，过期需手动换)
  *   CF_D1_DATABASE_ID, CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID
  *
  * 配置: config/libraries.yml
@@ -57,8 +60,11 @@ const defaults = cfg.defaults;
 const ALIST_URL = (process.env.ALIST_URL || defaults.alist_url || '').replace(/\/+$/, '');
 const ALIST_USER = process.env.ALIST_USER;
 const ALIST_PASS = process.env.ALIST_PASSWORD;
-if (!ALIST_URL || !ALIST_USER || !ALIST_PASS) {
-  console.error('缺少 ALIST_URL / ALIST_USER / ALIST_PASSWORD'); process.exit(1);
+const HAS_LOGIN = Boolean(ALIST_USER && ALIST_PASS);
+const HAS_TOKEN = Boolean(process.env.ALIST_TOKEN && process.env.ALIST_TOKEN.length > 10);
+if (!ALIST_URL || (!HAS_LOGIN && !HAS_TOKEN)) {
+  console.error('缺少 AList 凭据：请设置 ALIST_USER+ALIST_PASSWORD，或 ALIST_TOKEN');
+  process.exit(1);
 }
 const DELAY = Number(defaults.delay_ms || 400);
 const JITTER = Number(defaults.jitter_ms || 200);
@@ -95,9 +101,11 @@ function d1Query(sql) {
 }
 
 /* ---------- AList ---------- */
-let TOKEN = '';
+let TOKEN = HAS_TOKEN ? process.env.ALIST_TOKEN : '';
 let apiCalls = 0;
 async function login() {
+  if (TOKEN) return;               // 已有现成 token，直接用
+  if (!HAS_LOGIN) throw new Error('ALIST_TOKEN 已失效且未提供 ALIST_USER/ALIST_PASSWORD');
   const res = await fetch(`${ALIST_URL}/api/auth/login`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ username: ALIST_USER, password: ALIST_PASS }),
@@ -108,16 +116,20 @@ async function login() {
   console.log(`AList 登录成功（token 48h 内有效）`);
 }
 async function api(endpoint, body) {
-  if (!TOKEN) await login();
-  let payload;
+  let retriedAuth = false;
   for (let attempt = 0; attempt < 3; attempt++) {
+    await login();
     const res = await fetch(`${ALIST_URL}${endpoint}`, {
       method: 'POST',
       headers: { Authorization: TOKEN, 'Content-Type': 'application/json', 'User-Agent': 'rust-em-cf-scanner/0.1' },
       body: JSON.stringify(body),
     });
     if (res.status === 429 || res.status >= 500) { await sleep(1000 * (attempt + 1) ** 2); continue; }
-    payload = await res.json();
+    const payload = await res.json();
+    // token 失效：若有账号密码则重新登录一次再试
+    if (payload.code === 401 && HAS_LOGIN && !retriedAuth) {
+      TOKEN = ''; retriedAuth = true; await login(); attempt--; continue;
+    }
     if (payload.code !== 200) throw new Error(`AList ${endpoint}: ${payload.message || payload.code}`);
     apiCalls++;
     return payload.data;
