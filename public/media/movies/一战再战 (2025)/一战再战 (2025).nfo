@@ -1,0 +1,822 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<movie>
+  <title>一战再战</title>
+  <originaltitle>一战再战 #(yzzz)</originaltitle>
+  <sorttitle>yzzz #(一战再战)</sorttitle>
+  <ratings>
+    <rating name="douban" max="10">
+      <value>8</value>
+    </rating>
+  </ratings>
+  <userrating>8</userrating>
+  <outline><![CDATA[曾经投身激进运动的鲍勃如今早已远离过去，与女儿薇拉过着与世隔绝的生活。十六年来，他始终无法摆脱对危险的警惕，而薇拉也在父亲过度保护下逐渐长大。直到某一天，鲍勃昔日的宿敌突然重新出现，薇拉随之失踪。为了找回女儿，这个早已落魄的前革命者不得不重新联系昔日伙伴，再次踏入那个他竭力逃离多年的世界，而十六年前留下的恩怨也随之重新浮出水面……]]></outline>
+  <plot><![CDATA[曾经投身激进运动的鲍勃如今早已远离过去，与女儿薇拉过着与世隔绝的生活。十六年来，他始终无法摆脱对危险的警惕，而薇拉也在父亲过度保护下逐渐长大。直到某一天，鲍勃昔日的宿敌突然重新出现，薇拉随之失踪。为了找回女儿，这个早已落魄的前革命者不得不重新联系昔日伙伴，再次踏入那个他竭力逃离多年的世界，而十六年前留下的恩怨也随之重新浮出水面……]]></plot>
+  <thumb aspect="poster">https://image.tmdb.org/t/p/original/yp36G3PQsTcFM6qOGBmUGrZdj30.jpg</thumb>
+  <thumb aspect="backdrop">https://image.tmdb.org/t/p/original/hiazLNa1UXuX35OTnMQRKOx3eTk.jpg</thumb>
+  <fanart>
+    <thumb aspect="fanart">https://image.tmdb.org/t/p/original/hiazLNa1UXuX35OTnMQRKOx3eTk.jpg</thumb>
+  </fanart>
+  <id>tt30144839</id>
+  <tmdbid>1054867</tmdbid>
+  <imdbid>tt30144839</imdbid>
+  <uniqueid type="imdb" default="true">tt30144839</uniqueid>
+  <uniqueid type="tmdb">1054867</uniqueid>
+  <genre>惊悚</genre>
+  <genre>犯罪</genre>
+  <genre>喜剧</genre>
+  <set></set>
+  <director tmdbid="4762">保罗·托马斯·安德森</director>
+  <premiered>2025-09-23</premiered>
+  <year>2025</year>
+  <fileinfo>
+    <streamdetails>
+      <audio>
+        <codec>eac3</codec>
+        <micodec>eac3</micodec>
+        <bitrate>640000</bitrate>
+        <samplingrate>48000</samplingrate>
+        <language>ger</language>
+        <channels>6</channels>
+      </audio>
+      <audio>
+        <codec>eac3</codec>
+        <micodec>eac3</micodec>
+        <bitrate>640000</bitrate>
+        <samplingrate>48000</samplingrate>
+        <language>eng</language>
+        <channels>6</channels>
+      </audio>
+      <subtitle>
+        <codec>subrip</codec>
+        <micodec>subrip</micodec>
+        <language>chi</language>
+      </subtitle>
+    </streamdetails>
+  </fileinfo>
+  <actor>
+    <name>莱昂纳多·迪卡普里奥</name>
+    <role>Bob</role>
+    <thumb>https://image.tmdb.org/t/p/original/wo2hJpn04vbtmh0B9utCFdsQhxM.jpg</thumb>
+    <tmdbid>6193</tmdbid>
+    <profile>https://www.themoviedb.org/person/6193</profile>
+  </actor>
+  <actor>
+    <name>西恩·潘</name>
+    <role>Col. Steven J. Lockjaw</role>
+    <order>1</order>
+    <thumb>https://image.tmdb.org/t/p/original/9glqNTVpFpdN1nFklKaHPUyCwR6.jpg</thumb>
+    <tmdbid>2228</tmdbid>
+    <profile>https://www.themoviedb.org/person/2228</profile>
+  </actor>
+  <actor>
+    <name>蔡斯·英菲尼迪</name>
+    <role>Willa</role>
+    <order>2</order>
+    <thumb>https://image.tmdb.org/t/p/original/2goENGgg9OCz7qjMmm0HNxV9Kjj.jpg</thumb>
+    <tmdbid>3914706</tmdbid>
+    <profile>https://www.themoviedb.org/person/3914706</profile>
+  </actor>
+  <actor>
+    <name>本尼西奥·德尔·托罗</name>
+    <role>Sensei Sergio St. Carlos</role>
+    <order>3</order>
+    <thumb>https://image.tmdb.org/t/p/original/aYomJWx0B2B8ra6Rmgt8lr0XCrw.jpg</thumb>
+    <tmdbid>1121</tmdbid>
+    <profile>https://www.themoviedb.org/person/1121</profile>
+  </actor>
+  <actor>
+    <name>雷吉娜·赫尔</name>
+    <role>Deandra</role>
+    <order>4</order>
+    <thumb>https://image.tmdb.org/t/p/original/jiFZ4xNrvUUZLBHnJu71CvdN4kj.jpg</thumb>
+    <tmdbid>35705</tmdbid>
+    <profile>https://www.themoviedb.org/person/35705</profile>
+  </actor>
+  <actor>
+    <name>缇雅娜·泰勒</name>
+    <role>Perfidia</role>
+    <order>5</order>
+    <thumb>https://image.tmdb.org/t/p/original/5b2dAuTsBejBsdm9SkWX4F7jG9w.jpg</thumb>
+    <tmdbid>964679</tmdbid>
+    <profile>https://www.themoviedb.org/person/964679</profile>
+  </actor>
+  <actor>
+    <name>伍德·哈里斯</name>
+    <role>Laredo</role>
+    <order>6</order>
+    <thumb>https://image.tmdb.org/t/p/original/v3puIl2KncqUd6amDyD1Y0crzkF.jpg</thumb>
+    <tmdbid>65829</tmdbid>
+    <profile>https://www.themoviedb.org/person/65829</profile>
+  </actor>
+  <actor>
+    <name>托尼·戈德温</name>
+    <role>Virgil Throckmorton</role>
+    <order>7</order>
+    <thumb>https://image.tmdb.org/t/p/original/A3hXimbzDtFxQ1PXNo8gG7RZeN4.jpg</thumb>
+    <tmdbid>3417</tmdbid>
+    <profile>https://www.themoviedb.org/person/3417</profile>
+  </actor>
+  <actor>
+    <name>唐纳德·沃伦 莫菲特</name>
+    <role>Bill Desmond</role>
+    <order>8</order>
+    <thumb>https://image.tmdb.org/t/p/original/7lcIxTqarAgkdLiNlc7Ad57vcP1.jpg</thumb>
+    <tmdbid>87956</tmdbid>
+    <profile>https://www.themoviedb.org/person/87956</profile>
+  </actor>
+  <actor>
+    <name>Paul Grimstad</name>
+    <role>Sommerville</role>
+    <order>9</order>
+    <thumb>https://image.tmdb.org/t/p/original/maPuaFdSLnz3br46Ar2GptK4okK.jpg</thumb>
+    <tmdbid>239580</tmdbid>
+    <profile>https://www.themoviedb.org/person/239580</profile>
+  </actor>
+  <actor>
+    <name>Dijon</name>
+    <role>Talleyrand</role>
+    <order>10</order>
+    <thumb>https://image.tmdb.org/t/p/original/pcGrPow62Sjkxn6BBZoylcLjOhd.jpg</thumb>
+    <tmdbid>5585090</tmdbid>
+    <profile>https://www.themoviedb.org/person/5585090</profile>
+  </actor>
+  <actor>
+    <name>凯文·蒂格</name>
+    <role>Roy More</role>
+    <order>11</order>
+    <thumb>https://image.tmdb.org/t/p/original/t4LMNB2Rhu9SLbr64gOW5V4sW96.jpg</thumb>
+    <tmdbid>17770</tmdbid>
+    <profile>https://www.themoviedb.org/person/17770</profile>
+  </actor>
+  <actor>
+    <name>约翰·胡热那克</name>
+    <role>Tim Smith</role>
+    <order>12</order>
+    <thumb>https://image.tmdb.org/t/p/original/wjA5d3Mcv0uqwQqKqEKbQtF7BuH.jpg</thumb>
+    <tmdbid>1188193</tmdbid>
+    <profile>https://www.themoviedb.org/person/1188193</profile>
+  </actor>
+  <actor>
+    <name>埃里克·施威格</name>
+    <role>Avanti</role>
+    <order>13</order>
+    <thumb>https://image.tmdb.org/t/p/original/z4mA3Lz5iZVqZDZom4ItBxM8eQN.jpg</thumb>
+    <tmdbid>57448</tmdbid>
+    <profile>https://www.themoviedb.org/person/57448</profile>
+  </actor>
+  <actor>
+    <name>艾普尔·格雷斯</name>
+    <role>Sister Rochelle</role>
+    <order>14</order>
+    <thumb>https://image.tmdb.org/t/p/original/nV8nnymN0ClT3xppwhlAtUnjSxa.jpg</thumb>
+    <tmdbid>10691</tmdbid>
+    <profile>https://www.themoviedb.org/person/10691</profile>
+  </actor>
+  <actor>
+    <name>Jim Downey</name>
+    <role>Sandy Irvine</role>
+    <order>15</order>
+    <thumb>https://image.tmdb.org/t/p/original/xdmT9O3ac1k2WxCPPM01w6dTKXL.jpg</thumb>
+    <tmdbid>1221159</tmdbid>
+    <profile>https://www.themoviedb.org/person/1221159</profile>
+  </actor>
+  <actor>
+    <name>阿拉娜·哈伊姆</name>
+    <role>Mae West</role>
+    <order>16</order>
+    <thumb>https://image.tmdb.org/t/p/original/uOU4uueRxH5BYhzNjzPxJOxZStJ.jpg</thumb>
+    <tmdbid>1741367</tmdbid>
+    <profile>https://www.themoviedb.org/person/1741367</profile>
+  </actor>
+  <actor>
+    <name>Shayna McHayle</name>
+    <role>Junglepussy</role>
+    <order>17</order>
+    <thumb>https://image.tmdb.org/t/p/original/548343QgpjThfYDxXEmtC0RvcH9.jpg</thumb>
+    <tmdbid>1810763</tmdbid>
+    <profile>https://www.themoviedb.org/person/1810763</profile>
+  </actor>
+  <actor>
+    <name>Brooklyn Demme</name>
+    <role>Sober Rick</role>
+    <order>18</order>
+    <thumb>https://image.tmdb.org/t/p/original/uC4BsTVhN7iSKp3RF8108KxWWMO.jpg</thumb>
+    <tmdbid>1716776</tmdbid>
+    <profile>https://www.themoviedb.org/person/1716776</profile>
+  </actor>
+  <actor>
+    <name>Sachi Diserafino</name>
+    <role>R.A. Rippey</role>
+    <order>19</order>
+    <tmdbid>5707916</tmdbid>
+    <profile>https://www.themoviedb.org/person/5707916</profile>
+  </actor>
+  <actor>
+    <name>Melissa Dueñas</name>
+    <role>Sylvia</role>
+    <order>20</order>
+    <tmdbid>5707918</tmdbid>
+    <profile>https://www.themoviedb.org/person/5707918</profile>
+  </actor>
+  <actor>
+    <name>斯塔尔勒塔·杜波利斯</name>
+    <role>Grandma Minnie</role>
+    <order>21</order>
+    <thumb>https://image.tmdb.org/t/p/original/pRa261QaUrK03ERYG26QHYCRP0n.jpg</thumb>
+    <tmdbid>44822</tmdbid>
+    <profile>https://www.themoviedb.org/person/44822</profile>
+  </actor>
+  <actor>
+    <name>Vanessa Ganter</name>
+    <role>Momma Sandrae</role>
+    <order>22</order>
+    <tmdbid>5714268</tmdbid>
+    <profile>https://www.themoviedb.org/person/5714268</profile>
+  </actor>
+  <actor>
+    <name>Otillia Gupta</name>
+    <role>Newborn Baby Charlene</role>
+    <order>23</order>
+    <tmdbid>5707921</tmdbid>
+    <profile>https://www.themoviedb.org/person/5707921</profile>
+  </actor>
+  <actor>
+    <name>Nia Leon</name>
+    <role>Baby Charlene</role>
+    <order>24</order>
+    <tmdbid>5707923</tmdbid>
+    <profile>https://www.themoviedb.org/person/5707923</profile>
+  </actor>
+  <actor>
+    <name>Peter N. Lyas III</name>
+    <role>Bank Security Guard</role>
+    <order>25</order>
+    <thumb>https://image.tmdb.org/t/p/original/dmjwZyp8ZYsSaAINcAdbOHJ8xpe.jpg</thumb>
+    <tmdbid>5707925</tmdbid>
+    <profile>https://www.themoviedb.org/person/5707925</profile>
+  </actor>
+  <actor>
+    <name>Joe Silva</name>
+    <role>Sgt. Joe</role>
+    <order>26</order>
+    <tmdbid>5707926</tmdbid>
+    <profile>https://www.themoviedb.org/person/5707926</profile>
+  </actor>
+  <actor>
+    <name>Jeffrey Massagli</name>
+    <role>Official Lockjaw Award</role>
+    <order>27</order>
+    <tmdbid>5707927</tmdbid>
+    <profile>https://www.themoviedb.org/person/5707927</profile>
+  </actor>
+  <actor>
+    <name>Nicole J. Sunseri</name>
+    <role>Witness Protection Officer</role>
+    <order>28</order>
+    <tmdbid>5707929</tmdbid>
+    <profile>https://www.themoviedb.org/person/5707929</profile>
+  </actor>
+  <actor>
+    <name>Tisha Sloan</name>
+    <role>Willa&#39;s Teacher</role>
+    <order>29</order>
+    <tmdbid>5707930</tmdbid>
+    <profile>https://www.themoviedb.org/person/5707930</profile>
+  </actor>
+  <actor>
+    <name>Alberto Garcia</name>
+    <role>Snap Crackle Pop Kid</role>
+    <order>30</order>
+    <tmdbid>5707935</tmdbid>
+    <profile>https://www.themoviedb.org/person/5707935</profile>
+  </actor>
+  <actor>
+    <name>Antonio Tadeo Garcia</name>
+    <role>Snap Crackle Pop Kid</role>
+    <order>31</order>
+    <tmdbid>5707936</tmdbid>
+    <profile>https://www.themoviedb.org/person/5707936</profile>
+  </actor>
+  <actor>
+    <name>Patricia Ridgely-Storm</name>
+    <role>Alice More</role>
+    <order>32</order>
+    <tmdbid>5560618</tmdbid>
+    <profile>https://www.themoviedb.org/person/5560618</profile>
+  </actor>
+  <actor>
+    <name>Ted McCarthy</name>
+    <role>Christmas Ted</role>
+    <order>33</order>
+    <tmdbid>4188442</tmdbid>
+    <profile>https://www.themoviedb.org/person/4188442</profile>
+  </actor>
+  <actor>
+    <name>Jeremy Boone</name>
+    <role>CAC Security</role>
+    <order>34</order>
+    <tmdbid>3416098</tmdbid>
+    <profile>https://www.themoviedb.org/person/3416098</profile>
+  </actor>
+  <actor>
+    <name>James Raterman</name>
+    <role>Danvers</role>
+    <order>35</order>
+    <tmdbid>5707950</tmdbid>
+    <profile>https://www.themoviedb.org/person/5707950</profile>
+  </actor>
+  <actor>
+    <name>Bryan Pickens</name>
+    <role>Billy Toejam</role>
+    <order>36</order>
+    <tmdbid>5707954</tmdbid>
+    <profile>https://www.themoviedb.org/person/5707954</profile>
+  </actor>
+  <actor>
+    <name>Travis Johnston</name>
+    <role>Soldier</role>
+    <order>37</order>
+    <tmdbid>5708189</tmdbid>
+    <profile>https://www.themoviedb.org/person/5708189</profile>
+  </actor>
+  <actor>
+    <name>Matthew Demildt</name>
+    <role>Soldier</role>
+    <order>38</order>
+    <tmdbid>5708190</tmdbid>
+    <profile>https://www.themoviedb.org/person/5708190</profile>
+  </actor>
+  <actor>
+    <name>Jason Belford</name>
+    <role>Soldier</role>
+    <order>39</order>
+    <tmdbid>5708191</tmdbid>
+    <profile>https://www.themoviedb.org/person/5708191</profile>
+  </actor>
+  <actor>
+    <name>Matthew McDonnell</name>
+    <role>Soldier</role>
+    <order>40</order>
+    <tmdbid>5708193</tmdbid>
+    <profile>https://www.themoviedb.org/person/5708193</profile>
+  </actor>
+  <actor>
+    <name>Jose L Barreiro</name>
+    <role>Soldier</role>
+    <order>41</order>
+    <tmdbid>5714269</tmdbid>
+    <profile>https://www.themoviedb.org/person/5714269</profile>
+  </actor>
+  <actor>
+    <name>Quentin L. Carter</name>
+    <role>Soldier</role>
+    <order>42</order>
+    <tmdbid>5708195</tmdbid>
+    <profile>https://www.themoviedb.org/person/5708195</profile>
+  </actor>
+  <actor>
+    <name>Brian Bishop</name>
+    <role>Soldier</role>
+    <order>43</order>
+    <tmdbid>5708197</tmdbid>
+    <profile>https://www.themoviedb.org/person/5708197</profile>
+  </actor>
+  <actor>
+    <name>Daniel Zinoviev</name>
+    <role>Soldier</role>
+    <order>44</order>
+    <tmdbid>5708198</tmdbid>
+    <profile>https://www.themoviedb.org/person/5708198</profile>
+  </actor>
+  <actor>
+    <name>Steven Knoll</name>
+    <role>Military Man</role>
+    <order>45</order>
+    <thumb>https://image.tmdb.org/t/p/original/apYgeBsdykZkKwn2TMPO4zUUF0F.jpg</thumb>
+    <tmdbid>2025813</tmdbid>
+    <profile>https://www.themoviedb.org/person/2025813</profile>
+  </actor>
+  <actor>
+    <name>山姆·亨特</name>
+    <role>Military Man</role>
+    <order>46</order>
+    <tmdbid>82125</tmdbid>
+    <profile>https://www.themoviedb.org/person/82125</profile>
+  </actor>
+  <actor>
+    <name>Louis Hoffman</name>
+    <role>Military Man</role>
+    <order>47</order>
+    <tmdbid>5708204</tmdbid>
+    <profile>https://www.themoviedb.org/person/5708204</profile>
+  </actor>
+  <actor>
+    <name>Steven P. Jacobson</name>
+    <role>Military Man</role>
+    <order>48</order>
+    <tmdbid>5708205</tmdbid>
+    <profile>https://www.themoviedb.org/person/5708205</profile>
+  </actor>
+  <actor>
+    <name>Justin Millmore</name>
+    <role>Military Man</role>
+    <order>49</order>
+    <tmdbid>5708206</tmdbid>
+    <profile>https://www.themoviedb.org/person/5708206</profile>
+  </actor>
+  <actor>
+    <name>Peter Sutherland</name>
+    <role>Military Man</role>
+    <order>50</order>
+    <tmdbid>5708207</tmdbid>
+    <profile>https://www.themoviedb.org/person/5708207</profile>
+  </actor>
+  <actor>
+    <name>Carlos McFarland</name>
+    <role>Bluto</role>
+    <order>51</order>
+    <tmdbid>5708213</tmdbid>
+    <profile>https://www.themoviedb.org/person/5708213</profile>
+  </actor>
+  <actor>
+    <name>Colton Gantt</name>
+    <role>Bobo</role>
+    <order>52</order>
+    <tmdbid>5708215</tmdbid>
+    <profile>https://www.themoviedb.org/person/5708215</profile>
+  </actor>
+  <actor>
+    <name>Elisabeth Pease</name>
+    <role>RiRi</role>
+    <order>53</order>
+    <tmdbid>4990479</tmdbid>
+    <profile>https://www.themoviedb.org/person/4990479</profile>
+  </actor>
+  <actor>
+    <name>Autumn Crosswhite</name>
+    <role>Autumn</role>
+    <order>54</order>
+    <tmdbid>5708218</tmdbid>
+    <profile>https://www.themoviedb.org/person/5708218</profile>
+  </actor>
+  <actor>
+    <name>Mickey Giacomazzi</name>
+    <role>Deandra&#39;s Van Driver</role>
+    <order>55</order>
+    <thumb>https://image.tmdb.org/t/p/original/pKeZNewK7yJvOV4feKUXZcD8LMa.jpg</thumb>
+    <tmdbid>1122560</tmdbid>
+    <profile>https://www.themoviedb.org/person/1122560</profile>
+  </actor>
+  <actor>
+    <name>Omar Khattab</name>
+    <role>Principal</role>
+    <order>56</order>
+    <tmdbid>5421118</tmdbid>
+    <profile>https://www.themoviedb.org/person/5421118</profile>
+  </actor>
+  <actor>
+    <name>Stephanie Coker Aderonokun</name>
+    <role>Bathroom Girl</role>
+    <order>57</order>
+    <tmdbid>4790349</tmdbid>
+    <profile>https://www.themoviedb.org/person/4790349</profile>
+  </actor>
+  <actor>
+    <name>Kayla Harvey</name>
+    <role>Bathroom Girl</role>
+    <order>58</order>
+    <tmdbid>5708220</tmdbid>
+    <profile>https://www.themoviedb.org/person/5708220</profile>
+  </actor>
+  <actor>
+    <name>Kimberlyn Ramirez Moreno</name>
+    <role>Bathroom Girl</role>
+    <order>59</order>
+    <tmdbid>5708221</tmdbid>
+    <profile>https://www.themoviedb.org/person/5708221</profile>
+  </actor>
+  <actor>
+    <name>Sydney Ann Taylor</name>
+    <role>Bathroom Girl</role>
+    <order>60</order>
+    <tmdbid>5708222</tmdbid>
+    <profile>https://www.themoviedb.org/person/5708222</profile>
+  </actor>
+  <actor>
+    <name>Maria Fernanda Jimenez Nava</name>
+    <role>Bathroom Girl</role>
+    <order>61</order>
+    <tmdbid>5708223</tmdbid>
+    <profile>https://www.themoviedb.org/person/5708223</profile>
+  </actor>
+  <actor>
+    <name>吉娜·马隆</name>
+    <role>Greeting Code (voice)</role>
+    <order>62</order>
+    <thumb>https://image.tmdb.org/t/p/original/kGwV9iLmfUxJ6a73ehr0QvAnc8C.jpg</thumb>
+    <tmdbid>20089</tmdbid>
+    <profile>https://www.themoviedb.org/person/20089</profile>
+  </actor>
+  <actor>
+    <name>Dan Chariton</name>
+    <role>Comrade Josh</role>
+    <order>63</order>
+    <thumb>https://image.tmdb.org/t/p/original/2RcCt0N9Hc9XqAu4cUjFL430Xk8.jpg</thumb>
+    <tmdbid>1210997</tmdbid>
+    <profile>https://www.themoviedb.org/person/1210997</profile>
+  </actor>
+  <actor>
+    <name>Sandra Iturbe</name>
+    <role>Reina</role>
+    <order>64</order>
+    <tmdbid>5708224</tmdbid>
+    <profile>https://www.themoviedb.org/person/5708224</profile>
+  </actor>
+  <actor>
+    <name>Marisela Borjas Ramirez</name>
+    <role>Marisela</role>
+    <order>65</order>
+    <tmdbid>5708225</tmdbid>
+    <profile>https://www.themoviedb.org/person/5708225</profile>
+  </actor>
+  <actor>
+    <name>Derrick J. Saenz</name>
+    <role>Primo Derrick</role>
+    <order>66</order>
+    <tmdbid>5708226</tmdbid>
+    <profile>https://www.themoviedb.org/person/5708226</profile>
+  </actor>
+  <actor>
+    <name>Esperanza Rodarte De Santoyo</name>
+    <role>Esperanza</role>
+    <order>67</order>
+    <tmdbid>5708227</tmdbid>
+    <profile>https://www.themoviedb.org/person/5708227</profile>
+  </actor>
+  <actor>
+    <name>Hadasa Genesaret Palomares</name>
+    <role>Sacred Heart</role>
+    <order>68</order>
+    <tmdbid>5708228</tmdbid>
+    <profile>https://www.themoviedb.org/person/5708228</profile>
+  </actor>
+  <actor>
+    <name>Gilberto Martinez Jr.</name>
+    <role>BeeGee</role>
+    <order>69</order>
+    <tmdbid>5708229</tmdbid>
+    <profile>https://www.themoviedb.org/person/5708229</profile>
+  </actor>
+  <actor>
+    <name>Luis Trejo</name>
+    <role>Luis</role>
+    <order>70</order>
+    <tmdbid>5708230</tmdbid>
+    <profile>https://www.themoviedb.org/person/5708230</profile>
+  </actor>
+  <actor>
+    <name>Julian Corral</name>
+    <role>Julian</role>
+    <order>71</order>
+    <tmdbid>5708231</tmdbid>
+    <profile>https://www.themoviedb.org/person/5708231</profile>
+  </actor>
+  <actor>
+    <name>Elijah Joseph Sambrano</name>
+    <role>Latino Heat</role>
+    <order>72</order>
+    <tmdbid>5708232</tmdbid>
+    <profile>https://www.themoviedb.org/person/5708232</profile>
+  </actor>
+  <actor>
+    <name>Sherron Gassoway</name>
+    <role>Sister Vox</role>
+    <order>73</order>
+    <tmdbid>5708246</tmdbid>
+    <profile>https://www.themoviedb.org/person/5708246</profile>
+  </actor>
+  <actor>
+    <name>Pearl Minnie Anderson</name>
+    <role>Sister Coco</role>
+    <order>74</order>
+    <tmdbid>3372842</tmdbid>
+    <profile>https://www.themoviedb.org/person/3372842</profile>
+  </actor>
+  <actor>
+    <name>Sister Kate</name>
+    <role>Sister</role>
+    <order>75</order>
+    <tmdbid>2293826</tmdbid>
+    <profile>https://www.themoviedb.org/person/2293826</profile>
+  </actor>
+  <actor>
+    <name>Sister Halla</name>
+    <role>Sister</role>
+    <order>76</order>
+    <tmdbid>5714278</tmdbid>
+    <profile>https://www.themoviedb.org/person/5714278</profile>
+  </actor>
+  <actor>
+    <name>Sister Lilly</name>
+    <role>Sister</role>
+    <order>77</order>
+    <tmdbid>5714279</tmdbid>
+    <profile>https://www.themoviedb.org/person/5714279</profile>
+  </actor>
+  <actor>
+    <name>Sister Esme</name>
+    <role>Sister</role>
+    <order>78</order>
+    <tmdbid>5714280</tmdbid>
+    <profile>https://www.themoviedb.org/person/5714280</profile>
+  </actor>
+  <actor>
+    <name>Sister Karina</name>
+    <role>Sister</role>
+    <order>79</order>
+    <tmdbid>5714281</tmdbid>
+    <profile>https://www.themoviedb.org/person/5714281</profile>
+  </actor>
+  <actor>
+    <name>Sister Laura</name>
+    <role>Sister</role>
+    <order>80</order>
+    <tmdbid>5714282</tmdbid>
+    <profile>https://www.themoviedb.org/person/5714282</profile>
+  </actor>
+  <actor>
+    <name>Sister Delphi</name>
+    <role>Sister</role>
+    <order>81</order>
+    <tmdbid>5714284</tmdbid>
+    <profile>https://www.themoviedb.org/person/5714284</profile>
+  </actor>
+  <actor>
+    <name>Sister Yuka</name>
+    <role>Sister</role>
+    <order>82</order>
+    <tmdbid>5714285</tmdbid>
+    <profile>https://www.themoviedb.org/person/5714285</profile>
+  </actor>
+  <actor>
+    <name>Bella Feinstein</name>
+    <role>Sister</role>
+    <order>83</order>
+    <tmdbid>5708250</tmdbid>
+    <profile>https://www.themoviedb.org/person/5708250</profile>
+  </actor>
+  <actor>
+    <name>Madison Feinstein</name>
+    <role>Sister</role>
+    <order>84</order>
+    <tmdbid>5708251</tmdbid>
+    <profile>https://www.themoviedb.org/person/5708251</profile>
+  </actor>
+  <actor>
+    <name>Tuesday Hansen</name>
+    <role>Sister</role>
+    <order>85</order>
+    <tmdbid>3346845</tmdbid>
+    <profile>https://www.themoviedb.org/person/3346845</profile>
+  </actor>
+  <actor>
+    <name>Zoe Herschlag</name>
+    <role>Sister</role>
+    <order>86</order>
+    <tmdbid>4188466</tmdbid>
+    <profile>https://www.themoviedb.org/person/4188466</profile>
+  </actor>
+  <actor>
+    <name>J. Izon</name>
+    <role>Sister</role>
+    <order>87</order>
+    <tmdbid>5708253</tmdbid>
+    <profile>https://www.themoviedb.org/person/5708253</profile>
+  </actor>
+  <actor>
+    <name>Joanna Scott Satterwhite</name>
+    <role>Sister</role>
+    <order>88</order>
+    <tmdbid>5708254</tmdbid>
+    <profile>https://www.themoviedb.org/person/5708254</profile>
+  </actor>
+  <actor>
+    <name>Robert Sherock</name>
+    <role>Paddy Wagon Cop</role>
+    <order>89</order>
+    <tmdbid>5708264</tmdbid>
+    <profile>https://www.themoviedb.org/person/5708264</profile>
+  </actor>
+  <actor>
+    <name>Lynette M. Telles</name>
+    <role>Police Station Nurse</role>
+    <order>90</order>
+    <tmdbid>5708265</tmdbid>
+    <profile>https://www.themoviedb.org/person/5708265</profile>
+  </actor>
+  <actor>
+    <name>Pamela Limbaugh-Brouhard</name>
+    <role>Hospital Nurse</role>
+    <order>91</order>
+    <tmdbid>5708267</tmdbid>
+    <profile>https://www.themoviedb.org/person/5708267</profile>
+  </actor>
+  <actor>
+    <name>Antonio Garcia</name>
+    <role>Tacos T-Shirt</role>
+    <order>92</order>
+    <tmdbid>3102166</tmdbid>
+    <profile>https://www.themoviedb.org/person/3102166</profile>
+  </actor>
+  <actor>
+    <name>Emilio Carranza</name>
+    <role>Fruit Stand Tio</role>
+    <order>93</order>
+    <tmdbid>5708270</tmdbid>
+    <profile>https://www.themoviedb.org/person/5708270</profile>
+  </actor>
+  <actor>
+    <name>Juan V. Ramirez</name>
+    <role>Fruit Stand Primo</role>
+    <order>94</order>
+    <tmdbid>5708272</tmdbid>
+    <profile>https://www.themoviedb.org/person/5708272</profile>
+  </actor>
+  <actor>
+    <name>Ron Bermudez Perea</name>
+    <role>Fruit Stand Primo</role>
+    <order>95</order>
+    <tmdbid>5708274</tmdbid>
+    <profile>https://www.themoviedb.org/person/5708274</profile>
+  </actor>
+  <actor>
+    <name>Edith Ascencion</name>
+    <role>Sensei Sheriff</role>
+    <order>96</order>
+    <tmdbid>5708275</tmdbid>
+    <profile>https://www.themoviedb.org/person/5708275</profile>
+  </actor>
+  <actor>
+    <name>David Reynoso</name>
+    <role>Sensei Sheriff</role>
+    <order>97</order>
+    <tmdbid>5708276</tmdbid>
+    <profile>https://www.themoviedb.org/person/5708276</profile>
+  </actor>
+  <actor>
+    <name>Timothy Cruz Kravitz</name>
+    <role>1776 Relentless</role>
+    <order>98</order>
+    <tmdbid>5708277</tmdbid>
+    <profile>https://www.themoviedb.org/person/5708277</profile>
+  </actor>
+  <actor>
+    <name>Jon Beavers</name>
+    <role>1776 James</role>
+    <order>99</order>
+    <thumb>https://image.tmdb.org/t/p/original/kUrejsnBmD5eUSm4ftapOiFUqML.jpg</thumb>
+    <tmdbid>1175676</tmdbid>
+    <profile>https://www.themoviedb.org/person/1175676</profile>
+  </actor>
+  <actor>
+    <name>Anthony Weise</name>
+    <role>CB Radio</role>
+    <order>100</order>
+    <tmdbid>5708278</tmdbid>
+    <profile>https://www.themoviedb.org/person/5708278</profile>
+  </actor>
+  <actor>
+    <name>Anthony Xzavier Estrada</name>
+    <role>Thief (uncredited)</role>
+    <order>101</order>
+    <thumb>https://image.tmdb.org/t/p/original/fNOzJAuVB94zJWbfxLLxB6kyzdy.jpg</thumb>
+    <tmdbid>3608585</tmdbid>
+    <profile>https://www.themoviedb.org/person/3608585</profile>
+  </actor>
+  <actor>
+    <name>Juandi  Aires</name>
+    <role>Young Immigrant</role>
+    <order>102</order>
+    <thumb>https://image.tmdb.org/t/p/original/7O1YVqe6pvyFaTzHSYnBksgGcZO.jpg</thumb>
+    <tmdbid>6271033</tmdbid>
+    <profile>https://www.themoviedb.org/person/6271033</profile>
+  </actor>
+  <actor>
+    <name>Mario Valdez</name>
+    <role>Courthouse Security (uncredited)</role>
+    <order>103</order>
+    <thumb>https://image.tmdb.org/t/p/original/4CShBxkTX3OLYtHjuAkMbzgKI5y.jpg</thumb>
+    <tmdbid>6353553</tmdbid>
+    <profile>https://www.themoviedb.org/person/6353553</profile>
+  </actor>
+  <actor>
+    <name>Jose Rico</name>
+    <role>Immigrant</role>
+    <order>104</order>
+    <thumb>https://image.tmdb.org/t/p/original/6pmj18YEIfr0JKCQiTtu1DrQlDx.jpg</thumb>
+    <tmdbid>4299966</tmdbid>
+    <profile>https://www.themoviedb.org/person/4299966</profile>
+  </actor>
+  <resume></resume>
+  <dateadded>2026-11-13</dateadded>
+</movie>

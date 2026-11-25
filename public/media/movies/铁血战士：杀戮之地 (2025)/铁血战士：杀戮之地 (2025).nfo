@@ -1,0 +1,147 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<movie>
+  <title>铁血战士：杀戮之地</title>
+  <originaltitle>铁血战士：杀戮之地 #(txzs：slzd)</originaltitle>
+  <sorttitle>txzs：slzd #(铁血战士：杀戮之地)</sorttitle>
+  <ratings>
+    <rating name="douban" max="10">
+      <value>7.3</value>
+    </rating>
+  </ratings>
+  <userrating>7.3</userrating>
+  <outline><![CDATA[一名外星猎手被所属部族驱逐后，意外与一台受损的机器人结为盟友，随后踏上险象环生的旅程，寻找自己的终极宿敌。]]></outline>
+  <plot><![CDATA[一名外星猎手被所属部族驱逐后，意外与一台受损的机器人结为盟友，随后踏上险象环生的旅程，寻找自己的终极宿敌。]]></plot>
+  <thumb aspect="poster">https://image.tmdb.org/t/p/original/xexWbMMgTf3YJ4Qw2yTusmcA8V.jpg</thumb>
+  <thumb aspect="backdrop">https://image.tmdb.org/t/p/original/knMLMWeqSBtDIb6YTQ8TSy4iy8l.jpg</thumb>
+  <fanart>
+    <thumb aspect="fanart">https://image.tmdb.org/t/p/original/knMLMWeqSBtDIb6YTQ8TSy4iy8l.jpg</thumb>
+  </fanart>
+  <id>tt31227572</id>
+  <tmdbid>1242898</tmdbid>
+  <imdbid>tt31227572</imdbid>
+  <uniqueid type="imdb" default="true">tt31227572</uniqueid>
+  <uniqueid type="tmdb">1242898</uniqueid>
+  <genre>动作</genre>
+  <genre>科幻</genre>
+  <genre>冒险</genre>
+  <set></set>
+  <director tmdbid="568322">丹·特拉亨伯格</director>
+  <premiered>2025-11-05</premiered>
+  <year>2025</year>
+  <fileinfo>
+    <streamdetails>
+      <audio>
+        <codec>eac3</codec>
+        <micodec>eac3</micodec>
+        <bitrate>640000</bitrate>
+        <samplingrate>48000</samplingrate>
+        <language>eng</language>
+        <channels>6</channels>
+      </audio>
+      <subtitle>
+        <codec>subrip</codec>
+        <micodec>subrip</micodec>
+        <language>chi</language>
+      </subtitle>
+      <subtitle>
+        <codec>subrip</codec>
+        <micodec>subrip</micodec>
+        <language>eng</language>
+      </subtitle>
+      <subtitle>
+        <codec>subrip</codec>
+        <micodec>subrip</micodec>
+        <language>eng</language>
+      </subtitle>
+    </streamdetails>
+  </fileinfo>
+  <actor>
+    <name>艾丽·范宁</name>
+    <role>Thia / Tessa</role>
+    <thumb>https://image.tmdb.org/t/p/original/ucC5faqfEYVhoC25M6Hi3znZmab.jpg</thumb>
+    <tmdbid>18050</tmdbid>
+    <profile>https://www.themoviedb.org/person/18050</profile>
+  </actor>
+  <actor>
+    <name>迪米特里乌斯·科罗马坦基</name>
+    <role>Dek / Father</role>
+    <order>1</order>
+    <thumb>https://image.tmdb.org/t/p/original/rmIZTT1AZK3C9fYhEOtGKtSrF8E.jpg</thumb>
+    <tmdbid>3223391</tmdbid>
+    <profile>https://www.themoviedb.org/person/3223391</profile>
+  </actor>
+  <actor>
+    <name>拉维·纳亚兰</name>
+    <role>Bud</role>
+    <order>2</order>
+    <thumb>https://image.tmdb.org/t/p/original/iM9dr3AjXTt7IGpRzZlQVG7hINa.jpg</thumb>
+    <tmdbid>1891826</tmdbid>
+    <profile>https://www.themoviedb.org/person/1891826</profile>
+  </actor>
+  <actor>
+    <name>迈克尔·霍米克</name>
+    <role>Kwei (Suit)</role>
+    <order>3</order>
+    <thumb>https://image.tmdb.org/t/p/original/a7IFYVtmNvBMJ7c20BVMc0LX6PT.jpg</thumb>
+    <tmdbid>2253146</tmdbid>
+    <profile>https://www.themoviedb.org/person/2253146</profile>
+  </actor>
+  <actor>
+    <name>斯特凡·格鲁比</name>
+    <role>Kwei (voice)</role>
+    <order>4</order>
+    <thumb>https://image.tmdb.org/t/p/original/7SJ13Np7xL20YJjPiUbM7PshdYA.jpg</thumb>
+    <tmdbid>1636658</tmdbid>
+    <profile>https://www.themoviedb.org/person/1636658</profile>
+  </actor>
+  <actor>
+    <name>鲁本·德容</name>
+    <role>Father (Suit)</role>
+    <order>5</order>
+    <thumb>https://image.tmdb.org/t/p/original/opjLobu1AKKspKfYzY6AXrjUglt.jpg</thumb>
+    <tmdbid>1440649</tmdbid>
+    <profile>https://www.themoviedb.org/person/1440649</profile>
+  </actor>
+  <actor>
+    <name>卡梅伦·布朗</name>
+    <role>Drone Synth</role>
+    <order>6</order>
+    <thumb>https://image.tmdb.org/t/p/original/jLEKQbppMDHeiFX23bxrcmT5dmh.jpg</thumb>
+    <tmdbid>1856011</tmdbid>
+    <profile>https://www.themoviedb.org/person/1856011</profile>
+  </actor>
+  <actor>
+    <name>艾莉森·莱特</name>
+    <role>MU/TH/UR (voice)</role>
+    <order>7</order>
+    <thumb>https://image.tmdb.org/t/p/original/yVdCk5eWk5syRrBdxjrnJ1O2Rpg.jpg</thumb>
+    <tmdbid>1257565</tmdbid>
+    <profile>https://www.themoviedb.org/person/1257565</profile>
+  </actor>
+  <actor>
+    <name>马特·达菲</name>
+    <role>Kwei&#39;s Ship Computer (voice)</role>
+    <order>8</order>
+    <thumb>https://image.tmdb.org/t/p/original/xaBSTbWWVmKcZN5RoIzPiF5RzZj.jpg</thumb>
+    <tmdbid>1179419</tmdbid>
+    <profile>https://www.themoviedb.org/person/1179419</profile>
+  </actor>
+  <actor>
+    <name>罗斯·达菲</name>
+    <role>Kwei&#39;s Ship Computer (voice)</role>
+    <order>9</order>
+    <thumb>https://image.tmdb.org/t/p/original/AnZhpHzHKy0IWwn9KxkukXXWNte.jpg</thumb>
+    <tmdbid>1179422</tmdbid>
+    <profile>https://www.themoviedb.org/person/1179422</profile>
+  </actor>
+  <actor>
+    <name>Agung Bagus</name>
+    <role>Gero (uncredited)</role>
+    <order>10</order>
+    <thumb>https://image.tmdb.org/t/p/original/iVD3sXOTrpvH8EbajI3gPTtEAJt.jpg</thumb>
+    <tmdbid>6436259</tmdbid>
+    <profile>https://www.themoviedb.org/person/6436259</profile>
+  </actor>
+  <resume></resume>
+  <dateadded>2026-11-13</dateadded>
+</movie>

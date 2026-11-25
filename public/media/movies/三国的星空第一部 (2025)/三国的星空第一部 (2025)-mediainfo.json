@@ -1,0 +1,44 @@
+[
+  {
+    "MediaSourceInfo": {
+      "Size": 3413860568,
+      "RunTimeTicks": 72790500000,
+      "Bitrate": 3751984,
+      "Container": "mov,mp4,m4a,3gp,3g2,mj2",
+      "MediaStreams": [
+        {
+          "Index": 0,
+          "Type": "Video",
+          "Codec": "hevc",
+          "Language": "und",
+          "Width": 3840,
+          "Height": 1608,
+          "BitDepth": 10,
+          "PixelFormat": "yuv420p10le",
+          "Profile": "Main 10",
+          "Level": 150,
+          "ColorSpace": "bt709",
+          "ColorTransfer": "bt709",
+          "ColorPrimaries": "bt709",
+          "IsHDR": true,
+          "BitRate": 2973929,
+          "AvgFrameRate": "1821309149/75887871",
+          "Default": true,
+          "DisplayTitle": "2160p HEVC 10bit"
+        },
+        {
+          "Index": 1,
+          "Type": "Audio",
+          "Codec": "dts",
+          "Language": "und",
+          "BitRate": 768000,
+          "Channels": 6,
+          "ChannelLayout": "5.1(side)",
+          "SampleRate": 48000,
+          "Default": true,
+          "DisplayTitle": "DTS 5.1(side)"
+        }
+      ]
+    }
+  }
+]

@@ -1,0 +1,515 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<movie>
+  <title>寒战2</title>
+  <originaltitle>寒战2 #(hz2)</originaltitle>
+  <sorttitle>hz2 #(寒战2)</sorttitle>
+  <ratings>
+    <rating name="douban" max="10">
+      <value>7.2</value>
+    </rating>
+  </ratings>
+  <userrating>7.2</userrating>
+  <outline><![CDATA[“寒战”行动之后，刘杰辉升任香港警务处处长，但危机并未真正结束。他的妻儿突然遭到绑架，匪徒提出以在押的李家俊作为交换条件。营救行动最终让李家俊逃脱，而刘杰辉也因未经正常程序擅自行动，受到司法机关的质询。与此同时，已经离开警队的李文彬重新被卷入事件，并在关键时刻与刘杰辉产生新的对立。资深大律师、立法会议员简奥伟也察觉其中疑点，开始追查事件背后的关系。随着调查不断深入，第一场“寒战”留下的谜团重新浮现，而警队内部、司法体系乃至更高层的权力角力也逐渐显露出来……]]></outline>
+  <plot><![CDATA[“寒战”行动之后，刘杰辉升任香港警务处处长，但危机并未真正结束。他的妻儿突然遭到绑架，匪徒提出以在押的李家俊作为交换条件。营救行动最终让李家俊逃脱，而刘杰辉也因未经正常程序擅自行动，受到司法机关的质询。与此同时，已经离开警队的李文彬重新被卷入事件，并在关键时刻与刘杰辉产生新的对立。资深大律师、立法会议员简奥伟也察觉其中疑点，开始追查事件背后的关系。随着调查不断深入，第一场“寒战”留下的谜团重新浮现，而警队内部、司法体系乃至更高层的权力角力也逐渐显露出来……]]></plot>
+  <thumb aspect="poster">https://image.tmdb.org/t/p/original/iGbufLTaGrvhF7UnBU1ww2GW0z3.jpg</thumb>
+  <thumb aspect="backdrop">https://image.tmdb.org/t/p/original/neMvaDETbZW2n2vKg4FrWI8lsVp.jpg</thumb>
+  <fanart>
+    <thumb aspect="fanart">https://image.tmdb.org/t/p/original/neMvaDETbZW2n2vKg4FrWI8lsVp.jpg</thumb>
+  </fanart>
+  <id>tt5112622</id>
+  <tmdbid>416249</tmdbid>
+  <imdbid>tt5112622</imdbid>
+  <uniqueid type="imdb" default="true">tt5112622</uniqueid>
+  <uniqueid type="tmdb">416249</uniqueid>
+  <genre>动作</genre>
+  <genre>惊悚</genre>
+  <genre>犯罪</genre>
+  <set></set>
+  <director tmdbid="1144405">梁乐民</director>
+  <director tmdbid="1144404">陆剑青</director>
+  <premiered>2016-07-08</premiered>
+  <year>2016</year>
+  <fileinfo>
+    <streamdetails>
+      <audio>
+        <codec>aac</codec>
+        <micodec>aac</micodec>
+        <bitrate>224441</bitrate>
+        <samplingrate>48000</samplingrate>
+        <language>chi</language>
+        <channels>2</channels>
+      </audio>
+      <audio>
+        <codec>aac</codec>
+        <micodec>aac</micodec>
+        <bitrate>224641</bitrate>
+        <samplingrate>48000</samplingrate>
+        <language>chi</language>
+        <channels>2</channels>
+      </audio>
+    </streamdetails>
+  </fileinfo>
+  <actor>
+    <name>郭富城</name>
+    <role>Sean Lau</role>
+    <thumb>https://image.tmdb.org/t/p/original/j75L4x5TaI3fIUG8qHgn2W4CM0l.jpg</thumb>
+    <tmdbid>21908</tmdbid>
+    <profile>https://www.themoviedb.org/person/21908</profile>
+  </actor>
+  <actor>
+    <name>梁家辉</name>
+    <role>M.B. Lee</role>
+    <order>1</order>
+    <thumb>https://image.tmdb.org/t/p/original/sPDShFDtDx1pMNwHEx14o4WHrEH.jpg</thumb>
+    <tmdbid>56861</tmdbid>
+    <profile>https://www.themoviedb.org/person/56861</profile>
+  </actor>
+  <actor>
+    <name>周润发</name>
+    <role>Oswald S.C. Kan</role>
+    <order>2</order>
+    <thumb>https://image.tmdb.org/t/p/original/yATfb52VXqGjQksjo9wf4WYu2pQ.jpg</thumb>
+    <tmdbid>1619</tmdbid>
+    <profile>https://www.themoviedb.org/person/1619</profile>
+  </actor>
+  <actor>
+    <name>杨采妮</name>
+    <role>Phoenix Leung</role>
+    <order>3</order>
+    <thumb>https://image.tmdb.org/t/p/original/d92fK8l957FzXMyikZH0drEjUa5.jpg</thumb>
+    <tmdbid>66762</tmdbid>
+    <profile>https://www.themoviedb.org/person/66762</profile>
+  </actor>
+  <actor>
+    <name>文咏珊</name>
+    <role>Isabel Au</role>
+    <order>4</order>
+    <thumb>https://image.tmdb.org/t/p/original/8Tdvd4j6WDZFXoFPGyydwClznfR.jpg</thumb>
+    <tmdbid>78253</tmdbid>
+    <profile>https://www.themoviedb.org/person/78253</profile>
+  </actor>
+  <actor>
+    <name>彭于晏</name>
+    <role>Joe Lee Ka-cheun</role>
+    <order>5</order>
+    <thumb>https://image.tmdb.org/t/p/original/4ZTpN3lXCyHsC02fgJdO9RqgYwt.jpg</thumb>
+    <tmdbid>126778</tmdbid>
+    <profile>https://www.themoviedb.org/person/126778</profile>
+  </actor>
+  <actor>
+    <name>李治廷</name>
+    <role>Billy Cheung Kwok-piu</role>
+    <order>6</order>
+    <thumb>https://image.tmdb.org/t/p/original/xIhutO65mdNEWKHusfvHZYTDITE.jpg</thumb>
+    <tmdbid>148881</tmdbid>
+    <profile>https://www.themoviedb.org/person/148881</profile>
+  </actor>
+  <actor>
+    <name>杨祐宁</name>
+    <role>Roy Ho</role>
+    <order>7</order>
+    <thumb>https://image.tmdb.org/t/p/original/Ac8Y7ECcHNAcTKiwhVsAxTaXr3.jpg</thumb>
+    <tmdbid>96958</tmdbid>
+    <profile>https://www.themoviedb.org/person/96958</profile>
+  </actor>
+  <actor>
+    <name>张国柱</name>
+    <role>Peter Choi</role>
+    <order>8</order>
+    <thumb>https://image.tmdb.org/t/p/original/6hGLo2VE970oi3LMPr9QcmiaDSG.jpg</thumb>
+    <tmdbid>1088685</tmdbid>
+    <profile>https://www.themoviedb.org/person/1088685</profile>
+  </actor>
+  <actor>
+    <name>吴樾</name>
+    <role>Wu Tin-Man</role>
+    <order>9</order>
+    <thumb>https://image.tmdb.org/t/p/original/hRePA3mh9mfAqX7SJ4rGxrNrxT7.jpg</thumb>
+    <tmdbid>1800792</tmdbid>
+    <profile>https://www.themoviedb.org/person/1800792</profile>
+  </actor>
+  <actor>
+    <name>林文龙</name>
+    <role>Alan Au</role>
+    <order>10</order>
+    <thumb>https://image.tmdb.org/t/p/original/xlVW82bcSIfRX75ADAZZq5YXpCW.jpg</thumb>
+    <tmdbid>550946</tmdbid>
+    <profile>https://www.themoviedb.org/person/550946</profile>
+  </actor>
+  <actor>
+    <name>周笔畅</name>
+    <role>Alice Poon</role>
+    <order>11</order>
+    <thumb>https://image.tmdb.org/t/p/original/jf5Pv0xaXFKBq2qDHpdSQAo57p3.jpg</thumb>
+    <tmdbid>581194</tmdbid>
+    <profile>https://www.themoviedb.org/person/581194</profile>
+  </actor>
+  <actor>
+    <name>陈滢</name>
+    <role>Nicole</role>
+    <order>12</order>
+    <thumb>https://image.tmdb.org/t/p/original/ualtP0ijERgAcWXb2fqWqCnZ6g2.jpg</thumb>
+    <tmdbid>1206434</tmdbid>
+    <profile>https://www.themoviedb.org/person/1206434</profile>
+  </actor>
+  <actor>
+    <name>黄德斌</name>
+    <role>Stephen Han</role>
+    <order>13</order>
+    <thumb>https://image.tmdb.org/t/p/original/fSSna59ChOc0OA8ju2xRf8jxOvT.jpg</thumb>
+    <tmdbid>70108</tmdbid>
+    <profile>https://www.themoviedb.org/person/70108</profile>
+  </actor>
+  <actor>
+    <name>蒋志光</name>
+    <role>David Mok</role>
+    <order>14</order>
+    <thumb>https://image.tmdb.org/t/p/original/7ikYgSecvhDXc8tQgqFucBitfG0.jpg</thumb>
+    <tmdbid>1083956</tmdbid>
+    <profile>https://www.themoviedb.org/person/1083956</profile>
+  </actor>
+  <actor>
+    <name>李子雄</name>
+    <role>Edward Lai</role>
+    <order>15</order>
+    <thumb>https://image.tmdb.org/t/p/original/4ajNY6SMdCAbNh0kWCRAl4yrTJ.jpg</thumb>
+    <tmdbid>25249</tmdbid>
+    <profile>https://www.themoviedb.org/person/25249</profile>
+  </actor>
+  <actor>
+    <name>林敬刚</name>
+    <role>Gary Fu</role>
+    <order>16</order>
+    <thumb>https://image.tmdb.org/t/p/original/9tDdqjQv4kEgkfmwC7gwgJhdYZT.jpg</thumb>
+    <tmdbid>228587</tmdbid>
+    <profile>https://www.themoviedb.org/person/228587</profile>
+  </actor>
+  <actor>
+    <name>马伊琍</name>
+    <role>Michelle Lau</role>
+    <order>17</order>
+    <thumb>https://image.tmdb.org/t/p/original/77CNJGrpDJJVrU6r7rpEyD6LFVp.jpg</thumb>
+    <tmdbid>2314470</tmdbid>
+    <profile>https://www.themoviedb.org/person/2314470</profile>
+  </actor>
+  <actor>
+    <name>Alex Tsui</name>
+    <role>Matthew Mak</role>
+    <order>18</order>
+    <tmdbid>2305217</tmdbid>
+    <profile>https://www.themoviedb.org/person/2305217</profile>
+  </actor>
+  <actor>
+    <name>范志博</name>
+    <role>Rachel Ma</role>
+    <order>19</order>
+    <thumb>https://image.tmdb.org/t/p/original/gIhHc2EBqnrQhe6Q5xB7BSxz2SV.jpg</thumb>
+    <tmdbid>2305214</tmdbid>
+    <profile>https://www.themoviedb.org/person/2305214</profile>
+  </actor>
+  <actor>
+    <name>黄文标</name>
+    <role>Eric Ma</role>
+    <order>20</order>
+    <thumb>https://image.tmdb.org/t/p/original/cenwxSBOyjVmtL0dnV0pOjyD1cE.jpg</thumb>
+    <tmdbid>2349373</tmdbid>
+    <profile>https://www.themoviedb.org/person/2349373</profile>
+  </actor>
+  <actor>
+    <name>李凯贤</name>
+    <role>Brian Poon</role>
+    <order>21</order>
+    <thumb>https://image.tmdb.org/t/p/original/lOnmgpHe3T9Mmyo2WVX1NokExHQ.jpg</thumb>
+    <tmdbid>1570777</tmdbid>
+    <profile>https://www.themoviedb.org/person/1570777</profile>
+  </actor>
+  <actor>
+    <name>朱慧敏</name>
+    <role>Amber Tsui</role>
+    <order>22</order>
+    <thumb>https://image.tmdb.org/t/p/original/HP66DdhdUFxiAz6DTJO2cN6uXB.jpg</thumb>
+    <tmdbid>127433</tmdbid>
+    <profile>https://www.themoviedb.org/person/127433</profile>
+  </actor>
+  <actor>
+    <name>唐宁</name>
+    <role>Karen Tang</role>
+    <order>23</order>
+    <thumb>https://image.tmdb.org/t/p/original/tQWWpHIWP9gW1uu2Zv4aErQiDYY.jpg</thumb>
+    <tmdbid>102884</tmdbid>
+    <profile>https://www.themoviedb.org/person/102884</profile>
+  </actor>
+  <actor>
+    <name>杨英伟</name>
+    <role>Paul Ip</role>
+    <order>24</order>
+    <thumb>https://image.tmdb.org/t/p/original/22gUMyvs4BzOfs513pEUZuTHzNm.jpg</thumb>
+    <tmdbid>2108324</tmdbid>
+    <profile>https://www.themoviedb.org/person/2108324</profile>
+  </actor>
+  <actor>
+    <name>谢芷伦</name>
+    <role>Cathy Choi</role>
+    <order>25</order>
+    <thumb>https://image.tmdb.org/t/p/original/99NQd7l0H4O4E7WJ8DTFTwI5rHC.jpg</thumb>
+    <tmdbid>1738055</tmdbid>
+    <profile>https://www.themoviedb.org/person/1738055</profile>
+  </actor>
+  <actor>
+    <name>李焯宁</name>
+    <role>Mag Kwong</role>
+    <order>26</order>
+    <thumb>https://image.tmdb.org/t/p/original/yZeMDOFrtNeaKvWIMprvjYmP7qU.jpg</thumb>
+    <tmdbid>224028</tmdbid>
+    <profile>https://www.themoviedb.org/person/224028</profile>
+  </actor>
+  <actor>
+    <name>杨天经</name>
+    <role>Technology Crime Division Inspector</role>
+    <order>27</order>
+    <thumb>https://image.tmdb.org/t/p/original/xlvHzNuSE93xDwYoOURBEcGE2dW.jpg</thumb>
+    <tmdbid>1400132</tmdbid>
+    <profile>https://www.themoviedb.org/person/1400132</profile>
+  </actor>
+  <actor>
+    <name>卢海鹰</name>
+    <role>Technology Crime Division Inspector</role>
+    <order>28</order>
+    <thumb>https://image.tmdb.org/t/p/original/wTW9vRVryFMiSdrLDRctSHA51LT.jpg</thumb>
+    <tmdbid>1384906</tmdbid>
+    <profile>https://www.themoviedb.org/person/1384906</profile>
+  </actor>
+  <actor>
+    <name>戴耀明</name>
+    <role>Senior Police Inspector</role>
+    <order>29</order>
+    <thumb>https://image.tmdb.org/t/p/original/ku4p1yclQIXzhKFhy2UkLk5b45e.jpg</thumb>
+    <tmdbid>1629651</tmdbid>
+    <profile>https://www.themoviedb.org/person/1629651</profile>
+  </actor>
+  <actor>
+    <name>何卓莹</name>
+    <role>Senior Police Inspector</role>
+    <order>30</order>
+    <thumb>https://image.tmdb.org/t/p/original/jZcQgxLheAPrQF94ZLC6v9KL1NZ.jpg</thumb>
+    <tmdbid>1631336</tmdbid>
+    <profile>https://www.themoviedb.org/person/1631336</profile>
+  </actor>
+  <actor>
+    <name>周美成</name>
+    <role>Senior Police Inspector</role>
+    <order>31</order>
+    <tmdbid>1973487</tmdbid>
+    <profile>https://www.themoviedb.org/person/1973487</profile>
+  </actor>
+  <actor>
+    <name>傅楚惠</name>
+    <role>Senior Police Inspector</role>
+    <order>32</order>
+    <thumb>https://image.tmdb.org/t/p/original/dcbwvcu2ALXYIYgCSjMntHtkkqp.jpg</thumb>
+    <tmdbid>2111260</tmdbid>
+    <profile>https://www.themoviedb.org/person/2111260</profile>
+  </actor>
+  <actor>
+    <name>陆文卫</name>
+    <role>Senior Police Inspector</role>
+    <order>33</order>
+    <thumb>https://image.tmdb.org/t/p/original/3ValiZsnA6RnMU99w9LUsdSGwvb.jpg</thumb>
+    <tmdbid>1136778</tmdbid>
+    <profile>https://www.themoviedb.org/person/1136778</profile>
+  </actor>
+  <actor>
+    <name>符晓薇</name>
+    <role>Senior Police Inspector</role>
+    <order>34</order>
+    <tmdbid>1564538</tmdbid>
+    <profile>https://www.themoviedb.org/person/1564538</profile>
+  </actor>
+  <actor>
+    <name>戚务振</name>
+    <role>Senior Police Inspector</role>
+    <order>35</order>
+    <tmdbid>1109270</tmdbid>
+    <profile>https://www.themoviedb.org/person/1109270</profile>
+  </actor>
+  <actor>
+    <name>黄子雄</name>
+    <role>Legislative Council Member</role>
+    <order>36</order>
+    <thumb>https://image.tmdb.org/t/p/original/r5SdPiWe3XnSJNf2XyyVQ2lBfdc.jpg</thumb>
+    <tmdbid>1175765</tmdbid>
+    <profile>https://www.themoviedb.org/person/1175765</profile>
+  </actor>
+  <actor>
+    <name>龚慈恩</name>
+    <role>Legislative Council Member</role>
+    <order>37</order>
+    <thumb>https://image.tmdb.org/t/p/original/lxO9YoUGsqn95XXrgVrn39T8XJd.jpg</thumb>
+    <tmdbid>1310288</tmdbid>
+    <profile>https://www.themoviedb.org/person/1310288</profile>
+  </actor>
+  <actor>
+    <name>梁健平</name>
+    <role>Legislative Council Member</role>
+    <order>38</order>
+    <thumb>https://image.tmdb.org/t/p/original/cvh57lntAtYvTHqSVvAz4mPcPCn.jpg</thumb>
+    <tmdbid>1561554</tmdbid>
+    <profile>https://www.themoviedb.org/person/1561554</profile>
+  </actor>
+  <actor>
+    <name>邱万城</name>
+    <role>Legislative Council Member</role>
+    <order>39</order>
+    <thumb>https://image.tmdb.org/t/p/original/zjglJz9BSYsWAYdMleqsAXYFc0L.jpg</thumb>
+    <tmdbid>1615894</tmdbid>
+    <profile>https://www.themoviedb.org/person/1615894</profile>
+  </actor>
+  <actor>
+    <name>高俊文</name>
+    <role>Legislative Council Member</role>
+    <order>40</order>
+    <thumb>https://image.tmdb.org/t/p/original/poxQLAvB9K1voYz0P1G2KhvabDt.jpg</thumb>
+    <tmdbid>1612518</tmdbid>
+    <profile>https://www.themoviedb.org/person/1612518</profile>
+  </actor>
+  <actor>
+    <name>卢希莱</name>
+    <role>Legislative Council Member</role>
+    <order>41</order>
+    <tmdbid>4960200</tmdbid>
+    <profile>https://www.themoviedb.org/person/4960200</profile>
+  </actor>
+  <actor>
+    <name>程可为</name>
+    <role>Legislative Council Member</role>
+    <order>42</order>
+    <thumb>https://image.tmdb.org/t/p/original/hhCKqzCxsiZN9H3qnuz2UvzLFaN.jpg</thumb>
+    <tmdbid>1568624</tmdbid>
+    <profile>https://www.themoviedb.org/person/1568624</profile>
+  </actor>
+  <actor>
+    <name>柳影虹</name>
+    <role>Criminal Intelligence Bureau</role>
+    <order>43</order>
+    <thumb>https://image.tmdb.org/t/p/original/wKmiAlnuDjAmnwe9FVGLoLBPCsj.jpg</thumb>
+    <tmdbid>148750</tmdbid>
+    <profile>https://www.themoviedb.org/person/148750</profile>
+  </actor>
+  <actor>
+    <name>黄思恩</name>
+    <role>Senior Assistant Police Commissioner</role>
+    <order>44</order>
+    <tmdbid>1619792</tmdbid>
+    <profile>https://www.themoviedb.org/person/1619792</profile>
+  </actor>
+  <actor>
+    <name>黃國華</name>
+    <role>Chief Superintendent</role>
+    <order>45</order>
+    <tmdbid>3007617</tmdbid>
+    <profile>https://www.themoviedb.org/person/3007617</profile>
+  </actor>
+  <actor>
+    <name>刘宗基</name>
+    <role>Chief Superintendent</role>
+    <order>46</order>
+    <thumb>https://image.tmdb.org/t/p/original/qcKUMh2Rn7n9f2fBQ5ZsJNwi25s.jpg</thumb>
+    <tmdbid>1357559</tmdbid>
+    <profile>https://www.themoviedb.org/person/1357559</profile>
+  </actor>
+  <actor>
+    <name>林慧倩</name>
+    <role>Anchor</role>
+    <order>47</order>
+    <thumb>https://image.tmdb.org/t/p/original/33vzTcPXaQ1m9vM23rDFcRVnTfl.jpg</thumb>
+    <tmdbid>1356773</tmdbid>
+    <profile>https://www.themoviedb.org/person/1356773</profile>
+  </actor>
+  <actor>
+    <name>黄伟辉</name>
+    <role>Minibus Driver</role>
+    <order>48</order>
+    <thumb>https://image.tmdb.org/t/p/original/fBNSFLzjOD8l4Hw3pm8sScRY55e.jpg</thumb>
+    <tmdbid>1400112</tmdbid>
+    <profile>https://www.themoviedb.org/person/1400112</profile>
+  </actor>
+  <actor>
+    <name>骆应钧</name>
+    <order>49</order>
+    <thumb>https://image.tmdb.org/t/p/original/4tVJDVbhH9LNiubcGJ8qDYiQznh.jpg</thumb>
+    <tmdbid>127436</tmdbid>
+    <profile>https://www.themoviedb.org/person/127436</profile>
+  </actor>
+  <actor>
+    <name>林伟</name>
+    <order>50</order>
+    <thumb>https://image.tmdb.org/t/p/original/t50zwzxeVmRRRtRxL6qxXRXqdID.jpg</thumb>
+    <tmdbid>1400158</tmdbid>
+    <profile>https://www.themoviedb.org/person/1400158</profile>
+  </actor>
+  <actor>
+    <name>何启南</name>
+    <order>51</order>
+    <thumb>https://image.tmdb.org/t/p/original/lOyr2DwSMtfHpYoLZ62JNmJP1Ij.jpg</thumb>
+    <tmdbid>1524251</tmdbid>
+    <profile>https://www.themoviedb.org/person/1524251</profile>
+  </actor>
+  <actor>
+    <name>范振锋</name>
+    <order>52</order>
+    <thumb>https://image.tmdb.org/t/p/original/iBNURaT5g926eGvxRpWHMksPbxC.jpg</thumb>
+    <tmdbid>1762661</tmdbid>
+    <profile>https://www.themoviedb.org/person/1762661</profile>
+  </actor>
+  <actor>
+    <name>张志平</name>
+    <order>53</order>
+    <thumb>https://image.tmdb.org/t/p/original/wGxrNEChiO1QuWImdjyTQ7Gci0K.jpg</thumb>
+    <tmdbid>1388362</tmdbid>
+    <profile>https://www.themoviedb.org/person/1388362</profile>
+  </actor>
+  <actor>
+    <name>柳俊江</name>
+    <order>54</order>
+    <thumb>https://image.tmdb.org/t/p/original/tj7MCMHDqFdYGWJ9bxql7izAUxK.jpg</thumb>
+    <tmdbid>1437318</tmdbid>
+    <profile>https://www.themoviedb.org/person/1437318</profile>
+  </actor>
+  <actor>
+    <name>刘允</name>
+    <order>55</order>
+    <thumb>https://image.tmdb.org/t/p/original/p7NeXHfCvcoArlyZqfIf2C7s4Dd.jpg</thumb>
+    <tmdbid>1415251</tmdbid>
+    <profile>https://www.themoviedb.org/person/1415251</profile>
+  </actor>
+  <actor>
+    <name>李錦成</name>
+    <role>Chief Superintendent</role>
+    <order>56</order>
+    <tmdbid>4672262</tmdbid>
+    <profile>https://www.themoviedb.org/person/4672262</profile>
+  </actor>
+  <actor>
+    <name>尹子维</name>
+    <order>57</order>
+    <thumb>https://image.tmdb.org/t/p/original/nGb5IGIV9BypZLcnmtcN7NM07nU.jpg</thumb>
+    <tmdbid>74196</tmdbid>
+    <profile>https://www.themoviedb.org/person/74196</profile>
+  </actor>
+  <actor>
+    <name>赵永洪</name>
+    <order>58</order>
+    <thumb>https://image.tmdb.org/t/p/original/vXd17TvJ1sPm45y0AErI9CFo5b3.jpg</thumb>
+    <tmdbid>1809912</tmdbid>
+    <profile>https://www.themoviedb.org/person/1809912</profile>
+  </actor>
+  <actor>
+    <name>汤怡</name>
+    <order>59</order>
+    <thumb>https://image.tmdb.org/t/p/original/56SgrLFYEeLa13WApmj9NsbaCpt.jpg</thumb>
+    <tmdbid>78255</tmdbid>
+    <profile>https://www.themoviedb.org/person/78255</profile>
+  </actor>
+  <resume></resume>
+  <dateadded>2026-11-13</dateadded>
+</movie>

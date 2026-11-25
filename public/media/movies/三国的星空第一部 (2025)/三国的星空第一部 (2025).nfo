@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<movie>
+  <title>三国的星空第一部</title>
+  <originaltitle>三国的星空第一部 #(sgdxkdyb)</originaltitle>
+  <sorttitle>sgdxkdyb #(三国的星空第一部)</sorttitle>
+  <ratings>
+    <rating name="douban" max="10">
+      <value>6.9</value>
+    </rating>
+  </ratings>
+  <userrating>6.9</userrating>
+  <outline><![CDATA[东汉末年，朝纲崩坏，天下群雄并起。怀抱理想的曹操投身乱世，从讨伐董卓到迎奉天子，在一次次选择与征战中逐渐走上属于自己的道路。与此同时，昔日故交袁绍也在乱世中不断壮大，年轻的汉献帝刘协则在权力夹缝中寻找自己的位置。随着曾经并肩而行的人走向不同方向，曹操与袁绍之间的矛盾日益加深，一场足以改变天下格局的官渡之战也逐渐逼近。在群星闪耀的乱世之中，每个人都在寻找自己的使命与归宿……]]></outline>
+  <plot><![CDATA[东汉末年，朝纲崩坏，天下群雄并起。怀抱理想的曹操投身乱世，从讨伐董卓到迎奉天子，在一次次选择与征战中逐渐走上属于自己的道路。与此同时，昔日故交袁绍也在乱世中不断壮大，年轻的汉献帝刘协则在权力夹缝中寻找自己的位置。随着曾经并肩而行的人走向不同方向，曹操与袁绍之间的矛盾日益加深，一场足以改变天下格局的官渡之战也逐渐逼近。在群星闪耀的乱世之中，每个人都在寻找自己的使命与归宿……]]></plot>
+  <thumb aspect="poster">https://image.tmdb.org/t/p/original/kclgubReS2S5lc1vm9kp0swHXMK.jpg</thumb>
+  <thumb aspect="backdrop">https://image.tmdb.org/t/p/original/5VHxXi2w2eQ49vOfcZAiOoIgNWO.jpg</thumb>
+  <fanart>
+    <thumb aspect="fanart">https://image.tmdb.org/t/p/original/5VHxXi2w2eQ49vOfcZAiOoIgNWO.jpg</thumb>
+  </fanart>
+  <id>tt37976433</id>
+  <tmdbid>1266124</tmdbid>
+  <imdbid>tt37976433</imdbid>
+  <uniqueid type="imdb" default="true">tt37976433</uniqueid>
+  <uniqueid type="tmdb">1266124</uniqueid>
+  <genre>剧情</genre>
+  <genre>历史</genre>
+  <genre>动画</genre>
+  <genre>战争</genre>
+  <set></set>
+  <director tmdbid="5639041">于孟</director>
+  <director tmdbid="5639042">袁原</director>
+  <premiered>2025-10-01</premiered>
+  <year>2025</year>
+  <fileinfo>
+    <streamdetails>
+      <audio>
+        <codec>dts</codec>
+        <micodec>dts</micodec>
+        <bitrate>768000</bitrate>
+        <samplingrate>48000</samplingrate>
+        <language>und</language>
+        <channels>6</channels>
+      </audio>
+    </streamdetails>
+  </fileinfo>
+  <actor>
+    <name>檀健次</name>
+    <role>Cao Cao (voice)</role>
+    <thumb>https://image.tmdb.org/t/p/original/wZVw3agRZwqTKeOr4q7wkMET9hJ.jpg</thumb>
+    <tmdbid>2122379</tmdbid>
+    <profile>https://www.themoviedb.org/person/2122379</profile>
+  </actor>
+  <actor>
+    <name>任俊鹏</name>
+    <role>Xu You (voice)</role>
+    <order>1</order>
+    <thumb>https://image.tmdb.org/t/p/original/4Nh2EqWzCZqhFJnU0VvnievIVhV.jpg</thumb>
+    <tmdbid>3791106</tmdbid>
+    <profile>https://www.themoviedb.org/person/3791106</profile>
+  </actor>
+  <actor>
+    <name>杨卫</name>
+    <role>Dong Cheng (voice)</role>
+    <order>2</order>
+    <thumb>https://image.tmdb.org/t/p/original/rTi0M7yePiL3NqEGg5pTL7x56De.jpg</thumb>
+    <tmdbid>1574893</tmdbid>
+    <profile>https://www.themoviedb.org/person/1574893</profile>
+  </actor>
+  <actor>
+    <name>旺旺</name>
+    <role>Liu Xie (voice)</role>
+    <order>3</order>
+    <tmdbid>5441667</tmdbid>
+    <profile>https://www.themoviedb.org/person/5441667</profile>
+  </actor>
+  <actor>
+    <name>路金波</name>
+    <role>Yuan Shao (voice)</role>
+    <order>4</order>
+    <tmdbid>5679142</tmdbid>
+    <profile>https://www.themoviedb.org/person/5679142</profile>
+  </actor>
+  <actor>
+    <name>良生</name>
+    <role>Xu Chu (voice)</role>
+    <order>5</order>
+    <thumb>https://image.tmdb.org/t/p/original/otx91zWoMSRExzDrPhLesXvwpON.jpg</thumb>
+    <tmdbid>5224804</tmdbid>
+    <profile>https://www.themoviedb.org/person/5224804</profile>
+  </actor>
+  <actor>
+    <name>囧森瑟夫</name>
+    <role>Xun Yu (voice)</role>
+    <order>6</order>
+    <thumb>https://image.tmdb.org/t/p/original/1TgCL0mlekWivRNo1voCwUZ8I5s.jpg</thumb>
+    <tmdbid>2367356</tmdbid>
+    <profile>https://www.themoviedb.org/person/2367356</profile>
+  </actor>
+  <actor>
+    <name>何梓骞</name>
+    <role>young Liu Xie (voice)</role>
+    <order>7</order>
+    <thumb>https://image.tmdb.org/t/p/original/f1P8QHXn87YXKRVJbl74trEDoZK.jpg</thumb>
+    <tmdbid>5440637</tmdbid>
+    <profile>https://www.themoviedb.org/person/5440637</profile>
+  </actor>
+  <actor>
+    <name>巽辰</name>
+    <role>Cao Hong (voice)</role>
+    <order>8</order>
+    <tmdbid>5855947</tmdbid>
+    <profile>https://www.themoviedb.org/person/5855947</profile>
+  </actor>
+  <actor>
+    <name>易中天</name>
+    <role>Master (voice)</role>
+    <order>9</order>
+    <thumb>https://image.tmdb.org/t/p/original/Afxs3eZnDv0nETm9qxWoKa95G4f.jpg</thumb>
+    <tmdbid>2134697</tmdbid>
+    <profile>https://www.themoviedb.org/person/2134697</profile>
+  </actor>
+  <resume></resume>
+  <dateadded>2026-11-13</dateadded>
+</movie>

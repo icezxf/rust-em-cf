@@ -1,19 +1,11 @@
 #!/usr/bin/env node
 /**
- * 从 openlist 把已生成好的 strm/nfo/jpg 同步到本仓库 public/media/，保持目录结构。
- * openlist 上的 strm 内容已是 /d/ 链接，播放时 Worker 直接 302 给客户端。
+ * 从 openlist 把 strm/nfo/jpg 同步到仓库 public/media/（保持目录结构）。
+ * 借鉴 QMS：一次列目录分类缓存 + 并发下载池 + 固定 UA + 失败快速跳过，避免 API 风暴/风控。
  *
- * 用法:
- *   node scripts/sync-openlist.mjs
- *
- * 环境变量（Secrets）:
- *   OPENLIST_URL, OPENLIST_TOKEN（或 OPENLIST_USER + OPENLIST_PASSWORD）
- *
+ * 用法: node scripts/sync-openlist.mjs
+ * 环境变量: OPENLIST_URL, OPENLIST_TOKEN (或 OPENLIST_USER+OPENLIST_PASSWORD)
  * 配置: config/openlist.yml
- *   rules:
- *     - alist_path: /strm/电影      # openlist 上 strm 库的根目录
- *       local_dir: movies          # 写到 public/media/ 下的子目录
- *   ext: 需要同步的扩展名
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -21,33 +13,28 @@ import path from 'node:path';
 const ROOT = path.resolve(import.meta.dirname, '..');
 const MEDIA_ROOT = path.join(ROOT, 'public/media');
 const CFG_PATH = path.join(ROOT, 'config/openlist.yml');
-const STATE_FILE = path.join(ROOT, '.sync-state.json'); // 记录各文件 mtime，增量跳过
+const STATE_FILE = path.join(ROOT, '.sync-state.json');
+const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'; // QMS 用固定 UA 取 115 直链
+const CONCURRENCY = 5;                 // 并发下载数（QMS worker pool 思路）
+const PAGE_SIZE = 500;                 // 一次尽量多列（openlist clamp 到 500）
 
 function unquote(s) { return String(s || '').trim().replace(/^['"]|['"]$/, ''); }
 function parseYaml(text) {
-  const out = { rules: [], ext: [] };
-  let section = null; let current = null;
+  const out = { rules: [], ext: [] }; let section = null; let current = null;
   for (const raw of text.split(/\r?\n/)) {
     const stripped = raw.replace(/\s+#.*$/, '');
     if (!stripped.trim() || /^\s*#/.test(raw)) continue;
-    const indent = stripped.match(/^ */)[0].length;
-    const body = stripped.trim();
+    const indent = stripped.match(/^ */)[0].length; const body = stripped.trim();
     if (/^rules:\s*$/.test(body)) { section = 'rules'; continue; }
     if (/^ext:\s*$/.test(body)) { section = 'ext'; continue; }
     if (section === 'rules') {
       if (indent === 2 && body.startsWith('- ')) {
         current = {}; out.rules.push(current);
         const kv = body.slice(2).match(/^([^:]+):\s*(.*)$/);
-        if (kv) current[kv[1].trim()] = unquote(kv[2]);
-        continue;
+        if (kv) current[kv[1].trim()] = unquote(kv[2]); continue;
       }
-      if (current) {
-        const kv = body.match(/^([^:]+):\s*(.*)$/);
-        if (kv) current[kv[1].trim()] = unquote(kv[2]);
-      }
-    } else if (section === 'ext' && body.startsWith('- ')) {
-      out.ext.push(unquote(body.slice(2)));
-    }
+      if (current) { const kv = body.match(/^([^:]+):\s*(.*)$/); if (kv) current[kv[1].trim()] = unquote(kv[2]); }
+    } else if (section === 'ext' && body.startsWith('- ')) out.ext.push(unquote(body.slice(2)));
   }
   return out;
 }
@@ -56,22 +43,18 @@ const cfg = parseYaml(fs.readFileSync(CFG_PATH, 'utf8'));
 const EXTS = cfg.ext.length ? cfg.ext : ['.strm', '.nfo', '.jpg', '.jpeg', '.png', '.webp'];
 const BASE = (process.env.OPENLIST_URL || '').replace(/\/+$/, '');
 let TOKEN = process.env.OPENLIST_TOKEN || '';
-const USER = process.env.OPENLIST_USER;
-const PASS = process.env.OPENLIST_PASSWORD;
-if (!BASE || (!TOKEN && !(USER && PASS))) {
-  console.error('缺少 OPENLIST_URL 或凭据'); process.exit(1);
-}
+const USER = process.env.OPENLIST_USER, PASS = process.env.OPENLIST_PASSWORD;
+if (!BASE || (!TOKEN && !(USER && PASS))) { console.error('缺少 OPENLIST_URL 或凭据'); process.exit(1); }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-let apiCalls = 0; let downloads = 0; let skipped = 0;
+let apiCalls = 0, downloads = 0, skipped = 0, failed = 0;
 const state = fs.existsSync(STATE_FILE) ? JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')) : {};
 
 async function login() {
   if (TOKEN) return;
   const res = await fetch(`${BASE}/api/auth/login`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username: USER, password: PASS }),
-    signal: AbortSignal.timeout(20000),
+    body: JSON.stringify({ username: USER, password: PASS }), signal: AbortSignal.timeout(15000),
   });
   const p = await res.json();
   if (p.code !== 200 || !p.data?.token) throw new Error(`openlist 登录失败: ${p.message || p.code}`);
@@ -79,124 +62,181 @@ async function login() {
 }
 async function api(endpoint, body) {
   let retried = false;
-  for (let attempt = 0; attempt < 3; attempt++) {
+  for (let attempt = 0; attempt < 2; attempt++) {
     await login();
     const res = await fetch(`${BASE}${endpoint}`, {
       method: 'POST',
-      headers: { Authorization: TOKEN, 'Content-Type': 'application/json', 'User-Agent': 'rust-em-cf-sync/0.1' },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(15000),
+      headers: { Authorization: TOKEN, 'Content-Type': 'application/json', 'User-Agent': UA },
+      body: JSON.stringify(body), signal: AbortSignal.timeout(15000),
     });
-    if (res.status === 429 || res.status >= 500) { await sleep(1000 * (attempt + 1) ** 2); continue; }
+    if (res.status === 429 || res.status >= 500) { await sleep(800 * (attempt + 1)); continue; }
     const payload = await res.json();
     if (payload.code === 401 && !retried) { TOKEN = ''; retried = true; attempt--; continue; }
-    if (payload.code !== 200) throw new Error(`openlist ${endpoint}: ${payload.message || payload.code}`);
+    if (payload.code !== 200) throw new Error(`${payload.message || payload.code}`);
     apiCalls++;
     return payload.data;
   }
-  throw new Error(`openlist ${endpoint} 重试失败`);
+  throw new Error(`重试失败`);
 }
+/** 一次列出目录所有项（QMS: 翻到空为止，PAGE_SIZE 尽量大） */
 async function listDir(p) {
-  const out = [];
-  let page = 1; let hasMore = true;
-  while (hasMore) {
-    const data = await api('/api/fs/list', { path: p, password: '', page, per_page: 200, refresh: false });
-    out.push(...(data.content || []));
-    hasMore = Boolean(data.has_more);
+  const out = []; let page = 1;
+  for (;;) {
+    const data = await api('/api/fs/list', { path: p, password: '', page, per_page: PAGE_SIZE, refresh: false });
+    const content = data.content || [];
+    out.push(...content);
+    if (content.length < PAGE_SIZE) break; // 不足一页，到底了（QMS 同样判断）
     page++;
-    if (hasMore) await sleep(100);
   }
   return out;
 }
-/** 从 strm 的 /d/ 链接解析出 openlist 真实目录路径 */
-function realDirFromStrm(content, baseUrl) {
-  const line = content.split(/\r?\n/).map((s) => s.trim()).find((s) => /^https?:\/\//i.test(s));
-  if (!line) return '';
-  try {
-    const u = new URL(line);
-    const p = decodeURIComponent(u.pathname.replace(/^\/d/, ''));
-    const idx = p.lastIndexOf('/');
-    return idx > 0 ? p.slice(0, idx) : ''; // 去掉文件名，得到真实目录
-  } catch { return ''; }
-}
 
-async function download(entry, localPath) {
-  let url = '';
-  let headers = { 'User-Agent': 'rust-em-cf-sync/0.1' };
-  const isImage = /\.(jpg|jpeg|png|webp)$/i.test(entry.name || '');
-  if (isImage && entry.thumb && /^https?:\/\//i.test(entry.thumb)) {
-    // 图片：list 返回的 thumb 是带签名直链，不能带 Authorization（否则 400）
-    url = entry.thumb;
+/** 下载一个文件到本地。image 用 thumb 直链(不带 auth+UA)，文本用 /api/fs/get raw_url(带 token) */
+async function fetchToLocal(pathOrThumb, localPath, isImage) {
+  let url, headers = { 'User-Agent': UA };
+  if (isImage) {
+    url = pathOrThumb; // 带签名直链，不能带 Authorization
   } else {
-    // strm/nfo 等文本：用 fs/get 拿 raw_url，需带 token
-    const info = await api('/api/fs/get', { path: entry.path, password: '' });
+    const info = await api('/api/fs/get', { path: pathOrThumb, password: '' });
     url = info.raw_url || '';
     if (url.startsWith('/')) url = `${BASE}${url}`;
     headers.Authorization = TOKEN;
   }
-  const res = await fetch(url, { headers, signal: AbortSignal.timeout(30000) });
-  if (!res.ok) throw new Error(`下载失败 ${entry.path}: HTTP ${res.status}`);
+  const res = await fetch(url, { headers, signal: AbortSignal.timeout(20000) });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const buf = Buffer.from(await res.arrayBuffer());
   fs.mkdirSync(path.dirname(localPath), { recursive: true });
   fs.writeFileSync(localPath, buf);
   downloads++;
   return buf.toString('utf8');
 }
-
-/** 从真实存储目录补下载 nfo / mediainfo.json（虚拟 strm 库里这些文件取不到） */
-async function downloadRealMeta(realDir, localDir) {
-  if (!realDir) return;
-  const d = await api('/api/fs/list', { path: realDir, password: '', page: 1, per_page: 200, refresh: false });
-  if (d.code !== 200) return;
-  for (const e of (d.data?.content || [])) {
-    if (e.is_dir) continue;
-    if (!/\.(nfo|json)$/i.test(e.name)) continue;
-    const localPath = path.join(MEDIA_ROOT, localDir, e.name);
-    try {
-      await download({ path: `${realDir}/${e.name}`, name: e.name, thumb: '' }, localPath);
-    } catch (err) {
-      console.warn(`  补下载元数据失败 ${e.name}: ${err.message}`);
-    }
-  }
+/** 从 strm 的 /d/ 链接解析真实存储目录 */
+function realDirFromStrm(content) {
+  const line = content.split(/\r?\n/).map((s) => s.trim()).find((s) => /^https?:\/\//i.test(s));
+  if (!line) return '';
+  try {
+    const u = new URL(line);
+    const p = decodeURIComponent(u.pathname.replace(/^\/d/, ''));
+    const i = p.lastIndexOf('/');
+    return i > 0 ? p.slice(0, i) : '';
+  } catch { return ''; }
 }
 
-async function walk(alistDir, localDir, stateKey) {
+/* ---------- 任务队列 + 并发消费（QMS worker pool） ---------- */
+const tasks = [];
+let taskCursor = 0; // 全局游标：多次 runWorkers Continuation 不重复处理
+function enqueue(task) { tasks.push(task); }
+async function runWorkers() {
+  async function worker() {
+    for (;;) {
+      const i = taskCursor++;
+      if (i >= tasks.length) return;
+      const t = tasks[i];
+      try { await t.run(); } catch (e) { failed++; console.warn(`  失败 ${t.label}: ${e.message}`); }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, tasks.length - taskCursor > 0 ? CONCURRENCY : 1) }, () => worker()));
+}
+
+/** 扫描一个虚拟 strm 目录：一次 list 拿全信息，分类处理 */
+async function scanDir(alistDir, localDir, stateKey) {
   const entries = await listDir(alistDir);
   for (const e of entries) {
     const alistPath = `${alistDir.replace(/\/+$/, '')}/${e.name}`.replace(/\/+/g, '/');
     const localPath = path.join(MEDIA_ROOT, localDir, e.name);
-    if (e.is_dir) {
-      await walk(alistPath, path.join(localDir, e.name), stateKey);
-    } else if (EXTS.some((x) => e.name.toLowerCase().endsWith(x.toLowerCase()))) {
-      // 虚拟 strm 库里的 nfo 取不到，跳过；稍后从真实目录补齐
-      if (/\.nfo$/i.test(e.name)) { continue; }
-      const key = `${stateKey}:${alistPath}`;
-      const mtime = e.modified ? Date.parse(e.modified) : 0;
-      if (state[key] === mtime && fs.existsSync(localPath)) { skipped++; continue; }
-      try {
-        let content = '';
-        if (/\.strm$/i.test(e.name)) {
-          content = await download({ path: alistPath, name: e.name, thumb: e.thumb }, localPath);
-          const realDir = realDirFromStrm(content, BASE);
-          await downloadRealMeta(realDir, path.dirname(localPath));
-        } else {
-          await download({ path: alistPath, name: e.name, thumb: e.thumb }, localPath);
+    if (e.is_dir) { await scanDir(alistPath, path.join(localDir, e.name), stateKey); continue; }
+    const isImg = /\.(jpg|jpeg|png|webp)$/i.test(e.name);
+    const isStrm = /\.strm$/i.test(e.name);
+    const isNfo = /\.nfo$/i.test(e.name);
+    if (!isImg && !isStrm && !isNfo) continue;
+    const key = `${stateKey}:${alistPath}`;
+    const mtime = e.modified ? Date.parse(e.modified) : 0;
+    if (state[key] === mtime && fs.existsSync(localPath)) { skipped++; continue; }
+    if (isNfo) continue; // 虚拟库 nfo 取不到，后面从真实目录补
+    if (isImg && e.thumb) {
+      enqueue({ label: e.name, run: async () => { await fetchToLocal(e.thumb, localPath, true); state[key] = mtime; } });
+    } else if (isStrm) {
+      enqueue({ label: e.name, run: async () => {
+        // 已有本地 strm 且非空：直接用它解析真实路径，不重复下载（抗网络抖动）
+        if (fs.existsSync(localPath) && fs.statSync(localPath).size > 0) {
+          const content = fs.readFileSync(localPath, 'utf8');
+          state[key] = mtime;
+          const realDir = realDirFromStrm(content);
+          if (realDir && !seenReal.has(realDir)) {
+            seenReal.add(realDir);
+            pendingMeta.push({ realDir, localDir: path.dirname(localPath) });
+          }
+          return;
         }
+        const content = await fetchToLocal(alistPath, localPath, false);
         state[key] = mtime;
-      } catch (err) {
-        console.warn(`  跳过下载失败 ${e.name}: ${err.message}`);
-      }
+        const realDir = realDirFromStrm(content);
+        if (realDir && !seenReal.has(realDir)) {
+          seenReal.add(realDir);
+          pendingMeta.push({ realDir, localDir: path.dirname(localPath) });
+        }
+      }});
     }
   }
 }
+const pendingMeta = [];
+const seenReal = new Set();
+
+/** 遍历本地 strm 解析真实路径，排入 nfo/mediainfo 补下载任务 */
+function queueMetaFromLocal() {
+  const walk = (dir) => {
+    if (!fs.existsSync(dir)) return;
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) { walk(p); continue; }
+      if (!/\.strm$/i.test(e.name)) continue;
+      try {
+        const content = fs.readFileSync(p, 'utf8');
+        const realDir = realDirFromStrm(content);
+        if (realDir && !seenReal.has(realDir)) {
+          seenReal.add(realDir);
+          pendingMeta.push({ realDir, localDir: path.dirname(p) });
+        }
+      } catch { /* ignore */ }
+    }
+  };
+  walk(MEDIA_ROOT);
+}
+
+/** 补下载 nfo/mediainfo（每个真实目录只 list 一次） */
+async function fetchMeta() {
+  for (const m of pendingMeta) {
+    try {
+      const d = await api('/api/fs/list', { path: m.realDir, password: '', page: 1, per_page: 200, refresh: false });
+      for (const e of (d.content || [])) {
+        if (e.is_dir || !/\.(nfo|json)$/i.test(e.name)) continue;
+        const localPath = path.join(m.localDir, e.name);
+        if (fs.existsSync(localPath)) continue;
+        enqueue({ label: e.name, run: () => fetchToLocal(`${m.realDir}/${e.name}`, localPath, false) });
+      }
+    } catch (e) { console.warn(`  真实目录元数据失败 ${m.realDir}: ${e.message}`); }
+  }
+  await runWorkers();
+}
 
 (async () => {
-  console.log(`openlist 同步开始，${cfg.rules.length} 条规则，扩展名 ${EXTS.join(',')}`);
+  const metaOnly = process.argv.includes('--meta-only');
+  if (metaOnly) {
+    console.log('仅补元数据模式：读取本地 strm，从真实目录补 nfo/mediainfo');
+    queueMetaFromLocal();
+    console.log(`发现 ${pendingMeta.length} 个真实目录待补元数据`);
+    await fetchMeta();
+    console.log(`完成：补下载 ${downloads}，失败 ${failed}，API 调用 ${apiCalls}`);
+    return;
+  }
+  console.log(`openlist 同步开始（并发 ${CONCURRENCY}，每页 ${PAGE_SIZE}）`);
   for (const rule of cfg.rules) {
     if (!rule.alist_path || !rule.local_dir) throw new Error(`规则不完整: ${JSON.stringify(rule)}`);
     console.log(`  ${rule.alist_path} -> public/media/${rule.local_dir}`);
-    await walk(rule.alist_path, rule.local_dir, rule.alist_path);
+    await scanDir(rule.alist_path, rule.local_dir, rule.alist_path);
   }
+  await runWorkers();
+  await fetchMeta();
   fs.writeFileSync(STATE_FILE, JSON.stringify(state));
-  console.log(`完成：下载 ${downloads} 个文件，跳过 ${skipped} 个未变化，遍历 API 调用 ${apiCalls} 次`);
+  console.log(`完成：下载 ${downloads}，跳过 ${skipped}，失败 ${failed}，API 调用 ${apiCalls}`);
 })().catch((e) => { console.error(e); process.exit(1); });
