@@ -302,10 +302,13 @@ async function scanLibrary(lib, existing) {
         const seasonId = stableId(`season:${s.title}:${season}`);
         upsertItem(lib.id, { id: seriesId, title: seriesMeta.title || s.title, type: 'Series',
           strmPath: `series:${s.title}`, poster: resolveAsset(tvShowDir, seriesMeta.poster) || seriesPoster,
-          fanart: resolveAsset(tvShowDir, seriesMeta.fanart) || seriesFanart, mtime });
+          fanart: resolveAsset(tvShowDir, seriesMeta.fanart) || seriesFanart,
+          plot: seriesMeta.plot, year: seriesMeta.year, genres: seriesMeta.genres, tags: seriesMeta.tags,
+          runtime: seriesMeta.runtime, mtime });
         upsertItem(lib.id, { id: seasonId, title: seasonMeta.title || `Season ${season}`, type: 'Season',
           strmPath: `season:${s.title}:${season}`, seriesId, parentId: seriesId,
-          seasonNumber: season, poster, fanart, mtime });
+          seasonNumber: season, poster, fanart, plot: seasonMeta.plot, year: seasonMeta.year,
+          genres: seasonMeta.genres, tags: seasonMeta.tags, runtime: seasonMeta.runtime, mtime });
         upsertItem(lib.id, { ...common, title: meta.title || cleanTitle(name), type: 'Episode',
           seriesId, parentId: seasonId, seasonNumber: season, episodeNumber: episode });
       }
