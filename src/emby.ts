@@ -40,58 +40,86 @@ async function githubRaw(repoPath: string, env: Env): Promise<Response | null> {
 }
 
 function itemType(type: string): string {
-  return type;
+  switch (type) {
+    case "movies": return "Movie";
+    case "tvshows":
+    case "Series": return "Series";
+    case "Season": return "Season";
+    case "Episode": return "Episode";
+    default: return "Video";
+  }
 }
 
 function isFolder(type: string): boolean {
-  return type === "Series" || type === "Season";
+  return type === "movies" || type === "tvshows" || type === "Series" || type === "Season";
 }
 
 function itemDto(row: ItemRow): Record<string, unknown> {
   const ticks = Math.max(0, row.runtime) * 10_000_000;
-  const type = itemType(row.type);
+  const rawType = row.type || "";
+  const type = itemType(rawType);
+  const isEpisode = type === "Episode";
+  const isSeason = type === "Season";
+  const isSeries = type === "Series";
+  const libraryId = row.library_id;
+  const parentId = row.parent_id;
+  const seriesId = row.series_id;
+
+  // ParentId：客户端靠它构建层级导航
+  const parentIdOut = isSeason
+    ? (parentId && parentId > 0 ? String(parentId) : `lib_${libraryId}`)
+    : isEpisode
+    ? (parentId && parentId > 0 ? String(parentId) : seriesId ? String(seriesId) : `lib_${libraryId}`)
+    : `lib_${libraryId}`;
+
+  // 该库无 series 名称列，SeriesName 留给客户端靠 SeriesId 关联
+  const hasPoster = Boolean(row.poster);
+  const hasFanart = Boolean(row.fanart);
+
   return {
     Name: row.title,
     Id: String(row.id),
     ServerId: "rust-em-cf-server",
+    ParentId: parentIdOut,
     Type: type,
-    IsFolder: isFolder(type),
+    IsFolder: isFolder(rawType),
     MediaType: "Video",
     ProductionYear: Number(row.year) || 0,
     Overview: row.plot || "",
+    IndexNumber: isEpisode ? row.episode_number : isSeason ? row.season_number : null,
+    ParentIndexNumber: isEpisode ? row.season_number : null,
+    SeriesId: (isEpisode || isSeason) && seriesId ? String(seriesId) : null,
+    SeasonId: isEpisode ? (parentId ? String(parentId) : null) : isSeason ? String(row.id) : null,
+    // 只有单集/季才带所属剧名，否则客户端会把 Movie 当剧集处理
+    SeriesName: null,
+    SeasonName: isEpisode ? `Season ${row.season_number || 1}` : null,
     CommunityRating: 0,
     RunTimeTicks: ticks,
     Size: row.size || 0,
     DateCreated: isoDate(row.mtime || nowSec()),
-    ImageTags: row.poster ? { Primary: `tag_${row.id}` } : {},
-    BackdropImageTags: row.fanart ? [`backdrop_${row.id}`] : [],
+    PrimaryImageAspectRatio: 0.6666666666666666,
+    Container: "mp4",
+    CanDelete: false,
+    CanDownload: false,
+    LocationType: "FileSystem",
+    Status: "Released",
+    ImageTags: hasPoster ? { Primary: `tag_${row.id}` } : {},
+    BackdropImageTags: hasFanart ? [`backdrop_${row.id}`] : [],
+    RecursiveItemCount: 0,
+    ChildCount: 0,
     Path: row.strm_url || row.strm_path,
-    SeriesId: row.series_id ? String(row.series_id) : null,
-    SeasonId:
-      type === "Episode"
-        ? row.parent_id
-          ? String(row.parent_id)
-          : null
-        : type === "Season"
-          ? String(row.id)
-          : null,
-    IndexNumber: type === "Episode" ? row.episode_number : type === "Season" ? row.season_number : null,
-    ParentIndexNumber: type === "Episode" ? row.season_number : null,
-    SeasonName: type === "Episode" ? `Season ${row.season_number || 1}` : null,
     Genres: row.genres ? row.genres.split(" / ") : [],
     Tags: row.tags ? row.tags.split(" / ") : [],
-    MediaSources: [
-      {
-        Id: String(row.id),
-        Protocol: "Http",
-        SupportsDirectPlay: true,
-        Container: "mp4",
-        Size: row.size || 0,
-        RunTimeTicks: ticks,
-        Type: "Default",
-        Name: "Direct Play",
-      },
-    ],
+    MediaSources: (type === "Movie" || type === "Episode") ? [{
+      Id: String(row.id),
+      Protocol: "Http",
+      SupportsDirectPlay: true,
+      Container: "mp4",
+      Size: row.size || 0,
+      Type: "Default",
+      Name: "Direct Play",
+      RunTimeTicks: ticks,
+    }] : [],
     UserData: {
       Played: false,
       PlayCount: 0,
@@ -327,28 +355,51 @@ export async function embyImage(env: Env, id: string, type: string): Promise<Res
 export async function embyPlaybackInfo(env: Env, id: string, token: string, origin: string): Promise<Response> {
   const row = await env.DB.prepare("SELECT * FROM items WHERE id = ?1").bind(Number(id)).first<ItemRow>();
   if (!row) return json({ error: "not found" }, 404);
-  const direct = new URL(`/emby/Videos/${row.id}/stream?api_key=${encodeURIComponent(token)}`, origin).toString();
+  const runTimeTicks = Math.max(0, row.runtime) * 10_000_000;
+  const size = row.size || 0;
+  const estBitrate = size > 0 && runTimeTicks > 0 ? Math.floor((size * 8) / (runTimeTicks / 10_000_000)) : 0;
+  const playSessionId = crypto.randomUUID();
+  // Path/DirectStreamUrl 都指向 Worker 的 stream 端点（客户端请求 Worker → 302 到网盘）
+  const streamUrl = new URL(`/emby/Videos/${row.id}/stream?MediaSourceId=${row.id}&PlaySessionId=${playSessionId}&api_key=${encodeURIComponent(token)}`, origin).toString();
+  // 客户端严格反序列化 MediaStream 时缺 IsDefault/IsForced/IsExternal 会崩，给一条最小 Video 流兜底
+  const mediaStreams = [{
+    Index: 0, Type: "Video", Codec: "h264", IsDefault: true, IsForced: false, IsExternal: false,
+    IsTextSubtitleStream: false, SupportsExternalStream: false, Protocol: "File",
+    Width: 0, Height: 0, BitRate: estBitrate, DisplayTitle: "1080p H264",
+  }];
   return json({
-    MediaSources: [
-      {
-        Id: String(row.id),
-        Path: row.strm_url || row.strm_path,
-        DirectStreamUrl: direct,
-        Protocol: "Http",
-        Container: "mp4",
-        Name: "Direct Play",
-        Type: "Default",
-        IsRemote: true,
-        RunTimeTicks: Math.max(0, row.runtime) * 10_000_000,
-        Size: row.size || 0,
-        SupportsDirectPlay: true,
-        SupportsDirectStream: true,
-        SupportsProbing: true,
-        SupportsTranscoding: false,
-        MediaStreams: [],
-      },
-    ],
-    PlaySessionId: crypto.randomUUID(),
+    MediaSources: [{
+      Id: String(row.id),
+      PlaySessionId: playSessionId,
+      Path: streamUrl,
+      DirectStreamUrl: streamUrl,
+      Protocol: "Http",
+      Container: "mp4",
+      Name: "Direct Play",
+      Type: "Default",
+      VideoType: "VideoFile",
+      IsRemote: true,
+      RunTimeTicks: runTimeTicks,
+      Size: size,
+      Bitrate: estBitrate,
+      DefaultAudioStreamIndex: -1,
+      DefaultSubtitleStreamIndex: -1,
+      SupportsDirectPlay: true,
+      SupportsDirectStream: true,
+      SupportsProbing: true,
+      SupportsTranscoding: false,
+      SupportsExternalStream: false,
+      IsInfiniteStream: false,
+      RequiresOpening: false,
+      RequiresClosing: false,
+      RequiresLooping: false,
+      ReadAtNativeFramerate: false,
+      IgnoreDts: false,
+      IgnoreIndex: false,
+      GenPtsInput: false,
+      MediaStreams: mediaStreams,
+    }],
+    PlaySessionId: playSessionId,
   });
 }
 
