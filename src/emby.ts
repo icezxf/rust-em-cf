@@ -35,7 +35,7 @@ function itemDto(row: ItemRow): Record<string, unknown> {
   return {
     Name: row.title,
     Id: String(row.id),
-    ServerId: "cfem",
+    ServerId: "rust-em-cf-server",
     Type: type,
     IsFolder: isFolder(type),
     MediaType: "Video",
@@ -88,7 +88,7 @@ function viewDto(library: LibraryRow): Record<string, unknown> {
   return {
     Name: library.name,
     Id: `lib_${library.id}`,
-    ServerId: "cfem",
+    ServerId: "rust-em-cf-server",
     Type: "CollectionFolder",
     IsFolder: true,
     MediaType: "Video",
@@ -102,7 +102,7 @@ function publicUser(user: UserRow): Record<string, unknown> {
   return {
     Id: String(user.id),
     Name: user.username,
-    ServerId: "cfem",
+    ServerId: "rust-em-cf-server",
     HasPassword: true,
     HasConfiguredPassword: true,
     PrimaryImageTag: null,
@@ -133,7 +133,7 @@ function userDto(user: UserRow): Record<string, unknown> {
   return {
     Id: String(user.id),
     Name: user.username,
-    ServerId: "cfem",
+    ServerId: "rust-em-cf-server",
     HasPassword: true,
     HasConfiguredPassword: true,
     Policy: policy(user.is_admin === 1),
@@ -178,7 +178,7 @@ export async function embyAuthenticate(request: Request, env: Env): Promise<Resp
     User: userDto(user),
     SessionInfo: { Id: sessionId, UserId: String(user.id), UserName: user.username, IsActive: true },
     AccessToken: token,
-    ServerId: "cfem",
+    ServerId: "rust-em-cf-server",
   });
 }
 
@@ -411,7 +411,7 @@ export async function embySessions(env: Env, user: UserRow): Promise<Response> {
     if (session.now_playing) {
       const item = await env.DB.prepare("SELECT id, title, type FROM items WHERE id = ?1")
         .bind(session.now_playing).first<{ id: number; title: string; type: string }>();
-      if (item) nowPlaying = { Id: String(item.id), Name: item.title, Type: item.type, ServerId: "cfem" };
+      if (item) nowPlaying = { Id: String(item.id), Name: item.title, Type: item.type, ServerId: "rust-em-cf-server" };
     }
     return {
       Id: session.id,

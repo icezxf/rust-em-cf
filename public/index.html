@@ -42,17 +42,9 @@
 
     <section class="panel">
       <h2>媒体库</h2>
+      <p class="hint">媒体库由仓库 config/libraries.yml 管理，扫描在 GitHub Actions 离线完成。改库请改配置后触发 Actions。</p>
       <div id="libraries" class="chips"></div>
       <div id="library-list" class="library-list"></div>
-      <div class="form-row">
-        <input id="lib-name" placeholder="媒体库名称">
-        <select id="lib-type"><option value="movies">电影</option><option value="tvshows">剧集</option></select>
-        <input id="lib-path" placeholder="AList 路径，如 /阿里云盘/电影">
-        <button id="browse-btn" class="ghost">浏览</button>
-        <button id="add-lib">添加</button>
-        <button id="scan-btn" class="ghost">扫描</button>
-      </div>
-      <div id="scan-state" class="hint"></div>
     </section>
 
     <section class="panel">

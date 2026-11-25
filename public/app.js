@@ -48,7 +48,6 @@ async function showApp() {
   try {
     await loadConfig();
     await loadLibraries();
-    await resumeSavedScan();
   } catch (e) {
     console.error(e);
   }
@@ -127,96 +126,12 @@ async function loadLibraries() {
         <strong>${escapeHtml(lib.name)}</strong>
         <span>${lib.type === "movies" ? "电影" : "剧集"} · ${escapeHtml(lib.path)}</span>
       </div>
-      <button class="ghost" data-scan="${lib.id}">扫描</button>
-      <button class="ghost" data-delete="${lib.id}">删除</button>
+      <span class="hint">由_actions_扫描</span>
     </div>`).join("");
-  document.querySelectorAll("[data-scan]").forEach((el) => {
-    el.onclick = () => scanLibrary(Number(el.dataset.scan));
-  });
-  document.querySelectorAll("[data-delete]").forEach((el) => {
-    el.onclick = () => deleteLibrary(Number(el.dataset.delete));
-  });
   if (!state.libraryId && state.libraries.length) {
     state.libraryId = state.libraries[0].id;
     loadLibraries();
     loadItems(true);
-  }
-}
-
-async function addLibrary() {
-  const name = $("lib-name").value.trim();
-  const path = $("lib-path").value.trim();
-  const type = $("lib-type").value;
-  if (!name || !path) return;
-  const response = await api("/api/libraries", { method: "POST", body: JSON.stringify({ name, type, path }) });
-  if (!response.ok) {
-    alert("添加失败");
-    return;
-  }
-  $("lib-name").value = "";
-  $("lib-path").value = "";
-  await loadLibraries();
-}
-
-async function deleteLibrary(id) {
-  const lib = state.libraries.find((item) => item.id === id);
-  if (!lib || !confirm(`删除媒体库【${lib.name}】及其条目？`)) return;
-  await api(`/api/libraries/${id}`, { method: "DELETE" });
-  if (state.libraryId === id) state.libraryId = 0;
-  await loadLibraries();
-  if (!state.libraryId) $("items").innerHTML = "";
-}
-
-let scanLooping = false;
-
-async function scanLibrary(libraryId = state.libraryId) {
-  if (!libraryId || scanLooping) return;
-  state.libraryId = libraryId;
-  $("scan-state").textContent = "正在启动扫描...";
-  const start = await (await api(`/api/libraries/${libraryId}/scan`, { method: "POST" })).json();
-  if (!start.id) {
-    $("scan-state").textContent = start.error || "启动失败";
-    return;
-  }
-  localStorage.setItem("cfem_scan_job", String(start.id));
-  await pollScan(start.id);
-}
-
-async function pollScan(jobId) {
-  if (scanLooping) return;
-  scanLooping = true;
-  try {
-    for (;;) {
-      const job = await (await api(`/api/scan/${jobId}/step`, { method: "POST" })).json();
-      $("scan-state").textContent = `扫描中：已处理 ${job.scanned || 0} 个文件${job.status === "done" ? "（完成）" : ""}`;
-      if (job.status === "done" || job.status === "error") {
-        if (job.error) $("scan-state").textContent = `扫描失败：${job.error}`;
-        localStorage.removeItem("cfem_scan_job");
-        break;
-      }
-      await new Promise((resolve) => setTimeout(resolve, 400));
-    }
-  } finally {
-    scanLooping = false;
-  }
-  await loadItems(true);
-}
-
-async function resumeSavedScan() {
-  const id = localStorage.getItem("cfem_scan_job");
-  if (!id) return;
-  const response = await api(`/api/scan/${id}`);
-  if (!response.ok) {
-    localStorage.removeItem("cfem_scan_job");
-    return;
-  }
-  const job = await response.json();
-  if (job.status === "running") {
-    state.libraryId = job.library_id;
-    await loadLibraries();
-    await pollScan(Number(id));
-  } else {
-    localStorage.removeItem("cfem_scan_job");
   }
 }
 
@@ -290,44 +205,15 @@ function play(id) {
   hidden($("modal"), false);
 }
 
-async function browse(path = "/") {
-  const data = await (await api(`/api/alist/list?path=${encodeURIComponent(path)}`)).json();
-  if (data.error) {
-    alert(data.error);
-    return;
-  }
-  const dirs = (data.entries || []).filter((e) => e.is_dir);
-  $("modal-body").innerHTML = `<h2>选择 AList 目录</h2>
-    <p class="hint">当前：${escapeHtml(data.path)}</p>
-    <div class="detail-actions">
-      <button class="ghost" id="up">上一级</button>
-      <button id="pick">选择当前目录</button>
-    </div>
-    <div>${dirs.map((d) => `<div class="dir" data-path="${escapeHtml(d.name)}">📁 ${escapeHtml(d.name)}</div>`).join("") || '<p class="hint">没有子目录</p>'}</div>`;
-  hidden($("modal"), false);
-  $("modal-close").onclick = () => hidden($("modal"), true);
-  $("pick").onclick = () => {
-    $("lib-path").value = data.path;
-    hidden($("modal"), true);
-  };
-  $("up").onclick = () => browse(path.split("/").slice(0, -1).join("/") || "/");
-  document.querySelectorAll(".dir[data-path]").forEach((el) => {
-    el.onclick = () => browse(`${path.replace(/\/+$/, "")}/${el.dataset.path}`);
-  });
-}
-
 function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 
 $("login-btn").onclick = () => login().catch((e) => { $("login-error").textContent = e.message; });
 $("logout").onclick = logout;
-$("add-lib").onclick = addLibrary;
-$("scan-btn").onclick = scanLibrary;
 $("save-settings").onclick = saveSettings;
 $("change-password").onclick = changePassword;
 $("debug-btn").onclick = showDebug;
-$("browse-btn").onclick = () => browse("/");
 $("load-more").onclick = () => loadItems(false);
 $("modal-close").onclick = () => hidden($("modal"), true);
 
