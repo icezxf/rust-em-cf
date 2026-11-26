@@ -9,6 +9,10 @@ on:
         description: '全量刷新（忽略本地文件，把 AList /strm 整目录重新拉一遍）'
         type: boolean
         default: false
+      shard:
+        description: '只同步某个顶层目录（如 电影 / b站），留空=全部'
+        type: string
+        default: ''
 
 concurrency:
   group: sync-openlist
@@ -36,11 +40,10 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          if [ "${{ github.event.inputs.full }}" = "true" ]; then
-            node scripts/sync-openlist.mjs --full
-          else
-            node scripts/sync-openlist.mjs
-          fi
+          ARGS=""
+          if [ "${{ github.event.inputs.full }}" = "true" ]; then ARGS="$ARGS --full"; fi
+          if [ -n "${{ github.event.inputs.shard }}" ]; then ARGS="$ARGS --shard ${{ github.event.inputs.shard }}"; fi
+          node scripts/sync-openlist.mjs $ARGS
       - name: Commit and push strm changes
         run: |
           git config user.name "github-actions[bot]"

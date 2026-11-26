@@ -27,6 +27,12 @@ const PAGE_SIZE = 500;
 const MAX_RETRY = 3;
 const MAX_FILE_SIZE = 20 * 1024 * 1024;            // 20MB
 const FULL = process.argv.includes('--full');
+// 借鉴 QMS ExpandDirectoryScan：大目录拆成子任务分片跑，单次只处理一个分片
+// 用法: node scripts/sync-openlist.mjs --shard "电影"
+const shardArg = (() => {
+  const i = process.argv.indexOf('--shard');
+  return i >= 0 ? (process.argv[i + 1] || '') : '';
+})();
 // 防护：防止 AList 挂载异常时把整个网盘拖下来（会跑爆 + 触发网盘限流）
 const MAX_DEPTH = 5;          // /strm/库/电影名/Season N/ 最深约 4 层
 const MAX_DIRS = 3000;        // 单次同步最多遍历的目录数（含 115 全量）
@@ -217,6 +223,18 @@ async function collectDirs(remoteDir, localDir, out = [], depth = 0) {
     // 各根的「子目录」直接落到仓库 strm/ 下（不加根名前缀）。
     // 例：/strm/移动/整理完成/整理完成/{电影,电视剧} -> strm/{电影,电视剧}
     const base = '';
+    // 分片：先列一层，只保留指定子目录（QMS 的 expandDirectoryScanChildren 思路）
+    if (shardArg) {
+      const top = await listDir(root).catch(() => []);
+      const want = top.find((e) => e.is_dir && e.name === shardArg);
+      if (want) {
+        dirHint.set(`${root}/${want.name}`, want.modified || '');
+        await collectDirs(`${root}/${want.name}`, want.name, dirs, 1);
+      } else {
+        console.warn(`分片 "${shardArg}" 在 ${root} 下不存在，跳过`);
+      }
+      continue;
+    }
     await collectDirs(root, base, dirs, 0);
   }
   // 对列目录失败的浅层目录再补一次（115 限流常表现为偶发 500）
