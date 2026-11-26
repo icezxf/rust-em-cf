@@ -12,7 +12,7 @@ on:
 
 concurrency:
   group: sync-openlist
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   sync:
