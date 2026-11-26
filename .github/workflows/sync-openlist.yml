@@ -51,3 +51,16 @@ jobs:
             git commit -m "chore: sync strm from openlist"
             git push
           fi
+
+      - name: Trigger scan workflow
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          curl -sf -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            -H "Content-Type: application/json" \
+            "https://api.github.com/repos/$REPO/actions/workflows/scan.yml/dispatches" \
+            -d '{"ref":"main","inputs":{"full":"false"}}' \
+            && echo "scan workflow 已触发" || echo "触发失败（可手动运行 Scan Media and Deploy）"

@@ -183,15 +183,22 @@ async function scanDir(alistDir, localDir, stateKey) {
       enqueue({ label: e.name, run: async () => { await fetchToLocal(e.thumb, localPath, true); state[key] = mtime; } });
     } else if (isStrm) {
       enqueue({ label: e.name, run: async () => {
-        // 已有本地 strm 且非空：直接用它解析真实路径，不重复下载（抗网络抖动）
+        // 已有本地 strm 且内容合法：直接用它解析真实路径，不重复下载
         if (fs.existsSync(localPath) && fs.statSync(localPath).size > 0) {
           const content = fs.readFileSync(localPath, 'utf8');
-          state[key] = mtime;
-          const realDir = realDirFromStrm(content);
-          addMetaDirs(realDir, path.dirname(localPath));
-          return;
+          if (/^https?:\/\//i.test(content.trim())) {
+            state[key] = mtime;
+            addMetaDirs(realDirFromStrm(content), path.dirname(localPath));
+            return;
+          }
+          try { fs.unlinkSync(localPath); } catch { /* 删掉非法内容重下 */ }
         }
-        const content = await fetchToLocal(alistPath, localPath, false);
+        let content = await fetchToLocal(alistPath, localPath, false);
+        // 空/非法 strm 不写 state，下次仍会重下；同时删掉坏文件
+        if (!/^https?:\/\//i.test(content.trim())) {
+          try { fs.unlinkSync(localPath); } catch { /* ignore */ }
+          throw new Error(`strm 内容为空或非法: ${e.name}`);
+        }
         state[key] = mtime;
         addMetaDirs(realDirFromStrm(content), path.dirname(localPath));
       }});
