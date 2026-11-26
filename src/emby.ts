@@ -223,6 +223,9 @@ function itemDto(row: ItemRow, ud?: UserDataMap): Record<string, unknown> {
       PlayedPercentage: ticks > 0 ? Math.round(((ud?.positionTicks ?? 0) / ticks) * 1000) / 10 : 0,
       LastPlayedDate: ud?.lastPlayed ? isoDate(ud.lastPlayed) : null,
     },
+    // rust-em 也在顶层暴露这两个（部分客户端读顶层）
+    PlayedPercentage: ticks > 0 ? Math.round(((ud?.positionTicks ?? 0) / ticks) * 1000) / 10 : 0,
+    UnplayedItemCount: (ud?.playCount ?? 0) > 0 ? 0 : 1,
   };
 }
 
@@ -535,7 +538,7 @@ export async function embyItems(env: Env, url: URL, user: UserRow): Promise<Resp
 }
 
 /** 给列表里的 Series/Season 补季数/集数（客户端显示"X 季 Y 集"） */
-async function fillSeriesCounts(env: Env, items: Record<string, unknown>[]): Promise<void> {
+async function fillSeriesCounts(env: Env, items: Record<string, unknown>[], userId = 1): Promise<void> {
   const seriesIds = items.filter((i) => i.Type === "Series").map((i) => Number(i.Id)).filter((n) => Number.isFinite(n));
   const seasonIds = items.filter((i) => i.Type === "Season").map((i) => Number(i.Id)).filter((n) => Number.isFinite(n));
   if (seriesIds.length) {
@@ -547,12 +550,21 @@ async function fillSeriesCounts(env: Env, items: Record<string, unknown>[]): Pro
          FROM items WHERE series_id IN (${ph}) GROUP BY series_id`,
     ).bind(...seriesIds).all<{ sid: number; seasons: number; eps: number }>();
     const map = new Map(rows.results.map((r) => [Number(r.sid), r]));
+    // 未播集数（客户端"还剩 N 集"角标）
+    const unplayed = await env.DB.prepare(
+      `SELECT e.series_id AS sid, COUNT(*) AS n FROM items e
+         LEFT JOIN user_data ud ON ud.item_id = CAST(e.id AS TEXT) AND ud.user_id = ?1
+        WHERE e.type='Episode' AND e.series_id IN (${ph}) AND IFNULL(ud.play_count,0)=0
+        GROUP BY e.series_id`,
+    ).bind(userId, ...seriesIds).all<{ sid: number; n: number }>();
+    const unMap = new Map(unplayed.results.map((r) => [Number(r.sid), Number(r.n)]));
     for (const it of items) {
       if (it.Type !== "Series") continue;
       const r = map.get(Number(it.Id));
       it.SeasonCount = Number(r?.seasons ?? 0);
       it.ChildCount = Number(r?.seasons ?? 0);
       it.RecursiveItemCount = Number(r?.eps ?? 0);
+      it.UnplayedItemCount = unMap.get(Number(it.Id)) ?? 0;
     }
   }
   if (seasonIds.length) {
@@ -561,10 +573,18 @@ async function fillSeriesCounts(env: Env, items: Record<string, unknown>[]): Pro
       `SELECT parent_id AS pid, COUNT(*) AS eps FROM items WHERE type='Episode' AND parent_id IN (${ph}) GROUP BY parent_id`,
     ).bind(...seasonIds).all<{ pid: number; eps: number }>();
     const map = new Map(rows.results.map((r) => [Number(r.pid), Number(r.eps)]));
+    const unplayedS = await env.DB.prepare(
+      `SELECT e.parent_id AS pid, COUNT(*) AS n FROM items e
+         LEFT JOIN user_data ud ON ud.item_id = CAST(e.id AS TEXT) AND ud.user_id = ?1
+        WHERE e.type='Episode' AND e.parent_id IN (${ph}) AND IFNULL(ud.play_count,0)=0
+        GROUP BY e.parent_id`,
+    ).bind(userId, ...seasonIds).all<{ pid: number; n: number }>();
+    const unS = new Map(unplayedS.results.map((r) => [Number(r.pid), Number(r.n)]));
     for (const it of items) {
       if (it.Type !== "Season") continue;
       it.ChildCount = map.get(Number(it.Id)) ?? 0;
       it.RecursiveItemCount = it.ChildCount;
+      it.UnplayedItemCount = unS.get(Number(it.Id)) ?? 0;
     }
   }
 }
@@ -627,7 +647,7 @@ export async function embyLatest(env: Env, url: URL, user?: UserRow): Promise<Re
   ).bind(...params, limit).all<ItemRow>();
   const udMap = await loadUserData(env, rows.results.map((r) => r.id), userId);
   const items = rows.results.map((r) => itemDto(r, udMap.get(String(r.id))));
-  await fillSeriesCounts(env, items);
+  await fillSeriesCounts(env, items, userId);
   return json(items);
 }
 
@@ -1089,6 +1109,10 @@ export async function embyStream(request: Request, env: Env, id: string, ctx?: E
 }
 
 export async function embySessions(env: Env, user: UserRow): Promise<Response> {
+  // 清理僵死会话：客户端异常退出会留下大量记录，客户端列表会被撑爆
+  try {
+    await env.DB.prepare("DELETE FROM sessions WHERE last_activity < ?1").bind(nowSec() - 3600).run();
+  } catch { /* ignore */ }
   const sessions = await listSessions(env, user.id, user.is_admin === 1);
   const items = await Promise.all(sessions.map(async (session: SessionRow) => {
     let nowPlaying = null;
@@ -1435,4 +1459,106 @@ export async function embyHideFromResume(env: Env, userId: number, itemId: strin
     "UPDATE user_data SET playback_position_ticks = 0 WHERE user_id = ?1 AND item_id = ?2",
   ).bind(userId, String(id)).run();
   return new Response(null, { status: 200 });
+}
+
+/* ---------- 补齐 rust-em 的客户端接口 ---------- */
+
+/** 相似推荐：同库内共享类型的前 N 部（排除自己） */
+export async function embySimilar(env: Env, id: string, url: URL): Promise<Response> {
+  const limit = Math.min(50, Math.max(1, intParam(url, "Limit", 12)));
+  const row = await env.DB.prepare("SELECT * FROM items WHERE id = ?1").bind(Number(id)).first<ItemRow>();
+  if (!row) return json({ Items: [], TotalRecordCount: 0 });
+  const genres = (row.genres || "").split(" / ").map((g) => g.trim()).filter(Boolean);
+  const wantType = row.type === "Series" ? "Series" : row.type === "Movie" ? "Movie" : row.type;
+  let rows: { results: ItemRow[] };
+  if (genres.length) {
+    const like = genres.map(() => "genres LIKE ?").join(" OR ");
+    // 全部用匿名占位符，避免 ?1/?2 与 ? 混用导致参数错位
+    rows = await env.DB.prepare(
+      `SELECT * FROM items WHERE id != ? AND type = ? AND (${like}) ORDER BY COALESCE(rating,0) DESC LIMIT ?`,
+    ).bind(Number(id), wantType, ...genres.map((g) => `%${g}%`), limit).all<ItemRow>();
+  } else {
+    rows = await env.DB.prepare(
+      "SELECT * FROM items WHERE id != ? AND type = ? ORDER BY COALESCE(rating,0) DESC LIMIT ?",
+    ).bind(Number(id), wantType, limit).all<ItemRow>();
+  }
+  return json({ Items: rows.results.map((r) => itemDto(r)), TotalRecordCount: rows.results.length });
+}
+
+/** 接下来播放：每个剧集第一个未看完/未播的单集 */
+export async function embyNextUp(env: Env, userId: number, url: URL): Promise<Response> {
+  const limit = Math.min(50, Math.max(1, intParam(url, "Limit", 24)));
+  const rows = await env.DB.prepare(
+    `SELECT e.* FROM items e
+     LEFT JOIN user_data ud ON ud.item_id = CAST(e.id AS TEXT) AND ud.user_id = ?1
+     WHERE e.type = 'Episode' AND IFNULL(ud.play_count, 0) = 0
+     ORDER BY e.series_id, e.season_number, e.episode_number
+     LIMIT ?2`,
+  ).bind(userId, limit).all<ItemRow>();
+  const seriesMap = new Map<number, string>();
+  for (const r of rows.results) {
+    const sid = Number(r.series_id) || 0;
+    if (sid && !seriesMap.has(sid)) {
+      const s = await env.DB.prepare("SELECT title FROM items WHERE id = ?1").bind(sid).first<{ title: string }>();
+      seriesMap.set(sid, s?.title || "");
+    }
+  }
+  const ud = await loadUserData(env, rows.results.map((r) => r.id), userId);
+  const items = rows.results.map((r) => {
+    const dto = itemDto(r, ud.get(String(r.id)));
+    const sid = Number(r.series_id) || 0;
+    if (sid) { dto.SeriesId = String(sid); dto.SeriesName = seriesMap.get(sid) || null; }
+    return dto;
+  });
+  return json({ Items: items, TotalRecordCount: items.length });
+}
+
+/** Ancestors：媒体库 → 剧集 → 季（客户端面包屑） */
+export async function embyAncestorsFull(env: Env, id: string): Promise<Response> {
+  const out: Record<string, unknown>[] = [];
+  const row = await env.DB.prepare("SELECT * FROM items WHERE id = ?1").bind(Number(id)).first<ItemRow>();
+  if (!row) return json([]);
+  const lib = await env.DB.prepare("SELECT * FROM libraries WHERE id = ?1").bind(Number(row.library_id))
+    .first<LibraryRow>();
+  if (lib) out.push(viewDto(lib, 0, false));
+  const chain: ItemRow[] = [];
+  let parentId = Number(row.parent_id) || 0;
+  let sid = Number(row.series_id) || 0;
+  if (sid && sid !== Number(row.id)) {
+    const s = await env.DB.prepare("SELECT * FROM items WHERE id = ?1").bind(sid).first<ItemRow>();
+    if (s) chain.push(s);
+  }
+  while (parentId > 0 && chain.length < 5) {
+    const p = await env.DB.prepare("SELECT * FROM items WHERE id = ?1").bind(parentId).first<ItemRow>();
+    if (!p) break;
+    if (!chain.some((c) => Number(c.id) === Number(p.id))) chain.push(p);
+    parentId = Number(p.parent_id) || 0;
+  }
+  chain.sort((a, b) => (Number(a.season_number) || 0) - (Number(b.season_number) || 0));
+  for (const c of chain) out.push(itemDto(c));
+  return json(out);
+}
+
+/** Items/Counts：客户端统计角标 */
+export async function embyCounts(env: Env, url: URL, user: UserRow): Promise<Response> {
+  const libs = await allowedLibs(env, user.id, user.is_admin);
+  const f = libFilterClause(libs);
+  const rows = await env.DB.prepare(
+    `SELECT type, COUNT(*) AS n FROM items WHERE 1=1${f.clause} GROUP BY type`,
+  ).bind(...f.params).all<{ type: string; n: number }>();
+  const m = new Map(rows.results.map((r) => [r.type, Number(r.n)]));
+  return json({
+    MovieCount: m.get("Movie") ?? m.get("movies") ?? 0,
+    SeriesCount: m.get("Series") ?? 0,
+    EpisodeCount: m.get("Episode") ?? 0,
+    ArtistCount: 0, SongCount: 0, AlbumCount: 0, MusicVideoCount: 0, BoxSetCount: 0, BookCount: 0,
+    TrailerCount: 0,
+  });
+}
+
+/** Users/{id}/Items/Root：返回媒体库列表（部分客户端用它拿根节点） */
+export async function embyUserRoot(env: Env, userId: number, isAdmin: boolean): Promise<Response> {
+  const r = await embyViews(env, String(userId), isAdmin);
+  const data = (await r.json()) as { Items?: unknown[] };
+  return json({ Items: data.Items || [], TotalRecordCount: (data.Items || []).length });
 }

@@ -12,6 +12,11 @@ import {
   embyPublicUsers,
   embySeasons,
   embyAncestors,
+  embySimilar,
+  embyNextUp,
+  embyAncestorsFull,
+  embyCounts,
+  embyUserRoot,
   embyPerson,
   embyPersonItems,
   embyPersonImage,
@@ -105,7 +110,7 @@ async function handleEmby(request: Request, env: Env, segments: string[], ctx?: 
   // 该库无 studios/mpaa 列，返回空数组兜底（客户端可接受）
   if (path === "/Studios" || path === "/OfficialRatings") return emptyResult();
   if (path === "/Search/Hints") return searchHints(env, new URL(request.url));
-  if (path === "/Items/Counts") return json({ Movies: 0, Series: 0, Episodes: 0, Items: 0 });
+  if (path === "/Items/Counts") return embyCounts(env, new URL(request.url), user);
   if (path === "/Branding/Configuration") return json({ LoginDisclaimer: "", CustomCss: "", SplashscreenEnabled: false });
   if (path === "/System/Configuration") {
     return json({
@@ -151,15 +156,15 @@ async function handleEmby(request: Request, env: Env, segments: string[], ctx?: 
     return embyResume(env, user.id, new URL(request.url));
   }
   if (path.startsWith("/Users/") && path.endsWith("/Items/NextUp")) {
-    return emptyResult();
+    return embyNextUp(env, user.id, new URL(request.url));
   }
   if (path.startsWith("/Users/") && path.endsWith("/Items/Root")) {
-    return emptyResult();
+    return embyUserRoot(env, user.id, user.is_admin === 1);
   }
   if (path.startsWith("/Users/") && (path.endsWith("/Suggestions") || path.endsWith("/Items/Suggestions"))) {
     return emptyResult();
   }
-  if (path === "/Shows/NextUp") return emptyResult();
+  if (path === "/Shows/NextUp") return embyNextUp(env, user.id, new URL(request.url));
   // 收藏：/Users/{uid}/FavoriteItems/{item_id}
   if (path.startsWith("/Users/") && segments.length === 4 && segments[2] === "FavoriteItems") {
     return embyFavorite(env, user.id, segments[3], method === "POST");
@@ -215,11 +220,11 @@ async function handleEmby(request: Request, env: Env, segments: string[], ctx?: 
   if (segments[0] === "Items" && segments.length >= 3) {
     const sub = segments[2];
     if (["ThumbnailSet", "LocalTrailers", "SpecialFeatures", "ThemeMedia", "Refresh"].includes(sub)) return emptyResult();
-    if (sub === "Similar") return emptyResult();
-    if (sub === "Ancestors") return embyAncestors(env, segments[1]);
+    if (sub === "Similar") return embySimilar(env, segments[1], new URL(request.url));
+    if (sub === "Ancestors") return embyAncestorsFull(env, segments[1]);
   }
-  if ((segments[0] === "Shows" || segments[0] === "Movies") && segments.length >= 4 && segments[2] === "Similar") return emptyResult();
-  if (segments[0] === "Shows" && segments.length >= 4 && segments[2] === "Intros") return emptyResult();
+  if ((segments[0] === "Shows" || segments[0] === "Movies") && segments.length >= 3 && segments[2] === "Similar") return embySimilar(env, segments[1], new URL(request.url));
+  if (segments[0] === "Shows" && segments.length >= 3 && segments[2] === "Intros") return emptyResult();
 
   if (segments[0] === "Shows" && segments[2] === "Seasons") return embySeasons(env, segments[1], user.id);
   if (segments[0] === "Shows" && segments[2] === "Episodes") {
