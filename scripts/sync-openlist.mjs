@@ -223,7 +223,7 @@ async function fetchMeta() {
       try {
         const d = await api('/api/fs/list', { path: m.realDir, password: '', page: 1, per_page: 200, refresh: false });
         for (const e of (d.content || [])) {
-          if (e.is_dir || !/\.nfo$/i.test(e.name)) continue;
+          if (e.is_dir || !/\.(nfo|json)$/i.test(e.name)) continue;
           const localPath = path.join(m.localDir, e.name);
           if (fs.existsSync(localPath)) continue;
           enqueue({ label: e.name, run: () => fetchToLocal(`${m.realDir}/${e.name}`, localPath, false) });
