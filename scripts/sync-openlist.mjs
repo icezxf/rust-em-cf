@@ -35,7 +35,7 @@ const shardArg = (() => {
   return i >= 0 ? (process.argv[i + 1] || '') : '';
 })();
 // 防护：防止 AList 挂载异常时把整个网盘拖下来（会跑爆 + 触发网盘限流）
-const MAX_DEPTH = 5;          // /strm/库/电影名/Season N/ 最深约 4 层
+const MAX_DEPTH = 10;         // b站视频: /strm/移动/整理完成/b站/我的收藏夹/作者/视频/ (7层)
 const MAX_DIRS = 3000;        // 单次同步最多遍历的目录数（含 115 全量）
 const MAX_CONSEC_FAIL = 10;   // 连续失败这么多次就中止，避免无意义重试拖时间
 
