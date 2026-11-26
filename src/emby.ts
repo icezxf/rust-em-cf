@@ -503,8 +503,30 @@ export async function embyItems(env: Env, url: URL, user: UserRow): Promise<Resp
 
   const totalRow = await env.DB.prepare(`SELECT COUNT(*) AS c FROM items WHERE ${where}`)
     .bind(...params).first<{ c: number }>();
+  // SortBy / SortOrder：客户端首页用 SortBy=DateCreated,SortName
+  const sortBy = (url.searchParams.get("SortBy") || "").toLowerCase();
+  const sortDesc = (url.searchParams.get("SortOrder") || "Ascending").toLowerCase() === "descending";
+  const dir = sortDesc ? "DESC" : "ASC";
+  const sortFields: string[] = [];
+  for (const f of sortBy.split(",").map((x) => x.trim()).filter(Boolean)) {
+    switch (f) {
+      case "datecreated":
+      case "datelastcontentadded": sortFields.push(`COALESCE(mtime,0) ${dir}`); break;
+      case "sortname": case "filename": case "name":
+        sortFields.push(`COALESCE(NULLIF(sort_title,''),title) ${dir}`); break;
+      case "productionyear": sortFields.push(`CAST(COALESCE(year,'0') AS INTEGER) ${dir}`); break;
+      case "communityrating": case "criticrating": sortFields.push(`COALESCE(rating,0) ${dir}`); break;
+      case "playcount": sortFields.push(`(SELECT COALESCE(play_count,0) FROM user_data ud2 WHERE ud2.item_id=CAST(items.id AS TEXT) AND ud2.user_id=${Number(user.id)}) ${dir}`); break;
+      case "dateplayed": sortFields.push(`(SELECT COALESCE(last_played_date,'') FROM user_data ud3 WHERE ud3.item_id=CAST(items.id AS TEXT) AND ud3.user_id=${Number(user.id)}) ${dir}`); break;
+      case "runtime": sortFields.push(`runtime ${dir}`); break;
+      case "premieredate": sortFields.push(`COALESCE(premiered,'') ${dir}`); break;
+      case "random": sortFields.push("RANDOM()"); break;
+      default: break;
+    }
+  }
+  if (!sortFields.length) sortFields.push("id DESC");
   const rows = await env.DB.prepare(
-    `SELECT * FROM items WHERE ${where} ORDER BY id DESC LIMIT ? OFFSET ?`,
+    `SELECT * FROM items WHERE ${where} ORDER BY ${sortFields.join(", ")}, id DESC LIMIT ? OFFSET ?`,
   ).bind(...params, limit, start).all<ItemRow>();
   const udMap = await loadUserData(env, rows.results.map((r) => r.id), user.id);
   const items = rows.results.map((r) => itemDto(r, udMap.get(String(r.id))));
@@ -549,7 +571,7 @@ async function fillSeriesCounts(env: Env, items: Record<string, unknown>[]): Pro
 
 /** 最近添加：按 ParentId 限定媒体库，只返回顶层条目（电影/剧集），与 rust-em 一致 */
 export async function embyLatest(env: Env, url: URL, user?: UserRow): Promise<Response> {
-  const limit = Math.min(50, Math.max(1, intParam(url, "Limit", 16)));
+  const limit = Math.min(50, Math.max(1, intParam(url, "Limit", intParam(url, "limit", 16))));
   const parent = url.searchParams.get("ParentId") || "";
   const includeTypes = (url.searchParams.get("IncludeItemTypes") || "").toLowerCase();
   const hasInclude = Boolean(includeTypes);
@@ -1016,37 +1038,40 @@ export async function embyStream(request: Request, env: Env, id: string, ctx?: E
   }
   if (!url) return new Response("no url", { status: 404 });
 
-  // openlist /d/ 链接：302 给客户端。
-  // 走缓存：首次解析后把最终 CDN 直链按 (条目/客户端IP/UA) 缓存 5 分钟，
-  // 拖进度条时命中缓存即可秒回，不必每次让 openlist 重新生成签名链。
+  // openlist /d/ 链接：先查缓存（D1），命中直接 302 到已解析的 CDN 直链（秒开/秒拖）
   if (isOpenlistDirectUrl(url, env)) {
     const ua = request.headers.get("User-Agent") || "";
-    const clientIp = request.headers.get("CF-Connecting-IP") || "";
-    const cacheKey = `https://play-cache.internal/${row.id}?ip=${encodeURIComponent(clientIp)}&ua=${encodeURIComponent(ua.slice(0, 48))}`;
-    const cache = (globalThis as any).caches?.default;
-    if (cache) {
+    // 不把客户端 IP 放进 key：CDN 签名链（X-Amz-*）不绑请求方 IP，
+    // 手机网络 IP 频繁变化，带上 IP 会让缓存几乎失效。
+    const cacheKey = `${row.id}|${partIdx}|${ua.slice(0, 48)}`;
+    const now = nowSec();
+    // 1) 查缓存
+    let cached = "";
+    try {
+      const hit = await env.DB.prepare(
+        "SELECT url FROM play_cache WHERE cache_key = ?1 AND expires > ?2",
+      ).bind(cacheKey, now).first<{ url: string }>();
+      cached = hit?.url || "";
+    } catch { /* 表不存在时忽略 */ }
+    if (cached) {
+      return new Response(null, { status: 302, headers: { Location: cached, "Cache-Control": "private, max-age=60" } });
+    }
+    // 2) 未命中：立刻 302 到 /d/（保证首播可用），后台解析并缓存
+    const bg = (async () => {
       try {
-        const hit = await cache.match(cacheKey);
-        if (hit) {
-          const resolved = await hit.text();
-          if (resolved) {
-            return new Response(null, { status: 302, headers: { Location: resolved, "Cache-Control": "private, max-age=300" } });
-          }
+        const resolved = await resolveOpenlistDirect(url, env, ua);
+        if (resolved) {
+          await env.DB.batch([
+            env.DB.prepare("DELETE FROM play_cache WHERE expires < ?1").bind(now),
+            env.DB.prepare(
+              `INSERT INTO play_cache (cache_key, url, expires) VALUES (?1, ?2, ?3)
+               ON CONFLICT(cache_key) DO UPDATE SET url = excluded.url, expires = excluded.expires`,
+            ).bind(cacheKey, resolved, now + 300),
+          ]);
         }
-      } catch { /* 缓存不可用则继续解析 */ }
-    }
-    // 未命中：立刻 302 到 /d/（秒开，由 openlist 按客户端 IP 生成链），
-    // 同时后台预热缓存，后续拖进度条直接命中 CDN 直链，不必再等 openlist 解析。
-    if (cache && ctx) {
-      ctx.waitUntil((async () => {
-        try {
-          const resolved = await resolveOpenlistDirect(url, env, ua);
-          if (resolved) {
-            await cache.put(cacheKey, new Response(resolved, { headers: { "Cache-Control": "max-age=300" } }));
-          }
-        } catch { /* ignore */ }
-      })());
-    }
+      } catch { /* ignore */ }
+    })();
+    if (ctx) ctx.waitUntil(bg); else bg.catch(() => {});
     return new Response(null, { status: 302, headers: { Location: url, "Cache-Control": "no-store" } });
   }
 

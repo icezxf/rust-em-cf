@@ -130,3 +130,9 @@ CREATE TABLE IF NOT EXISTS user_library_access (
   library_id INTEGER NOT NULL,
   PRIMARY KEY (user_id, library_id)
 );
+
+CREATE TABLE IF NOT EXISTS play_cache (
+  cache_key TEXT PRIMARY KEY,
+  url TEXT NOT NULL,
+  expires INTEGER NOT NULL
+);

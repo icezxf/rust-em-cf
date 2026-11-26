@@ -55,13 +55,13 @@ export function collectCoverJobs(items) {
   return jobs;
 }
 
-/** 把一张图铺到画布指定区域（cover 裁剪，居中） */
-async function drawRegion(sharp, canvas, imgPath, x, y, w, h) {
-  const buf = await sharp(imgPath)
+/** 预处理一张图到指定尺寸（cover 裁剪，居中），返回 layer 对象 */
+async function prepareLayer(sharp, imgPath, x, y, w, h) {
+  const input = await sharp(imgPath)
     .resize(w, h, { fit: 'cover', position: 'centre' })
     .toFormat('jpeg', { quality: QUALITY })
     .toBuffer();
-  await canvas.composite([{ input: buf, left: x, top: y }]);
+  return { input, left: x, top: y };
 }
 
 /**
@@ -109,11 +109,14 @@ export async function generateCovers(items, outDir) {
         }
       }
 
-      const canvas = sharp({
+      // sharp 是流水线语义：所有图层一次性传入 composite，逐次调用会互相覆盖
+      const layers = [];
+      for (const cell of layout) {
+        layers.push(await prepareLayer(sharp, cell.p, cell.x, cell.y, CELL_W, CELL_H));
+      }
+      const out = await sharp({
         create: { width: canvasW, height: canvasH, channels: 3, background: { r: 20, g: 20, b: 20 } },
-      });
-      for (const cell of layout) await drawRegion(sharp, canvas, cell.p, cell.x, cell.y, CELL_W, CELL_H);
-      const out = await canvas.jpeg({ quality: QUALITY }).toBuffer();
+      }).composite(layers).jpeg({ quality: QUALITY }).toBuffer();
       fs.writeFileSync(outPath, out);
       fs.writeFileSync(hashPath, hash);
       written.push(key);
