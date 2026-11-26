@@ -50,6 +50,11 @@ async function login() {
   TOKEN = p.data.token;
 }
 
+/** 永久性错误（路径不存在/不是 strm 库）——重试也没用，直接抛 */
+function isPermanent(msg) {
+  return /not found|不存在|not exist|invalid path/i.test(String(msg || ''));
+}
+
 async function api(endpoint, body) {
   let retriedAuth = false;
   for (let attempt = 0; attempt < MAX_RETRY; attempt++) {
@@ -60,13 +65,19 @@ async function api(endpoint, body) {
       body: JSON.stringify(body), signal: AbortSignal.timeout(25000),
     });
     if (res.status === 429 || res.status >= 500) {
-      const wait = 1000 * (attempt + 1) ** 2;
+      const wait = 2000 * (attempt + 1) ** 2;   // 2s / 8s / 18s，给网盘限流留恢复时间
       console.warn(`  API ${endpoint} HTTP ${res.status}，退避 ${wait}ms`);
       await sleep(wait); continue;
     }
     const payload = await res.json();
     if (payload.code === 401 && !retriedAuth) { TOKEN = ''; retriedAuth = true; attempt--; continue; }
-    if (payload.code !== 200) throw new Error(`${payload.message || payload.code}`);
+    if (payload.code !== 200) {
+      const msg = payload.message || String(payload.code);
+      apiCalls++;
+      // 永久错误立刻失败，避免对非媒体目录反复退避重试（这是同步变慢的主因）
+      if (isPermanent(msg)) throw new Error(`PERM ${msg}`);
+      throw new Error(msg);
+    }
     apiCalls++;
     return payload.data;
   }
@@ -137,6 +148,7 @@ async function runJobs(jobs) {
 }
 
 let consecFail = 0;
+const failedDirs = [];
 /** 收集远端目录树（有界并发；带深度/数量/连续失败保护） */
 async function collectDirs(remoteDir, localDir, out = [], depth = 0) {
   if (depth > MAX_DEPTH) { console.warn(`  跳过过深目录 ${remoteDir}`); return out; }
@@ -155,6 +167,7 @@ async function collectDirs(remoteDir, localDir, out = [], depth = 0) {
     }
     return out;
   }
+  if (!entries.length && depth <= 2) failedDirs.push({ remoteDir, localDir });
   out.push({ remoteDir, localDir, entries });
   const subdirs = entries.filter((e) => e.is_dir);
   const BATCH = 3;
@@ -168,7 +181,14 @@ async function collectDirs(remoteDir, localDir, out = [], depth = 0) {
 
 (async () => {
   console.log(`AList ${SRC_ROOT} -> 仓库 strm/  （${FULL ? '全量刷新' : '增量'}，并发 ${CONCURRENCY}）`);
-  const dirs = await collectDirs(SRC_ROOT, '');
+  let dirs = await collectDirs(SRC_ROOT, '');
+  // 对列目录失败的浅层目录再补一次（115 限流常表现为偶发 500）
+  if (failedDirs.length) {
+    console.log(`补试 ${failedDirs.length} 个失败目录…`);
+    await sleep(5000);
+    consecFail = 0;
+    for (const d of failedDirs) await collectDirs(d.remoteDir, d.localDir, dirs, 1);
+  }
   console.log(`遍历完成：${dirs.length} 个目录${consecFail >= MAX_CONSEC_FAIL ? '（因连续失败提前中止）' : ''}`);
   if (consecFail >= MAX_CONSEC_FAIL) {
     console.error('AList 侧不可用，本次不写入任何内容。');
@@ -181,6 +201,7 @@ async function collectDirs(remoteDir, localDir, out = [], depth = 0) {
 
   // 阶段 1：strm（虚拟库只有 strm 能 fs/get），顺带解析真实目录
   const realDirOf = new Map();
+  const badDirs = new Set();      // 非媒体目录：strm 永久失败过就直接放弃
   const jobs1 = [];
   for (const d of dirs) {
     for (const e of d.entries) {
@@ -198,12 +219,24 @@ async function collectDirs(remoteDir, localDir, out = [], depth = 0) {
         skipped++; continue;
       }
       jobs1.push({ label: e.name, run: async () => {
-        const buf = await downloadViaFsGet(remotePath, localFile);
-        const txt = buf.toString('utf8').trim();
-        if (!/^https?:\/\//i.test(txt)) { try { fs.unlinkSync(localFile); } catch {} throw new Error('strm 内容非法'); }
-        const rf = realFileFromStrm(txt);
-        if (rf) realDirOf.set(d.remoteDir, rf.slice(0, rf.lastIndexOf('/')));
-        sourceMtime[relPath(localFile)] = mtime;
+        if (badDirs.has(d.remoteDir)) return;
+        try {
+          const buf = await downloadViaFsGet(remotePath, localFile);
+          const txt = buf.toString('utf8').trim();
+          if (!/^https?:\/\//i.test(txt)) { try { fs.unlinkSync(localFile); } catch {} throw new Error('PERM strm 内容非法'); }
+          const rf = realFileFromStrm(txt);
+          if (rf) realDirOf.set(d.remoteDir, rf.slice(0, rf.lastIndexOf('/')));
+          sourceMtime[relPath(localFile)] = mtime;
+        } catch (err) {
+          const msg = String(err && err.message || err);
+          // 永久失败：这个目录不是有效的 strm 媒体目录，整目录放弃，后续文件不再尝试
+          if (/PERM|not found/i.test(msg)) {
+            if (!badDirs.has(d.remoteDir)) console.warn(`  跳过非媒体目录 ${d.remoteDir}`);
+            badDirs.add(d.remoteDir);
+            return;
+          }
+          throw err;
+        }
       }});
     }
   }
@@ -212,7 +245,9 @@ async function collectDirs(remoteDir, localDir, out = [], depth = 0) {
   // 阶段 2：其余文件（图片走 thumb 直链，其余走真实目录 fs/get）
   const jobs2 = [];
   for (const d of dirs) {
+    if (badDirs.has(d.remoteDir)) continue;      // 非媒体目录，跳过其 sidecar
     const realDir = realDirOf.get(d.remoteDir) || '';
+    if (!realDir && !d.entries.some((e) => /\.strm$/i.test(e.name))) continue;
     for (const e of d.entries) {
       if (e.is_dir || /\.strm$/i.test(e.name)) continue;
       if (Number(e.size) > MAX_FILE_SIZE) { console.log(`  跳过超大 ${e.name}`); continue; }
