@@ -126,6 +126,12 @@ export async function generateCovers(items, outDir) {
       console.warn(`  [covers] 生成失败 ${key}: ${e.message}`);
     }
   }
-  console.log(`  [covers] 生成 ${generated}，跳过 ${skipped}，失败 ${failed}`);
-  return { generated, skipped, failed, keys: written };
+  // keys 必须包含"已存在但本次跳过"的封面，否则 D1 covers 表会漏掉这些 key，
+  // 客户端拿不到库/类型的封面图（表现为"媒体库只显示一张图/没封面"）。
+  const allKeys = [];
+  for (const [key] of jobs) {
+    if (fs.existsSync(path.join(outDir, `${key}.jpg`))) allKeys.push(key);
+  }
+  console.log(`  [covers] 生成 ${generated}，跳过 ${skipped}，失败 ${failed}，可用 ${allKeys.length}`);
+  return { generated, skipped, failed, keys: allKeys };
 }
