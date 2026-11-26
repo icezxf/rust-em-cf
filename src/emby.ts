@@ -132,7 +132,7 @@ function itemDto(row: ItemRow): Record<string, unknown> {
     Bitrate: 0,
     DateCreated: isoDate(row.mtime || nowSec()),
     PrimaryImageAspectRatio: aspectRatio,
-    Container: "mp4",
+    Container: containerFromUrl(row.strm_url),
     MediaSourceCount: isPlayable ? 1 : 0,
     CanDelete: false,
     CanDownload: false,
@@ -446,7 +446,7 @@ export async function embyItemDetail(env: Env, id: string, token: string, origin
   if (t === "Movie" || t === "Episode") {
     dto.MediaSources = [fullMediaSource(row, token, origin, crypto.randomUUID())];
     dto.MediaSourceCount = 1;
-    dto.Container = "mkv";
+    dto.Container = containerFromUrl(row.strm_url);
   } else {
     dto.MediaSources = [];
     dto.MediaSourceCount = 0;
@@ -553,6 +553,20 @@ function pickDefault(streams: Record<string, unknown>[], type: string): number {
   return first;
 }
 
+/** 从 strm 里的直链推断容器（mkv/mp4/ts...），rust-em 同款 */
+function containerFromUrl(url?: string | null): string {
+  if (!url) return "mp4";
+  try {
+    const path = url.split("?")[0];
+    const idx = path.lastIndexOf(".");
+    if (idx > 0) {
+      const ext = path.slice(idx + 1).toLowerCase();
+      if (ext && ext.length <= 5 && /^[a-z0-9]+$/.test(ext)) return ext;
+    }
+  } catch { /* ignore */ }
+  return "mp4";
+}
+
 /** 补齐媒体流必填字段（严格客户端缺 IsDefault/IsForced/IsExternal 会解码失败） */
 function normalizeStreams(raw: string | null | undefined, estBitrate: number): Record<string, unknown>[] {
   let arr: any[] = [];
@@ -608,7 +622,7 @@ function fullMediaSource(row: ItemRow, token: string, origin: string, playSessio
     Path: streamUrl,
     DirectStreamUrl: streamUrl,
     Protocol: "Http",
-    Container: "mp4",
+    Container: containerFromUrl(row.strm_url),
     Name: "Direct Play",
     Type: "Default",
     VideoType: "VideoFile",
