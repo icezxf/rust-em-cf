@@ -24,6 +24,7 @@ const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36';
 const CONCURRENCY = 5;   // QMS 风格：并发下载池，温和
 const PAGE_SIZE = 500;   // openlist clamp 到 500
 const MAX_RETRY = 3;
+const MAX_FILE_SIZE = 20 * 1024 * 1024; // 20MB：超过的不下载（视频本体留在网盘）
 
 const unquote = (s) => String(s || '').trim().replace(/^['"]|['"]$/, '');
 function parseYaml(text) {
@@ -147,7 +148,10 @@ async function downloadFile(remotePath, localPath) {
   if (url.startsWith('/')) url = `${BASE}${url}`;
   const res = await fetch(url, { headers: { Authorization: TOKEN, 'User-Agent': UA }, signal: AbortSignal.timeout(20000) });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const len = Number(res.headers.get('content-length') || 0);
+  if (len > MAX_FILE_SIZE) throw new Error(`文件过大 (${(len / 1024 / 1024).toFixed(1)}MB)`);
   const buf = Buffer.from(await res.arrayBuffer());
+  if (buf.length > MAX_FILE_SIZE) throw new Error(`文件过大 (${(buf.length / 1024 / 1024).toFixed(1)}MB)`);
   fs.mkdirSync(path.dirname(localPath), { recursive: true });
   fs.writeFileSync(localPath, buf);
   downloads++;
@@ -195,6 +199,11 @@ async function walkRemote(remoteDir, localDir) {
 
   for (const e of entries) {
     if (e.is_dir) continue;
+    // 超过 20MB 的文件跳过（视频本体等大文件不进仓库）
+    if (Number(e.size) > MAX_FILE_SIZE) {
+      console.log(`  跳过超大文件 ${e.name} (${(e.size / 1024 / 1024).toFixed(1)}MB)`);
+      continue;
+    }
     const localPath = path.join(MEDIA_ROOT, localDir, e.name);
     const key = `${remoteDir}/${e.name}`;
     const mtime = e.modified ? Date.parse(e.modified) : 0;
