@@ -365,14 +365,62 @@ export async function embyItems(env: Env, url: URL, user: UserRow): Promise<Resp
   const rows = await env.DB.prepare(
     `SELECT * FROM items WHERE ${where} ORDER BY id DESC LIMIT ? OFFSET ?`,
   ).bind(...params, limit, start).all<ItemRow>();
-  return json({ Items: rows.results.map(itemDto), TotalRecordCount: totalRow?.c ?? 0 });
+  const items = rows.results.map(itemDto);
+  await fillSeriesCounts(env, items);
+  return json({ Items: items, TotalRecordCount: totalRow?.c ?? 0 });
 }
 
+/** 给列表里的 Series/Season 补季数/集数（客户端显示"X 季 Y 集"） */
+async function fillSeriesCounts(env: Env, items: Record<string, unknown>[]): Promise<void> {
+  const seriesIds = items.filter((i) => i.Type === "Series").map((i) => Number(i.Id)).filter((n) => Number.isFinite(n));
+  const seasonIds = items.filter((i) => i.Type === "Season").map((i) => Number(i.Id)).filter((n) => Number.isFinite(n));
+  if (seriesIds.length) {
+    const ph = seriesIds.map(() => "?").join(",");
+    const rows = await env.DB.prepare(
+      `SELECT series_id AS sid,
+              SUM(CASE WHEN type='Season' THEN 1 ELSE 0 END) AS seasons,
+              SUM(CASE WHEN type='Episode' THEN 1 ELSE 0 END) AS eps
+         FROM items WHERE series_id IN (${ph}) GROUP BY series_id`,
+    ).bind(...seriesIds).all<{ sid: number; seasons: number; eps: number }>();
+    const map = new Map(rows.results.map((r) => [Number(r.sid), r]));
+    for (const it of items) {
+      if (it.Type !== "Series") continue;
+      const r = map.get(Number(it.Id));
+      it.SeasonCount = Number(r?.seasons ?? 0);
+      it.ChildCount = Number(r?.seasons ?? 0);
+      it.RecursiveItemCount = Number(r?.eps ?? 0);
+    }
+  }
+  if (seasonIds.length) {
+    const ph = seasonIds.map(() => "?").join(",");
+    const rows = await env.DB.prepare(
+      `SELECT parent_id AS pid, COUNT(*) AS eps FROM items WHERE type='Episode' AND parent_id IN (${ph}) GROUP BY parent_id`,
+    ).bind(...seasonIds).all<{ pid: number; eps: number }>();
+    const map = new Map(rows.results.map((r) => [Number(r.pid), Number(r.eps)]));
+    for (const it of items) {
+      if (it.Type !== "Season") continue;
+      it.ChildCount = map.get(Number(it.Id)) ?? 0;
+      it.RecursiveItemCount = it.ChildCount;
+    }
+  }
+}
+
+/** 最近添加：按 ParentId 限定媒体库，只返回顶层条目（电影/剧集），与 rust-em 一致 */
 export async function embyLatest(env: Env, url: URL): Promise<Response> {
-  const limit = Math.min(30, Math.max(1, intParam(url, "Limit", 16)));
-  const rows = await env.DB.prepare("SELECT * FROM items ORDER BY id DESC LIMIT ?")
-    .bind(limit).all<ItemRow>();
-  return json(rows.results.map(itemDto));
+  const limit = Math.min(50, Math.max(1, intParam(url, "Limit", 16)));
+  const parent = url.searchParams.get("ParentId") || "";
+  let where = "type IN ('Movie','movies','Series','tvshows')";
+  const params: unknown[] = [];
+  if (parent.startsWith("lib_")) {
+    where += " AND library_id = ?";
+    params.push(Number(parent.slice(4)));
+  }
+  const rows = await env.DB.prepare(
+    `SELECT * FROM items WHERE ${where} ORDER BY id DESC LIMIT ?`,
+  ).bind(...params, limit).all<ItemRow>();
+  const items = rows.results.map(itemDto);
+  await fillSeriesCounts(env, items);
+  return json(items);
 }
 
 export async function embyItemDetail(env: Env, id: string, token: string, origin: string): Promise<Response> {
