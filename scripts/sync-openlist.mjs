@@ -147,6 +147,19 @@ function realFileFromStrm(content) {
   } catch { return ''; }
 }
 
+/** 直链下载（thumb 等签名地址，1 次请求；不带 Authorization） */
+async function downloadDirect(url, localPath) {
+  const res = await fetch(url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(20000) });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const len = Number(res.headers.get('content-length') || 0);
+  if (len > MAX_FILE_SIZE) throw new Error(`文件过大 (${(len/1048576).toFixed(1)}MB)`);
+  const buf = Buffer.from(await res.arrayBuffer());
+  if (buf.length > MAX_FILE_SIZE) throw new Error(`文件过大 (${(buf.length/1048576).toFixed(1)}MB)`);
+  fs.mkdirSync(path.dirname(localPath), { recursive: true });
+  fs.writeFileSync(localPath, buf);
+  downloads++;
+}
+
 /** 下载任意文件：一律 fs/get -> raw_url -> fetch（不做 thumb 特殊化） */
 async function downloadFile(remotePath, localPath) {
   const info = await api('/api/fs/get', { path: remotePath, password: '' });
@@ -250,10 +263,14 @@ async function syncLibrary(rule) {
         const rs = Number(e.size) || 0;
         if (ls > 0 && (rs === 0 || ls === rs)) { sourceMtime[webRel(localPath)] = Math.floor(mtime/1000)||0; skipped++; continue; }
       }
+      const isImg = /\.(jpg|jpeg|png|webp|gif)$/i.test(e.name);
       const source = realDir ? `${realDir}/${e.name}` : '';
-      if (!source) { console.warn(`  跳过 ${e.name}（无真实目录）`); continue; }
+      // 图片优先用虚拟库给的 thumb 签名直链：1 次请求，避免 fs/get 往返（慢）
+      const thumb = isImg && e.thumb ? e.thumb : '';
+      if (!thumb && !source) { console.warn(`  跳过 ${e.name}（无来源）`); continue; }
       jobs2.push({ label: e.name, run: async () => {
-        await downloadFile(source, localPath);
+        if (thumb) await downloadDirect(thumb, localPath);
+        else await downloadFile(source, localPath);
         sourceMtime[webRel(localPath)] = Math.floor(mtime/1000) || 0;
       }});
     }
