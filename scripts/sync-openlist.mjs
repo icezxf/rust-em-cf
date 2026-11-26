@@ -196,12 +196,12 @@ async function collectDirs(remoteDir, localDir, out = [], depth = 0) {
   const hasStrmHere = entries.some((e) => /\.strm$/i.test(e.name));
   if (!hasStrmHere && subdirs.length && depth >= 1 && subdirs.length <= 40) {
     let probeHasStrm = false;
-    for (const sd of subdirs.slice(0, 10)) {
+    for (const sd of subdirs.slice(0, 4)) {
       try {
         const kids = await listDir(`${remoteDir}/${sd.name}`);
         if (kids.some((k) => /\.strm$/i.test(k.name))) { probeHasStrm = true; break; }
         // 再看一层（剧集/多级整理目录常见）
-        for (const gd of kids.filter((k) => k.is_dir).slice(0, 10)) {
+        for (const gd of kids.filter((k) => k.is_dir).slice(0, 4)) {
           const gk = await listDir(`${remoteDir}/${sd.name}/${gd.name}`);
           if (gk.some((k) => /\.strm$/i.test(k.name))) { probeHasStrm = true; break; }
         }
