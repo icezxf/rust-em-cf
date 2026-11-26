@@ -28,19 +28,31 @@ const MAX_FILE_SIZE = 20 * 1024 * 1024; // 20MB：超过的不下载（视频本
 
 const unquote = (s) => String(s || '').trim().replace(/^['"]|['"]$/, '');
 function parseYaml(text) {
-  const out = { rules: [] }; let current = null;
+  // 只解析 rules: 段（ext: 及后续段忽略）
+  const out = { rules: [] };
+  let inRules = false;
+  let current = null;
   for (const raw of text.split(/\r?\n/)) {
-    const body = raw.replace(/\s+#.*$/, '').trim();
-    if (!body || /^#/.test(raw) || /^ext:/.test(body)) continue;
-    if (/^rules:/.test(body)) continue;
-    if (/^-\s/.test(raw.trim()) && raw.indexOf('-') < 3) {
-      current = {}; out.rules.push(current);
-      const kv = body.slice(1).match(/^([^:]+):\s*(.*)$/);
+    if (!raw.trim() || /^\s*#/.test(raw)) continue;
+    const indent = raw.match(/^ */)[0].length;
+    const body = raw.trim();
+    if (/^[a-zA-Z_]+:/.test(body) && indent === 0) {
+      inRules = /^rules:/.test(body);
+      current = null;
+      continue;
+    }
+    if (!inRules) continue;
+    if (indent === 2 && body.startsWith('- ')) {
+      current = {};
+      out.rules.push(current);
+      const kv = body.slice(2).match(/^([^:]+):\s*(.*)$/);
       if (kv) current[kv[1].trim()] = unquote(kv[2]);
       continue;
     }
-    if (current && /^\s+-\s/.test(raw)) { current.paths = current.paths || []; current.paths.push(unquote(body.slice(1))); continue; }
-    if (current) { const kv = body.match(/^([^:]+):\s*(.*)$/); if (kv) current[kv[1].trim()] = unquote(kv[2]); }
+    if (current && indent >= 4) {
+      const kv = body.match(/^([^:]+):\s*(.*)$/);
+      if (kv) current[kv[1].trim()] = unquote(kv[2]);
+    }
   }
   return out;
 }
@@ -195,9 +207,9 @@ async function runJobs(jobs) {
 /** 扫描一个虚拟库目录：递归列目录，目录下所有文件都入队下载 */
 /** 收集所有目录（有界并发的 list），返回 [{remoteDir, localDir}] */
 async function collectDirs(rootRemote, rootLocal, out = []) {
-  out.push({ remoteDir: rootRemote, localDir: rootLocal });
-  let entries;
-  try { entries = await listDir(rootRemote); } catch (e) { console.warn(`  列目录失败 ${rootRemote}: ${e.message}`); return out; }
+  let entries = [];
+  try { entries = await listDir(rootRemote); } catch (e) { console.warn(`  列目录失败 ${rootRemote}: ${e.message}`); }
+  out.push({ remoteDir: rootRemote, localDir: rootLocal, entries });
   const subdirs = entries.filter((e) => e.is_dir);
   // 有界并发列子目录（3 个一批，避免 API 风暴）
   const BATCH = 3;
@@ -212,17 +224,12 @@ async function collectDirs(rootRemote, rootLocal, out = []) {
 /** 同步：先下 strm（顺带解析真实目录），再并发下其余文件 */
 async function syncLibrary(rule) {
   const dirs = await collectDirs(rule.alist_path, rule.local_dir);
-  // 每个目录记一份 entries，避免重复 list
-  const dirEntries = new Map();
-  for (const d of dirs) {
-    try { dirEntries.set(d.remoteDir, await listDir(d.remoteDir)); } catch { /* ignore */ }
-  }
 
   // 阶段 1：strm（虚拟库可取），同时解析真实目录
   const realDirOf = new Map();
   const jobs = [];
   for (const d of dirs) {
-    const entries = dirEntries.get(d.remoteDir) || [];
+    const entries = d.entries || [];
     for (const e of entries) {
       if (e.is_dir) continue;
       if (Number(e.size) > MAX_FILE_SIZE) { console.log(`  跳过超大 ${e.name} (${(e.size/1048576).toFixed(1)}MB)`); continue; }
@@ -251,7 +258,7 @@ async function syncLibrary(rule) {
   // 阶段 2：其余文件从真实目录取
   const jobs2 = [];
   for (const d of dirs) {
-    const entries = dirEntries.get(d.remoteDir) || [];
+    const entries = d.entries || [];
     const realDir = realDirOf.get(d.remoteDir) || '';
     for (const e of entries) {
       if (e.is_dir || /\.strm$/i.test(e.name)) continue;
