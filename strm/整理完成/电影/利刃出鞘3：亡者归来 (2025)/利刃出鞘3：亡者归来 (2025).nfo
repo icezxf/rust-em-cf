@@ -1,0 +1,516 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<movie>
+  <title>利刃出鞘3：亡者归来</title>
+  <originaltitle>利刃出鞘3：亡者归来 #(lrcq3：wzgl)</originaltitle>
+  <sorttitle>lrcq3：wzgl #(利刃出鞘3：亡者归来)</sorttitle>
+  <ratings>
+    <rating name="douban" max="10">
+      <value>7.6</value>
+    </rating>
+  </ratings>
+  <userrating>7.6</userrating>
+  <outline><![CDATA[侦探伯努瓦·布兰克与一名热忱的年轻神父联手，在有着黑暗历史的小镇教会里调查一桩手段完美的罪案。]]></outline>
+  <plot><![CDATA[侦探伯努瓦·布兰克与一名热忱的年轻神父联手，在有着黑暗历史的小镇教会里调查一桩手段完美的罪案。]]></plot>
+  <thumb aspect="poster">https://image.tmdb.org/t/p/original/sjCFAMMcDwkiJHL8wAeoJ4gLSAr.jpg</thumb>
+  <thumb aspect="backdrop">https://image.tmdb.org/t/p/original/fiRDzpcJe7qz3yIR43hdXIE3NHv.jpg</thumb>
+  <fanart>
+    <thumb aspect="fanart">https://image.tmdb.org/t/p/original/fiRDzpcJe7qz3yIR43hdXIE3NHv.jpg</thumb>
+  </fanart>
+  <id>tt14364480</id>
+  <tmdbid>812583</tmdbid>
+  <imdbid>tt14364480</imdbid>
+  <uniqueid type="imdb" default="true">tt14364480</uniqueid>
+  <uniqueid type="tmdb">812583</uniqueid>
+  <genre>惊悚</genre>
+  <genre>悬疑</genre>
+  <genre>喜剧</genre>
+  <set></set>
+  <director tmdbid="67367">莱恩·约翰逊</director>
+  <premiered>2025-11-26</premiered>
+  <year>2025</year>
+  <fileinfo>
+    <streamdetails>
+      <audio>
+        <codec>eac3</codec>
+        <micodec>eac3</micodec>
+        <bitrate>768000</bitrate>
+        <samplingrate>48000</samplingrate>
+        <language>eng</language>
+        <channels>6</channels>
+      </audio>
+      <subtitle>
+        <codec>subrip</codec>
+        <micodec>subrip</micodec>
+        <language>eng</language>
+      </subtitle>
+      <subtitle>
+        <codec>subrip</codec>
+        <micodec>subrip</micodec>
+        <language>eng</language>
+      </subtitle>
+      <subtitle>
+        <codec>subrip</codec>
+        <micodec>subrip</micodec>
+        <language>ara</language>
+      </subtitle>
+      <subtitle>
+        <codec>subrip</codec>
+        <micodec>subrip</micodec>
+        <language>cat</language>
+      </subtitle>
+      <subtitle>
+        <codec>subrip</codec>
+        <micodec>subrip</micodec>
+        <language>cze</language>
+      </subtitle>
+      <subtitle>
+        <codec>subrip</codec>
+        <micodec>subrip</micodec>
+        <language>dan</language>
+      </subtitle>
+      <subtitle>
+        <codec>subrip</codec>
+        <micodec>subrip</micodec>
+        <language>ger</language>
+      </subtitle>
+      <subtitle>
+        <codec>subrip</codec>
+        <micodec>subrip</micodec>
+        <language>gre</language>
+      </subtitle>
+      <subtitle>
+        <codec>subrip</codec>
+        <micodec>subrip</micodec>
+        <language>spa</language>
+      </subtitle>
+      <subtitle>
+        <codec>subrip</codec>
+        <micodec>subrip</micodec>
+        <language>spa</language>
+      </subtitle>
+      <subtitle>
+        <codec>subrip</codec>
+        <micodec>subrip</micodec>
+        <language>baq</language>
+      </subtitle>
+      <subtitle>
+        <codec>subrip</codec>
+        <micodec>subrip</micodec>
+        <language>fin</language>
+      </subtitle>
+      <subtitle>
+        <codec>subrip</codec>
+        <micodec>subrip</micodec>
+        <language>fil</language>
+      </subtitle>
+      <subtitle>
+        <codec>subrip</codec>
+        <micodec>subrip</micodec>
+        <language>fre</language>
+      </subtitle>
+      <subtitle>
+        <codec>subrip</codec>
+        <micodec>subrip</micodec>
+        <language>fre</language>
+      </subtitle>
+      <subtitle>
+        <codec>subrip</codec>
+        <micodec>subrip</micodec>
+        <language>glg</language>
+      </subtitle>
+      <subtitle>
+        <codec>subrip</codec>
+        <micodec>subrip</micodec>
+        <language>heb</language>
+      </subtitle>
+      <subtitle>
+        <codec>subrip</codec>
+        <micodec>subrip</micodec>
+        <language>hrv</language>
+      </subtitle>
+      <subtitle>
+        <codec>subrip</codec>
+        <micodec>subrip</micodec>
+        <language>hun</language>
+      </subtitle>
+      <subtitle>
+        <codec>subrip</codec>
+        <micodec>subrip</micodec>
+        <language>ind</language>
+      </subtitle>
+      <subtitle>
+        <codec>subrip</codec>
+        <micodec>subrip</micodec>
+        <language>ita</language>
+      </subtitle>
+      <subtitle>
+        <codec>subrip</codec>
+        <micodec>subrip</micodec>
+        <language>jpn</language>
+      </subtitle>
+      <subtitle>
+        <codec>subrip</codec>
+        <micodec>subrip</micodec>
+        <language>kor</language>
+      </subtitle>
+      <subtitle>
+        <codec>subrip</codec>
+        <micodec>subrip</micodec>
+        <language>may</language>
+      </subtitle>
+      <subtitle>
+        <codec>subrip</codec>
+        <micodec>subrip</micodec>
+        <language>nob</language>
+      </subtitle>
+      <subtitle>
+        <codec>subrip</codec>
+        <micodec>subrip</micodec>
+        <language>dut</language>
+      </subtitle>
+      <subtitle>
+        <codec>subrip</codec>
+        <micodec>subrip</micodec>
+        <language>pol</language>
+      </subtitle>
+      <subtitle>
+        <codec>subrip</codec>
+        <micodec>subrip</micodec>
+        <language>por</language>
+      </subtitle>
+      <subtitle>
+        <codec>subrip</codec>
+        <micodec>subrip</micodec>
+        <language>por</language>
+      </subtitle>
+      <subtitle>
+        <codec>subrip</codec>
+        <micodec>subrip</micodec>
+        <language>rum</language>
+      </subtitle>
+      <subtitle>
+        <codec>subrip</codec>
+        <micodec>subrip</micodec>
+        <language>rus</language>
+      </subtitle>
+      <subtitle>
+        <codec>subrip</codec>
+        <micodec>subrip</micodec>
+        <language>swe</language>
+      </subtitle>
+      <subtitle>
+        <codec>subrip</codec>
+        <micodec>subrip</micodec>
+        <language>tha</language>
+      </subtitle>
+      <subtitle>
+        <codec>subrip</codec>
+        <micodec>subrip</micodec>
+        <language>tur</language>
+      </subtitle>
+      <subtitle>
+        <codec>subrip</codec>
+        <micodec>subrip</micodec>
+        <language>ukr</language>
+      </subtitle>
+      <subtitle>
+        <codec>subrip</codec>
+        <micodec>subrip</micodec>
+        <language>vie</language>
+      </subtitle>
+      <subtitle>
+        <codec>subrip</codec>
+        <micodec>subrip</micodec>
+        <language>chi</language>
+      </subtitle>
+      <subtitle>
+        <codec>subrip</codec>
+        <micodec>subrip</micodec>
+        <language>chi</language>
+      </subtitle>
+    </streamdetails>
+  </fileinfo>
+  <actor>
+    <name>丹尼尔·克雷格</name>
+    <role>Benoit Blanc</role>
+    <thumb>https://image.tmdb.org/t/p/original/iFerDZUmC5Fu26i4qI8xnUVEHc7.jpg</thumb>
+    <tmdbid>8784</tmdbid>
+    <profile>https://www.themoviedb.org/person/8784</profile>
+  </actor>
+  <actor>
+    <name>乔希·奥康纳</name>
+    <role>Fr. Jud Duplenticy</role>
+    <order>1</order>
+    <thumb>https://image.tmdb.org/t/p/original/pVv0zCvpNyuWoJcABq8RrM90FsK.jpg</thumb>
+    <tmdbid>1206334</tmdbid>
+    <profile>https://www.themoviedb.org/person/1206334</profile>
+  </actor>
+  <actor>
+    <name>格伦·克洛斯</name>
+    <role>Martha Delacroix</role>
+    <order>2</order>
+    <thumb>https://image.tmdb.org/t/p/original/4VHZ1GfLwN7MUgApy0LCBzdDF9L.jpg</thumb>
+    <tmdbid>515</tmdbid>
+    <profile>https://www.themoviedb.org/person/515</profile>
+  </actor>
+  <actor>
+    <name>乔什·布洛林</name>
+    <role>Mons. Jefferson Wicks</role>
+    <order>3</order>
+    <thumb>https://image.tmdb.org/t/p/original/7QpneI3HoZCCDVPyWx3p3t7yeo7.jpg</thumb>
+    <tmdbid>16851</tmdbid>
+    <profile>https://www.themoviedb.org/person/16851</profile>
+  </actor>
+  <actor>
+    <name>米拉·库妮丝</name>
+    <role>Chief Geraldine Scott</role>
+    <order>4</order>
+    <thumb>https://image.tmdb.org/t/p/original/cJAHQWX9hVadDFx5WTSBIW0VjvP.jpg</thumb>
+    <tmdbid>18973</tmdbid>
+    <profile>https://www.themoviedb.org/person/18973</profile>
+  </actor>
+  <actor>
+    <name>杰瑞米·雷纳</name>
+    <role>Dr. Nat Sharp</role>
+    <order>5</order>
+    <thumb>https://image.tmdb.org/t/p/original/yB84D1neTYXfWBaV0QOE9RF2VCu.jpg</thumb>
+    <tmdbid>17604</tmdbid>
+    <profile>https://www.themoviedb.org/person/17604</profile>
+  </actor>
+  <actor>
+    <name>凯丽·华盛顿</name>
+    <role>Vera Draven, Esq.</role>
+    <order>6</order>
+    <thumb>https://image.tmdb.org/t/p/original/zgyjYlxmHG6Ntbg16JcTp8Vu8M3.jpg</thumb>
+    <tmdbid>11703</tmdbid>
+    <profile>https://www.themoviedb.org/person/11703</profile>
+  </actor>
+  <actor>
+    <name>安德鲁·斯科特</name>
+    <role>Lee Ross</role>
+    <order>7</order>
+    <thumb>https://image.tmdb.org/t/p/original/4F8XpjyQCvtuu21WFm5d8RF5Rl.jpg</thumb>
+    <tmdbid>125660</tmdbid>
+    <profile>https://www.themoviedb.org/person/125660</profile>
+  </actor>
+  <actor>
+    <name>卡莉·史派妮</name>
+    <role>Simone Vivane</role>
+    <order>8</order>
+    <thumb>https://image.tmdb.org/t/p/original/6gUzyMnwo7TjZA7E1Amd1GI8JGw.jpg</thumb>
+    <tmdbid>1683343</tmdbid>
+    <profile>https://www.themoviedb.org/person/1683343</profile>
+  </actor>
+  <actor>
+    <name>达里尔·麦科马克</name>
+    <role>Cy Draven</role>
+    <order>9</order>
+    <thumb>https://image.tmdb.org/t/p/original/uxBEREn7HCDzhSNJaFw8MPdvXxo.jpg</thumb>
+    <tmdbid>1829245</tmdbid>
+    <profile>https://www.themoviedb.org/person/1829245</profile>
+  </actor>
+  <actor>
+    <name>托马斯·哈登·丘奇</name>
+    <role>Samson Holt</role>
+    <order>10</order>
+    <thumb>https://image.tmdb.org/t/p/original/74NK9HCYvNafMggSp1PAK5Nwkpe.jpg</thumb>
+    <tmdbid>19159</tmdbid>
+    <profile>https://www.themoviedb.org/person/19159</profile>
+  </actor>
+  <actor>
+    <name>杰弗里·怀特</name>
+    <role>Bp. Langstrom</role>
+    <order>11</order>
+    <thumb>https://image.tmdb.org/t/p/original/yGcuHGW4glqRpOPxgiCvjcren7F.jpg</thumb>
+    <tmdbid>2954</tmdbid>
+    <profile>https://www.themoviedb.org/person/2954</profile>
+  </actor>
+  <actor>
+    <name>Annie Hamilton</name>
+    <role>Grace Wicks</role>
+    <order>12</order>
+    <thumb>https://image.tmdb.org/t/p/original/4GOG90jIBe3wt9mEHRNY7VrXtZw.jpg</thumb>
+    <tmdbid>1602977</tmdbid>
+    <profile>https://www.themoviedb.org/person/1602977</profile>
+  </actor>
+  <actor>
+    <name>詹姆斯·福克纳</name>
+    <role>Rev. Prentice Wicks</role>
+    <order>13</order>
+    <thumb>https://image.tmdb.org/t/p/original/969qmhcUDkb0Ms8sduDXIymsqRe.jpg</thumb>
+    <tmdbid>9140</tmdbid>
+    <profile>https://www.themoviedb.org/person/9140</profile>
+  </actor>
+  <actor>
+    <name>Bridget Everett</name>
+    <role>Louise</role>
+    <order>14</order>
+    <thumb>https://image.tmdb.org/t/p/original/2wXPFTxyf2vVwqHMvjiSLfQ727n.jpg</thumb>
+    <tmdbid>1486957</tmdbid>
+    <profile>https://www.themoviedb.org/person/1486957</profile>
+  </actor>
+  <actor>
+    <name>诺亚·塞根</name>
+    <role>Nikolai</role>
+    <order>15</order>
+    <thumb>https://image.tmdb.org/t/p/original/j1mjH6uOZlKaiQ18U4SaTnmnjMl.jpg</thumb>
+    <tmdbid>48312</tmdbid>
+    <profile>https://www.themoviedb.org/person/48312</profile>
+  </actor>
+  <actor>
+    <name>Jamie Karitzis</name>
+    <role>Geraldine&#39;s Deputy</role>
+    <order>16</order>
+    <tmdbid>557772</tmdbid>
+    <profile>https://www.themoviedb.org/person/557772</profile>
+  </actor>
+  <actor>
+    <name>Kit Burden</name>
+    <role>Dcn. Clark</role>
+    <order>17</order>
+    <thumb>https://image.tmdb.org/t/p/original/fVMVROEoJGzU92exscYT3GZjHc.jpg</thumb>
+    <tmdbid>4931176</tmdbid>
+    <profile>https://www.themoviedb.org/person/4931176</profile>
+  </actor>
+  <actor>
+    <name>加文·斯派克</name>
+    <role>Rev. Frank</role>
+    <order>18</order>
+    <thumb>https://image.tmdb.org/t/p/original/ghzBWbusVNHllI8L87Qw0VB7at.jpg</thumb>
+    <tmdbid>2085743</tmdbid>
+    <profile>https://www.themoviedb.org/person/2085743</profile>
+  </actor>
+  <actor>
+    <name>Paul Hilton</name>
+    <role>Rev. Delancy</role>
+    <order>19</order>
+    <thumb>https://image.tmdb.org/t/p/original/qbvVlXTwvtEiHJB9C6CagBdMiWt.jpg</thumb>
+    <tmdbid>134466</tmdbid>
+    <profile>https://www.themoviedb.org/person/134466</profile>
+  </actor>
+  <actor>
+    <name>约瑟夫·高登-莱维特</name>
+    <role>Baseball Announcer (voice)</role>
+    <order>20</order>
+    <thumb>https://image.tmdb.org/t/p/original/z2FA8js799xqtfiFjBTicFYdfk.jpg</thumb>
+    <tmdbid>24045</tmdbid>
+    <profile>https://www.themoviedb.org/person/24045</profile>
+  </actor>
+  <actor>
+    <name>Cecilia Blair</name>
+    <role>Young Martha</role>
+    <order>21</order>
+    <thumb>https://image.tmdb.org/t/p/original/dcMtz3mS3iJQCcOjU8GGvKHE79W.jpg</thumb>
+    <tmdbid>3771298</tmdbid>
+    <profile>https://www.themoviedb.org/person/3771298</profile>
+  </actor>
+  <actor>
+    <name>Georgie Drain</name>
+    <role>Young Wicks</role>
+    <order>22</order>
+    <tmdbid>5803226</tmdbid>
+    <profile>https://www.themoviedb.org/person/5803226</profile>
+  </actor>
+  <actor>
+    <name>Bertie Drain</name>
+    <role>Young Wicks</role>
+    <order>23</order>
+    <tmdbid>5803227</tmdbid>
+    <profile>https://www.themoviedb.org/person/5803227</profile>
+  </actor>
+  <actor>
+    <name>Leo Abelo Perry</name>
+    <role>Young Cy</role>
+    <order>24</order>
+    <thumb>https://image.tmdb.org/t/p/original/22yhaD35P2AzJ8nA7EMbuIyyHEw.jpg</thumb>
+    <tmdbid>2984075</tmdbid>
+    <profile>https://www.themoviedb.org/person/2984075</profile>
+  </actor>
+  <actor>
+    <name>Ray Bolton</name>
+    <role>Vera&#39;s Father</role>
+    <order>25</order>
+    <tmdbid>2770268</tmdbid>
+    <profile>https://www.themoviedb.org/person/2770268</profile>
+  </actor>
+  <actor>
+    <name>Nicola Hughes</name>
+    <role>Darla</role>
+    <order>26</order>
+    <thumb>https://image.tmdb.org/t/p/original/1U9QjsFAQ1SooUFok2gJmMONwDX.jpg</thumb>
+    <tmdbid>2168437</tmdbid>
+    <profile>https://www.themoviedb.org/person/2168437</profile>
+  </actor>
+  <actor>
+    <name>Laura Elsworthy</name>
+    <role>Single Mother</role>
+    <order>27</order>
+    <thumb>https://image.tmdb.org/t/p/original/b7mAudgQRuHX2vzKreMWXTR07O9.jpg</thumb>
+    <tmdbid>1503073</tmdbid>
+    <profile>https://www.themoviedb.org/person/1503073</profile>
+  </actor>
+  <actor>
+    <name>Daphne Cheung</name>
+    <role>Masked Woman</role>
+    <order>28</order>
+    <thumb>https://image.tmdb.org/t/p/original/vsXomv8E7Erhw3UUQeObbJXcTqO.jpg</thumb>
+    <tmdbid>157990</tmdbid>
+    <profile>https://www.themoviedb.org/person/157990</profile>
+  </actor>
+  <actor>
+    <name>Hugh Wyld</name>
+    <role>Upset Couple #1</role>
+    <order>29</order>
+    <tmdbid>3137079</tmdbid>
+    <profile>https://www.themoviedb.org/person/3137079</profile>
+  </actor>
+  <actor>
+    <name>Matthew Jacobs Morgan</name>
+    <role>Upset Couple #2</role>
+    <order>30</order>
+    <thumb>https://image.tmdb.org/t/p/original/o2JniMkRQvJNsfRGpGlomoQhAGE.jpg</thumb>
+    <tmdbid>1619650</tmdbid>
+    <profile>https://www.themoviedb.org/person/1619650</profile>
+  </actor>
+  <actor>
+    <name>Kerry Frances</name>
+    <role>Tammy</role>
+    <order>31</order>
+    <thumb>https://image.tmdb.org/t/p/original/hCIroy96msUpkzUCWyBP6lJBNV5.jpg</thumb>
+    <tmdbid>2464113</tmdbid>
+    <profile>https://www.themoviedb.org/person/2464113</profile>
+  </actor>
+  <actor>
+    <name>Ian Porter</name>
+    <role>Eddie</role>
+    <order>32</order>
+    <thumb>https://image.tmdb.org/t/p/original/qmTTaWGp5OO5rTFey9EFfo0dH5n.jpg</thumb>
+    <tmdbid>59085</tmdbid>
+    <profile>https://www.themoviedb.org/person/59085</profile>
+  </actor>
+  <actor>
+    <name>Dan Chariton</name>
+    <role>Deputy Roscoe Pascoe</role>
+    <order>33</order>
+    <thumb>https://image.tmdb.org/t/p/original/2RcCt0N9Hc9XqAu4cUjFL430Xk8.jpg</thumb>
+    <tmdbid>1210997</tmdbid>
+    <profile>https://www.themoviedb.org/person/1210997</profile>
+  </actor>
+  <actor>
+    <name>Eddie Gorodetsky</name>
+    <role>James</role>
+    <order>34</order>
+    <thumb>https://image.tmdb.org/t/p/original/gW9psAi1rIciNz9qUmSzxNWhXn9.jpg</thumb>
+    <tmdbid>1224119</tmdbid>
+    <profile>https://www.themoviedb.org/person/1224119</profile>
+  </actor>
+  <actor>
+    <name>Bill Davey</name>
+    <role>Cy&#39;s Attorney</role>
+    <order>35</order>
+    <tmdbid>1063142</tmdbid>
+    <profile>https://www.themoviedb.org/person/1063142</profile>
+  </actor>
+  <resume></resume>
+  <dateadded>2026-11-13</dateadded>
+</movie>
