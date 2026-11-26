@@ -211,7 +211,8 @@ const stableId = (key) => -Math.abs(hashStr(key)) || -1;
 const statements = [];
 function esc(v) {
   if (v === null || v === undefined || v === '') return 'NULL';
-  if (typeof v === 'number') return Number.isFinite(v) ? String(Math.trunc(v)) : 'NULL';
+  // 不要截断小数：rating 是 REAL（如 7.8），size/runtime 本身是整数
+  if (typeof v === 'number') return Number.isFinite(v) ? String(v) : 'NULL';
   return `'${String(v).replace(/'/g, "''")}'`;
 }
 function upsertItem(libId, v) {
