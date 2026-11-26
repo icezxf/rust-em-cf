@@ -25,6 +25,10 @@ const PAGE_SIZE = 500;
 const MAX_RETRY = 3;
 const MAX_FILE_SIZE = 20 * 1024 * 1024;            // 20MB
 const FULL = process.argv.includes('--full');
+// 防护：防止 AList 挂载异常时把整个网盘拖下来（会跑爆 + 触发网盘限流）
+const MAX_DEPTH = 5;          // /strm/库/电影名/Season N/ 最深约 4 层
+const MAX_DIRS = 600;         // 单次同步最多遍历的目录数（正常媒体库约 30-300）
+const MAX_CONSEC_FAIL = 10;   // 连续失败这么多次就中止，避免无意义重试拖时间
 
 const BASE = (process.env.OPENLIST_URL || '').replace(/\/+$/, '');
 let TOKEN = process.env.OPENLIST_TOKEN || '';
@@ -132,17 +136,32 @@ async function runJobs(jobs) {
   await Promise.all(Array.from({ length: Math.min(CONCURRENCY, Math.max(1, jobs.length)) }, () => worker()));
 }
 
-/** 收集远端目录树（有界并发列目录，每个目录只列一次） */
-async function collectDirs(remoteDir, localDir, out = []) {
+let consecFail = 0;
+/** 收集远端目录树（有界并发；带深度/数量/连续失败保护） */
+async function collectDirs(remoteDir, localDir, out = [], depth = 0) {
+  if (depth > MAX_DEPTH) { console.warn(`  跳过过深目录 ${remoteDir}`); return out; }
+  if (out.length >= MAX_DIRS) return out;
+  if (consecFail >= MAX_CONSEC_FAIL) return out;
+
   let entries = [];
-  try { entries = await listDir(remoteDir); }
-  catch (e) { console.warn(`  列目录失败 ${remoteDir}: ${e.message}`); }
+  try {
+    entries = await listDir(remoteDir);
+    consecFail = 0;
+  } catch (e) {
+    consecFail++;
+    console.warn(`  列目录失败 ${remoteDir}: ${e.message}`);
+    if (consecFail >= MAX_CONSEC_FAIL) {
+      console.error(`连续失败 ${consecFail} 次，判定 AList 侧异常，中止本次同步（检查 /strm 挂载与网盘限流）`);
+    }
+    return out;
+  }
   out.push({ remoteDir, localDir, entries });
   const subdirs = entries.filter((e) => e.is_dir);
   const BATCH = 3;
   for (let i = 0; i < subdirs.length; i += BATCH) {
+    if (out.length >= MAX_DIRS || consecFail >= MAX_CONSEC_FAIL) break;
     await Promise.all(subdirs.slice(i, i + BATCH).map((sd) =>
-      collectDirs(`${remoteDir}/${sd.name}`, path.join(localDir, sd.name), out)));
+      collectDirs(`${remoteDir}/${sd.name}`, path.join(localDir, sd.name), out, depth + 1)));
   }
   return out;
 }
@@ -150,6 +169,15 @@ async function collectDirs(remoteDir, localDir, out = []) {
 (async () => {
   console.log(`AList ${SRC_ROOT} -> 仓库 strm/  （${FULL ? '全量刷新' : '增量'}，并发 ${CONCURRENCY}）`);
   const dirs = await collectDirs(SRC_ROOT, '');
+  console.log(`遍历完成：${dirs.length} 个目录${consecFail >= MAX_CONSEC_FAIL ? '（因连续失败提前中止）' : ''}`);
+  if (consecFail >= MAX_CONSEC_FAIL) {
+    console.error('AList 侧不可用，本次不写入任何内容。');
+    process.exit(2);
+  }
+  if (dirs.length >= MAX_DIRS) {
+    console.error(`目录数达到上限 ${MAX_DIRS}，可能是挂载层级异常，已中止。`);
+    process.exit(3);
+  }
 
   // 阶段 1：strm（虚拟库只有 strm 能 fs/get），顺带解析真实目录
   const realDirOf = new Map();
