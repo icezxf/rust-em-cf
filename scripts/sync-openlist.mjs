@@ -221,15 +221,19 @@ async function collectDirs(remoteDir, localDir, out = [], depth = 0) {
   console.log(`AList ${SRC_ROOT} -> 仓库 strm/  （完整镜像，${FULL ? '全量刷新' : '增量'}，并发 ${CONCURRENCY}）`);
   let dirs = [];
   if (shardArg) {
-    // 分片：只镜像 /strm 下指定的第一层目录（如 "移动" / "115"），便于分段跑大库
-    const top = await listDir(SRC_ROOT).catch(() => []);
-    const want = top.find((e) => e.is_dir && e.name === shardArg);
-    if (want) {
-      dirHint.set(`${SRC_ROOT}/${want.name}`, want.modified || '');
-      await collectDirs(`${SRC_ROOT}/${want.name}`, want.name, dirs, 1);
-    } else {
-      console.warn(`分片 "${shardArg}" 在 ${SRC_ROOT} 下不存在，跳过`);
+    // 分片：支持路径式，如 "移动" 或 "移动/整理完成/电视剧"
+    // 镜像到仓库的 localDir 与 /strm 下的相对路径保持一致
+    const parts = shardArg.split('/').filter(Boolean);
+    let cur = SRC_ROOT;
+    let ok = true;
+    for (const part of parts) {
+      const top = await listDir(cur).catch(() => []);
+      const want = top.find((e) => e.is_dir && e.name === part);
+      if (!want) { console.warn(`分片 "${shardArg}" 在 ${cur} 下不存在，跳过`); ok = false; break; }
+      cur += '/' + part;
+      if (want.modified) dirHint.set(cur, want.modified);
     }
+    if (ok) await collectDirs(cur, parts.join('/'), dirs, parts.length);
   } else {
     // 默认：完整镜像 /strm -> strm/（localDir 从 '' 开始，层级原样保留）
     await collectDirs(SRC_ROOT, '', dirs, 0);
