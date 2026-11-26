@@ -167,7 +167,7 @@ async function handleEmby(request: Request, env: Env, segments: string[], ctx?: 
   if (path.startsWith("/Users/") && segments.length === 2) return embyUser(env, segments[1]);
   // /Users/{uid}/Items/{itemId} 详情（必须排在列表之前）
   if (path.startsWith("/Users/") && segments.length === 4 && segments[2] === "Items") {
-    return embyItemDetail(env, segments[3], tokenFromRequest(request) || "", new URL(request.url).origin);
+    return embyItemDetail(env, segments[3], tokenFromRequest(request) || "", new URL(request.url).origin, user.id);
   }
   // /Users/{uid}/Items -> 列表（含客户端带空 id 的请求，不能返回 404）
   if (path.startsWith("/Users/") && segments.length >= 3 && segments[2] === "Items") {
@@ -202,7 +202,7 @@ async function handleEmby(request: Request, env: Env, segments: string[], ctx?: 
   }
   if (segments[0] === "Studios" && segments.length >= 2) return emptyResult();
   if (segments[0] === "api" && segments[1] === "danmu") return emptyResult();
-  if (segments[0] === "Items" && segments.length === 2) return embyItemDetail(env, segments[1], tokenFromRequest(request) || "", new URL(request.url).origin);
+  if (segments[0] === "Items" && segments.length === 2) return embyItemDetail(env, segments[1], tokenFromRequest(request) || "", new URL(request.url).origin, user.id);
   // 客户端探测型子接口：返回空，避免 404 卡住客户端（Ancestors/Similar 单独实现）
   if (segments[0] === "Items" && segments.length >= 3) {
     const sub = segments[2];
@@ -213,9 +213,9 @@ async function handleEmby(request: Request, env: Env, segments: string[], ctx?: 
   if ((segments[0] === "Shows" || segments[0] === "Movies") && segments.length >= 4 && segments[2] === "Similar") return emptyResult();
   if (segments[0] === "Shows" && segments.length >= 4 && segments[2] === "Intros") return emptyResult();
 
-  if (segments[0] === "Shows" && segments[2] === "Seasons") return embySeasons(env, segments[1]);
+  if (segments[0] === "Shows" && segments[2] === "Seasons") return embySeasons(env, segments[1], user.id);
   if (segments[0] === "Shows" && segments[2] === "Episodes") {
-    return embyEpisodes(env, segments[1], new URL(request.url));
+    return embyEpisodes(env, segments[1], new URL(request.url), user.id);
   }
 
   // 字幕：/Videos/{id}/Subtitles/{idx}/Stream[.ext]、/Items/{id}/Subtitles/...

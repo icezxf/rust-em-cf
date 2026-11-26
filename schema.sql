@@ -88,11 +88,11 @@ CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
 
 CREATE TABLE IF NOT EXISTS user_data (
   user_id INTEGER NOT NULL,
-  item_id INTEGER NOT NULL,
-  play_count INTEGER NOT NULL DEFAULT 0,
-  position_ticks INTEGER NOT NULL DEFAULT 0,
-  last_played INTEGER NOT NULL DEFAULT 0,
-  is_favorite INTEGER NOT NULL DEFAULT 0,
+  item_id TEXT NOT NULL,
+  is_favorite INTEGER DEFAULT 0,
+  play_count INTEGER DEFAULT 0,
+  playback_position_ticks INTEGER DEFAULT 0,
+  last_played_date TEXT,
   PRIMARY KEY (user_id, item_id)
 );
 CREATE INDEX IF NOT EXISTS idx_user_data_item ON user_data(item_id);

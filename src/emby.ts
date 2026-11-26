@@ -542,10 +542,11 @@ export async function embyLatest(env: Env, url: URL): Promise<Response> {
   return json(items);
 }
 
-export async function embyItemDetail(env: Env, id: string, token: string, origin: string): Promise<Response> {
+export async function embyItemDetail(env: Env, id: string, token: string, origin: string, userId = 1): Promise<Response> {
   const row = await env.DB.prepare("SELECT * FROM items WHERE id = ?1").bind(Number(id)).first<ItemRow>();
   if (!row) return json({ error: "not found" }, 404);
-  const dto = itemDto(row);
+  const udMap = await loadUserData(env, [row.id], userId);
+  const dto = itemDto(row, udMap.get(String(row.id)));
   const t = itemType(row.type);
   // Series/Season 补上子项统计，客户端用来显示季数/集数
   if (t === "Series") {
@@ -573,7 +574,7 @@ export async function embyItemDetail(env: Env, id: string, token: string, origin
   return json(dto);
 }
 
-export async function embySeasons(env: Env, seriesId: string): Promise<Response> {
+export async function embySeasons(env: Env, seriesId: string, userId = 1): Promise<Response> {
   const sid = Number(seriesId);
   const rows = await env.DB.prepare("SELECT * FROM items WHERE type = 'Season' AND parent_id = ?1 ORDER BY season_number")
     .bind(sid).all<ItemRow>();
@@ -586,8 +587,9 @@ export async function embySeasons(env: Env, seriesId: string): Promise<Response>
   const seriesRow = await env.DB.prepare("SELECT title, series FROM items WHERE id = ?1").bind(sid)
     .first<{ title: string; series: string | null }>();
   const seriesName = seriesRow?.title || "";
+  const udMap = await loadUserData(env, rows.results.map((r) => r.id), userId);
   const items = rows.results.map((row) => {
-    const dto = itemDto(row);
+    const dto = itemDto(row, udMap.get(String(row.id)));
     const n = countMap.get(row.id) ?? 0;
     dto.ChildCount = n;
     dto.RecursiveItemCount = n;
@@ -598,7 +600,7 @@ export async function embySeasons(env: Env, seriesId: string): Promise<Response>
   return json({ Items: items, TotalRecordCount: items.length });
 }
 
-export async function embyEpisodes(env: Env, seriesId: string, url: URL): Promise<Response> {
+export async function embyEpisodes(env: Env, seriesId: string, url: URL, userId = 1): Promise<Response> {
   const seasonId = url.searchParams.get("SeasonId");
   const sid = Number(seriesId);
   const rows = seasonId
@@ -608,8 +610,9 @@ export async function embyEpisodes(env: Env, seriesId: string, url: URL): Promis
         .bind(sid).all<ItemRow>();
   const seriesRow = await env.DB.prepare("SELECT title FROM items WHERE id = ?1").bind(sid).first<{ title: string }>();
   const seriesName = seriesRow?.title || "";
+  const udMap = await loadUserData(env, rows.results.map((r) => r.id), userId);
   const items = rows.results.map((row) => {
-    const dto = itemDto(row);
+    const dto = itemDto(row, udMap.get(String(row.id)));
     dto.SeriesName = seriesName;
     dto.SeriesId = String(sid);
     return dto;
@@ -999,10 +1002,12 @@ export async function embyPlaying(request: Request, env: Env, user: UserRow, sto
     const paused = body.IsPaused === true;
     await updatePlaying(env, user.id, itemId, position, paused);
     await env.DB.prepare(
-      `INSERT INTO user_data (user_id, item_id, position_ticks, last_played)
+      `INSERT INTO user_data (user_id, item_id, playback_position_ticks, last_played_date)
        VALUES (?1, ?2, ?3, ?4)
-       ON CONFLICT(user_id, item_id) DO UPDATE SET position_ticks = excluded.position_ticks, last_played = excluded.last_played`,
-    ).bind(user.id, itemId, position, nowSec()).run();
+       ON CONFLICT(user_id, item_id) DO UPDATE SET
+         playback_position_ticks = excluded.playback_position_ticks,
+         last_played_date = excluded.last_played_date`,
+    ).bind(user.id, String(itemId), position, String(nowSec())).run();
   }
   return new Response(null, { status: 204 });
 }
@@ -1253,10 +1258,10 @@ export async function embyFavorite(env: Env, userId: number, itemId: string, add
   if (!exists) return new Response(null, { status: 404 });
   const now = nowSec();
   await env.DB.prepare(
-    `INSERT INTO user_data (user_id, item_id, is_favorite, last_played)
+    `INSERT INTO user_data (user_id, item_id, is_favorite, last_played_date)
      VALUES (?1, ?2, ?3, ?4)
      ON CONFLICT(user_id, item_id) DO UPDATE SET is_favorite = excluded.is_favorite`,
-  ).bind(userId, String(id), add ? 1 : 0, now).run();
+  ).bind(userId, String(id), add ? 1 : 0, String(now)).run();
   return new Response(null, { status: 200 });
 }
 
@@ -1271,10 +1276,10 @@ export async function embyPlayed(env: Env, userId: number, itemId: string, playe
   const ticks = played ? Math.max(1, Number(row.runtime) || 0) * 10_000_000 : 0;
   const count = played ? 1 : 0;
   await env.DB.prepare(
-    `INSERT INTO user_data (user_id, item_id, play_count, playback_position_ticks, last_played)
+    `INSERT INTO user_data (user_id, item_id, play_count, playback_position_ticks, last_played_date)
      VALUES (?1, ?2, ?3, ?4, ?5)
      ON CONFLICT(user_id, item_id) DO UPDATE SET play_count = excluded.play_count, playback_position_ticks = excluded.playback_position_ticks`,
-  ).bind(userId, String(id), count, ticks, played ? now : null).run();
+  ).bind(userId, String(id), count, ticks, played ? String(now) : null).run();
   // 剧集/季：级联到子集
   if (row.type === "Series" || row.type === "Season") {
     const children = row.type === "Series"
@@ -1282,10 +1287,10 @@ export async function embyPlayed(env: Env, userId: number, itemId: string, playe
       : await env.DB.prepare("SELECT id FROM items WHERE parent_id = ?1 AND type='Episode'").bind(id).all<{ id: number }>();
     for (const c of children.results) {
       await env.DB.prepare(
-        `INSERT INTO user_data (user_id, item_id, play_count, playback_position_ticks, last_played)
+        `INSERT INTO user_data (user_id, item_id, play_count, playback_position_ticks, last_played_date)
          VALUES (?1, ?2, ?3, ?4, ?5)
          ON CONFLICT(user_id, item_id) DO UPDATE SET play_count = excluded.play_count, playback_position_ticks = excluded.playback_position_ticks`,
-      ).bind(userId, String(c.id), count, ticks, played ? now : null).run();
+      ).bind(userId, String(c.id), count, ticks, played ? String(now) : null).run();
     }
   }
   return new Response(null, { status: 200 });
