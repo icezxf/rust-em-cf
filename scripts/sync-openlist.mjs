@@ -16,8 +16,9 @@ import path from 'node:path';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const OUT_ROOT = path.join(ROOT, 'strm');          // 仓库目标目录
-// AList 源目录：默认 /strm；AList 挂载层级没对齐时可用 ALIST_STRM_ROOT 覆盖（逗号分隔多个）
-const SRC_ROOTS = (process.env.ALIST_STRM_ROOT || '/strm').split(',').map((x) => x.trim()).filter(Boolean);
+// 源固定为 AList /strm，目标固定为仓库 strm/，【完整镜像、保留所有层级】。
+// 例：AList /strm/移动/整理完成/电影  ->  仓库 strm/移动/整理完成/电影
+const SRC_ROOT = '/strm';
 const STATE_FILE = path.join(ROOT, '.sync-state.json');
 const MTIME_FILE = path.join(OUT_ROOT, '.source-mtime.json');
 const DIR_CACHE_FILE = path.join(OUT_ROOT, '.dir-cache.json');
@@ -217,25 +218,21 @@ async function collectDirs(remoteDir, localDir, out = [], depth = 0) {
 }
 
 (async () => {
-  console.log(`AList ${SRC_ROOTS.join(' + ')} -> 仓库 strm/  （${FULL ? '全量刷新' : '增量'}，并发 ${CONCURRENCY}）`);
+  console.log(`AList ${SRC_ROOT} -> 仓库 strm/  （完整镜像，${FULL ? '全量刷新' : '增量'}，并发 ${CONCURRENCY}）`);
   let dirs = [];
-  for (const root of SRC_ROOTS) {
-    // 各根的「子目录」直接落到仓库 strm/ 下（不加根名前缀）。
-    // 例：/strm/移动/整理完成/整理完成/{电影,电视剧} -> strm/{电影,电视剧}
-    const base = '';
-    // 分片：先列一层，只保留指定子目录（QMS 的 expandDirectoryScanChildren 思路）
-    if (shardArg) {
-      const top = await listDir(root).catch(() => []);
-      const want = top.find((e) => e.is_dir && e.name === shardArg);
-      if (want) {
-        dirHint.set(`${root}/${want.name}`, want.modified || '');
-        await collectDirs(`${root}/${want.name}`, want.name, dirs, 1);
-      } else {
-        console.warn(`分片 "${shardArg}" 在 ${root} 下不存在，跳过`);
-      }
-      continue;
+  if (shardArg) {
+    // 分片：只镜像 /strm 下指定的第一层目录（如 "移动" / "115"），便于分段跑大库
+    const top = await listDir(SRC_ROOT).catch(() => []);
+    const want = top.find((e) => e.is_dir && e.name === shardArg);
+    if (want) {
+      dirHint.set(`${SRC_ROOT}/${want.name}`, want.modified || '');
+      await collectDirs(`${SRC_ROOT}/${want.name}`, want.name, dirs, 1);
+    } else {
+      console.warn(`分片 "${shardArg}" 在 ${SRC_ROOT} 下不存在，跳过`);
     }
-    await collectDirs(root, base, dirs, 0);
+  } else {
+    // 默认：完整镜像 /strm -> strm/（localDir 从 '' 开始，层级原样保留）
+    await collectDirs(SRC_ROOT, '', dirs, 0);
   }
   // 对列目录失败的浅层目录再补一次（115 限流常表现为偶发 500）
   if (failedDirs.length) {
