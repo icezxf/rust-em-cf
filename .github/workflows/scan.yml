@@ -58,7 +58,13 @@ jobs:
           for i in 1 2 3 4 5; do
             if git push; then echo "push 成功"; exit 0; fi
             echo "push 重试 $i（远端有新提交，先 rebase）"
-            git pull --rebase --autostash origin main || true
+            git fetch origin main || true
+            # 封面是生成物：冲突时一律用本地刚生成的版本
+            if ! git rebase origin/main; then
+              git checkout --ours public/media/covers/ 2>/dev/null || true
+              git add public/media/covers/ 2>/dev/null || true
+              GIT_EDITOR=true git rebase --continue 2>/dev/null || git rebase --skip 2>/dev/null || git rebase --abort 2>/dev/null || true
+            fi
             sleep 3
           done
           echo "push 最终失败"; exit 1
