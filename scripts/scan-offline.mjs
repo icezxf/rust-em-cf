@@ -17,6 +17,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { generateCovers } from './covers.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const MEDIA_ROOT = path.join(ROOT, 'public/media');
@@ -209,6 +210,7 @@ const stableId = (key) => -Math.abs(hashStr(key)) || -1;
 
 /* ---------- SQL ---------- */
 const statements = [];
+const coverItems = [];
 function esc(v) {
   if (v === null || v === undefined || v === '') return 'NULL';
   // 不要截断小数：rating 是 REAL（如 7.8），size/runtime 本身是整数
@@ -450,6 +452,16 @@ async function scanLibrary(lib, existing) {
         aspectRatio: 0.6666666666666666,
       };
       const mi = readMediainfo(base);
+      // 记录封面拼接素材（绝对路径，供 sharp 使用）
+      if (poster) {
+        try {
+          coverItems.push({
+            libraryId: lib.id, type: lib.type === 'movies' ? 'Movie' : 'Series',
+            poster: path.isAbsolute(poster) ? poster : path.join(ROOT, poster),
+            genres: meta.genres, tags: meta.tags, setName: meta.set_name,
+          });
+        } catch { /* ignore */ }
+      }
       // 外挂字幕：与 rust-em 同款字段，追加进 media_streams
       const extSubs = [];
       for (const sp of subtitles) {
@@ -537,6 +549,16 @@ async function scanLibrary(lib, existing) {
     } catch (e) { console.warn(`读取水位失败，改为全量: ${e.message}`); }
   }
   for (const lib of cfg.libraries) await scanLibrary(lib, existing);
+  // 生成拼接封面（先于写库，封面文件会一起提交）
+  console.log('\n生成拼接封面...');
+  const coverResult = await generateCovers(coverItems, path.join(MEDIA_ROOT, 'covers'));
+  // 记录可用封面，供 Worker 决定是否给类型/标签挂图片
+  statements.push('DELETE FROM covers');
+  const nowCover = Math.floor(Date.now() / 1000);
+  for (const k of (coverResult.keys || [])) {
+    statements.push(`INSERT OR REPLACE INTO covers (key, mtime) VALUES (${esc(k)}, ${nowCover})`);
+  }
+
   const sql = statements.join(';\n');
   if (!sql.trim()) { console.log('无条目变化，跳过 D1 写入。'); return; }
   console.log(`\n写入 D1: ${statements.length} 条语句...`);

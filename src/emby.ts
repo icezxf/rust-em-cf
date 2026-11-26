@@ -225,7 +225,7 @@ function itemDto(row: ItemRow, ud?: UserDataMap): Record<string, unknown> {
   };
 }
 
-function viewDto(library: LibraryRow, childCount = 0): Record<string, unknown> {
+function viewDto(library: LibraryRow, childCount = 0, hasLibCover = false): Record<string, unknown> {
   const idStr = `lib_${library.id}`;
   const zeroTime = "0001-01-01T00:00:00.0000000Z";
   const collectionType = library.type === "movies" ? "movies" : "tvshows";
@@ -254,7 +254,7 @@ function viewDto(library: LibraryRow, childCount = 0): Record<string, unknown> {
     UserData: { Played: false, PlayCount: 0, IsFavorite: false, PlaybackPositionTicks: 0 },
     ChildCount: childCount > 0 ? childCount : 1,
     DisplayPreferencesId: idStr,
-    ImageTags: {},
+    ImageTags: hasLibCover ? { Primary: `cover_lib_${library.id}` } : {},
     BackdropImageTags: [],
     LockedFields: [],
     LockData: false,
@@ -362,7 +362,12 @@ export async function embyViews(env: Env, userId: string): Promise<Response> {
     "SELECT library_id, COUNT(*) AS n FROM items WHERE type IN ('Movie','movies','Series','tvshows') GROUP BY library_id",
   ).all<{ library_id: number; n: number }>();
   const countMap = new Map(counts.results.map((r) => [r.library_id, r.n]));
-  const items = result.results.map((lib) => viewDto(lib, countMap.get(lib.id) ?? 0));
+  let coverKeys = new Set<string>();
+  try {
+    const cv = await env.DB.prepare("SELECT key FROM covers").all<{ key: string }>();
+    coverKeys = new Set(cv.results.map((r) => r.key));
+  } catch { /* ignore */ }
+  const items = result.results.map((lib) => viewDto(lib, countMap.get(lib.id) ?? 0, coverKeys.has(`lib_${lib.id}`)));
   return json({ Items: items, TotalRecordCount: items.length });
 }
 
@@ -621,6 +626,17 @@ export async function embyEpisodes(env: Env, seriesId: string, url: URL, userId 
 }
 
 export async function embyImage(env: Env, id: string, type: string, index?: number): Promise<Response> {
+  // 拼接封面：genre_xxx / tag_xxx / boxset_xxx / lib_N -> public/media/covers/{id}.jpg
+  if (/^(genre|tag|boxset|lib)_/.test(id)) {
+    const coverPath = `public/media/covers/${id}.jpg`;
+    const raw = await githubRaw(coverPath, env);
+    if (raw) {
+      return new Response(raw.body, {
+        headers: { "Content-Type": "image/jpeg", "Cache-Control": "public, max-age=86400" },
+      });
+    }
+    return new Response(PNG, { headers: { "Content-Type": "image/png" } });
+  }
   const row = await env.DB.prepare("SELECT poster, fanart, logo_path, thumb_path, banner_path, stills FROM items WHERE id = ?1")
     .bind(Number(id)).first<{
       poster: string | null; fanart: string | null; logo_path: string | null;
@@ -1034,16 +1050,25 @@ export async function filterFacet(env: Env, column: string, kind: string, url: U
   }
   const names = [...set].sort();
   const libScope = parent.startsWith("lib_") ? parent.slice(4) : "";
+  // 查可用拼接封面（扫描时生成），只给有图的项挂 ImageTags
+  let coverKeys = new Set<string>();
+  try {
+    const cv = await env.DB.prepare("SELECT key FROM covers").all<{ key: string }>();
+    coverKeys = new Set(cv.results.map((r) => r.key));
+  } catch { /* 表不存在时忽略 */ }
   const typeName = kind.charAt(0).toUpperCase() + kind.slice(1);
   const items = names.map((name) => {
     // Year/OfficialRating 的 Id 就是值本身；Genre/Tag/Studio 需要前缀，且带库作用域
     const scoped = kind === "year" || kind === "officialrating" ? name
       : libScope ? `l${libScope}_${name}` : name;
     const id = kind === "year" || kind === "officialrating" ? name : `${kind}_${scoped}`;
+    const coverKey = kind === "year" || kind === "officialrating" ? "" : id;
+    const hasCover = coverKey && coverKeys.has(coverKey);
     return {
       Name: name, Id: id, ServerId: "rust-em-cf-server",
       Type: kind === "tag" ? "Tag" : typeName, IsFolder: false, MediaType: "Video",
-      PrimaryImageAspectRatio: 0.6666666666666666, ImageTags: {}, BackdropImageTags: [],
+      PrimaryImageAspectRatio: 0.6666666666666666,
+      ImageTags: hasCover ? { Primary: `cover_${id}` } : {}, BackdropImageTags: [],
       ImageBlurHashes: {}, LocationType: "FileSystem",
       UserData: { PlaybackPositionTicks: 0, PlayCount: 0, IsFavorite: false, Played: false, PlayedPercentage: 0, UnplayedItemCount: 1 },
     };

@@ -117,3 +117,8 @@ CREATE TABLE IF NOT EXISTS persons (
   known_for_department TEXT, gender TEXT, home_page_url TEXT, provider_ids TEXT, tags TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_persons_name ON persons(name);
+
+CREATE TABLE IF NOT EXISTS covers (
+  key TEXT PRIMARY KEY,
+  mtime INTEGER DEFAULT 0
+);

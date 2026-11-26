@@ -1,0 +1,128 @@
+#!/usr/bin/env node
+/**
+ * 拼接封面生成（对齐 rust-em covers.rs）
+ *
+ * 规则：
+ *  - 媒体库：取 3 张海报横向拼成 1200×600
+ *  - 类型/标签/合集：取 4 张海报拼 2×2（800×1200），不足 3 张则横向拼接
+ *  - 单元格 400×600，JPEG 质量 75
+ *  - 只使用顶层条目（Movie/Series）的海报，Season/Episode 不参与
+ *
+ * 输出：public/media/covers/{lib_N,genre_xxx,tag_xxx,boxset_xxx}.jpg
+ * 类型/标签同时生成库内版本 genre_l{lib}_{名}.jpg，避免跨库混图。
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+
+const CELL_W = 400;
+const CELL_H = 600;
+const QUALITY = 75;
+const MAX_LIB = 3;   // 媒体库最多 3 张横拼
+const MAX_FACET = 4; // 类型/标签/合集最多 4 张
+
+export function sanitizeName(name) {
+  return String(name).replace(/[\\/:*?"<>|]/g, '_').trim();
+}
+
+/** 从条目列表收集拼接任务（items: {libraryId, type, poster, genres, tags, setName}[]） */
+export function collectCoverJobs(items) {
+  const jobs = new Map(); // key -> { kind: 'lib'|'facet', paths: string[] }
+  const isTopLevel = (t) => !/^(Season|Episode)$/i.test(String(t || ''));
+  const push = (key, kind, poster, max) => {
+    if (!poster) return;
+    if (!jobs.has(key)) jobs.set(key, { kind, paths: [] });
+    const j = jobs.get(key);
+    if (j.paths.length < max && !j.paths.includes(poster)) j.paths.push(poster);
+  };
+  const split = (v) => String(v || '').split(' / ').map((x) => x.trim()).filter(Boolean);
+
+  for (const it of items) {
+    if (!isTopLevel(it.type)) continue;
+    if (!it.poster) continue;
+    // 媒体库封面
+    if (it.libraryId != null) push(`lib_${it.libraryId}`, 'lib', it.poster, MAX_LIB);
+    // 类型 / 标签（全局 + 库内）
+    for (const g of split(it.genres)) {
+      push(`genre_${sanitizeName(g)}`, 'facet', it.poster, MAX_FACET);
+      if (it.libraryId != null) push(`genre_${sanitizeName(`l${it.libraryId}_${g}`)}`, 'facet', it.poster, MAX_FACET);
+    }
+    for (const t of split(it.tags)) {
+      push(`tag_${sanitizeName(t)}`, 'facet', it.poster, MAX_FACET);
+      if (it.libraryId != null) push(`tag_${sanitizeName(`l${it.libraryId}_${t}`)}`, 'facet', it.poster, MAX_FACET);
+    }
+    for (const b of split(it.setName)) push(`boxset_${sanitizeName(b)}`, 'facet', it.poster, MAX_FACET);
+  }
+  return jobs;
+}
+
+/** 把一张图铺到画布指定区域（cover 裁剪，居中） */
+async function drawRegion(sharp, canvas, imgPath, x, y, w, h) {
+  const buf = await sharp(imgPath)
+    .resize(w, h, { fit: 'cover', position: 'centre' })
+    .toFormat('jpeg', { quality: QUALITY })
+    .toBuffer();
+  await canvas.composite([{ input: buf, left: x, top: y }]);
+}
+
+/**
+ * 生成所有封面到 outDir；返回 { generated, skipped, failed }
+ * 已存在且源图未变的跳过（用 .hash 记录）
+ */
+export async function generateCovers(items, outDir) {
+  let sharp;
+  try { sharp = (await import('sharp')).default; }
+  catch { console.log('  [covers] 未安装 sharp，跳过封面生成'); return { generated: 0, skipped: 0, failed: 0, keys: [] }; }
+
+  fs.mkdirSync(outDir, { recursive: true });
+  const jobs = collectCoverJobs(items);
+  let generated = 0, skipped = 0, failed = 0;
+  const written = [];
+
+  for (const [key, job] of jobs) {
+    const paths = job.paths.filter((p) => fs.existsSync(p));
+    if (!paths.length) continue;
+    const outPath = path.join(outDir, `${key}.jpg`);
+    const hashPath = `${outPath}.hash`;
+    // 用相对路径做 hash，保证不同机器/不同 runner 上结果一致（避免每次重建）
+    const hash = paths.map((p) => path.relative(process.cwd(), p)).join('|');
+    if (fs.existsSync(outPath) && fs.existsSync(hashPath)) {
+      try { if (fs.readFileSync(hashPath, 'utf8') === hash) { skipped++; written.push(key); continue; } } catch { /* 重新生成 */ }
+    }
+
+    try {
+      let canvasW, canvasH, layout;
+      if (job.kind === 'lib') {
+        const n = Math.min(paths.length, MAX_LIB);
+        canvasW = CELL_W * n; canvasH = CELL_H;
+        layout = paths.slice(0, n).map((p, i) => ({ p, x: i * CELL_W, y: 0 }));
+      } else {
+        const n = Math.min(paths.length, MAX_FACET);
+        if (n <= 3) {
+          canvasW = CELL_W * n; canvasH = CELL_H;
+          layout = paths.slice(0, n).map((p, i) => ({ p, x: i * CELL_W, y: 0 }));
+        } else {
+          canvasW = CELL_W * 2; canvasH = CELL_H * 2;
+          layout = [
+            { p: paths[0], x: 0, y: 0 }, { p: paths[1], x: CELL_W, y: 0 },
+            { p: paths[2], x: 0, y: CELL_H }, { p: paths[3], x: CELL_W, y: CELL_H },
+          ];
+        }
+      }
+
+      const canvas = sharp({
+        create: { width: canvasW, height: canvasH, channels: 3, background: { r: 20, g: 20, b: 20 } },
+      });
+      for (const cell of layout) await drawRegion(sharp, canvas, cell.p, cell.x, cell.y, CELL_W, CELL_H);
+      const out = await canvas.jpeg({ quality: QUALITY }).toBuffer();
+      fs.writeFileSync(outPath, out);
+      fs.writeFileSync(hashPath, hash);
+      written.push(key);
+      generated++;
+    } catch (e) {
+      failed++;
+      console.warn(`  [covers] 生成失败 ${key}: ${e.message}`);
+    }
+  }
+  console.log(`  [covers] 生成 ${generated}，跳过 ${skipped}，失败 ${failed}`);
+  return { generated, skipped, failed, keys: written };
+}
