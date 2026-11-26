@@ -39,6 +39,7 @@ import type { Env } from "./types";
 import { json, tokenFromRequest } from "./util";
 import {
   webAlistList,
+  webRepoList,
   webConfig,
   webItems,
   webLibraries,
@@ -270,6 +271,7 @@ async function handleWeb(request: Request, env: Env, segments: string[]): Promis
     return webDeleteUser(request, env, Number(segments[2]));
   }
   if (path === "/api/alist/list") return webAlistList(request, env);
+  if (path === "/api/repo/list") return webRepoList(request, env);
   if (path === "/api/libraries" && method === "GET") return webLibraries(request, env);
   if (path === "/api/libraries" && method === "POST") return webCreateLibrary(request, env);
   if (segments[0] === "api" && segments[1] === "libraries" && segments[2] && method === "PUT") {

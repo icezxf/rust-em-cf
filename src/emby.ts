@@ -21,7 +21,7 @@ const PNG = Uint8Array.from([
   0x42, 0x60, 0x82,
 ]);
 
-/** 从 GitHub raw 读取仓库媒体文件（私有仓库需带 GH_TOKEN）。repoPath 形如 public/media/xxx.jpg */
+/** 从 GitHub raw 读取仓库媒体文件（私有仓库需带 GH_TOKEN）。repoPath 形如 strm/电影/xxx.jpg */
 async function githubRaw(repoPath: string, env: Env): Promise<Response | null> {
   const token = env.GH_TOKEN;
   if (!token) return null;
@@ -737,9 +737,9 @@ export async function embyImage(env: Env, rawId: string, type: string, index?: n
   // pathname 是 URL 编码的，必须先解码，否则中文名会被二次编码导致 404
   let id = rawId;
   try { id = decodeURIComponent(rawId); } catch { /* 保留原值 */ }
-  // 拼接封面：genre_xxx / tag_xxx / boxset_xxx / lib_N -> public/media/covers/{id}.jpg
+  // 拼接封面：genre_xxx / tag_xxx / boxset_xxx / lib_N -> covers/{id}.jpg
   if (/^(genre|tag|boxset|lib)_/.test(id)) {
-    const coverPath = `public/media/covers/${id}.jpg`;
+    const coverPath = `covers/${id}.jpg`;
     const raw = await githubRaw(coverPath, env);
     if (raw) {
       return new Response(raw.body, {

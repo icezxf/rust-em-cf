@@ -68,16 +68,15 @@
           <option value="movies">电影</option>
           <option value="tvshows">剧集</option>
         </select>
-        <input id="lib-path" placeholder="AList 路径，如 /strm/电影">
-        <button id="browse-btn" class="ghost">浏览目录</button>
+        <input id="lib-path" placeholder="仓库 strm 下目录，如 电影">
+        <button id="browse-btn" class="ghost">浏览仓库目录</button>
       </div>
       <div class="form-row">
-        <input id="lib-local" placeholder="仓库目录（可留空自动生成，如 movies）">
         <button id="add-lib">添加媒体库</button>
+        <button id="repo-sync-btn" class="ghost">同步 AList → 仓库 strm</button>
+        <button id="repo-full-btn" class="ghost">全量刷新</button>
       </div>
-      <div class="form-row">
-        <button id="trigger-btn" class="ghost">同步并扫描（触发 GitHub Actions）</button>
-      </div>
+      <p class="hint">同步工作流固定把 AList 的 /strm 整目录镜像到仓库 strm/，网页只用它选子目录建库。</p>
       <div id="library-list" class="library-list"></div>
       <div id="library-state" class="hint"></div>
     </section>

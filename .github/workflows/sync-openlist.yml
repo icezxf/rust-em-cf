@@ -5,8 +5,8 @@ on:
     - cron: '37 1,13 * * *'   # UTC，约北京 09:37 / 21:37
   workflow_dispatch:
     inputs:
-      meta_only:
-        description: '只补 nfo/mediainfo（读本地 strm，跳过虚拟库遍历）'
+      full:
+        description: '全量刷新（忽略本地文件，把 AList /strm 整目录重新拉一遍）'
         type: boolean
         default: false
 
@@ -35,8 +35,8 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          if [ "${{ github.event.inputs.meta_only }}" = "true" ]; then
-            node scripts/sync-openlist.mjs --meta-only
+          if [ "${{ github.event.inputs.full }}" = "true" ]; then
+            node scripts/sync-openlist.mjs --full
           else
             node scripts/sync-openlist.mjs
           fi
@@ -44,7 +44,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add public/media/
+          git add strm/
           if git diff --cached --quiet; then
             echo "strm 无变化"
           else

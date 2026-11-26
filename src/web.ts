@@ -381,26 +381,21 @@ export async function webCreateLibrary(request: Request, env: Env): Promise<Resp
   const admin = await requireAdmin(request, env);
   if (!admin) return json({ error: "forbidden" }, 403);
   const b = (await request.json().catch(() => ({}))) as {
-    name?: string; type?: string; alistPath?: string; localDir?: string;
+    name?: string; type?: string; repoPath?: string;
   };
   const name = (b.name || "").trim();
   const type = b.type === "tvshows" ? "tvshows" : "movies";
-  const alistPath = (b.alistPath || "").trim();
-  let localDir = (b.localDir || "").trim();
+  // repoPath 是仓库 strm/ 下的相对目录，如 "电影" / "寒战 (2012)"
+  const localDir = (b.repoPath || "").replace(/^\/+|\/+$/g, "");
   if (!name) return json({ error: "请填写媒体库名称" }, 400);
-  if (!alistPath) return json({ error: "请选择 AList 路径" }, 400);
-  // 仓库目录未填时用库名生成（ASCII 安全）
-  if (!localDir) {
-    localDir = `lib_${Date.now().toString(36)}`;
-  }
-  if (!/^[A-Za-z0-9_\-/]+$/.test(localDir)) return json({ error: "仓库目录只能包含字母数字下划线" }, 400);
+  if (!localDir) return json({ error: "请选择仓库 strm 下的目录" }, 400);
   const sortOrder = (await env.DB.prepare("SELECT COALESCE(MAX(sort_order),0)+1 AS n FROM libraries")
     .first<{ n: number }>())?.n ?? 1;
   try {
     await env.DB.prepare(
       `INSERT INTO libraries (name, type, path, local_dir, created_at, sort_order)
        VALUES (?1, ?2, ?3, ?4, ?5, ?6)`,
-    ).bind(name, type, alistPath, localDir, nowSec(), sortOrder).run();
+    ).bind(name, type, `strm/${localDir}`, localDir, nowSec(), sortOrder).run();
   } catch (e) {
     return json({ error: String(e) }, 400);
   }
@@ -412,19 +407,55 @@ export async function webUpdateLibrary(request: Request, env: Env, id: number): 
   const admin = await requireAdmin(request, env);
   if (!admin) return json({ error: "forbidden" }, 403);
   const b = (await request.json().catch(() => ({}))) as {
-    name?: string; type?: string; alistPath?: string;
+    name?: string; type?: string; repoPath?: string;
   };
   const cur = await env.DB.prepare("SELECT name, type, path, local_dir FROM libraries WHERE id = ?1").bind(id)
     .first<{ name: string; type: string; path: string; local_dir: string | null }>();
   if (!cur) return json({ error: "媒体库不存在" }, 404);
   const name = (b.name || cur.name).trim();
   const type = b.type ? (b.type === "tvshows" ? "tvshows" : "movies") : cur.type;
-  const alistPath = (b.alistPath || cur.path).trim();
-  await env.DB.prepare("UPDATE libraries SET name = ?1, type = ?2, path = ?3 WHERE id = ?4")
-    .bind(name, type, alistPath, id).run();
-  const needsRescan = type !== cur.type || alistPath !== cur.path;
+  const repoPath = (b.repoPath || cur.local_dir || "").replace(/^\/+|\/+$/g, "");
+  const path = `strm/${repoPath}`;
+  await env.DB.prepare("UPDATE libraries SET name = ?1, type = ?2, path = ?3, local_dir = ?5 WHERE id = ?4")
+    .bind(name, type, path, id, repoPath).run();
+  const needsRescan = type !== cur.type || repoPath !== (cur.local_dir || "");
   if (needsRescan) {
     await env.DB.prepare("DELETE FROM items WHERE library_id = ?1").bind(id).run();
   }
   return json({ status: "ok", needsRescan });
+}
+
+/** 浏览仓库 strm/ 目录（媒体库直接对应 AList /strm 的子目录） */
+export async function webRepoList(request: Request, env: Env): Promise<Response> {
+  const admin = await requireAdmin(request, env);
+  if (!admin) return json({ error: "forbidden" }, 403);
+  const url = new URL(request.url);
+  const sub = (url.searchParams.get("path") || "").replace(/^\/+|\/+$/g, "");
+  const repo = env.MEDIA_REPO || "icezxf/rust-em-cf";
+  const branch = env.MEDIA_BRANCH || "main";
+  const token = env.GH_TOKEN;
+  if (!token) return json({ error: "GH_TOKEN 未配置，无法读取仓库目录" }, 400);
+  // 仓库里的目标路径：strm/<sub>
+  const repoPath = sub ? `strm/${sub}` : "strm";
+  try {
+    const r = await fetch(
+      `https://api.github.com/repos/${repo}/contents/${repoPath.split("/").map(encodeURIComponent).join("/")}?ref=${branch}`,
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: "application/vnd.github+json",
+          "User-Agent": "rust-em-cf",
+        },
+      },
+    );
+    if (r.status === 404) return json({ path: sub, entries: [], note: "仓库里还没有这个目录（先跑一次 strm 同步）" });
+    if (!r.ok) return json({ error: `GitHub API HTTP ${r.status}` }, 502);
+    const list = (await r.json()) as { name: string; type: string }[];
+    const entries = list
+      .filter((e) => e.type === "dir" && !e.name.startsWith("."))
+      .map((e) => ({ name: e.name, path: sub ? `${sub}/${e.name}` : e.name }));
+    return json({ path: sub, entries });
+  } catch (e) {
+    return json({ error: e instanceof Error ? e.message : String(e) }, 502);
+  }
 }

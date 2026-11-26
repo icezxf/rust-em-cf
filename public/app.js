@@ -199,42 +199,41 @@ async function addLibrary() {
   const body = {
     name: $("lib-name").value.trim(),
     type: $("lib-type").value,
-    alistPath: $("lib-path").value.trim(),
-    localDir: $("lib-local").value.trim(),
+    repoPath: $("lib-path").value.trim(),
   };
   const r = await japi("/api/libraries", { method: "POST", body: JSON.stringify(body) });
   if (r.error) { $("library-state").textContent = `失败：${r.error}`; return; }
-  $("library-state").textContent = `已添加（仓库目录 ${r.localDir}）。点「同步并扫描」拉取内容。`;
+  $("library-state").textContent = `已添加：strm/${r.localDir}。点「同步并扫描」触发扫描入库。`;
   $("lib-name").value = ""; $("lib-path").value = ""; $("lib-local").value = "";
   await loadLibraryAdmin();
   await loadLibraries();
 }
 
-async function triggerSync() {
-  $("library-state").textContent = "正在触发 GitHub Actions 同步…";
-  const r = await japi("/api/trigger", { method: "POST", body: JSON.stringify({ full: true }) });
+async function triggerSync(full = false) {
+  $("library-state").textContent = full ? "正在触发全量刷新…" : "正在触发增量同步…";
+  const r = await japi("/api/trigger", { method: "POST", body: JSON.stringify({ full }) });
   $("library-state").textContent = r.error
     ? `触发失败：${r.error}（可在 GitHub 仓库 Actions 页手动运行）`
     : "已触发，约 1-2 分钟后生效";
 }
 
-async function browse(path = "/") {
-  const data = await japi(`/api/alist/list?path=${encodeURIComponent(path)}`);
+async function browse(sub = "") {
+  const data = await japi(`/api/repo/list?path=${encodeURIComponent(sub)}`);
   if (data.error) { alert(data.error); return; }
-  const dirs = (data.entries || []).filter((e) => e.is_dir);
-  $("modal-body").innerHTML = `<h2>选择 AList 目录</h2>
-    <p class="hint">当前：${escapeHtml(data.path)}</p>
+  const dirs = data.entries || [];
+  $("modal-body").innerHTML = `<h2>选择仓库 strm 下的目录</h2>
+    <p class="hint">当前：strm/${escapeHtml(sub || "")}${data.note ? " · " + escapeHtml(data.note) : ""}</p>
     <div class="detail-actions">
-      <button class="ghost" id="up">上一级</button>
-      <button id="pick">选择当前目录</button>
+      ${sub ? '<button class="ghost" id="up">上一级</button>' : ""}
+      ${sub ? '<button id="pick">选这个目录</button>' : ""}
     </div>
-    <div>${dirs.map((d) => `<div class="dir" data-path="${escapeHtml(d.name)}">📁 ${escapeHtml(d.name)}</div>`).join("") || '<p class="hint">没有子目录</p>'}</div>`;
+    <div>${dirs.map((d) => `<div class="dir" data-path="${escapeHtml(d.path)}">📁 ${escapeHtml(d.name)}</div>`).join("") || '<p class="hint">没有子目录</p>'}</div>`;
   hidden($("modal"), false);
   $("modal-close").onclick = () => hidden($("modal"), true);
-  $("pick").onclick = () => { $("lib-path").value = data.path; hidden($("modal"), true); };
-  $("up").onclick = () => browse(path.split("/").slice(0, -1).join("/") || "/");
+  if ($("pick")) $("pick").onclick = () => { $("lib-path").value = sub; hidden($("modal"), true); };
+  if ($("up")) $("up").onclick = () => browse(sub.split("/").slice(0, -1).join("/"));
   document.querySelectorAll(".dir[data-path]").forEach((el) => {
-    el.onclick = () => browse(`${path.replace(/\/+$/, "")}/${el.dataset.path}`);
+    el.onclick = () => browse(el.dataset.path);
   });
 }
 
@@ -330,8 +329,9 @@ $("change-password").onclick = () => changePassword().catch((e) => { $("account-
 $("change-username").onclick = () => changeUsername().catch((e) => { $("account-state").textContent = e.message; });
 $("add-user").onclick = () => addUser().catch((e) => { $("users-state").textContent = e.message; });
 $("add-lib").onclick = () => addLibrary().catch((e) => { $("library-state").textContent = e.message; });
-$("browse-btn").onclick = () => browse($("lib-path").value.trim() || "/");
-$("trigger-btn").onclick = () => triggerSync().catch((e) => { $("library-state").textContent = e.message; });
+$("browse-btn").onclick = () => browse("");
+$("repo-sync-btn").onclick = () => triggerSync(false).catch((e) => { $("library-state").textContent = e.message; });
+$("repo-full-btn").onclick = () => triggerSync(true).catch((e) => { $("library-state").textContent = e.message; });
 $("debug-btn").onclick = () => showDebug().catch(() => {});
 $("load-more").onclick = () => loadItems(false);
 $("modal-close").onclick = () => hidden($("modal"), true);

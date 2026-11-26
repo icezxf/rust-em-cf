@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 离线扫描器：仓库本地目录 (public/media/) -> D1 (经 wrangler d1 execute --remote)
+ * 离线扫描器：仓库目录 (strm/) -> D1 (经 wrangler d1 execute --remote)
  *
  * 用法:
  *   node scripts/scan-offline.mjs            # 增量：跳过 mtime 未变的 .strm
@@ -10,7 +10,7 @@
  *   CF_D1_DATABASE_ID, CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID
  *
  * 配置: config/libraries.yml
- *   paths 填 public/media/ 下的相对路径，如 movies / tvshows
+ *   paths 填 strm/ 下的相对路径（即 AList /strm 的子目录名）
  *
  * 逻辑（NFO/分组/剧集识别/mtime 增量/稳定 ID）与原 AList 版一致，只是数据源换成仓库文件。
  */
@@ -20,7 +20,9 @@ import { execFileSync } from 'node:child_process';
 import { generateCovers } from './covers.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
-const MEDIA_ROOT = path.join(ROOT, 'public/media');
+const STRM_ROOT = path.join(ROOT, 'strm');
+const MEDIA_ROOT = STRM_ROOT;            // 媒体根：仓库 strm/
+const COVERS_DIR = path.join(ROOT, 'covers');
 const CFG_PATH = path.join(ROOT, 'config/libraries.yml');
 const FULL = process.argv.includes('--full');
 // 同步阶段记录的源文件真实修改时间（GitHub 检出后本地 mtime 相同，靠它还原"最近添加"）
@@ -96,7 +98,7 @@ function d1Query(sql) {
 }
 
 /* ---------- 路径辅助 ---------- */
-// 绝对路径 -> 仓库相对路径 public/media/...（Worker 据此拼 GitHub raw URL 代理图片）
+// 绝对路径 -> 仓库相对路径 strm/...（Worker 据此拼 GitHub raw URL 代理图片）
 const webPath = (abs) => {
   const rel = path.relative(ROOT, abs).split(path.sep).join('/');
   return rel.replace(/^\/+/, '');
@@ -595,7 +597,7 @@ async function scanLibrary(lib, existing) {
   for (const lib of libraries) await scanLibrary(lib, existing);
   // 生成拼接封面（先于写库，封面文件会一起提交）
   console.log('\n生成拼接封面...');
-  const coverResult = await generateCovers(coverItems, path.join(MEDIA_ROOT, 'covers'));
+  const coverResult = await generateCovers(coverItems, COVERS_DIR);
   // 记录可用封面，供 Worker 决定是否给类型/标签挂图片
   statements.push('DELETE FROM covers');
   const nowCover = Math.floor(Date.now() / 1000);
