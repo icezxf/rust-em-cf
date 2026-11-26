@@ -241,6 +241,7 @@ async function syncLibrary(rule) {
         const content = fs.readFileSync(localPath, 'utf8');
         const rf = realFileFromStrm(content);
         if (rf) realDirOf.set(d.remoteDir, rf.slice(0, rf.lastIndexOf('/')));
+        sourceMtime[webRel(localPath)] = e.modified ? Math.floor(Date.parse(e.modified)/1000)||0 : 0;
         skipped++;
         continue;
       }
@@ -250,6 +251,7 @@ async function syncLibrary(rule) {
         if (!/^https?:\/\//i.test(txt)) { try { fs.unlinkSync(localPath); } catch {} throw new Error('strm 内容非法'); }
         const rf = realFileFromStrm(txt);
         if (rf) realDirOf.set(d.remoteDir, rf.slice(0, rf.lastIndexOf('/')));
+        sourceMtime[webRel(localPath)] = e.modified ? Math.floor(Date.parse(e.modified)/1000)||0 : 0;
       }});
     }
   }
