@@ -183,30 +183,47 @@ async function scanDir(alistDir, localDir, stateKey) {
       enqueue({ label: e.name, run: async () => { await fetchToLocal(e.thumb, localPath, true); state[key] = mtime; } });
     } else if (isStrm) {
       enqueue({ label: e.name, run: async () => {
+        let content = '';
         // 已有本地 strm 且内容合法：直接用它解析真实路径，不重复下载
         if (fs.existsSync(localPath) && fs.statSync(localPath).size > 0) {
-          const content = fs.readFileSync(localPath, 'utf8');
-          if (/^https?:\/\//i.test(content.trim())) {
-            state[key] = mtime;
-            addMetaDirs(realDirFromStrm(content), path.dirname(localPath));
-            return;
+          content = fs.readFileSync(localPath, 'utf8');
+          if (!/^https?:\/\//i.test(content.trim())) {
+            try { fs.unlinkSync(localPath); } catch { /* 删掉非法内容重下 */ }
+            content = '';
           }
-          try { fs.unlinkSync(localPath); } catch { /* 删掉非法内容重下 */ }
         }
-        let content = await fetchToLocal(alistPath, localPath, false);
-        // 空/非法 strm 不写 state，下次仍会重下；同时删掉坏文件
+        if (!content) content = await fetchToLocal(alistPath, localPath, false);
         if (!/^https?:\/\//i.test(content.trim())) {
           try { fs.unlinkSync(localPath); } catch { /* ignore */ }
           throw new Error(`strm 内容为空或非法: ${e.name}`);
         }
         state[key] = mtime;
-        addMetaDirs(realDirFromStrm(content), path.dirname(localPath));
+        const realDir = realDirFromStrm(content);
+        // strm 与 nfo/mediainfo 成对下载（与 rust-em 一致）
+        const baseName = path.basename(localPath, '.strm');
+        await fetchSidecars(realDir, path.dirname(localPath), baseName);
       }});
     }
   }
 }
 const pendingMeta = [];
 const seenReal = new Set();
+
+/** 从真实目录下载同名 nfo / mediainfo.json 到本地目录（与 strm 成对） */
+async function fetchSidecars(realDir, localDir, baseName) {
+  if (!realDir) return;
+  for (const suffix of ['.nfo', '-mediainfo.json']) {
+    const remoteName = `${baseName}${suffix}`;
+    const localFile = path.join(localDir, remoteName);
+    if (fs.existsSync(localFile) && fs.statSync(localFile).size > 0) continue;
+    try {
+      await fetchToLocal(`${realDir}/${remoteName}`, localFile, false);
+    } catch (e) {
+      // nfo 缺失不是致命错误，记录但仍继续
+      console.warn(`  跳过 ${remoteName}: ${e.message}`);
+    }
+  }
+}
 
 /** 把 strm 的真实目录 + （剧集时）上级剧集目录排入待补元数据；本地目录一一对应 */
 function addMetaDirs(realDir, localDir) {
@@ -285,7 +302,6 @@ async function fetchMeta() {
     await scanDir(rule.alist_path, rule.local_dir, rule.alist_path);
   }
   await runWorkers();
-  await fetchMeta();
   fs.writeFileSync(STATE_FILE, JSON.stringify(state));
   console.log(`完成：下载 ${downloads}，跳过 ${skipped}，失败 ${failed}，API 调用 ${apiCalls}`);
 })().catch((e) => { console.error(e); process.exit(1); });
