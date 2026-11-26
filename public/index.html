@@ -3,12 +3,12 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>CFEM</title>
+  <title>Rust-Em CF</title>
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <div id="login" class="login">
-    <h1>CFEM</h1>
+    <h1>Rust-Em CF</h1>
     <p class="hint">Cloudflare Worker + AList + D1 的 Emby 兼容服务</p>
     <input id="username" placeholder="用户名" value="admin">
     <input id="password" type="password" placeholder="密码">
@@ -18,39 +18,80 @@
 
   <div id="app" class="hidden">
     <header>
-      <strong>CFEM</strong>
+      <strong>Rust-Em CF</strong>
       <span id="alist-state" class="badge"></span>
+      <span id="whoami" class="badge"></span>
       <button id="logout" class="ghost">退出</button>
     </header>
 
     <section class="panel">
-      <h2>设置</h2>
+      <h2>AList 连接</h2>
       <div class="form-row">
         <input id="alist-url" placeholder="AList 地址，如 https://alist.example.com">
         <input id="alist-token" type="password" placeholder="AList Token">
-        <button id="save-settings">保存 AList</button>
+        <button id="save-settings">保存</button>
       </div>
       <div id="settings-state" class="hint"></div>
-      <button id="debug-btn" class="ghost" style="margin-top:10px">诊断</button>
-      <pre id="debug-output" class="hint" style="white-space:pre-wrap;max-height:260px;overflow:auto"></pre>
-      <div class="form-row" style="margin-top:10px">
-        <input id="old-password" type="password" placeholder="当前密码">
-        <input id="new-password" type="password" placeholder="新密码（至少 4 位）">
-        <button id="change-password" class="ghost">修改密码</button>
-      </div>
     </section>
 
-    <section class="panel">
+    <section class="panel" id="account-panel">
+      <h2>我的账号</h2>
+      <div class="form-row">
+        <input id="new-username" placeholder="新用户名">
+        <button id="change-username" class="ghost">改用户名</button>
+      </div>
+      <div class="form-row">
+        <input id="old-password" type="password" placeholder="当前密码">
+        <input id="new-password" type="password" placeholder="新密码（至少 4 位）">
+        <button id="change-password">修改密码</button>
+      </div>
+      <div id="account-state" class="hint"></div>
+    </section>
+
+    <section class="panel admin-only hidden">
+      <h2>用户管理</h2>
+      <div class="form-row">
+        <input id="new-user-name" placeholder="新用户名">
+        <input id="new-user-pass" type="password" placeholder="密码（至少 4 位）">
+        <button id="add-user">添加用户</button>
+      </div>
+      <div id="users-list" class="library-list"></div>
+      <div id="users-state" class="hint"></div>
+    </section>
+
+    <section class="panel admin-only hidden">
       <h2>媒体库</h2>
-      <p class="hint">媒体库由仓库 config/libraries.yml 管理，扫描在 GitHub Actions 离线完成。改库请改配置后触发 Actions。</p>
-      <div id="libraries" class="chips"></div>
+      <div class="form-row">
+        <input id="lib-name" placeholder="媒体库名称（如 电影）">
+        <select id="lib-type">
+          <option value="movies">电影</option>
+          <option value="tvshows">剧集</option>
+        </select>
+        <input id="lib-path" placeholder="AList 路径，如 /strm/电影">
+        <button id="browse-btn" class="ghost">浏览目录</button>
+      </div>
+      <div class="form-row">
+        <input id="lib-local" placeholder="仓库目录（可留空自动生成，如 movies）">
+        <button id="add-lib">添加媒体库</button>
+      </div>
+      <div class="form-row">
+        <button id="trigger-btn" class="ghost">同步并扫描（触发 GitHub Actions）</button>
+      </div>
       <div id="library-list" class="library-list"></div>
+      <div id="library-state" class="hint"></div>
     </section>
 
     <section class="panel">
       <h2>媒体</h2>
+      <div id="libraries" class="chips"></div>
       <div id="items" class="grid"></div>
       <button id="load-more" class="ghost hidden">加载更多</button>
+    </section>
+
+    <section class="panel admin-only hidden">
+      <h2>诊断</h2>
+      <button id="debug-btn" class="ghost">运行诊断</button>
+      <pre id="debug-output" class="hint" style="white-space:pre-wrap;max-height:260px;overflow:auto"></pre>
     </section>
   </div>
 

@@ -8,6 +8,7 @@
  * 配置: config/openlist.yml
  */
 import fs from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -39,11 +40,39 @@ function parseYaml(text) {
   return out;
 }
 
+
+/* ---------- D1 读取（网页端配置优先，回退 Secrets/配置文件） ---------- */
+function d1Query(sql) {
+  const dbId = process.env.CF_D1_DATABASE_ID;
+  const token = process.env.CLOUDFLARE_API_TOKEN;
+  const account = process.env.CLOUDFLARE_ACCOUNT_ID;
+  if (!dbId || !token || !account) return [];
+  const out = execFileSync('npx', ['wrangler', 'd1', 'execute', dbId, '--remote', '--json', '--command', sql], {
+    cwd: ROOT, encoding: 'utf8',
+    env: { ...process.env, CLOUDFLARE_API_TOKEN: token, CLOUDFLARE_ACCOUNT_ID: account },
+  });
+  return JSON.parse(out)[0]?.results || [];
+}
+
 const cfg = parseYaml(fs.readFileSync(CFG_PATH, 'utf8'));
 const EXTS = cfg.ext.length ? cfg.ext : ['.strm', '.nfo', '.jpg', '.jpeg', '.png', '.webp'];
-const BASE = (process.env.OPENLIST_URL || '').replace(/\/+$/, '');
-let TOKEN = process.env.OPENLIST_TOKEN || '';
+// 网页端设置（D1 settings/libraries）优先
+let d1Rules = [], d1Url = '', d1Token = '';
+try {
+  const st = d1Query("SELECT key, value FROM settings WHERE key IN ('alist_url','alist_token')");
+  for (const r of st) {
+    if (r.key === 'alist_url') d1Url = r.value || '';
+    if (r.key === 'alist_token') d1Token = r.value || '';
+  }
+  const libs = d1Query("SELECT id, name, type, path, local_dir FROM libraries ORDER BY id");
+  d1Rules = libs.filter((r) => r.path && r.local_dir).map((r) => ({ alist_path: r.path, local_dir: r.local_dir }));
+  if (d1Rules.length) console.log(`同步规则来源: D1（${d1Rules.length} 个媒体库）`);
+} catch (e) { console.warn(`读取 D1 配置失败，回退 Secrets/YAML: ${e.message}`); }
+
+const BASE = (process.env.OPENLIST_URL || d1Url || '').replace(/\/+$/, '');
+let TOKEN = process.env.OPENLIST_TOKEN || d1Token || '';
 const USER = process.env.OPENLIST_USER, PASS = process.env.OPENLIST_PASSWORD;
+const RULES = d1Rules.length ? d1Rules : cfg.rules;
 if (!BASE || (!TOKEN && !(USER && PASS))) { console.error('缺少 OPENLIST_URL 或凭据'); process.exit(1); }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -246,7 +275,7 @@ async function fetchMeta() {
     return;
   }
   console.log(`openlist 同步开始（并发 ${CONCURRENCY}，每页 ${PAGE_SIZE}）`);
-  for (const rule of cfg.rules) {
+  for (const rule of RULES) {
     if (!rule.alist_path || !rule.local_dir) throw new Error(`规则不完整: ${JSON.stringify(rule)}`);
     console.log(`  ${rule.alist_path} -> public/media/${rule.local_dir}`);
     await scanDir(rule.alist_path, rule.local_dir, rule.alist_path);

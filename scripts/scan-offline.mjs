@@ -550,10 +550,31 @@ async function scanLibrary(lib, existing) {
 }
 
 (async () => {
-  console.log(`本地目录扫描开始（${FULL ? '全量' : '增量'}，配置 ${cfg.libraries.length} 个库）`);
-  for (const lib of cfg.libraries) {
+  // 媒体库以 D1 为准（网页端可增删改），D1 为空时回退 config/libraries.yml
+  let libraries = cfg.libraries;
+  try {
+    const rows = d1Query("SELECT id, name, type, path, local_dir FROM libraries ORDER BY sort_order, id");
+    if (rows.length) {
+      libraries = rows.map((r) => ({
+        id: Number(r.id),
+        name: r.name,
+        type: r.type,
+        paths: [r.local_dir || r.name],
+        alistPath: r.path,
+      }));
+      console.log(`媒体库来源: D1（${libraries.length} 个）`);
+    }
+  } catch (e) {
+    console.warn(`读取 D1 媒体库失败，回退配置文件: ${e.message}`);
+  }
+
+  console.log(`本地目录扫描开始（${FULL ? '全量' : '增量'}，配置 ${libraries.length} 个库）`);
+  for (const lib of libraries) {
     if (!lib.id || !lib.type || !lib.paths?.length) throw new Error(`媒体库配置不完整: ${JSON.stringify(lib)}`);
-    upsertLibrary(lib);
+  }
+  // 只有回退到配置文件时才写 libraries 表（D1 模式下以库表为准，不能覆盖网页端设置）
+  if (libraries === cfg.libraries) {
+    for (const lib of cfg.libraries) upsertLibrary(lib);
   }
   let existing = new Map();
   if (!FULL) {
@@ -563,7 +584,7 @@ async function scanLibrary(lib, existing) {
       console.log(`增量水位: 已有 ${existing.size} 个条目`);
     } catch (e) { console.warn(`读取水位失败，改为全量: ${e.message}`); }
   }
-  for (const lib of cfg.libraries) await scanLibrary(lib, existing);
+  for (const lib of libraries) await scanLibrary(lib, existing);
   // 生成拼接封面（先于写库，封面文件会一起提交）
   console.log('\n生成拼接封面...');
   const coverResult = await generateCovers(coverItems, path.join(MEDIA_ROOT, 'covers'));

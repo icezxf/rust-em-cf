@@ -11,6 +11,7 @@ import {
 } from "./db";
 import type { Env, ItemRow, LibraryRow, SessionRow, UserRow } from "./types";
 import { intParam, isoDate, json, nowSec, tokenFromRequest } from "./util";
+import { allowedLibs, libFilterClause } from "./perms";
 
 const PNG = Uint8Array.from([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
@@ -355,8 +356,18 @@ export async function embyUser(env: Env, id: string): Promise<Response> {
   return user ? json(userDto(user)) : json({ error: "not found" }, 404);
 }
 
-export async function embyViews(env: Env, userId: string): Promise<Response> {
-  const result = await env.DB.prepare("SELECT * FROM libraries ORDER BY id").all<LibraryRow>();
+export async function embyViews(env: Env, userId: string, isAdmin = false): Promise<Response> {
+  const libs = await allowedLibs(env, Number(userId) || 1, isAdmin);
+  let result: { results: LibraryRow[] };
+  if (libs === null) {
+    result = await env.DB.prepare("SELECT * FROM libraries ORDER BY id").all<LibraryRow>();
+  } else if (!libs.length) {
+    return json({ Items: [], TotalRecordCount: 0 });
+  } else {
+    result = await env.DB.prepare(
+      `SELECT * FROM libraries WHERE id IN (${libs.map(() => "?").join(",")}) ORDER BY id`,
+    ).bind(...libs).all<LibraryRow>();
+  }
   // 每库真实条目数（客户端显示"X 个项目"）
   const counts = await env.DB.prepare(
     "SELECT library_id, COUNT(*) AS n FROM items WHERE type IN ('Movie','movies','Series','tvshows') GROUP BY library_id",
@@ -380,6 +391,14 @@ export async function embyItems(env: Env, url: URL, user: UserRow): Promise<Resp
 
   let where = "1=1";
   const params: unknown[] = [];
+
+  // 普通用户只能看授权库
+  const libs = await allowedLibs(env, user.id, user.is_admin);
+  {
+    const f = libFilterClause(libs);
+    where += f.clause;
+    params.push(...f.params);
+  }
 
   if (parent.startsWith("lib_")) {
     where += " AND library_id = ?";
@@ -547,9 +566,13 @@ export async function embyLatest(env: Env, url: URL): Promise<Response> {
   return json(items);
 }
 
-export async function embyItemDetail(env: Env, id: string, token: string, origin: string, userId = 1): Promise<Response> {
+export async function embyItemDetail(env: Env, id: string, token: string, origin: string, userId = 1, isAdmin = false): Promise<Response> {
   const row = await env.DB.prepare("SELECT * FROM items WHERE id = ?1").bind(Number(id)).first<ItemRow>();
   if (!row) return json({ error: "not found" }, 404);
+  const libs = await allowedLibs(env, userId, isAdmin);
+  if (libs !== null && !libs.includes(Number(row.library_id))) {
+    return json({ error: "not found" }, 404);
+  }
   const udMap = await loadUserData(env, [row.id], userId);
   const dto = itemDto(row, udMap.get(String(row.id)));
   const t = itemType(row.type);
@@ -790,9 +813,15 @@ function fullMediaSource(row: ItemRow, token: string, origin: string, playSessio
   };
 }
 
-export async function embyPlaybackInfo(env: Env, id: string, token: string, origin: string): Promise<Response> {
+export async function embyPlaybackInfo(env: Env, id: string, token: string, origin: string, userId = 1, isAdmin = false): Promise<Response> {
   const row = await env.DB.prepare("SELECT * FROM items WHERE id = ?1").bind(Number(id)).first<ItemRow>();
   if (!row) return json({ error: "not found" }, 404);
+  {
+    const libs = await allowedLibs(env, userId, isAdmin);
+    if (libs !== null && !libs.includes(Number(row.library_id))) {
+      return json({ error: "not found" }, 404);
+    }
+  }
   const playSessionId = crypto.randomUUID();
   // 多分片：每个 part 一个 MediaSource（MediaSourceId 带 _cdN，stream 按后缀取分片）
   let partCount = 1;
@@ -907,8 +936,14 @@ async function resolveOpenlistDirect(strmUrl: string, env: Env, ua = ""): Promis
   return raw;
 }
 
-export async function embyStream(request: Request, env: Env, id: string, ctx?: ExecutionContext): Promise<Response> {
+export async function embyStream(request: Request, env: Env, id: string, ctx?: ExecutionContext, userId = 1, isAdmin = false): Promise<Response> {
   const row = await env.DB.prepare("SELECT * FROM items WHERE id = ?1").bind(Number(id)).first<ItemRow>();
+  if (row) {
+    const libs = await allowedLibs(env, userId, isAdmin);
+    if (libs !== null && !libs.includes(Number(row.library_id))) {
+      return new Response("forbidden", { status: 403 });
+    }
+  }
   // 分片索引：MediaSourceId 形如 {id}_cd2
   const msid = new URL(request.url).searchParams.get("MediaSourceId") || "";
   const cdMatch = msid.match(/_cd(\d+)$/);

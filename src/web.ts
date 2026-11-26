@@ -2,7 +2,14 @@ import { Alist } from "./alist";
 import { authenticate, createToken, getSetting, setSetting, updatePassword, userByToken } from "./db";
 import { createScan, stepScan } from "./scan";
 import type { Env, ItemRow, LibraryRow, UserRow } from "./types";
-import { json, nowSec, tokenFromRequest } from "./util";
+import { json, nowSec, sha256, tokenFromRequest } from "./util";
+import { allowedLibs } from "./perms";
+
+async function requireUser(request: Request, env: Env): Promise<UserRow | null> {
+  const token = tokenFromRequest(request);
+  if (!token) return null;
+  return await userByToken(env, token);
+}
 
 async function requireAdmin(request: Request, env: Env): Promise<UserRow | null> {
   const token = tokenFromRequest(request);
@@ -14,18 +21,23 @@ async function requireAdmin(request: Request, env: Env): Promise<UserRow | null>
 export async function webLogin(request: Request, env: Env): Promise<Response> {
   const body = (await request.json().catch(() => ({}))) as { username?: string; password?: string };
   const user = await authenticate(env, body.username || "", body.password || "");
-  if (!user || user.is_admin !== 1) return json({ error: "用户名或密码错误" }, 401);
+  if (!user) return json({ error: "用户名或密码错误" }, 401);
   const sessionId = crypto.randomUUID();
   const token = await createToken(env, user, sessionId);
-  return json({ token, user: { id: user.id, username: user.username } });
+  return json({ token, user: { id: user.id, username: user.username, isAdmin: user.is_admin === 1 } });
 }
 
 export async function webConfig(request: Request, env: Env): Promise<Response> {
-  const user = await requireAdmin(request, env);
+  const user = await requireUser(request, env);
   if (!user) return json({ error: "forbidden" }, 403);
   const url = (await getSetting(env, "alist_url")) || env.ALIST_URL || "";
   const token = (await getSetting(env, "alist_token")) || env.ALIST_TOKEN || "";
-  return json({ alistConfigured: Boolean(url && token), alistUrl: url, version: "0.1.0" });
+  return json({
+    alistConfigured: Boolean(url && token),
+    alistUrl: url,
+    version: "0.2.0",
+    user: { id: user.id, username: user.username, isAdmin: user.is_admin === 1 },
+  });
 }
 
 export async function webSaveSettings(request: Request, env: Env): Promise<Response> {
@@ -41,13 +53,104 @@ export async function webSaveSettings(request: Request, env: Env): Promise<Respo
 }
 
 export async function webChangePassword(request: Request, env: Env): Promise<Response> {
-  const user = await requireAdmin(request, env);
+  const user = await requireUser(request, env);
   if (!user) return json({ error: "forbidden" }, 403);
-  const body = (await request.json().catch(() => ({}))) as { oldPassword?: string; newPassword?: string };
-  if (!body.newPassword || body.newPassword.length < 4) return json({ error: "新密码至少 4 位" }, 400);
-  const verified = await authenticate(env, user.username, body.oldPassword || "");
-  if (!verified) return json({ error: "旧密码错误" }, 400);
-  await updatePassword(env, user.id, body.newPassword);
+  const body = (await request.json().catch(() => ({}))) as {
+    oldPassword?: string; newPassword?: string; newUsername?: string; targetUserId?: number;
+  };
+  // 管理员可以为其他用户重置密码（不需要旧密码）
+  let targetId = user.id;
+  if (body.targetUserId && body.targetUserId !== user.id) {
+    if (user.is_admin !== 1) return json({ error: "forbidden" }, 403);
+    targetId = Number(body.targetUserId);
+  }
+  const isSelf = targetId === user.id;
+  if (isSelf) {
+    const verified = await authenticate(env, user.username, body.oldPassword || "");
+    if (!verified) return json({ error: "旧密码错误" }, 400);
+  }
+  if (body.newPassword) {
+    if (body.newPassword.length < 4) return json({ error: "新密码至少 4 位" }, 400);
+    await updatePassword(env, targetId, body.newPassword);
+  }
+  // 改用户名（仅本人，或管理员改他人）
+  if (body.newUsername && body.newUsername.trim() && body.newUsername.trim() !== user.username) {
+    const name = body.newUsername.trim();
+    if (name.length < 2) return json({ error: "用户名至少 2 位" }, 400);
+    try {
+      await env.DB.prepare("UPDATE users SET username = ?1 WHERE id = ?2").bind(name, targetId).run();
+    } catch {
+      return json({ error: "用户名已存在" }, 400);
+    }
+  }
+  return json({ status: "ok" });
+}
+
+/* ---------- 多用户管理（仅管理员） ---------- */
+
+export async function webListUsers(request: Request, env: Env): Promise<Response> {
+  const admin = await requireAdmin(request, env);
+  if (!admin) return json({ error: "forbidden" }, 403);
+  const users = await env.DB.prepare("SELECT id, username, is_admin FROM users ORDER BY id")
+    .all<{ id: number; username: string; is_admin: number }>();
+  const access = await env.DB.prepare("SELECT user_id, library_id FROM user_library_access")
+    .all<{ user_id: number; library_id: number }>();
+  const map = new Map<number, number[]>();
+  for (const a of access.results) {
+    if (!map.has(a.user_id)) map.set(a.user_id, []);
+    map.get(a.user_id)!.push(Number(a.library_id));
+  }
+  return json({
+    users: users.results.map((u) => ({
+      id: u.id, username: u.username, isAdmin: u.is_admin === 1,
+      libraryIds: u.is_admin === 1 ? null : (map.get(u.id) || []),
+    })),
+  });
+}
+
+export async function webCreateUser(request: Request, env: Env): Promise<Response> {
+  const admin = await requireAdmin(request, env);
+  if (!admin) return json({ error: "forbidden" }, 403);
+  const body = (await request.json().catch(() => ({}))) as { username?: string; password?: string; isAdmin?: boolean };
+  const name = (body.username || "").trim();
+  const pass = body.password || "";
+  if (name.length < 2) return json({ error: "用户名至少 2 位" }, 400);
+  if (pass.length < 4) return json({ error: "密码至少 4 位" }, 400);
+  const hash = await sha256(pass);
+  try {
+    await env.DB.prepare("INSERT INTO users (username, password_hash, is_admin) VALUES (?1, ?2, ?3)")
+      .bind(name, hash, body.isAdmin ? 1 : 0).run();
+  } catch {
+    return json({ error: "用户名已存在" }, 400);
+  }
+  const row = await env.DB.prepare("SELECT id FROM users WHERE username = ?1").bind(name).first<{ id: number }>();
+  return json({ status: "ok", id: row?.id ?? 0 });
+}
+
+export async function webDeleteUser(request: Request, env: Env, id: number): Promise<Response> {
+  const admin = await requireAdmin(request, env);
+  if (!admin) return json({ error: "forbidden" }, 403);
+  if (id === 1) return json({ error: "不能删除主管理员" }, 400);
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM user_library_access WHERE user_id = ?1").bind(id),
+    env.DB.prepare("DELETE FROM tokens WHERE user_id = ?1").bind(id),
+    env.DB.prepare("DELETE FROM sessions WHERE user_id = ?1").bind(id),
+    env.DB.prepare("DELETE FROM user_data WHERE user_id = ?1").bind(id),
+    env.DB.prepare("DELETE FROM users WHERE id = ?1").bind(id),
+  ]);
+  return json({ status: "ok" });
+}
+
+export async function webSetUserLibraries(request: Request, env: Env, id: number): Promise<Response> {
+  const admin = await requireAdmin(request, env);
+  if (!admin) return json({ error: "forbidden" }, 403);
+  const body = (await request.json().catch(() => ({}))) as { libraryIds?: number[] };
+  const ids = Array.isArray(body.libraryIds) ? body.libraryIds.map(Number).filter((n) => Number.isFinite(n)) : [];
+  await env.DB.prepare("DELETE FROM user_library_access WHERE user_id = ?1").bind(id).run();
+  for (const lid of ids) {
+    await env.DB.prepare("INSERT OR IGNORE INTO user_library_access (user_id, library_id) VALUES (?1, ?2)")
+      .bind(id, lid).run();
+  }
   return json({ status: "ok" });
 }
 
@@ -65,21 +168,55 @@ export async function webAlistList(request: Request, env: Env): Promise<Response
 }
 
 export async function webLibraries(request: Request, env: Env): Promise<Response> {
-  const user = await requireAdmin(request, env);
+  const user = await requireUser(request, env);
   if (!user) return json({ error: "forbidden" }, 403);
-  if (request.method === "POST") {
-    const body = (await request.json().catch(() => ({}))) as { name?: string; type?: string; path?: string };
-    const name = (body.name || "").trim();
-    const type = body.type === "tvshows" ? "tvshows" : "movies";
-    const path = (body.path || "/").trim();
-    if (!name) return json({ error: "名称不能为空" }, 400);
-    const row = await env.DB.prepare(
-      "INSERT INTO libraries (name, type, path, created_at) VALUES (?1, ?2, ?3, ?4) RETURNING id",
-    ).bind(name, type, path, nowSec()).run();
-    return json({ id: row.meta.last_row_id, name, type, path });
+  const isAdmin = user.is_admin === 1;
+  const libs = await allowedLibs(env, user.id, isAdmin);
+  let rows: { results: LibraryRow[] };
+  if (libs === null) {
+    rows = await env.DB.prepare("SELECT * FROM libraries ORDER BY sort_order, id").all<LibraryRow>();
+  } else if (!libs.length) {
+    rows = { results: [] } as { results: LibraryRow[] };
+  } else {
+    rows = await env.DB.prepare(
+      `SELECT * FROM libraries WHERE id IN (${libs.map(() => "?").join(",")}) ORDER BY sort_order, id`,
+    ).bind(...libs).all<LibraryRow>();
   }
-  const result = await env.DB.prepare("SELECT * FROM libraries ORDER BY id").all<LibraryRow>();
-  return json({ libraries: result.results });
+  const libraries = rows.results.map((l: any) => ({
+    id: l.id, name: l.name, type: l.type,
+    alistPath: l.path, localDir: l.local_dir || "",
+  }));
+  return json({ libraries });
+}
+
+/** 触发 GitHub Actions 同步 + 扫描（管理员） */
+export async function webTrigger(request: Request, env: Env): Promise<Response> {
+  const admin = await requireAdmin(request, env);
+  if (!admin) return json({ error: "forbidden" }, 403);
+  const token = env.GH_TOKEN;
+  if (!token) return json({ error: "GH_TOKEN 未配置，无法触发 Actions" }, 400);
+  const repo = env.MEDIA_REPO || "icezxf/rust-em-cf";
+  const body = (await request.json().catch(() => ({}))) as { full?: boolean };
+  const results = [];
+  for (const wf of ["sync-openlist.yml", "scan.yml"]) {
+    try {
+      const r = await fetch(`https://api.github.com/repos/${repo}/actions/workflows/${wf}/dispatches`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: "application/vnd.github+json",
+          "User-Agent": "rust-em-cf",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ ref: "main", inputs: wf === "scan.yml" ? { full: body.full ? "true" : "false" } : {} }),
+      });
+      results.push({ workflow: wf, status: r.status });
+    } catch (e) {
+      results.push({ workflow: wf, error: String(e) });
+    }
+  }
+  const failed = results.filter((r: any) => r.error || (r.status && r.status >= 400));
+  return json(failed.length ? { error: JSON.stringify(results) } : { status: "ok", results });
 }
 
 export async function webDeleteLibrary(request: Request, env: Env, id: number): Promise<Response> {
@@ -213,4 +350,58 @@ export async function webDebug(request: Request, env: Env): Promise<Response> {
     posterCheck,
     streamCheck,
   });
+}
+
+/* ---------- 媒体库管理（管理员） ---------- */
+
+export async function webCreateLibrary(request: Request, env: Env): Promise<Response> {
+  const admin = await requireAdmin(request, env);
+  if (!admin) return json({ error: "forbidden" }, 403);
+  const b = (await request.json().catch(() => ({}))) as {
+    name?: string; type?: string; alistPath?: string; localDir?: string;
+  };
+  const name = (b.name || "").trim();
+  const type = b.type === "tvshows" ? "tvshows" : "movies";
+  const alistPath = (b.alistPath || "").trim();
+  let localDir = (b.localDir || "").trim();
+  if (!name) return json({ error: "请填写媒体库名称" }, 400);
+  if (!alistPath) return json({ error: "请选择 AList 路径" }, 400);
+  // 仓库目录未填时用库名生成（ASCII 安全）
+  if (!localDir) {
+    localDir = `lib_${Date.now().toString(36)}`;
+  }
+  if (!/^[A-Za-z0-9_\-/]+$/.test(localDir)) return json({ error: "仓库目录只能包含字母数字下划线" }, 400);
+  const sortOrder = (await env.DB.prepare("SELECT COALESCE(MAX(sort_order),0)+1 AS n FROM libraries")
+    .first<{ n: number }>())?.n ?? 1;
+  try {
+    await env.DB.prepare(
+      `INSERT INTO libraries (name, type, path, local_dir, created_at, sort_order)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6)`,
+    ).bind(name, type, alistPath, localDir, nowSec(), sortOrder).run();
+  } catch (e) {
+    return json({ error: String(e) }, 400);
+  }
+  const row = await env.DB.prepare("SELECT id FROM libraries WHERE local_dir = ?1").bind(localDir).first<{ id: number }>();
+  return json({ status: "ok", id: row?.id ?? 0, localDir });
+}
+
+export async function webUpdateLibrary(request: Request, env: Env, id: number): Promise<Response> {
+  const admin = await requireAdmin(request, env);
+  if (!admin) return json({ error: "forbidden" }, 403);
+  const b = (await request.json().catch(() => ({}))) as {
+    name?: string; type?: string; alistPath?: string;
+  };
+  const cur = await env.DB.prepare("SELECT name, type, path, local_dir FROM libraries WHERE id = ?1").bind(id)
+    .first<{ name: string; type: string; path: string; local_dir: string | null }>();
+  if (!cur) return json({ error: "媒体库不存在" }, 404);
+  const name = (b.name || cur.name).trim();
+  const type = b.type ? (b.type === "tvshows" ? "tvshows" : "movies") : cur.type;
+  const alistPath = (b.alistPath || cur.path).trim();
+  await env.DB.prepare("UPDATE libraries SET name = ?1, type = ?2, path = ?3 WHERE id = ?4")
+    .bind(name, type, alistPath, id).run();
+  const needsRescan = type !== cur.type || alistPath !== cur.path;
+  if (needsRescan) {
+    await env.DB.prepare("DELETE FROM items WHERE library_id = ?1").bind(id).run();
+  }
+  return json({ status: "ok", needsRescan });
 }

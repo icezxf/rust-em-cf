@@ -37,9 +37,17 @@ import {
   webConfig,
   webItems,
   webLibraries,
+  webCreateLibrary,
+  webUpdateLibrary,
+  webDeleteLibrary,
+  webTrigger,
   webLogin,
   webSaveSettings,
   webChangePassword,
+  webListUsers,
+  webCreateUser,
+  webDeleteUser,
+  webSetUserLibraries,
   webDebug,
 } from "./web";
 
@@ -118,7 +126,7 @@ async function handleEmby(request: Request, env: Env, segments: string[], ctx?: 
   }
   if (path === "/System/ActivityLog/Entries") return json({ Items: [], TotalRecordCount: 0 });
   // MediaFolders 复用库视图（rust-em 同款）；VirtualFolders 是另一种结构
-  if (path === "/Library/MediaFolders") return embyViews(env, "1");
+  if (path === "/Library/MediaFolders") return embyViews(env, String(user.id), user.is_admin === 1);
   if (path === "/ScheduledTasks/Running/RefreshLibrary") return json([]);
   if (path === "/Library/VirtualFolders") {
     const rows = await env.DB.prepare("SELECT * FROM libraries ORDER BY id").all();
@@ -134,7 +142,7 @@ async function handleEmby(request: Request, env: Env, segments: string[], ctx?: 
   if (path === "/ScheduledTasks") return json([]);
   if (path.startsWith("/Users/") && path.endsWith("/Views")) {
     const id = segments[1];
-    return embyViews(env, id);
+    return embyViews(env, id, user.is_admin === 1);
   }
   if (path.startsWith("/Users/") && path.endsWith("/Items/Latest")) {
     return embyLatest(env, new URL(request.url));
@@ -167,7 +175,7 @@ async function handleEmby(request: Request, env: Env, segments: string[], ctx?: 
   if (path.startsWith("/Users/") && segments.length === 2) return embyUser(env, segments[1]);
   // /Users/{uid}/Items/{itemId} 详情（必须排在列表之前）
   if (path.startsWith("/Users/") && segments.length === 4 && segments[2] === "Items") {
-    return embyItemDetail(env, segments[3], tokenFromRequest(request) || "", new URL(request.url).origin, user.id);
+    return embyItemDetail(env, segments[3], tokenFromRequest(request) || "", new URL(request.url).origin, user.id, user.is_admin === 1);
   }
   // /Users/{uid}/Items -> 列表（含客户端带空 id 的请求，不能返回 404）
   if (path.startsWith("/Users/") && segments.length >= 3 && segments[2] === "Items") {
@@ -190,7 +198,7 @@ async function handleEmby(request: Request, env: Env, segments: string[], ctx?: 
   }
   if (segments[0] === "Items" && segments.length === 3 && segments[2] === "PlaybackInfo") {
     const token = tokenFromRequest(request) || "";
-    return embyPlaybackInfo(env, segments[1], token, new URL(request.url).origin);
+    return embyPlaybackInfo(env, segments[1], token, new URL(request.url).origin, user.id, user.is_admin === 1);
   }
   if (segments[0] === "Items" && segments.length === 3 && segments[2] === "Download") return embyDownload(request, env, segments[1]);
   // 演员：/Persons[/{id}[/Items|/Images/{type}]]
@@ -202,7 +210,7 @@ async function handleEmby(request: Request, env: Env, segments: string[], ctx?: 
   }
   if (segments[0] === "Studios" && segments.length >= 2) return emptyResult();
   if (segments[0] === "api" && segments[1] === "danmu") return emptyResult();
-  if (segments[0] === "Items" && segments.length === 2) return embyItemDetail(env, segments[1], tokenFromRequest(request) || "", new URL(request.url).origin, user.id);
+  if (segments[0] === "Items" && segments.length === 2) return embyItemDetail(env, segments[1], tokenFromRequest(request) || "", new URL(request.url).origin, user.id, user.is_admin === 1);
   // 客户端探测型子接口：返回空，避免 404 卡住客户端（Ancestors/Similar 单独实现）
   if (segments[0] === "Items" && segments.length >= 3) {
     const sub = segments[2];
@@ -234,7 +242,7 @@ async function handleEmby(request: Request, env: Env, segments: string[], ctx?: 
     const direct = action === "stream" || action === "original.mp4" || action === "original.strm"
       || action.startsWith("stream.") || action.startsWith("original.");
     const withSource = segments.length >= 4 && (segments[3] === "stream" || segments[3].startsWith("stream."));
-    if (direct || withSource) return embyStream(request, env, segments[1], ctx);
+    if (direct || withSource) return embyStream(request, env, segments[1], ctx, user.id, user.is_admin === 1);
   }
 
   return json({ error: "not found" }, 404);
@@ -247,9 +255,26 @@ async function handleWeb(request: Request, env: Env, segments: string[]): Promis
   if (path === "/api/config") return webConfig(request, env);
   if (path === "/api/settings" && method === "POST") return webSaveSettings(request, env);
   if (path === "/api/user/password" && method === "POST") return webChangePassword(request, env);
+  // 多用户管理
+  if (path === "/api/users" && method === "GET") return webListUsers(request, env);
+  if (path === "/api/users" && method === "POST") return webCreateUser(request, env);
+  if (segments[0] === "api" && segments[1] === "users" && segments[2] && segments[3] === "libraries" && method === "POST") {
+    return webSetUserLibraries(request, env, Number(segments[2]));
+  }
+  if (segments[0] === "api" && segments[1] === "users" && segments[2] && method === "DELETE") {
+    return webDeleteUser(request, env, Number(segments[2]));
+  }
   if (path === "/api/alist/list") return webAlistList(request, env);
-  if (path === "/api/libraries") return webLibraries(request, env);
+  if (path === "/api/libraries" && method === "GET") return webLibraries(request, env);
+  if (path === "/api/libraries" && method === "POST") return webCreateLibrary(request, env);
+  if (segments[0] === "api" && segments[1] === "libraries" && segments[2] && method === "PUT") {
+    return webUpdateLibrary(request, env, Number(segments[2]));
+  }
+  if (segments[0] === "api" && segments[1] === "libraries" && segments[2] && method === "DELETE") {
+    return webDeleteLibrary(request, env, Number(segments[2]));
+  }
   // 扫描已移到 GitHub Actions；保留只读列表，禁用在线扫描/改库
+  if (path === "/api/trigger" && method === "POST") return webTrigger(request, env);
   if (path === "/api/debug") return webDebug(request, env);
   if (path === "/api/items") return webItems(request, env);
   return json({ error: "not found" }, 404);

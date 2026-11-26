@@ -34,7 +34,9 @@ CREATE TABLE IF NOT EXISTS libraries (
   name TEXT NOT NULL,
   type TEXT NOT NULL,
   path TEXT NOT NULL,
-  created_at INTEGER NOT NULL
+  created_at INTEGER NOT NULL,
+  local_dir TEXT,
+  sort_order INTEGER DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS items (
@@ -121,4 +123,10 @@ CREATE INDEX IF NOT EXISTS idx_persons_name ON persons(name);
 CREATE TABLE IF NOT EXISTS covers (
   key TEXT PRIMARY KEY,
   mtime INTEGER DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS user_library_access (
+  user_id INTEGER NOT NULL,
+  library_id INTEGER NOT NULL,
+  PRIMARY KEY (user_id, library_id)
 );
