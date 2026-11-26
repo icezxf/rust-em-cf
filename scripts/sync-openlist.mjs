@@ -166,78 +166,99 @@ async function downloadFile(remotePath, localPath) {
 }
 
 /* ---------- 并发任务池 ---------- */
-const tasks = [];
-let taskCursor = 0;
-function enqueue(label, fn) { tasks.push({ label, fn }); }
-async function runWorkers() {
+async function runJobs(jobs) {
+  let cursor = 0;
   async function worker() {
     for (;;) {
-      const i = taskCursor++;
-      if (i >= tasks.length) return;
-      const t = tasks[i];
-      try { await t.fn(); } catch (e) { failed++; console.warn(`  失败 ${t.label}: ${e.message}`); }
+      const i = cursor++;
+      if (i >= jobs.length) return;
+      const t = jobs[i];
+      try { await t.run(); } catch (e) { failed++; console.warn(`  失败 ${t.label}: ${e.message}`); }
     }
   }
-  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, Math.max(1, tasks.length - taskCursor)) }, () => worker()));
+  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, Math.max(1, jobs.length)) }, () => worker()));
 }
 
 /** 扫描一个虚拟库目录：递归列目录，目录下所有文件都入队下载 */
-async function walkRemote(remoteDir, localDir) {
-  const entries = await listDir(remoteDir);
-  // 先找 strm（虚拟库里只有 strm 能 fs/get），解析出真实文件目录
-  const strms = entries.filter((e) => !e.is_dir && /\.strm$/i.test(e.name));
-  let realDir = '';
-  for (const st of strms) {
-    try {
-      const info = await api('/api/fs/get', { path: `${remoteDir}/${st.name}`, password: '' });
-      let url = info.raw_url || '';
-      if (url.startsWith('/')) url = `${BASE}${url}`;
-      const r = await fetch(url, { headers: { Authorization: TOKEN, 'User-Agent': UA }, signal: AbortSignal.timeout(15000) });
-      const content = await r.text();
-      const realFile = realFileFromStrm(content);
-      if (realFile) { realDir = realFile.slice(0, realFile.lastIndexOf('/')); break; }
-    } catch { /* 试下一个 strm */ }
+/** 收集所有目录（有界并发的 list），返回 [{remoteDir, localDir}] */
+async function collectDirs(rootRemote, rootLocal, out = []) {
+  out.push({ remoteDir: rootRemote, localDir: rootLocal });
+  let entries;
+  try { entries = await listDir(rootRemote); } catch (e) { console.warn(`  列目录失败 ${rootRemote}: ${e.message}`); return out; }
+  const subdirs = entries.filter((e) => e.is_dir);
+  // 有界并发列子目录（3 个一批，避免 API 风暴）
+  const BATCH = 3;
+  for (let i = 0; i < subdirs.length; i += BATCH) {
+    const group = subdirs.slice(i, i + BATCH);
+    await Promise.all(group.map((sd) =>
+      collectDirs(`${rootRemote}/${sd.name}`, path.join(rootLocal, sd.name), out)));
+  }
+  return out;
+}
+
+/** 同步：先下 strm（顺带解析真实目录），再并发下其余文件 */
+async function syncLibrary(rule) {
+  const dirs = await collectDirs(rule.alist_path, rule.local_dir);
+  // 每个目录记一份 entries，避免重复 list
+  const dirEntries = new Map();
+  for (const d of dirs) {
+    try { dirEntries.set(d.remoteDir, await listDir(d.remoteDir)); } catch { /* ignore */ }
   }
 
-  // 递归子目录（串行）
-  for (const e of entries) {
-    if (e.is_dir) await walkRemote(`${remoteDir}/${e.name}`, path.join(localDir, e.name));
+  // 阶段 1：strm（虚拟库可取），同时解析真实目录
+  const realDirOf = new Map();
+  const jobs = [];
+  for (const d of dirs) {
+    const entries = dirEntries.get(d.remoteDir) || [];
+    for (const e of entries) {
+      if (e.is_dir) continue;
+      if (Number(e.size) > MAX_FILE_SIZE) { console.log(`  跳过超大 ${e.name} (${(e.size/1048576).toFixed(1)}MB)`); continue; }
+      const remotePath = `${d.remoteDir}/${e.name}`;
+      const localPath = path.join(MEDIA_ROOT, d.localDir, e.name);
+      if (!/\.strm$/i.test(e.name)) continue;
+      if (fs.existsSync(localPath) && fs.statSync(localPath).size > 0
+          && /^https?:\/\//i.test(fs.readFileSync(localPath, 'utf8').trim())) {
+        const content = fs.readFileSync(localPath, 'utf8');
+        const rf = realFileFromStrm(content);
+        if (rf) realDirOf.set(d.remoteDir, rf.slice(0, rf.lastIndexOf('/')));
+        skipped++;
+        continue;
+      }
+      jobs.push({ label: e.name, run: async () => {
+        const buf = await downloadFile(remotePath, localPath);
+        const txt = buf.toString('utf8').trim();
+        if (!/^https?:\/\//i.test(txt)) { try { fs.unlinkSync(localPath); } catch {} throw new Error('strm 内容非法'); }
+        const rf = realFileFromStrm(txt);
+        if (rf) realDirOf.set(d.remoteDir, rf.slice(0, rf.lastIndexOf('/')));
+      }});
+    }
   }
+  await runJobs(jobs);
 
-  for (const e of entries) {
-    if (e.is_dir) continue;
-    // 超过 20MB 的文件跳过（视频本体等大文件不进仓库）
-    if (Number(e.size) > MAX_FILE_SIZE) {
-      console.log(`  跳过超大文件 ${e.name} (${(e.size / 1024 / 1024).toFixed(1)}MB)`);
-      continue;
-    }
-    const localPath = path.join(MEDIA_ROOT, localDir, e.name);
-    const key = `${remoteDir}/${e.name}`;
-    const mtime = e.modified ? Date.parse(e.modified) : 0;
-    // 已存在且大小一致 -> 跳过（CI 每次是干净检出，靠这个实现增量，不依赖 state 文件）
-    if (fs.existsSync(localPath)) {
-      const localSize = fs.statSync(localPath).size;
-      const remoteSize = Number(e.size) || 0;
-      if (localSize > 0 && (remoteSize === 0 || localSize === remoteSize)) {
-        sourceMtime[webRel(localPath)] = Math.floor(mtime / 1000) || 0;
-        skipped++; continue;
+  // 阶段 2：其余文件从真实目录取
+  const jobs2 = [];
+  for (const d of dirs) {
+    const entries = dirEntries.get(d.remoteDir) || [];
+    const realDir = realDirOf.get(d.remoteDir) || '';
+    for (const e of entries) {
+      if (e.is_dir || /\.strm$/i.test(e.name)) continue;
+      if (Number(e.size) > MAX_FILE_SIZE) continue;
+      const localPath = path.join(MEDIA_ROOT, d.localDir, e.name);
+      const mtime = e.modified ? Date.parse(e.modified) : 0;
+      if (fs.existsSync(localPath)) {
+        const ls = fs.statSync(localPath).size;
+        const rs = Number(e.size) || 0;
+        if (ls > 0 && (rs === 0 || ls === rs)) { sourceMtime[webRel(localPath)] = Math.floor(mtime/1000)||0; skipped++; continue; }
       }
+      const source = realDir ? `${realDir}/${e.name}` : '';
+      if (!source) { console.warn(`  跳过 ${e.name}（无真实目录）`); continue; }
+      jobs2.push({ label: e.name, run: async () => {
+        await downloadFile(source, localPath);
+        sourceMtime[webRel(localPath)] = Math.floor(mtime/1000) || 0;
+      }});
     }
-    // strm 从虚拟库取；其他文件一律从真实目录取
-    const source = /\.strm$/i.test(e.name) ? `${remoteDir}/${e.name}`
-      : (realDir ? `${realDir}/${e.name}` : '');
-    if (!source) { console.warn(`  跳过 ${e.name}（无真实目录）`); continue; }
-    enqueue(e.name, async () => {
-      const buf = await downloadFile(source, localPath);
-      sourceMtime[webRel(localPath)] = Math.floor(mtime / 1000) || Math.floor(Date.now() / 1000);
-      if (/\.strm$/i.test(e.name) && !/^https?:\/\//i.test(buf.toString('utf8').trim())) {
-        fs.unlinkSync(localPath);
-        throw new Error(`strm 内容为空或非法: ${e.name}`);
-      }
-      state[key] = mtime;
-    });
-    await sleep(80);
   }
+  await runJobs(jobs2);
 }
 
 (async () => {
@@ -250,9 +271,8 @@ async function walkRemote(remoteDir, localDir) {
   for (const rule of RULES) {
     if (!rule.alist_path || !rule.local_dir) throw new Error(`规则不完整: ${JSON.stringify(rule)}`);
     console.log(`  ${rule.alist_path} -> public/media/${rule.local_dir}`);
-    await walkRemote(rule.alist_path, rule.local_dir);
+    await syncLibrary(rule);
   }
-  await runWorkers();
   fs.writeFileSync(STATE_FILE, JSON.stringify(state));
   // 写源 mtime 清单，供扫描器还原真实"最近添加"
   fs.mkdirSync(MEDIA_ROOT, { recursive: true });
