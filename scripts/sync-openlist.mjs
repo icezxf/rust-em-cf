@@ -230,8 +230,9 @@ async function collectDirs(remoteDir, localDir, out = [], depth = 0) {
   console.log(`AList ${SRC_ROOTS.join(' + ')} -> 仓库 strm/  （${FULL ? '全量刷新' : '增量'}，并发 ${CONCURRENCY}）`);
   let dirs = [];
   for (const root of SRC_ROOTS) {
-    // 多个根：第一层目录名保留，避免不同根之间同名目录互相覆盖
-    const base = SRC_ROOTS.length > 1 ? path.basename(root) : '';
+    // 各根的「子目录」直接落到仓库 strm/ 下（不加根名前缀）。
+    // 例：/strm/移动/整理完成/整理完成/{电影,电视剧} -> strm/{电影,电视剧}
+    const base = '';
     await collectDirs(root, base, dirs, 0);
   }
   // 对列目录失败的浅层目录再补一次（115 限流常表现为偶发 500）
