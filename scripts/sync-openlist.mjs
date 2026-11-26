@@ -29,7 +29,7 @@ const MAX_FILE_SIZE = 20 * 1024 * 1024;            // 20MB
 const FULL = process.argv.includes('--full');
 // 防护：防止 AList 挂载异常时把整个网盘拖下来（会跑爆 + 触发网盘限流）
 const MAX_DEPTH = 5;          // /strm/库/电影名/Season N/ 最深约 4 层
-const MAX_DIRS = 600;         // 单次同步最多遍历的目录数（正常媒体库约 30-300）
+const MAX_DIRS = 3000;        // 单次同步最多遍历的目录数（含 115 全量）
 const MAX_CONSEC_FAIL = 10;   // 连续失败这么多次就中止，避免无意义重试拖时间
 
 const BASE = (process.env.OPENLIST_URL || '').replace(/\/+$/, '');
@@ -191,28 +191,12 @@ async function collectDirs(remoteDir, localDir, out = [], depth = 0) {
   const selfModified = dirHint.get(remoteDir) || (cached ? cached.modified : '');
   dirCacheNext[remoteDir] = { modified: selfModified, entries };
   out.push({ remoteDir, localDir, entries });
-  const subdirs = entries.filter((e) => e.is_dir);
-  // 剪枝：本目录没有 .strm，且所有子目录也都没有 .strm -> 不是媒体树，整棵跳过
-  const hasStrmHere = entries.some((e) => /\.strm$/i.test(e.name));
-  if (!hasStrmHere && subdirs.length && depth >= 1 && subdirs.length <= 40) {
-    let probeHasStrm = false;
-    for (const sd of subdirs.slice(0, 4)) {
-      try {
-        const kids = await listDir(`${remoteDir}/${sd.name}`);
-        if (kids.some((k) => /\.strm$/i.test(k.name))) { probeHasStrm = true; break; }
-        // 再看一层（剧集/多级整理目录常见）
-        for (const gd of kids.filter((k) => k.is_dir).slice(0, 4)) {
-          const gk = await listDir(`${remoteDir}/${sd.name}/${gd.name}`);
-          if (gk.some((k) => /\.strm$/i.test(k.name))) { probeHasStrm = true; break; }
-        }
-        if (probeHasStrm) break;
-      } catch { probeHasStrm = true; break; }
-    }
-    if (!probeHasStrm) {
-      console.log(`  剪枝（非媒体树）${remoteDir}`);
-      for (const sd of subdirs) if (sd.modified) dirHint.set(`${remoteDir}/${sd.name}`, sd.modified);
-      return out;
-    }
+  // 只按名字跳过明显的个人/非媒体目录（不再靠"探测几层"判断，避免误杀 strm 层级深的媒体目录）
+  const JUNK = /照片|备份|手机图片|手机备份|音乐|铃声|文档|截图|录音|安装包/i;
+  const subdirsAll = entries.filter((e) => e.is_dir);
+  const subdirs = subdirsAll.filter((e) => !JUNK.test(e.name));
+  if (subdirsAll.length !== subdirs.length) {
+    console.log(`  跳过 ${subdirsAll.length - subdirs.length} 个非媒体目录（${remoteDir}）`);
   }
   for (const sd of subdirs) {
     if (sd.modified) dirHint.set(`${remoteDir}/${sd.name}`, sd.modified);
