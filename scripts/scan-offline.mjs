@@ -23,6 +23,12 @@ const ROOT = path.resolve(import.meta.dirname, '..');
 const MEDIA_ROOT = path.join(ROOT, 'public/media');
 const CFG_PATH = path.join(ROOT, 'config/libraries.yml');
 const FULL = process.argv.includes('--full');
+// 同步阶段记录的源文件真实修改时间（GitHub 检出后本地 mtime 相同，靠它还原"最近添加"）
+let SOURCE_MTIME = {};
+try {
+  const mf = path.join(MEDIA_ROOT, '.source-mtime.json');
+  if (fs.existsSync(mf)) SOURCE_MTIME = JSON.parse(fs.readFileSync(mf, 'utf8'));
+} catch { /* 忽略 */ }
 
 /* ---------- 极简 YAML 解析 ---------- */
 function parseYaml(text) {

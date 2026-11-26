@@ -21,7 +21,7 @@ const MEDIA_ROOT = path.join(ROOT, 'public/media');
 const CFG_PATH = path.join(ROOT, 'config/openlist.yml');
 const STATE_FILE = path.join(ROOT, '.sync-state.json');
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36';
-const CONCURRENCY = 5;   // QMS 风格：并发下载池，温和
+const CONCURRENCY = 8;   // 并发下载池（QMS 风格，温和但有吞吐）
 const PAGE_SIZE = 500;   // openlist clamp 到 500
 const MAX_RETRY = 3;
 const MAX_FILE_SIZE = 20 * 1024 * 1024; // 20MB：超过的不下载（视频本体留在网盘）
@@ -214,10 +214,14 @@ async function walkRemote(remoteDir, localDir) {
     const localPath = path.join(MEDIA_ROOT, localDir, e.name);
     const key = `${remoteDir}/${e.name}`;
     const mtime = e.modified ? Date.parse(e.modified) : 0;
-    if (state[key] === mtime && fs.existsSync(localPath) && fs.statSync(localPath).size > 0) {
-      // 跳过的文件也要记源 mtime，保证"最近添加"排序完整
-      sourceMtime[webRel(localPath)] = Math.floor(mtime / 1000) || 0;
-      skipped++; continue;
+    // 已存在且大小一致 -> 跳过（CI 每次是干净检出，靠这个实现增量，不依赖 state 文件）
+    if (fs.existsSync(localPath)) {
+      const localSize = fs.statSync(localPath).size;
+      const remoteSize = Number(e.size) || 0;
+      if (localSize > 0 && (remoteSize === 0 || localSize === remoteSize)) {
+        sourceMtime[webRel(localPath)] = Math.floor(mtime / 1000) || 0;
+        skipped++; continue;
+      }
     }
     // strm 从虚拟库取；其他文件一律从真实目录取
     const source = /\.strm$/i.test(e.name) ? `${remoteDir}/${e.name}`
