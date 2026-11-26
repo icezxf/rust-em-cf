@@ -80,7 +80,9 @@ async function loadConfig() {
 async function saveSettings() {
   const body = { alistUrl: $("alist-url").value.trim(), alistToken: $("alist-token").value.trim() };
   const r = await japi("/api/settings", { method: "POST", body: JSON.stringify(body) });
-  $("settings-state").textContent = r.error ? `保存失败：${r.error}` : "已保存";
+  $("settings-state").textContent = r.error
+    ? `保存失败：${r.error}`
+    : `已保存到 D1；GitHub Secrets: ${(r.secrets || []).join(" / ")}`;
   $("alist-token").value = "";
   await loadConfig();
   await loadLibraryAdmin();

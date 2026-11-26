@@ -10,6 +10,8 @@
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261116.1",
     "sharp": "^0.35.5",
+    "tweetnacl": "^1.0.3",
+    "tweetnacl-sealedbox-js": "^1.2.0",
     "typescript": "^5.0.0",
     "wrangler": "^4.0.0"
   }

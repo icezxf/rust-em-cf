@@ -4,6 +4,7 @@ import { createScan, stepScan } from "./scan";
 import type { Env, ItemRow, LibraryRow, UserRow } from "./types";
 import { json, nowSec, sha256, tokenFromRequest } from "./util";
 import { allowedLibs } from "./perms";
+import { setRepoSecret } from "./ghsecrets";
 
 async function requireUser(request: Request, env: Env): Promise<UserRow | null> {
   const token = tokenFromRequest(request);
@@ -49,7 +50,29 @@ export async function webSaveSettings(request: Request, env: Env): Promise<Respo
   if (url && !/^https?:\/\//i.test(url)) return json({ error: "AList 地址必须以 http:// 或 https:// 开头" }, 400);
   if (url) await setSetting(env, "alist_url", url);
   if (token) await setSetting(env, "alist_token", token);
-  return webConfig(request, env);
+
+  // 同步写回 GitHub Actions Secrets —— GitHub 上的同步脚本只读 Secrets，不读 D1
+  const ghToken = env.GH_TOKEN;
+  const repo = env.MEDIA_REPO || "icezxf/rust-em-cf";
+  const secretResults: string[] = [];
+  if (ghToken) {
+    if (url) {
+      const r = await setRepoSecret(ghToken, repo, "OPENLIST_URL", url);
+      secretResults.push(`URL:${r.ok ? "ok" : r.error}`);
+    }
+    if (token) {
+      const r = await setRepoSecret(ghToken, repo, "OPENLIST_TOKEN", token);
+      secretResults.push(`Token:${r.ok ? "ok" : r.error}`);
+    }
+  } else {
+    secretResults.push("GH_TOKEN 未配置，未同步到 Secrets");
+  }
+
+  const cfg = await webConfig(request, env);
+  const bodyText = await cfg.text();
+  const cfgObj = bodyText ? JSON.parse(bodyText) : {};
+  cfgObj.secrets = secretResults;
+  return json(cfgObj);
 }
 
 export async function webChangePassword(request: Request, env: Env): Promise<Response> {

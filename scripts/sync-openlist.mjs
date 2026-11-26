@@ -56,21 +56,18 @@ function d1Query(sql) {
 
 const cfg = parseYaml(fs.readFileSync(CFG_PATH, 'utf8'));
 const EXTS = cfg.ext.length ? cfg.ext : ['.strm', '.nfo', '.jpg', '.jpeg', '.png', '.webp'];
-// 网页端设置（D1 settings/libraries）优先
-let d1Rules = [], d1Url = '', d1Token = '';
+// D1 只提供"要拉哪些路径"；AList 凭据永远只用 GitHub Secrets（网页不存 token）
+let d1Rules = [];
 try {
-  const st = d1Query("SELECT key, value FROM settings WHERE key IN ('alist_url','alist_token')");
-  for (const r of st) {
-    if (r.key === 'alist_url') d1Url = r.value || '';
-    if (r.key === 'alist_token') d1Token = r.value || '';
-  }
   const libs = d1Query("SELECT id, name, type, path, local_dir FROM libraries ORDER BY id");
-  d1Rules = libs.filter((r) => r.path && r.local_dir).map((r) => ({ alist_path: r.path, local_dir: r.local_dir }));
+  d1Rules = libs.filter((r) => r.path && r.local_dir).map((r) => ({
+    alist_path: r.path, local_dir: r.local_dir,
+  }));
   if (d1Rules.length) console.log(`同步规则来源: D1（${d1Rules.length} 个媒体库）`);
-} catch (e) { console.warn(`读取 D1 配置失败，回退 Secrets/YAML: ${e.message}`); }
+} catch (e) { console.warn(`读取 D1 媒体库失败，回退 YAML: ${e.message}`); }
 
-const BASE = (process.env.OPENLIST_URL || d1Url || '').replace(/\/+$/, '');
-let TOKEN = process.env.OPENLIST_TOKEN || d1Token || '';
+const BASE = (process.env.OPENLIST_URL || '').replace(/\/+$/, '');
+let TOKEN = process.env.OPENLIST_TOKEN || '';
 const USER = process.env.OPENLIST_USER, PASS = process.env.OPENLIST_PASSWORD;
 const RULES = d1Rules.length ? d1Rules : cfg.rules;
 if (!BASE || (!TOKEN && !(USER && PASS))) { console.error('缺少 OPENLIST_URL 或凭据'); process.exit(1); }
