@@ -370,7 +370,9 @@ async function scanLibrary(lib, existing) {
     const thumbPath = pickImg(/^thumb\.(png|jpg|jpeg|webp)$/i);
     const stills = [
       ...extraImages.map((x) => webPath(x)),
-      ...images.filter((x) => /\b(thumb|fanart\d*|backdrop\d*|screenshot\d*)\b/i.test(path.basename(x))).map((x) => webPath(x)),
+      // 只取带序号的 fanart/backdrop 和 thumb/screenshot，避免与 fanart 主图重复
+      ...images.filter((x) => /(thumb|screenshot)[-\d]/i.test(path.basename(x))
+        || /(fanart|backdrop)\d+/i.test(path.basename(x))).map((x) => webPath(x)),
     ];
 
     // 剧集根目录（用于 tvshow.nfo / 剧集海报）

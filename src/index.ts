@@ -16,6 +16,10 @@ import {
   embyPersonItems,
   embyPersonImage,
   embySubtitle,
+  embyResume,
+  embyFavorite,
+  embyPlayed,
+  embyHideFromResume,
   embySessions,
   embyStream,
   embyDownload,
@@ -136,7 +140,7 @@ async function handleEmby(request: Request, env: Env, segments: string[], ctx?: 
     return embyLatest(env, new URL(request.url));
   }
   if (path.startsWith("/Users/") && path.endsWith("/Items/Resume")) {
-    return emptyResult();
+    return embyResume(env, user.id, new URL(request.url));
   }
   if (path.startsWith("/Users/") && path.endsWith("/Items/NextUp")) {
     return emptyResult();
@@ -148,6 +152,18 @@ async function handleEmby(request: Request, env: Env, segments: string[], ctx?: 
     return emptyResult();
   }
   if (path === "/Shows/NextUp") return emptyResult();
+  // 收藏：/Users/{uid}/FavoriteItems/{item_id}
+  if (path.startsWith("/Users/") && segments.length === 4 && segments[2] === "FavoriteItems") {
+    return embyFavorite(env, user.id, segments[3], method === "POST");
+  }
+  // 已看：/Users/{uid}/PlayedItems/{item_id}
+  if (path.startsWith("/Users/") && segments.length === 4 && segments[2] === "PlayedItems") {
+    return embyPlayed(env, user.id, segments[3], method === "POST");
+  }
+  // 隐藏续看：/Users/{uid}/Items/{item_id}/HideFromResume
+  if (path.startsWith("/Users/") && segments.length === 5 && segments[2] === "Items" && segments[4] === "HideFromResume") {
+    return embyHideFromResume(env, user.id, segments[3]);
+  }
   if (path.startsWith("/Users/") && segments.length === 2) return embyUser(env, segments[1]);
   // /Users/{uid}/Items/{itemId} 详情（必须排在列表之前）
   if (path.startsWith("/Users/") && segments.length === 4 && segments[2] === "Items") {

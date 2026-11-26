@@ -55,7 +55,42 @@ function isFolder(type: string): boolean {
   return type === "movies" || type === "tvshows" || type === "Series" || type === "Season";
 }
 
-function itemDto(row: ItemRow): Record<string, unknown> {
+/** 用户观看状态（user_data 表） */
+type UserDataMap = { playCount: number; isFavorite: number; positionTicks: number; lastPlayed: number | null };
+
+/** 批量取某用户对这批条目的 user_data，避免逐条查询 */
+async function loadUserData(env: Env, ids: (number | string)[], userId: number): Promise<Map<string, UserDataMap>> {
+  const out = new Map<string, UserDataMap>();
+  const nums = ids.map((x) => Number(x)).filter((n) => Number.isFinite(n));
+  if (!nums.length) return out;
+  const CHUNK = 90; // 规避 SQLite 变量上限
+  for (let i = 0; i < nums.length; i += CHUNK) {
+    const chunk = nums.slice(i, i + CHUNK);
+    if (!chunk.length) continue;
+    const ph = chunk.map(() => "?").join(",");
+    try {
+      const rows = await env.DB.prepare(
+        `SELECT item_id, play_count, is_favorite, playback_position_ticks, last_played_date
+           FROM user_data WHERE user_id = ? AND item_id IN (${ph})`,
+      ).bind(userId, ...chunk.map(String)).all<{
+        item_id: string; play_count: number; is_favorite: number;
+        playback_position_ticks: number; last_played_date: string | null;
+      }>();
+      for (const r of rows.results) {
+        const ts = r.last_played_date ? Number(r.last_played_date) : 0;
+        out.set(String(r.item_id), {
+          playCount: Number(r.play_count) || 0,
+          isFavorite: Number(r.is_favorite) || 0,
+          positionTicks: Number(r.playback_position_ticks) || 0,
+          lastPlayed: Number.isFinite(ts) && ts > 0 ? ts : null,
+        });
+      }
+    } catch { /* 表缺失时忽略 */ }
+  }
+  return out;
+}
+
+function itemDto(row: ItemRow, ud?: UserDataMap): Record<string, unknown> {
   const ticks = Math.max(0, row.runtime) * 10_000_000;
   const rawType = row.type || "";
   const type = itemType(rawType);
@@ -129,7 +164,7 @@ function itemDto(row: ItemRow): Record<string, unknown> {
     OfficialRating: row.mpaa || null,
     RunTimeTicks: ticks,
     Size: row.size || 0,
-    Bitrate: 0,
+    Bitrate: (row.size && row.runtime) ? Math.floor((row.size * 8) / row.runtime) : 0,
     DateCreated: isoDate(row.mtime || nowSec()),
     PrimaryImageAspectRatio: aspectRatio,
     Container: containerFromUrl(row.strm_url),
@@ -148,8 +183,19 @@ function itemDto(row: ItemRow): Record<string, unknown> {
     People: people,
     ProviderIds: providerIds,
     ProductionLocations: countries,
+    OriginalLanguage: row.original_language || row.language || "",
+    SetName: row.set_name || "",
+    ProbeEngine: "cf-native",
+    HideMissingActorImages: true,
     ExternalUrls: [],
-    ImageTags: hasPoster ? { Primary: `tag_${row.id}` } : {},
+    ImageTags: (() => {
+      const tags: Record<string, string> = {};
+      if (hasPoster) tags.Primary = `tag_${row.id}`;
+      if (row.logo_path) tags.Logo = `logo_${row.id}`;
+      if (row.thumb_path) tags.Thumb = `thumb_${row.id}`;
+      if (row.banner_path) tags.Banner = `banner_${row.id}`;
+      return tags;
+    })(),
     BackdropImageTags: hasFanart ? [`backdrop_${row.id}`] : [],
     RecursiveItemCount: 0,
     ChildCount: 0,
@@ -169,12 +215,12 @@ function itemDto(row: ItemRow): Record<string, unknown> {
     UserData: {
       ItemId: String(row.id),
       Key: String(row.id),
-      Played: false,
-      PlayCount: 0,
-      IsFavorite: false,
-      PlaybackPositionTicks: 0,
-      PlayedPercentage: 0,
-      LastPlayedDate: null,
+      Played: (ud?.playCount ?? 0) > 0,
+      PlayCount: ud?.playCount ?? 0,
+      IsFavorite: (ud?.isFavorite ?? 0) > 0,
+      PlaybackPositionTicks: ud?.positionTicks ?? 0,
+      PlayedPercentage: ticks > 0 ? Math.round(((ud?.positionTicks ?? 0) / ticks) * 1000) / 10 : 0,
+      LastPlayedDate: ud?.lastPlayed ? isoDate(ud.lastPlayed) : null,
     },
   };
 }
@@ -355,6 +401,77 @@ export async function embyItems(env: Env, url: URL, user: UserRow): Promise<Resp
     where += ` AND type IN (${types.map(() => "?").join(",")})`;
     params.push(...types);
   }
+  // 单值 Type（Emby SDK 风格）等同 IncludeItemTypes
+  const singleType = url.searchParams.get("Type") || url.searchParams.get("type");
+  if (singleType && types.length === 0) {
+    const map: Record<string, string> = { Movie: "Movie", movies: "Movie", Series: "Series", Season: "Season", Episode: "Episode" };
+    const t = map[singleType.trim()];
+    if (t) { where += " AND type = ?"; params.push(t); }
+  }
+  const excludeTypes = (url.searchParams.get("ExcludeItemTypes") || "").split(",").map((x) => x.trim()).filter(Boolean);
+  if (excludeTypes.length) {
+    where += ` AND type NOT IN (${excludeTypes.map(() => "?").join(",")})`;
+    params.push(...excludeTypes);
+  }
+
+  // ---- 维度筛选（Genre/Tag/Studio/Person/Year/分级），语义与 rust-em 一致 ----
+  const splitIds = (v: string | null) => (v || "").split(",").map((x) => x.trim()).filter(Boolean);
+  const splitLibScope = (raw: string): [string, number | null] => {
+    // l3_剧情 -> ("剧情", 3)
+    if (raw.startsWith("l")) {
+      const rest = raw.slice(1);
+      const idx = rest.indexOf("_");
+      if (idx > 0) {
+        const num = rest.slice(0, idx), tail = rest.slice(idx + 1);
+        if (/^\d+$/.test(num) && tail) return [tail, Number(num)];
+      }
+    }
+    return [raw, null];
+  };
+  const addFacet = (rawIds: string[], prefix: string, columns: string[]) => {
+    const ors: string[] = [];
+    for (const rawId of rawIds) {
+      let raw = rawId.startsWith(prefix) ? rawId.slice(prefix.length) : rawId;
+      const [nameRaw, libScope] = splitLibScope(raw.trim());
+      const name = nameRaw.trim();
+      if (libScope != null) { where += " AND library_id = ?"; params.push(libScope); }
+      if (!name) continue;
+      // 每个列 4 个占位（=、前缀、后缀、中间），与 rust-em 的分隔符边界匹配一致
+      const per: string[] = [];
+      for (const c of columns) per.push(`${c} = ?`, `${c} LIKE ?`, `${c} LIKE ?`, `${c} LIKE ?`);
+      ors.push(`(${per.join(" OR ")})`);
+      for (let k = 0; k < columns.length; k++) {
+        params.push(name, `${name} / %`, `% / ${name}`, `% / ${name} / %`);
+      }
+    }
+    if (ors.length) where += ` AND (${ors.join(" OR ")})`;
+  };
+  const genreIds = [...splitIds(url.searchParams.get("GenreIds")), ...splitIds(url.searchParams.get("Genres"))];
+  if (genreIds.length) addFacet(genreIds, "genre_", ["genres"]);
+  const tagIds = [...splitIds(url.searchParams.get("TagIds")), ...splitIds(url.searchParams.get("Tags"))];
+  if (tagIds.length) addFacet(tagIds, "tag_", ["tags"]);
+  const studioIds = [...splitIds(url.searchParams.get("StudioIds")), ...splitIds(url.searchParams.get("Studios"))];
+  if (studioIds.length) addFacet(studioIds, "studio_", ["studios"]);
+  const personIds = splitIds(url.searchParams.get("PersonIds"));
+  if (personIds.length) addFacet(personIds, "person_", ["directors", "actors"]);
+  const years = splitIds(url.searchParams.get("Years"));
+  if (years.length) {
+    where += ` AND year IN (${years.map(() => "?").join(",")})`;
+    params.push(...years);
+  }
+  const ratings = splitIds(url.searchParams.get("OfficialRatings"));
+  if (ratings.length) {
+    where += ` AND mpaa IN (${ratings.map(() => "?").join(",")})`;
+    params.push(...ratings);
+  }
+  // Filters=IsPlayed / IsUnplayed / IsFavorite
+  const filters = splitIds(url.searchParams.get("Filters"));
+  for (const f of filters) {
+    const key = f.toLowerCase();
+    if (key === "isplayed") where += " AND id IN (SELECT CAST(item_id AS INTEGER) FROM user_data WHERE user_id = " + user.id + " AND play_count > 0)";
+    else if (key === "isunplayed") where += " AND id NOT IN (SELECT CAST(item_id AS INTEGER) FROM user_data WHERE user_id = " + user.id + " AND play_count > 0)";
+    else if (key === "isfavorite") where += " AND id IN (SELECT CAST(item_id AS INTEGER) FROM user_data WHERE user_id = " + user.id + " AND is_favorite > 0)";
+  }
   if (search) {
     where += " AND title LIKE ?";
     params.push(`%${search}%`);
@@ -365,7 +482,8 @@ export async function embyItems(env: Env, url: URL, user: UserRow): Promise<Resp
   const rows = await env.DB.prepare(
     `SELECT * FROM items WHERE ${where} ORDER BY id DESC LIMIT ? OFFSET ?`,
   ).bind(...params, limit, start).all<ItemRow>();
-  const items = rows.results.map(itemDto);
+  const udMap = await loadUserData(env, rows.results.map((r) => r.id), user.id);
+  const items = rows.results.map((r) => itemDto(r, udMap.get(String(r.id))));
   await fillSeriesCounts(env, items);
   return json({ Items: items, TotalRecordCount: totalRow?.c ?? 0 });
 }
@@ -418,7 +536,8 @@ export async function embyLatest(env: Env, url: URL): Promise<Response> {
   const rows = await env.DB.prepare(
     `SELECT * FROM items WHERE ${where} ORDER BY id DESC LIMIT ?`,
   ).bind(...params, limit).all<ItemRow>();
-  const items = rows.results.map(itemDto);
+  const udMap = await loadUserData(env, rows.results.map((r) => r.id), 1);
+  const items = rows.results.map((r) => itemDto(r, udMap.get(String(r.id))));
   await fillSeriesCounts(env, items);
   return json(items);
 }
@@ -909,13 +1028,21 @@ export async function filterFacet(env: Env, column: string, kind: string, url: U
     const t = part.trim(); if (t) set.add(t);
   }
   const names = [...set].sort();
-  const items = names.map((name) => ({
-    Name: name, Id: `${kind}_${name}`, ServerId: "rust-em-cf-server",
-    Type: kind.charAt(0).toUpperCase() + kind.slice(1), IsFolder: false, MediaType: "Video",
-    PrimaryImageAspectRatio: 0.6666666666666666, ImageTags: {}, BackdropImageTags: [],
-    ImageBlurHashes: {}, LocationType: "FileSystem",
-    UserData: { PlaybackPositionTicks: 0, PlayCount: 0, IsFavorite: false, Played: false, PlayedPercentage: 0, UnplayedItemCount: 1 },
-  }));
+  const libScope = parent.startsWith("lib_") ? parent.slice(4) : "";
+  const typeName = kind.charAt(0).toUpperCase() + kind.slice(1);
+  const items = names.map((name) => {
+    // Year/OfficialRating 的 Id 就是值本身；Genre/Tag/Studio 需要前缀，且带库作用域
+    const scoped = kind === "year" || kind === "officialrating" ? name
+      : libScope ? `l${libScope}_${name}` : name;
+    const id = kind === "year" || kind === "officialrating" ? name : `${kind}_${scoped}`;
+    return {
+      Name: name, Id: id, ServerId: "rust-em-cf-server",
+      Type: kind === "tag" ? "Tag" : typeName, IsFolder: false, MediaType: "Video",
+      PrimaryImageAspectRatio: 0.6666666666666666, ImageTags: {}, BackdropImageTags: [],
+      ImageBlurHashes: {}, LocationType: "FileSystem",
+      UserData: { PlaybackPositionTicks: 0, PlayCount: 0, IsFavorite: false, Played: false, PlayedPercentage: 0, UnplayedItemCount: 1 },
+    };
+  });
   return json({ Items: items, TotalRecordCount: items.length });
 }
 
@@ -1017,7 +1144,10 @@ export async function embyPerson(env: Env, rawId: string): Promise<Response> {
     BirthDate: row.birthday || null,
     DeathDate: row.deathday || null,
     BirthPlace: row.birthplace || null,
-    ProductionYear: 0,
+    Gender: row.gender || null,
+    HomePageUrl: row.home_page_url || null,
+    Taglines: row.taglines ? [row.taglines] : [],
+    ProductionYear: Number(row.production_year) || 0,
     ImageTags: hasThumb ? { Primary: `tag_${pid}` } : {},
     BackdropImageTags: [],
     ProviderIds: row.tmdb_id ? { Tmdb: String(row.tmdb_id) } : {},
@@ -1043,7 +1173,7 @@ export async function embyPersonItems(env: Env, rawId: string, url: URL): Promis
         return Array.isArray(arr) && arr.some((a: any) => a?.name === realName);
       } catch { return false; }
     })
-    .map(itemDto);
+    .map((r) => itemDto(r));
   return json({ Items: items, TotalRecordCount: items.length });
 }
 
@@ -1089,4 +1219,84 @@ export async function embySubtitle(env: Env, id: string, index: string): Promise
   const codec = String(st.Codec || "").toLowerCase();
   const mime = codec === "ass" || codec === "ssa" ? "text/x-ssa" : codec === "vtt" ? "text/vtt" : "application/x-subrip";
   return new Response(raw.body, { headers: { "Content-Type": `${mime}; charset=utf-8`, "Cache-Control": "public, max-age=86400" } });
+}
+
+/* ---------- 用户状态：继续观看 / 收藏 / 已看 ---------- */
+
+/** /Users/{uid}/Items/Resume：有播放进度且未看完的条目 */
+export async function embyResume(env: Env, userId: number, url: URL): Promise<Response> {
+  const limit = Math.min(100, Math.max(1, intParam(url, "Limit", 30)));
+  const parent = url.searchParams.get("ParentId") || "";
+  let where = `ud.playback_position_ticks > 0
+      AND (items.runtime = 0 OR ud.playback_position_ticks < items.runtime * 10000000)`;
+  const params: unknown[] = [];
+  if (parent.startsWith("lib_")) {
+    where += " AND items.library_id = ?";
+    params.push(Number(parent.slice(4)));
+  }
+  const rows = await env.DB.prepare(
+    `SELECT items.* FROM items
+       JOIN user_data ud ON ud.item_id = CAST(items.id AS TEXT) AND ud.user_id = ?
+      WHERE ${where}
+      ORDER BY ud.last_played_date DESC LIMIT ?`,
+  ).bind(userId, ...params, limit).all<ItemRow>();
+  const udMap = await loadUserData(env, rows.results.map((r) => r.id), userId);
+  const items = rows.results.map((r) => itemDto(r, udMap.get(String(r.id))));
+  return json({ Items: items, TotalRecordCount: items.length });
+}
+
+/** 收藏 / 取消收藏：POST/DELETE /Users/{uid}/FavoriteItems/{item_id} */
+export async function embyFavorite(env: Env, userId: number, itemId: string, add: boolean): Promise<Response> {
+  const id = Number(itemId);
+  if (!Number.isFinite(id)) return new Response(null, { status: 404 });
+  const exists = await env.DB.prepare("SELECT 1 AS x FROM items WHERE id = ?1").bind(id).first<{ x: number }>();
+  if (!exists) return new Response(null, { status: 404 });
+  const now = nowSec();
+  await env.DB.prepare(
+    `INSERT INTO user_data (user_id, item_id, is_favorite, last_played)
+     VALUES (?1, ?2, ?3, ?4)
+     ON CONFLICT(user_id, item_id) DO UPDATE SET is_favorite = excluded.is_favorite`,
+  ).bind(userId, String(id), add ? 1 : 0, now).run();
+  return new Response(null, { status: 200 });
+}
+
+/** 标记已看 / 未看：POST/DELETE /Users/{uid}/PlayedItems/{item_id} */
+export async function embyPlayed(env: Env, userId: number, itemId: string, played: boolean): Promise<Response> {
+  const id = Number(itemId);
+  if (!Number.isFinite(id)) return new Response(null, { status: 404 });
+  const row = await env.DB.prepare("SELECT id, type, runtime FROM items WHERE id = ?1").bind(id)
+    .first<{ id: number; type: string; runtime: number }>();
+  if (!row) return new Response(null, { status: 404 });
+  const now = nowSec();
+  const ticks = played ? Math.max(1, Number(row.runtime) || 0) * 10_000_000 : 0;
+  const count = played ? 1 : 0;
+  await env.DB.prepare(
+    `INSERT INTO user_data (user_id, item_id, play_count, playback_position_ticks, last_played)
+     VALUES (?1, ?2, ?3, ?4, ?5)
+     ON CONFLICT(user_id, item_id) DO UPDATE SET play_count = excluded.play_count, playback_position_ticks = excluded.playback_position_ticks`,
+  ).bind(userId, String(id), count, ticks, played ? now : null).run();
+  // 剧集/季：级联到子集
+  if (row.type === "Series" || row.type === "Season") {
+    const children = row.type === "Series"
+      ? await env.DB.prepare("SELECT id FROM items WHERE series_id = ?1 AND type='Episode'").bind(id).all<{ id: number }>()
+      : await env.DB.prepare("SELECT id FROM items WHERE parent_id = ?1 AND type='Episode'").bind(id).all<{ id: number }>();
+    for (const c of children.results) {
+      await env.DB.prepare(
+        `INSERT INTO user_data (user_id, item_id, play_count, playback_position_ticks, last_played)
+         VALUES (?1, ?2, ?3, ?4, ?5)
+         ON CONFLICT(user_id, item_id) DO UPDATE SET play_count = excluded.play_count, playback_position_ticks = excluded.playback_position_ticks`,
+      ).bind(userId, String(c.id), count, ticks, played ? now : null).run();
+    }
+  }
+  return new Response(null, { status: 200 });
+}
+
+/** 从"继续观看"移除：/Users/{uid}/Items/{item_id}/HideFromResume */
+export async function embyHideFromResume(env: Env, userId: number, itemId: string): Promise<Response> {
+  const id = Number(itemId);
+  if (!Number.isFinite(id)) return new Response(null, { status: 404 });
+  await env.DB.prepare(
+    "UPDATE user_data SET playback_position_ticks = 0 WHERE user_id = ?1 AND item_id = ?2",
+  ).bind(userId, String(id)).run();
+  return new Response(null, { status: 200 });
 }
