@@ -211,6 +211,7 @@ const stableId = (key) => -Math.abs(hashStr(key)) || -1;
 /* ---------- SQL ---------- */
 const statements = [];
 const coverItems = [];
+const coverSeen = new Set();
 function esc(v) {
   if (v === null || v === undefined || v === '') return 'NULL';
   // 不要截断小数：rating 是 REAL（如 7.8），size/runtime 本身是整数
@@ -452,16 +453,30 @@ async function scanLibrary(lib, existing) {
         aspectRatio: 0.6666666666666666,
       };
       const mi = readMediainfo(base);
-      // 记录封面拼接素材（绝对路径，供 sharp 使用）
-      if (poster) {
-        try {
-          coverItems.push({
-            libraryId: lib.id, type: lib.type === 'movies' ? 'Movie' : 'Series',
-            poster: path.isAbsolute(poster) ? poster : path.join(ROOT, poster),
-            genres: meta.genres, tags: meta.tags, setName: meta.set_name,
-          });
-        } catch { /* ignore */ }
-      }
+      // 封面拼接素材：电影用影片海报+影片类型；剧集用**剧集海报+剧集类型**，且每部剧只记一次
+      try {
+        const absOf = (w) => (w ? (path.isAbsolute(w) ? w : path.join(ROOT, w)) : '');
+        if (lib.type === 'movies') {
+          if (poster) {
+            coverItems.push({
+              libraryId: lib.id, type: 'Movie', poster: absOf(poster),
+              genres: meta.genres, tags: meta.tags, setName: meta.set_name,
+            });
+          }
+        } else {
+          const sName = seriesMeta.title || seriesFromPath(abs).title;
+          if (!coverSeen.has(sName)) {
+            coverSeen.add(sName);
+            const sp = resolveAsset(tvShowDir, seriesMeta.poster) || seriesPoster || poster;
+            if (sp) {
+              coverItems.push({
+                libraryId: lib.id, type: 'Series', poster: absOf(sp),
+                genres: seriesMeta.genres, tags: seriesMeta.tags, setName: seriesMeta.set_name,
+              });
+            }
+          }
+        }
+      } catch { /* ignore */ }
       // 外挂字幕：与 rust-em 同款字段，追加进 media_streams
       const extSubs = [];
       for (const sp of subtitles) {
