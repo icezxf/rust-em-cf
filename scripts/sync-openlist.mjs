@@ -16,9 +16,11 @@ import path from 'node:path';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const OUT_ROOT = path.join(ROOT, 'strm');          // 仓库目标目录
-const SRC_ROOT = '/strm';                          // AList 源目录（固定）
+// AList 源目录：默认 /strm；AList 挂载层级没对齐时可用 ALIST_STRM_ROOT 覆盖（逗号分隔多个）
+const SRC_ROOTS = (process.env.ALIST_STRM_ROOT || '/strm').split(',').map((x) => x.trim()).filter(Boolean);
 const STATE_FILE = path.join(ROOT, '.sync-state.json');
 const MTIME_FILE = path.join(OUT_ROOT, '.source-mtime.json');
+const DIR_CACHE_FILE = path.join(OUT_ROOT, '.dir-cache.json');
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36';
 const CONCURRENCY = 8;
 const PAGE_SIZE = 500;
@@ -38,6 +40,12 @@ if (!BASE || (!TOKEN && !(USER && PASS))) { console.error('缺少 OPENLIST_URL �
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let apiCalls = 0, downloads = 0, skipped = 0, failed = 0;
 const sourceMtime = {};
+// 目录列表缓存：目录 mtime 未变则复用上次的 list 结果，避免重复调用 fs/list
+const dirCache = (() => {
+  try { return JSON.parse(fs.readFileSync(DIR_CACHE_FILE, 'utf8')); } catch { return {}; }
+})();
+const dirCacheNext = {};
+let cacheHits = 0;
 
 async function login() {
   if (TOKEN) return;
@@ -149,6 +157,7 @@ async function runJobs(jobs) {
 
 let consecFail = 0;
 const failedDirs = [];
+const dirHint = new Map();   // remoteDir -> modified（来自父目录的 list 结果）
 /** 收集远端目录树（有界并发；带深度/数量/连续失败保护） */
 async function collectDirs(remoteDir, localDir, out = [], depth = 0) {
   if (depth > MAX_DEPTH) { console.warn(`  跳过过深目录 ${remoteDir}`); return out; }
@@ -156,6 +165,15 @@ async function collectDirs(remoteDir, localDir, out = [], depth = 0) {
   if (consecFail >= MAX_CONSEC_FAIL) return out;
 
   let entries = [];
+  // 复用缓存：父目录里给过该子目录的 modified，且未变化 -> 直接用上次的列表
+  const hint = dirHint.get(remoteDir);
+  const cached = dirCache[remoteDir];
+  if (!FULL && hint && cached && cached.modified === hint && Array.isArray(cached.entries)) {
+    entries = cached.entries;
+    dirCacheNext[remoteDir] = cached;
+    cacheHits++;
+    consecFail = 0;
+  } else {
   try {
     entries = await listDir(remoteDir);
     consecFail = 0;
@@ -167,9 +185,38 @@ async function collectDirs(remoteDir, localDir, out = [], depth = 0) {
     }
     return out;
   }
+  }
   if (!entries.length && depth <= 2) failedDirs.push({ remoteDir, localDir });
+  // 记录本目录的 mtime 供下次判断
+  const selfModified = dirHint.get(remoteDir) || (cached ? cached.modified : '');
+  dirCacheNext[remoteDir] = { modified: selfModified, entries };
   out.push({ remoteDir, localDir, entries });
   const subdirs = entries.filter((e) => e.is_dir);
+  // 剪枝：本目录没有 .strm，且所有子目录也都没有 .strm -> 不是媒体树，整棵跳过
+  const hasStrmHere = entries.some((e) => /\.strm$/i.test(e.name));
+  if (!hasStrmHere && subdirs.length && depth >= 1 && subdirs.length <= 40) {
+    let probeHasStrm = false;
+    for (const sd of subdirs.slice(0, 10)) {
+      try {
+        const kids = await listDir(`${remoteDir}/${sd.name}`);
+        if (kids.some((k) => /\.strm$/i.test(k.name))) { probeHasStrm = true; break; }
+        // 再看一层（剧集/多级整理目录常见）
+        for (const gd of kids.filter((k) => k.is_dir).slice(0, 10)) {
+          const gk = await listDir(`${remoteDir}/${sd.name}/${gd.name}`);
+          if (gk.some((k) => /\.strm$/i.test(k.name))) { probeHasStrm = true; break; }
+        }
+        if (probeHasStrm) break;
+      } catch { probeHasStrm = true; break; }
+    }
+    if (!probeHasStrm) {
+      console.log(`  剪枝（非媒体树）${remoteDir}`);
+      for (const sd of subdirs) if (sd.modified) dirHint.set(`${remoteDir}/${sd.name}`, sd.modified);
+      return out;
+    }
+  }
+  for (const sd of subdirs) {
+    if (sd.modified) dirHint.set(`${remoteDir}/${sd.name}`, sd.modified);
+  }
   const BATCH = 3;
   for (let i = 0; i < subdirs.length; i += BATCH) {
     if (out.length >= MAX_DIRS || consecFail >= MAX_CONSEC_FAIL) break;
@@ -180,8 +227,13 @@ async function collectDirs(remoteDir, localDir, out = [], depth = 0) {
 }
 
 (async () => {
-  console.log(`AList ${SRC_ROOT} -> 仓库 strm/  （${FULL ? '全量刷新' : '增量'}，并发 ${CONCURRENCY}）`);
-  let dirs = await collectDirs(SRC_ROOT, '');
+  console.log(`AList ${SRC_ROOTS.join(' + ')} -> 仓库 strm/  （${FULL ? '全量刷新' : '增量'}，并发 ${CONCURRENCY}）`);
+  let dirs = [];
+  for (const root of SRC_ROOTS) {
+    // 多个根：第一层目录名保留，避免不同根之间同名目录互相覆盖
+    const base = SRC_ROOTS.length > 1 ? path.basename(root) : '';
+    await collectDirs(root, base, dirs, 0);
+  }
   // 对列目录失败的浅层目录再补一次（115 限流常表现为偶发 500）
   if (failedDirs.length) {
     console.log(`补试 ${failedDirs.length} 个失败目录…`);
@@ -272,6 +324,8 @@ async function collectDirs(remoteDir, localDir, out = [], depth = 0) {
 
   fs.mkdirSync(OUT_ROOT, { recursive: true });
   fs.writeFileSync(MTIME_FILE, JSON.stringify(sourceMtime));
+  try { fs.writeFileSync(DIR_CACHE_FILE, JSON.stringify(dirCacheNext)); } catch { /* ignore */ }
+  console.log(`目录缓存命中 ${cacheHits} 个（省下同样次数的 fs/list）`);
   console.log(`源 mtime 清单: ${Object.keys(sourceMtime).length} 条`);
   console.log(`完成：下载 ${downloads}，跳过 ${skipped}，失败 ${failed}，API 调用 ${apiCalls}`);
   if (failed > 0 && downloads === 0) process.exit(1);
