@@ -145,7 +145,7 @@ async function handleEmby(request: Request, env: Env, segments: string[], ctx?: 
     return embyViews(env, id, user.is_admin === 1);
   }
   if (path.startsWith("/Users/") && path.endsWith("/Items/Latest")) {
-    return embyLatest(env, new URL(request.url));
+    return embyLatest(env, new URL(request.url), user);
   }
   if (path.startsWith("/Users/") && path.endsWith("/Items/Resume")) {
     return embyResume(env, user.id, new URL(request.url));

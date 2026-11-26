@@ -75,6 +75,8 @@ if (!BASE || (!TOKEN && !(USER && PASS))) { console.error('缺少 OPENLIST_URL �
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let apiCalls = 0, downloads = 0, skipped = 0, failed = 0;
 const state = fs.existsSync(STATE_FILE) ? JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')) : {};
+// 源文件真实修改时间（GitHub 检出后本地 mtime 全一样，"最近添加"排序会失效）
+const sourceMtime = {};
 
 async function login() {
   if (TOKEN) return;
@@ -128,6 +130,11 @@ async function listDir(p) {
     await sleep(200); // 翻页间温和延迟
   }
   return out;
+}
+
+/** 本地绝对路径 -> 仓库相对路径（如 public/media/movies/x.strm） */
+function webRel(abs) {
+  return path.relative(ROOT, abs).split(path.sep).join('/');
 }
 
 /** 从 strm 的 /d/ 链接解析真实文件路径（含文件名） */
@@ -208,6 +215,8 @@ async function walkRemote(remoteDir, localDir) {
     const key = `${remoteDir}/${e.name}`;
     const mtime = e.modified ? Date.parse(e.modified) : 0;
     if (state[key] === mtime && fs.existsSync(localPath) && fs.statSync(localPath).size > 0) {
+      // 跳过的文件也要记源 mtime，保证"最近添加"排序完整
+      sourceMtime[webRel(localPath)] = Math.floor(mtime / 1000) || 0;
       skipped++; continue;
     }
     // strm 从虚拟库取；其他文件一律从真实目录取
@@ -216,6 +225,7 @@ async function walkRemote(remoteDir, localDir) {
     if (!source) { console.warn(`  跳过 ${e.name}（无真实目录）`); continue; }
     enqueue(e.name, async () => {
       const buf = await downloadFile(source, localPath);
+      sourceMtime[webRel(localPath)] = Math.floor(mtime / 1000) || Math.floor(Date.now() / 1000);
       if (/\.strm$/i.test(e.name) && !/^https?:\/\//i.test(buf.toString('utf8').trim())) {
         fs.unlinkSync(localPath);
         throw new Error(`strm 内容为空或非法: ${e.name}`);
@@ -240,5 +250,9 @@ async function walkRemote(remoteDir, localDir) {
   }
   await runWorkers();
   fs.writeFileSync(STATE_FILE, JSON.stringify(state));
+  // 写源 mtime 清单，供扫描器还原真实"最近添加"
+  fs.mkdirSync(MEDIA_ROOT, { recursive: true });
+  fs.writeFileSync(path.join(MEDIA_ROOT, '.source-mtime.json'), JSON.stringify(sourceMtime));
+  console.log(`源 mtime 清单: ${Object.keys(sourceMtime).length} 条`);
   console.log(`完成：下载 ${downloads}，跳过 ${skipped}，失败 ${failed}，API 调用 ${apiCalls}`);
 })().catch((e) => { console.error(e); process.exit(1); });

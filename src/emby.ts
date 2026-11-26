@@ -548,19 +548,62 @@ async function fillSeriesCounts(env: Env, items: Record<string, unknown>[]): Pro
 }
 
 /** 最近添加：按 ParentId 限定媒体库，只返回顶层条目（电影/剧集），与 rust-em 一致 */
-export async function embyLatest(env: Env, url: URL): Promise<Response> {
+export async function embyLatest(env: Env, url: URL, user?: UserRow): Promise<Response> {
   const limit = Math.min(50, Math.max(1, intParam(url, "Limit", 16)));
   const parent = url.searchParams.get("ParentId") || "";
-  let where = "type IN ('Movie','movies','Series','tvshows')";
+  const includeTypes = (url.searchParams.get("IncludeItemTypes") || "").toLowerCase();
+  const hasInclude = Boolean(includeTypes);
+  const userId = user?.id ?? 1;
+
+  let where = "1=1";
   const params: unknown[] = [];
-  if (parent.startsWith("lib_")) {
-    where += " AND library_id = ?";
-    params.push(Number(parent.slice(4)));
+
+  // 权限：普通用户只看授权库
+  if (user) {
+    const libs = await allowedLibs(env, user.id, user.is_admin);
+    const f = libFilterClause(libs);
+    where += f.clause;
+    params.push(...f.params);
   }
+
+  if (parent.startsWith("lib_")) {
+    const libId = Number(parent.slice(4));
+    where += " AND library_id = ?";
+    params.push(libId);
+    if (!hasInclude) {
+      const lib = await env.DB.prepare("SELECT type FROM libraries WHERE id = ?1").bind(libId)
+        .first<{ type: string }>();
+      // 剧集库默认给 Series；要最近单集客户端会显式传 IncludeItemTypes=Episode
+      where += lib?.type === "tvshows" ? " AND type = 'Series'" : " AND type = 'Movie'";
+    }
+  } else if (parent) {
+    const pid = Number(parent);
+    if (Number.isFinite(pid)) {
+      const p = await env.DB.prepare("SELECT type FROM items WHERE id = ?1").bind(pid)
+        .first<{ type: string }>();
+      if (p?.type === "Series" || p?.type === "tvshows") { where += " AND series_id = ?"; params.push(pid); }
+      else if (p?.type) { where += " AND parent_id = ?"; params.push(pid); }
+      else where += " AND 1=0";
+    }
+  }
+
+  if (hasInclude) {
+    const conds: string[] = [];
+    if (includeTypes.includes("movie")) conds.push("type IN ('Movie','movies')");
+    if (includeTypes.includes("series") || includeTypes.includes("tvshows")) conds.push("type = 'Series'");
+    if (includeTypes.includes("season")) conds.push("type = 'Season'");
+    if (includeTypes.includes("episode")) conds.push("type = 'Episode'");
+    if (conds.length) where += ` AND (${conds.join(" OR ")})`;
+  } else if (!parent) {
+    // rust-em：首页只排除 Season，Episode 可以出现在"最近更新"里
+    where += " AND type != 'Season'";
+  }
+
+  // rust-em：按 mtime 倒序（最近添加），不是 id
   const rows = await env.DB.prepare(
-    `SELECT * FROM items WHERE ${where} ORDER BY id DESC LIMIT ?`,
+    `SELECT * FROM items WHERE ${where} ORDER BY COALESCE(mtime,0) DESC, id DESC LIMIT ?`,
   ).bind(...params, limit).all<ItemRow>();
-  const udMap = await loadUserData(env, rows.results.map((r) => r.id), 1);
+  const udMap = await loadUserData(env, rows.results.map((r) => r.id), userId);
   const items = rows.results.map((r) => itemDto(r, udMap.get(String(r.id))));
   await fillSeriesCounts(env, items);
   return json(items);

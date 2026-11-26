@@ -413,7 +413,8 @@ async function scanLibrary(lib, existing) {
       const abs = groupPaths[0];
       const web = webPath(abs);
       const st = fs.statSync(abs);
-      const mtime = Math.floor(st.mtimeMs / 1000);
+      // 优先用同步阶段记下的源文件修改时间，其次本地 mtime
+      const mtime = SOURCE_MTIME[web] || Math.floor(st.mtimeMs / 1000);
       const old = existing.get(web);
       if (!FULL && old && old.mtime >= mtime && old.type && old.type !== 'Series' && old.type !== 'Season') {
         skipped++; continue;
@@ -535,6 +536,7 @@ async function scanLibrary(lib, existing) {
           plot: seriesMeta.plot, year: seriesMeta.year, genres: seriesMeta.genres, tags: seriesMeta.tags,
           runtime: seriesMeta.runtime, mtime, ...seriesExtra });
         upsertItem(lib.id, { id: seasonId, title: seasonMeta.title || `Season ${season}`, type: 'Season',
+          series: seriesMeta.title || s.title,  // 季也带剧名，详情页/客户端列表要用
           strmPath: `season:${s.title}:${season}`, seriesId, parentId: seriesId,
           seasonNumber: season, poster, fanart, plot: seasonMeta.plot, year: seasonMeta.year,
           genres: seasonMeta.genres, tags: seasonMeta.tags, runtime: seasonMeta.runtime, mtime });
