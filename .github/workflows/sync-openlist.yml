@@ -13,6 +13,10 @@ on:
         description: '只同步某个顶层目录（如 电影 / b站），留空=全部'
         type: string
         default: ''
+      all_shards:
+        description: '按分片依次跑完所有目录（推荐，稳且快）'
+        type: boolean
+        default: false
 
 concurrency:
   group: sync-openlist
@@ -40,10 +44,22 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          ARGS=""
-          if [ "${{ github.event.inputs.full }}" = "true" ]; then ARGS="$ARGS --full"; fi
-          if [ -n "${{ github.event.inputs.shard }}" ]; then ARGS="$ARGS --shard ${{ github.event.inputs.shard }}"; fi
-          node scripts/sync-openlist.mjs $ARGS
+          EXTRA=""
+          if [ "${{ github.event.inputs.full }}" = "true" ]; then EXTRA="$EXTRA --full"; fi
+
+          if [ "${{ github.event.inputs.all_shards }}" = "true" ]; then
+            echo "== 分片模式：依次同步每个顶层目录 =="
+            SHARDS=$(node scripts/list-shards.mjs)
+            echo "$SHARDS" | while IFS= read -r s; do
+              [ -z "$s" ] && continue
+              echo "---- shard: $s ----"
+              node scripts/sync-openlist.mjs --shard "$s" $EXTRA || echo "  分片 [$s] 失败，继续下一个"
+            done
+          elif [ -n "${{ github.event.inputs.shard }}" ]; then
+            node scripts/sync-openlist.mjs --shard "${{ github.event.inputs.shard }}" $EXTRA
+          else
+            node scripts/sync-openlist.mjs $EXTRA
+          fi
       - name: Commit and push strm changes
         run: |
           git config user.name "github-actions[bot]"
