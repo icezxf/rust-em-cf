@@ -625,7 +625,10 @@ export async function embyEpisodes(env: Env, seriesId: string, url: URL, userId 
   return json({ Items: items, TotalRecordCount: items.length });
 }
 
-export async function embyImage(env: Env, id: string, type: string, index?: number): Promise<Response> {
+export async function embyImage(env: Env, rawId: string, type: string, index?: number): Promise<Response> {
+  // pathname 是 URL 编码的，必须先解码，否则中文名会被二次编码导致 404
+  let id = rawId;
+  try { id = decodeURIComponent(rawId); } catch { /* 保留原值 */ }
   // 拼接封面：genre_xxx / tag_xxx / boxset_xxx / lib_N -> public/media/covers/{id}.jpg
   if (/^(genre|tag|boxset|lib)_/.test(id)) {
     const coverPath = `public/media/covers/${id}.jpg`;
