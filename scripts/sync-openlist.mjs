@@ -201,7 +201,7 @@ async function collectDirs(remoteDir, localDir, out = [], depth = 0) {
   for (const sd of subdirs) {
     if (sd.modified) dirHint.set(`${remoteDir}/${sd.name}`, sd.modified);
   }
-  const BATCH = 3;
+  const BATCH = 8;   // 移动云盘单次 list 要 3-7 秒，提高并发缩短总时长
   for (let i = 0; i < subdirs.length; i += BATCH) {
     if (out.length >= MAX_DIRS || consecFail >= MAX_CONSEC_FAIL) break;
     await Promise.all(subdirs.slice(i, i + BATCH).map((sd) =>
