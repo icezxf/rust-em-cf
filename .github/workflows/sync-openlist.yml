@@ -31,6 +31,9 @@ jobs:
           OPENLIST_TOKEN: ${{ secrets.OPENLIST_TOKEN }}
           OPENLIST_USER: ${{ secrets.OPENLIST_USER }}
           OPENLIST_PASSWORD: ${{ secrets.OPENLIST_PASSWORD }}
+          CF_D1_DATABASE_ID: ${{ secrets.CF_D1_DATABASE_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           if [ "${{ github.event.inputs.meta_only }}" = "true" ]; then
             node scripts/sync-openlist.mjs --meta-only
