@@ -207,7 +207,7 @@ export async function webLibraries(request: Request, env: Env): Promise<Response
   }
   const libraries = rows.results.map((l: any) => ({
     id: l.id, name: l.name, type: l.type,
-    alistPath: l.path, localDir: l.local_dir || "",
+    repoPath: l.local_dir || "", repoFullPath: l.path,
   }));
   return json({ libraries });
 }

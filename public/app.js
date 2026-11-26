@@ -181,7 +181,7 @@ async function loadLibraryAdmin() {
     <div class="library-row">
       <div class="meta">
         <strong>${escapeHtml(l.name)}</strong>
-        <span>${l.type === "movies" ? "电影" : "剧集"} · AList: ${escapeHtml(l.alistPath || "-")} · 仓库: ${escapeHtml(l.localDir || "-")}</span>
+        <span>${l.type === "movies" ? "电影" : "剧集"} · 仓库: ${escapeHtml(l.repoFullPath || ("strm/" + (l.repoPath || "")))}</span>
       </div>
       <button class="ghost" data-dellib="${l.id}">删除</button>
     </div>`).join("");
