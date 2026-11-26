@@ -91,9 +91,14 @@ async function saveSettings() {
 async function changeUsername() {
   const name = $("new-username").value.trim();
   if (!name) return;
-  const r = await japi("/api/user/password", { method: "POST", body: JSON.stringify({ newUsername: name }) });
+  const r = await japi("/api/user/password", { method: "POST", body: JSON.stringify({ newUsername: name, oldPassword: $("uname-old-pass").value }) });
   $("account-state").textContent = r.error ? `失败：${r.error}` : "用户名已更新";
-  if (!r.error && state.user) state.user.username = name;
+  if (!r.error) {
+    if (state.user) state.user.username = name;
+    $("new-username").value = "";
+    $("uname-old-pass").value = "";
+    $("whoami").textContent = `${name}${state.user?.isAdmin ? "（管理员）" : ""}`;
+  }
 }
 
 async function changePassword() {
