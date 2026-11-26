@@ -6,6 +6,7 @@ on:
       - 'public/media/**'
       - 'config/libraries.yml'
       - 'scripts/scan-offline.mjs'
+      - 'scripts/covers.mjs'
   schedule:
     - cron: '17 2,14 * * *'   # UTC，约北京时间 10:17 / 22:17；高峰会延迟
   workflow_dispatch:
@@ -23,6 +24,8 @@ jobs:
   scan:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -40,6 +43,18 @@ jobs:
             node scripts/scan-offline.mjs --full
           else
             node scripts/scan-offline.mjs
+          fi
+      - name: Commit generated covers
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add public/media/covers/ 2>/dev/null || true
+          if git diff --cached --quiet; then
+            echo "封面无变化"
+          else
+            # 用默认 GITHUB_TOKEN 推送不会再次触发本 workflow，避免死循环
+            git commit -m "chore: regenerate composite covers"
+            git push
           fi
       - name: Deploy Worker and static media
         env:
