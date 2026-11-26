@@ -18,7 +18,7 @@ async function listDir(p) {
       const r = await fetch(`${BASE}/api/fs/list`, {
         method: 'POST',
         headers: { Authorization: TOKEN, 'Content-Type': 'application/json', 'User-Agent': 'Mozilla/5.0' },
-        body: JSON.stringify({ path: p, password: '', page: 1, per_page: 500, refresh: false }),
+        body: JSON.stringify({ path: p, password: '', page: 1, per_page: 500, refresh: true }),
         signal: AbortSignal.timeout(45000),
       });
       const d = await r.json();

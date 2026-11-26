@@ -101,7 +101,7 @@ async function api(endpoint, body) {
 async function listDir(p) {
   const out = []; let page = 1;
   for (;;) {
-    const data = await api('/api/fs/list', { path: p, password: '', page, per_page: PAGE_SIZE, refresh: false });
+    const data = await api('/api/fs/list', { path: p, password: '', page, per_page: PAGE_SIZE, refresh: true });
     const content = data.content || [];
     out.push(...content);
     if (content.length < PAGE_SIZE) break;
