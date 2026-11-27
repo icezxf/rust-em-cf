@@ -120,8 +120,14 @@ const getBaseStem = (stem) => {
 const cleanTitle = (n) => n.replace(/\.strm$/i, '').replace(/[._]+/g, ' ').trim();
 const yearFromName = (n) => { const m = n.match(/(19|20)\d{2}/); return m ? m[0] : ''; };
 function parseEpisode(n) {
-  const m = n.match(/S(\d{1,2})[\s._-]*E(\d{1,3})/i) || n.match(/(\d{1,2})x(\d{1,3})/i);
-  return m ? { season: Number(m[1]), episode: Number(m[2]) } : null;
+  // 与 rust-em 的 re_tv / re_ep 对齐：
+  //   S01E01 / S1EP2 / Season 1 Episode 2 / Season 1 E2 / 1x02 / E05 / EP05 / 第5集
+  const tv = n.match(/(?:S|Season)\s*(\d{1,2})[\s._-]*(?:E|EP|Episode|episode)\s*(\d{1,3})/i)
+    || n.match(/(\d{1,2})x(\d{1,3})/i);
+  if (tv) return { season: Number(tv[1]), episode: Number(tv[2]), explicit: true };
+  const ep = n.match(/(?:^|[^A-Za-z])(?:E|EP)\s*(\d{1,3})(?!\d)/i) || n.match(/第\s*(\d{1,3})\s*集/);
+  if (ep) return { season: null, episode: Number(ep[1]), explicit: true };
+  return null;
 }
 function seriesFromPath(abs) {
   const rel = path.relative(MEDIA_ROOT, abs).split(path.sep).filter(Boolean);
@@ -162,7 +168,7 @@ function parseNfo(xml) {
     for (const m of xml.matchAll(re)) {
       const inner = m[1];
       const g = (t) => { const mm = inner.match(new RegExp(`<${t}[^>]*>([\\s\\S]*?)</${t}>`, 'i')); return mm ? clean(mm[1]) : ''; };
-      out.push({ name: g('name'), role: g('role'), thumb: g('thumb'), tmdbid: g('tmdbid'), biography: g('biography'), birthday: g('birthday'), deathday: g('deathday'), birthplace: g('birthplace') });
+      out.push({ name: g('name'), role: g('role'), thumb: g('thumb'), tmdbid: g('tmdbid'), profile: g('profile'), biography: g('biography'), birthday: g('birthday'), deathday: g('deathday'), birthplace: g('birthplace') });
     }
     return out;
   };
@@ -200,6 +206,8 @@ function parseNfo(xml) {
     set_name: many('set').join(' / '),
     trailer: one('trailer') || '',
     rating: Number.isFinite(ratingVal) ? ratingVal : 0,
+    user_rating: Number(one('userrating')) || 0,
+    date_added: one('dateadded') || '',
     runtime: secs > 0 ? Math.floor(secs) : (mins > 0 ? Math.floor(mins * 60) : 0),
     poster: one('poster'), fanart: one('fanart'),
     logo: one('clearlogo'), thumb: one('thumb'),
