@@ -66,6 +66,24 @@ jobs:
           EXTRA=""
           if [ "${{ github.event.inputs.full }}" = "true" ]; then EXTRA="--full"; fi
           node scripts/sync-openlist.mjs --shard "${{ matrix.shard }}" $EXTRA
+      - name: Retry pending (5min loop, up to 3 rounds)
+        env:
+          OPENLIST_URL: ${{ secrets.OPENLIST_URL }}
+          OPENLIST_TOKEN: ${{ secrets.OPENLIST_TOKEN }}
+          ALIST_STRM_ROOT: ${{ secrets.ALIST_STRM_ROOT }}
+          OPENLIST_USER: ${{ secrets.OPENLIST_USER }}
+          OPENLIST_PASSWORD: ${{ secrets.OPENLIST_PASSWORD }}
+        run: |
+          for r in 1 2 3; do
+            echo "==== 重试轮次 $r ===="
+            if node scripts/sync-openlist.mjs --retry-pending; then
+              echo "全部同步完成"
+              break
+            fi
+            echo "仍有 pending，等待 5 分钟后重试"
+            sleep 300
+          done
+
       - name: Commit and push this shard
         run: |
           git config user.name "github-actions[bot]"
