@@ -251,6 +251,7 @@ function itemDto(row: ItemRow, ud?: UserDataMap): Record<string, unknown> {
       ItemId: String(row.id),
       Protocol: "Http",
       SupportsDirectPlay: true,
+      AddApiKeyToDirectStreamUrl: false,
       Container: containerFromUrl(row.strm_url),
       Size: row.size || 0,
       Type: "Default",
@@ -331,13 +332,14 @@ function publicUser(user: UserRow): Record<string, unknown> {
   };
 }
 
-function policy(admin: boolean): Record<string, unknown> {
+function policy(admin: boolean, enabledFolders: string[] = []): Record<string, unknown> {
+  // 与 rust-em user_policy() 完全一致（网易爆米花/Hills 等会读这些开关决定能力）
   return {
     IsAdministrator: admin,
     IsHidden: false,
     IsDisabled: false,
-    EnableAllFolders: true,
-    EnabledFolders: [],
+    EnableAllFolders: admin,          // rust-em: 仅管理员 true，普通用户要按授权库收窄
+    EnabledFolders: enabledFolders,
     EnableMediaPlayback: true,
     EnableAudioPlaybackTranscoding: true,
     EnableVideoPlaybackTranscoding: true,
@@ -346,8 +348,19 @@ function policy(admin: boolean): Record<string, unknown> {
     EnableSyncTranscoding: true,
     EnableSubtitleDownloading: true,
     EnableSubtitleManagement: true,
+    EnableRemoteControlOfOtherUsers: admin,
+    EnableSharedDeviceControl: true,
     EnableRemoteAccess: true,
+    EnableLiveTvAccess: true,
+    EnableLiveTvManagement: admin,
     EnableAllDevices: true,
+    EnableAllChannels: true,
+    EnableContentDeletion: false,
+    EnableContentDeletionFromFolders: [],
+    EnableMediaConversion: true,
+    EnableUserPreferenceAccess: true,
+    EnableCameraUpload: false,
+    EnablePhotoPlayback: true,
   };
 }
 
