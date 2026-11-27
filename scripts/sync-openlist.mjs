@@ -212,7 +212,10 @@ async function collectDirs(remoteDir, localDir, out = [], depth = 0) {
   // 复用缓存：父目录里给过该子目录的 modified，且未变化 -> 直接用上次的列表
   const hint = dirHint.get(remoteDir);
   const cached = dirCache[remoteDir];
-  if (!FULL && hint && cached && cached.modified === hint && Array.isArray(cached.entries)) {
+  // 缓存 6 小时过期：避免某次 AList 返回不完整列表后被永久复用，导致一直缺文件
+  const CACHE_MAX_AGE = 6 * 3600;
+  const cacheFresh = cached && typeof cached.at === "number" && (Math.floor(Date.now() / 1000) - cached.at) < CACHE_MAX_AGE;
+  if (!FULL && hint && cached && cacheFresh && cached.modified === hint && Array.isArray(cached.entries)) {
     entries = cached.entries;
     dirCacheNext[remoteDir] = cached;
     cacheHits++;
@@ -233,7 +236,7 @@ async function collectDirs(remoteDir, localDir, out = [], depth = 0) {
   if (!entries.length && depth <= 2) failedDirs.push({ remoteDir, localDir });
   // 记录本目录的 mtime 供下次判断
   const selfModified = dirHint.get(remoteDir) || (cached ? cached.modified : '');
-  dirCacheNext[remoteDir] = { modified: selfModified, entries };
+  dirCacheNext[remoteDir] = { modified: selfModified, entries, at: Math.floor(Date.now() / 1000) };
   out.push({ remoteDir, localDir, entries });
   // 只按名字跳过明显的个人/非媒体目录（不再靠"探测几层"判断，避免误杀 strm 层级深的媒体目录）
   const JUNK = /照片|备份|手机图片|手机备份|音乐|铃声|文档|截图|录音|安装包/i;
