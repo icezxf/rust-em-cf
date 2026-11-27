@@ -1311,6 +1311,16 @@ export async function embySessions(env: Env, user: UserRow): Promise<Response> {
 }
 
 export async function embyPlaying(request: Request, env: Env, user: UserRow, stop = false): Promise<Response> {
+  // 播放进度上报绝不能因为写库失败而干扰播放（如 D1 额度耗尽）。
+  // 客户端只关心 2xx，写失败静默忽略。
+  try {
+    return await embyPlayingInner(request, env, user, stop);
+  } catch {
+    return new Response(null, { status: 204 });
+  }
+}
+
+async function embyPlayingInner(request: Request, env: Env, user: UserRow, stop: boolean): Promise<Response> {
   if (stop) {
     await stopPlaying(env, user.id);
     return new Response(null, { status: 204 });
@@ -1651,6 +1661,11 @@ export async function embyFavorite(env: Env, userId: number, itemId: string, add
 
 /** 标记已看 / 未看：POST/DELETE /Users/{uid}/PlayedItems/{item_id} */
 export async function embyPlayed(env: Env, userId: number, itemId: string, played: boolean): Promise<Response> {
+  try { return await embyPlayedInner(env, userId, itemId, played); }
+  catch { return new Response(null, { status: 200 }); }
+}
+
+async function embyPlayedInner(env: Env, userId: number, itemId: string, played: boolean): Promise<Response> {
   const id = Number(itemId);
   if (!Number.isFinite(id)) return new Response(null, { status: 404 });
   const row = await env.DB.prepare("SELECT id, type, runtime FROM items WHERE id = ?1").bind(id)
@@ -1682,6 +1697,11 @@ export async function embyPlayed(env: Env, userId: number, itemId: string, playe
 
 /** 从"继续观看"移除：/Users/{uid}/Items/{item_id}/HideFromResume */
 export async function embyHideFromResume(env: Env, userId: number, itemId: string): Promise<Response> {
+  try { return await embyHideFromResumeInner(env, userId, itemId); }
+  catch { return new Response(null, { status: 200 }); }
+}
+
+async function embyHideFromResumeInner(env: Env, userId: number, itemId: string): Promise<Response> {
   const id = Number(itemId);
   if (!Number.isFinite(id)) return new Response(null, { status: 404 });
   await env.DB.prepare(
