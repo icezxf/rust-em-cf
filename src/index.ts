@@ -292,9 +292,11 @@ async function handleEmby(request: Request, env: Env, segments: string[], ctx?: 
   if ((segments[0] === "Shows" || segments[0] === "Movies") && segments.length >= 3 && segments[2] === "Similar") return embySimilar(env, segments[1], new URL(request.url));
   if (segments[0] === "Shows" && segments.length >= 3 && segments[2] === "Intros") return emptyResult();
 
-  if (segments[0] === "Shows" && segments[2] === "Seasons") return embySeasons(env, segments[1], user.id);
+  if (segments[0] === "Shows" && segments[2] === "Seasons") {
+    return edgeJson(request, ctx, user.id, 120, () => embySeasons(env, segments[1], user.id));
+  }
   if (segments[0] === "Shows" && segments[2] === "Episodes") {
-    return embyEpisodes(env, segments[1], new URL(request.url), user.id);
+    return edgeJson(request, ctx, user.id, 120, () => embyEpisodes(env, segments[1], new URL(request.url), user.id));
   }
 
   // 字幕：/Videos/{id}/Subtitles/{idx}/Stream[.ext]、/Items/{id}/Subtitles/...
