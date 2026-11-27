@@ -1,4 +1,4 @@
-import { getSetting } from "./db";
+import { OPENLIST_URL, OPENLIST_USER, OPENLIST_PASS } from "./constants";
 import type { Env } from "./types";
 
 export interface AlistEntry {
@@ -16,14 +16,23 @@ interface AlistResponse<T> {
 
 export class Alist {
   constructor(private base: string, private token: string) {}
+  tokenForApi(): string { return this.token; }
 
-  static async fromEnv(env: Env): Promise<Alist> {
-    const url = (await getSetting(env, "alist_url")) || env.ALIST_URL || "";
-    const token = (await getSetting(env, "alist_token")) || env.ALIST_TOKEN || "";
-    if (!url || !token) {
-      throw new Error("AList 地址或 Token 未配置，请先在网页设置里填写");
+  private static cachedToken = "";
+
+  static async fromEnv(_env: Env): Promise<Alist> {
+    const url = OPENLIST_URL;
+    if (!Alist.cachedToken) {
+      const r = await fetch(`${url}/api/auth/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username: OPENLIST_USER, password: OPENLIST_PASS }),
+      });
+      const j = (await r.json()) as { code: number; message?: string; data?: { token: string } };
+      if (j.code !== 200 || !j.data?.token) throw new Error(`openlist 登录失败: ${j.message || j.code}`);
+      Alist.cachedToken = j.data.token;
     }
-    return new Alist(url.replace(/\/+$/, ""), token);
+    return new Alist(url.replace(/\/+$/, ""), Alist.cachedToken);
   }
 
   private headers(): HeadersInit {
