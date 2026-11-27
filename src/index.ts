@@ -372,8 +372,8 @@ export default {
     try {
       response = await dispatch(request, env, segments, ctx);
     } catch (e) {
-      if (isEmby) {
-        await logRequest(env, request, 500).catch(() => {});
+      if (isEmby && env.REQ_LOG === "1") {
+        if (ctx) ctx.waitUntil(logRequest(env, request, 500).catch(() => {}));
       }
       throw e;
     }
@@ -386,11 +386,6 @@ export default {
     headers.set("Access-Control-Allow-Headers", "*");
     headers.set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS, HEAD");
     headers.set("X-Worker-Version", "logfix-20261127");
-    if (isEmby) {
-      // 诊断：同步写一次并把结果放头里（临时）
-      const diag = await logRequest(env, request, response.status);
-      headers.set("X-Log-Diag", diag);
-    }
     return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
   },
 };
