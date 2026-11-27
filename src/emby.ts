@@ -10,7 +10,7 @@ import {
   userByToken,
 } from "./db";
 import type { Env, ItemRow, LibraryRow, SessionRow, UserRow } from "./types";
-import { intParam, isoDate, json, nowSec, tokenFromRequest } from "./util";
+import { intParam, isoDate, json, nowSec, sha256, tokenFromRequest } from "./util";
 import { allowedLibs, libFilterClause } from "./perms";
 import { OPENLIST_URL } from "./constants";
 import { Alist } from "./alist";
@@ -388,6 +388,11 @@ export async function embyViews(env: Env, userId: string, isAdmin = false): Prom
 }
 
 export async function embyItems(env: Env, url: URL, user: UserRow): Promise<Response> {
+  // BoxSet（合集）：rust-em 用 IncludeItemTypes=BoxSet / ListItemIds=boxset_xxx
+  const incTypes = (url.searchParams.get("IncludeItemTypes") || url.searchParams.get("Type") || "").toLowerCase();
+  const listIds = url.searchParams.get("ListItemIds") || "";
+  if (listIds.startsWith("boxset_")) return embyBoxSetDetail(env, listIds, user);
+  if (incTypes.includes("boxset")) return embyBoxSets(env, url, user);
   const parent = url.searchParams.get("ParentId") || "";
   const start = Math.max(0, intParam(url, "StartIndex", 0));
   const limit = Math.min(500, Math.max(1, intParam(url, "Limit", 100)));
@@ -1578,4 +1583,95 @@ export async function embyUserRoot(env: Env, userId: number, isAdmin: boolean): 
   const r = await embyViews(env, String(userId), isAdmin);
   const data = (await r.json()) as { Items?: unknown[] };
   return json({ Items: data.Items || [], TotalRecordCount: (data.Items || []).length });
+}
+
+/* ---------- BoxSet（合集）列表 ---------- */
+
+/** 合集 ID：boxset_ + 名称 SHA256（与 rust-em 一致） */
+async function boxsetId(name: string): Promise<string> {
+  return `boxset_${await sha256(name)}`;
+}
+
+/** 列出所有合集（/Items?IncludeItemTypes=BoxSet），支持 IsFavorite 与按库过滤 */
+export async function embyBoxSets(env: Env, url: URL, user: UserRow): Promise<Response> {
+  const isFav = (url.searchParams.get("Filters") || "").toLowerCase().includes("isfavorite");
+  const parent = url.searchParams.get("ParentId") || "";
+
+  let where = "set_name IS NOT NULL AND set_name != ''";
+  const params: unknown[] = [];
+  const libs = await allowedLibs(env, user.id, user.is_admin);
+  const f = libFilterClause(libs);
+  where += f.clause;
+  params.push(...f.params);
+  if (parent.startsWith("lib_")) {
+    where += " AND library_id = ?";
+    params.push(Number(parent.slice(4)));
+  }
+
+  const rows = await env.DB.prepare(
+    `SELECT DISTINCT set_name FROM items WHERE ${where}`,
+  ).bind(...params).all<{ set_name: string }>();
+
+  const favRows = isFav
+    ? await env.DB.prepare("SELECT boxset_id FROM boxset_favorites WHERE user_id = ?1").bind(user.id)
+        .all<{ boxset_id: string }>()
+    : { results: [] as { boxset_id: string }[] };
+  const favSet = new Set(favRows.results.map((r) => r.boxset_id));
+
+  const names = new Set<string>();
+  for (const r of rows.results) {
+    for (const n of (r.set_name || "").split(" / ")) {
+      const name = n.trim();
+      if (name) names.add(name);
+    }
+  }
+
+  const items = [];
+  for (const name of names) {
+    const id = await boxsetId(name);
+    const isFavorite = favSet.has(id);
+    const obj = {
+      Name: name,
+      Id: id,
+      ServerId: "rust-em-cf-server",
+      Type: "BoxSet",
+      IsFolder: true,
+      MediaType: "Video",
+      ImageTags: { Primary: id },
+      BackdropImageTags: [],
+      LocationType: "FileSystem",
+      UserData: {
+        PlaybackPositionTicks: 0, PlayCount: 0, IsFavorite: isFavorite, Played: false,
+        PlayedPercentage: 0, UnplayedItemCount: 0,
+      },
+    };
+    if (!isFav || isFavorite) items.push(obj);
+  }
+
+  return json({ Items: items, TotalRecordCount: items.length });
+}
+
+/** 合集详情：列出该合集中的影片（ListItemIds=boxset_xxx 或 /Items/{id}） */
+export async function embyBoxSetDetail(env: Env, boxsetKey: string, user: UserRow): Promise<Response> {
+  const target = boxsetKey;
+  const libs = await allowedLibs(env, user.id, user.is_admin);
+  const f = libFilterClause(libs);
+  const rows = await env.DB.prepare(
+    `SELECT * FROM items WHERE set_name IS NOT NULL AND set_name != ''${f.clause}`,
+  ).bind(...f.params).all<ItemRow>();
+  const matched: ItemRow[] = [];
+  for (const r of rows.results) {
+    for (const n of (r.set_name || "").split(" / ")) {
+      if ((await boxsetId(n.trim())) === target) { matched.push(r); break; }
+    }
+  }
+  const ud = await loadUserData(env, matched.map((r) => r.id), user.id);
+  return json({
+    Name: matched[0]?.set_name || "",
+    Id: target,
+    Type: "BoxSet",
+    IsFolder: true,
+    MediaType: "Video",
+    UserData: { PlaybackPositionTicks: 0, PlayCount: 0, IsFavorite: false, Played: false },
+  });
 }
