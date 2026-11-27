@@ -200,6 +200,8 @@ function itemDto(row: ItemRow, ud?: UserDataMap): Record<string, unknown> {
       return tags;
     })(),
     BackdropImageTags: hasFanart ? [`backdrop_${row.id}`] : [],
+    RemoteTrailers: [],
+    SupportsRemoteControl: true,
     RecursiveItemCount: 0,
     ChildCount: 0,
     SeasonCount: 0,
