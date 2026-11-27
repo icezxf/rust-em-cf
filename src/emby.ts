@@ -1177,8 +1177,8 @@ export async function embyStream(request: Request, env: Env, id: string, ctx?: E
       return new Response(null, { status: 302, headers: { Location: resolved, "Cache-Control": "private, max-age=60" } });
     }
 
-    // 3) 解析失败兜底：仍返回 /d/，保证能播
-    return new Response(null, { status: 302, headers: { Location: url, "Cache-Control": "no-store" } });
+    // 3) 解析失败：直接报错（不再回退 openlist /d/，避免客户端拿到需要二次签名的链接）
+    return new Response("playback url resolve failed", { status: 502 });
   }
 
 
