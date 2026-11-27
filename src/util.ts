@@ -48,7 +48,10 @@ export function tokenFromRequest(request: Request): string | null {
 }
 
 export function intParam(url: URL, key: string, fallback: number): number {
-  const value = Number(url.searchParams.get(key));
+  const raw = url.searchParams.get(key);
+  // 注意：Number(null) === 0，参数缺失时必须用 fallback，否则所有默认值都会变成 0
+  if (raw === null || raw.trim() === "") return fallback;
+  const value = Number(raw);
   return Number.isFinite(value) ? Math.trunc(value) : fallback;
 }
 
