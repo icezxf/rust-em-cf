@@ -167,17 +167,36 @@ function realFileFromStrm(content) {
 
 const relPath = (abs) => path.relative(ROOT, abs).split(path.sep).join('/');
 
+const failedJobs = [];
+
 async function runJobs(jobs) {
   let cursor = 0;
+  const localFailed = [];
   async function worker() {
     for (;;) {
       const i = cursor++;
       if (i >= jobs.length) return;
       const t = jobs[i];
-      try { await t.run(); } catch (e) { failed++; console.warn(`  失败 ${t.label}: ${e.message}`); }
+      try { await t.run(); } catch (e) { localFailed.push(t); console.warn(`  失败 ${t.label}: ${e.message}`); }
     }
   }
   await Promise.all(Array.from({ length: Math.min(CONCURRENCY, Math.max(1, jobs.length)) }, () => worker()));
+  return localFailed;
+}
+
+/** 对失败项重试（AList 间歇 500 很常见，隔几秒重试通常就成功） */
+async function runWithRetry(jobs, rounds = 3) {
+  let pending = jobs;
+  for (let r = 0; r < rounds && pending.length; r++) {
+    if (r > 0) {
+      const wait = 4000 * r;
+      console.log(`  第 ${r} 轮重试 ${pending.length} 个失败项（等待 ${wait / 1000}s）…`);
+      await sleep(wait);
+    }
+    pending = await runJobs(pending);
+  }
+  for (const t of pending) { failed++; }
+  return pending;
 }
 
 let consecFail = 0;
@@ -314,7 +333,7 @@ async function collectDirs(remoteDir, localDir, out = [], depth = 0) {
       }});
     }
   }
-  await runJobs(jobs1);
+  await runWithRetry(jobs1);
 
   // 阶段 2：旁路文件（nfo/json/图片/字幕）
   // 虚拟 strm 库的目录列表是完整的（含 nfo/mediainfo.json/jpg），
@@ -344,7 +363,7 @@ async function collectDirs(remoteDir, localDir, out = [], depth = 0) {
     // 若虚拟列表里没有旁路文件但真实目录有，补一次真实目录列举
     if (!hasStrm && realDir) { /* 无关目录，忽略 */ }
   }
-  await runJobs(jobs2);
+  await runWithRetry(jobs2);
 
   fs.mkdirSync(OUT_ROOT, { recursive: true });
   fs.writeFileSync(MTIME_FILE, JSON.stringify(sourceMtime));
