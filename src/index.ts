@@ -198,9 +198,26 @@ async function handleEmby(request: Request, env: Env, segments: string[], ctx?: 
   if (path.startsWith("/Users/") && segments.length === 4 && segments[2] === "Items") {
     return embyItemDetail(env, segments[3], tokenFromRequest(request) || "", new URL(request.url).origin, user.id, user.is_admin === 1);
   }
-  // /Users/{uid}/Items -> 列表（含客户端带空 id 的请求，不能返回 404）
-  if (path.startsWith("/Users/") && segments.length >= 3 && segments[2] === "Items") {
+  // /Users/{uid}/Items -> 列表。必须严格限定 3 段：
+  // 未知子路径（如 /Users/1/Items/14506/UserData）若落到这里会吐整个库（几百 KB）。
+  if (path.startsWith("/Users/") && segments.length === 3 && segments[2] === "Items") {
     return embyItems(env, new URL(request.url), user);
+  }
+  // UserData 单独接口（部分客户端会调）
+  if (path.startsWith("/Users/") && segments.length === 5 && segments[2] === "Items" && segments[4] === "UserData") {
+    const row = await env.DB.prepare(
+      "SELECT play_count, is_favorite, playback_position_ticks FROM user_data WHERE user_id = ?1 AND item_id = ?2",
+    ).bind(user.id, segments[3]).first<{ play_count: number; is_favorite: number; playback_position_ticks: number }>();
+    const played = Number(row?.play_count) > 0;
+    return json({
+      PlaybackPositionTicks: Number(row?.playback_position_ticks) || 0,
+      PlayCount: Number(row?.play_count) || 0,
+      IsFavorite: Number(row?.is_favorite) > 0,
+      Played: played,
+      PlayedPercentage: 0,
+      Key: segments[3],
+      ItemId: segments[3],
+    });
   }
 
   // /Items/Root 必须是单个 CollectionFolder 对象（rust-em/标准 Emby 行为），
