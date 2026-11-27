@@ -1310,6 +1310,27 @@ export async function embySessions(env: Env, user: UserRow): Promise<Response> {
   return json(items);
 }
 
+/**
+ * 播放进度节流：客户端每 ~10 秒上报一次，实测一次播放 2 小时 = 700+ 次写库，
+ * 免费版 D1 每天只有 10 万行写入，这是第二大消耗源。
+ * 策略：进度变化 < 60 秒 且 距上次写入 < 5 分钟 就只更新内存、不落库。
+ * （Worker isolate 内存会在冷启动丢失，属于 best-effort，够用）
+ */
+const progressThrottle = new Map<string, { pos: number; at: number }>();
+
+function shouldPersistProgress(userId: number, itemId: number, pos: number): boolean {
+  const key = `${userId}:${itemId}`;
+  const now = Math.floor(Date.now() / 1000);
+  const prev = progressThrottle.get(key);
+  if (!prev) { progressThrottle.set(key, { pos, at: now }); return true; }
+  const posDelta = Math.abs(pos - prev.pos) / 10_000_000; // ticks -> 秒
+  if (posDelta >= 60 || now - prev.at >= 300) {
+    progressThrottle.set(key, { pos, at: now });
+    return true;
+  }
+  return false;
+}
+
 export async function embyPlaying(request: Request, env: Env, user: UserRow, stop = false): Promise<Response> {
   // 播放进度上报绝不能因为写库失败而干扰播放（如 D1 额度耗尽）。
   // 客户端只关心 2xx，写失败静默忽略。
@@ -1330,6 +1351,10 @@ async function embyPlayingInner(request: Request, env: Env, user: UserRow, stop:
   if (Number.isFinite(itemId) && itemId > 0) {
     const position = Number(body.PositionTicks) || 0;
     const paused = body.IsPaused === true;
+    // 进度没明显变化：sessions 和 user_data 都不写（省 D1 写入）
+    if (!shouldPersistProgress(user.id, itemId, position)) {
+      return new Response(null, { status: 204 });
+    }
     await updatePlaying(env, user.id, itemId, position, paused);
     await env.DB.prepare(
       `INSERT INTO user_data (user_id, item_id, playback_position_ticks, last_played_date)
