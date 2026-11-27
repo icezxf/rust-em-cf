@@ -4,7 +4,6 @@ import { createScan, stepScan } from "./scan";
 import type { Env, ItemRow, LibraryRow, UserRow } from "./types";
 import { json, nowSec, sha256, tokenFromRequest } from "./util";
 import { allowedLibs } from "./perms";
-import { setRepoSecret } from "./ghsecrets";
 
 async function requireUser(request: Request, env: Env): Promise<UserRow | null> {
   const token = tokenFromRequest(request);
@@ -31,48 +30,11 @@ export async function webLogin(request: Request, env: Env): Promise<Response> {
 export async function webConfig(request: Request, env: Env): Promise<Response> {
   const user = await requireUser(request, env);
   if (!user) return json({ error: "forbidden" }, 403);
-  const url = (await getSetting(env, "alist_url")) || env.ALIST_URL || "";
-  const token = (await getSetting(env, "alist_token")) || env.ALIST_TOKEN || "";
   return json({
-    alistConfigured: Boolean(url && token),
-    alistUrl: url,
-    version: "0.2.0",
+    version: "0.3.0",
+    openlist: "由仓库 config/openlist.yml 管理（GitHub 同步）",
     user: { id: user.id, username: user.username, isAdmin: user.is_admin === 1 },
   });
-}
-
-export async function webSaveSettings(request: Request, env: Env): Promise<Response> {
-  const user = await requireAdmin(request, env);
-  if (!user) return json({ error: "forbidden" }, 403);
-  const body = (await request.json().catch(() => ({}))) as { alistUrl?: string; alistToken?: string };
-  const url = (body.alistUrl || "").trim().replace(/\/+$/, "");
-  const token = (body.alistToken || "").trim();
-  if (url && !/^https?:\/\//i.test(url)) return json({ error: "AList 地址必须以 http:// 或 https:// 开头" }, 400);
-  if (url) await setSetting(env, "alist_url", url);
-  if (token) await setSetting(env, "alist_token", token);
-
-  // 同步写回 GitHub Actions Secrets —— GitHub 上的同步脚本只读 Secrets，不读 D1
-  const ghToken = env.GH_TOKEN;
-  const repo = env.MEDIA_REPO || "icezxf/rust-em-cf";
-  const secretResults: string[] = [];
-  if (ghToken) {
-    if (url) {
-      const r = await setRepoSecret(ghToken, repo, "OPENLIST_URL", url);
-      secretResults.push(`URL:${r.ok ? "ok" : r.error}`);
-    }
-    if (token) {
-      const r = await setRepoSecret(ghToken, repo, "OPENLIST_TOKEN", token);
-      secretResults.push(`Token:${r.ok ? "ok" : r.error}`);
-    }
-  } else {
-    secretResults.push("GH_TOKEN 未配置，未同步到 Secrets");
-  }
-
-  const cfg = await webConfig(request, env);
-  const bodyText = await cfg.text();
-  const cfgObj = bodyText ? JSON.parse(bodyText) : {};
-  cfgObj.secrets = secretResults;
-  return json(cfgObj);
 }
 
 export async function webChangePassword(request: Request, env: Env): Promise<Response> {
@@ -177,18 +139,6 @@ export async function webSetUserLibraries(request: Request, env: Env, id: number
   return json({ status: "ok" });
 }
 
-export async function webAlistList(request: Request, env: Env): Promise<Response> {
-  const user = await requireAdmin(request, env);
-  if (!user) return json({ error: "forbidden" }, 403);
-  const url = new URL(request.url);
-  const path = url.searchParams.get("path") || "/";
-  try {
-    const data = await (await Alist.fromEnv(env)).list(path, 1, 1000);
-    return json({ path, entries: data.entries, total: data.total });
-  } catch (e) {
-    return json({ error: e instanceof Error ? e.message : String(e) }, 502);
-  }
-}
 
 export async function webLibraries(request: Request, env: Env): Promise<Response> {
   const user = await requireUser(request, env);
@@ -360,10 +310,8 @@ export async function webDebug(request: Request, env: Env): Promise<Response> {
       streamCheck = { ok: false, error: e instanceof Error ? e.message : String(e) };
     }
   }
-  const configuredUrl = (await getSetting(env, "alist_url")) || env.ALIST_URL || "";
-  const configuredToken = (await getSetting(env, "alist_token")) || env.ALIST_TOKEN || "";
   return json({
-    alistConfigured: Boolean(configuredUrl && configuredToken),
+    openlist: "由仓库 config/openlist.yml 管理",
     alist,
     items: total?.c ?? 0,
     metaItems: metaCount?.c ?? 0,
