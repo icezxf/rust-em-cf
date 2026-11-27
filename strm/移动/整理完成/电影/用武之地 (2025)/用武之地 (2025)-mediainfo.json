@@ -1,0 +1,104 @@
+[
+  {
+    "MediaSourceInfo": {
+      "Size": 25645810525,
+      "RunTimeTicks": 78765760000,
+      "Bitrate": 26047674,
+      "Container": "mov,mp4,m4a,3gp,3g2,mj2",
+      "MediaStreams": [
+        {
+          "Index": 0,
+          "Type": "Video",
+          "Codec": "hevc",
+          "Language": "und",
+          "Width": 3840,
+          "Height": 1608,
+          "BitDepth": 10,
+          "PixelFormat": "yuv420p10le",
+          "Profile": "Main 10",
+          "Level": 153,
+          "ColorSpace": "bt709",
+          "ColorTransfer": "bt709",
+          "ColorPrimaries": "bt709",
+          "IsHDR": true,
+          "BitRate": 22582058,
+          "AvgFrameRate": "708874501/11814575",
+          "Default": true,
+          "DisplayTitle": "2160p HEVC 10bit"
+        },
+        {
+          "Index": 1,
+          "Type": "Audio",
+          "Codec": "eac3",
+          "Language": "aud",
+          "BitRate": 128000,
+          "Channels": 2,
+          "ChannelLayout": "stereo",
+          "SampleRate": 48000,
+          "Default": true,
+          "DisplayTitle": "EAC3 stereo"
+        },
+        {
+          "Index": 2,
+          "Type": "Audio",
+          "Codec": "aac",
+          "Language": "aud",
+          "BitRate": 253313,
+          "Channels": 6,
+          "ChannelLayout": "5.1",
+          "SampleRate": 48000,
+          "Default": true,
+          "DisplayTitle": "AAC 5.1"
+        },
+        {
+          "Index": 3,
+          "Type": "Audio",
+          "Codec": "flac",
+          "Language": "aud",
+          "BitRate": 1579229,
+          "Channels": 2,
+          "ChannelLayout": "stereo",
+          "SampleRate": 48000,
+          "Default": true,
+          "DisplayTitle": "FLAC stereo"
+        },
+        {
+          "Index": 4,
+          "Type": "Audio",
+          "Codec": "aac",
+          "Language": "aud",
+          "BitRate": 256000,
+          "Channels": 2,
+          "ChannelLayout": "stereo",
+          "SampleRate": 44100,
+          "Default": true,
+          "DisplayTitle": "AAC stereo"
+        },
+        {
+          "Index": 5,
+          "Type": "Audio",
+          "Codec": "dts",
+          "Language": "aud",
+          "BitRate": 768000,
+          "Channels": 6,
+          "ChannelLayout": "5.1(side)",
+          "SampleRate": 48000,
+          "Default": true,
+          "DisplayTitle": "DTS 5.1(side)"
+        },
+        {
+          "Index": 6,
+          "Type": "Audio",
+          "Codec": "eac3",
+          "Language": "aud",
+          "BitRate": 448000,
+          "Channels": 6,
+          "ChannelLayout": "5.1(side)",
+          "SampleRate": 48000,
+          "Default": true,
+          "DisplayTitle": "EAC3 5.1(side)"
+        }
+      ]
+    }
+  }
+]
