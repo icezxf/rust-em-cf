@@ -95,7 +95,7 @@ async function api(endpoint, body) {
     const res = await fetch(`${BASE}${endpoint}`, {
       method: 'POST',
       headers: { Authorization: TOKEN, 'Content-Type': 'application/json', 'User-Agent': UA },
-      body: JSON.stringify(body), signal: AbortSignal.timeout(25000),
+      body: JSON.stringify(body), signal: AbortSignal.timeout(45000),
     });
     if (res.status === 429 || res.status >= 500) {
       const wait = 2000 * (attempt + 1) ** 2;   // 2s / 8s / 18s，给网盘限流留恢复时间
@@ -134,7 +134,7 @@ async function downloadViaFsGet(remotePath, localFile) {
   let url = info.raw_url || '';
   if (!url) throw new Error('无 raw_url');
   if (url.startsWith('/')) url = `${BASE}${url}`;
-  const res = await fetch(url, { headers: { Authorization: TOKEN, 'User-Agent': UA }, signal: AbortSignal.timeout(25000) });
+  const res = await fetch(url, { headers: { Authorization: TOKEN, 'User-Agent': UA }, signal: AbortSignal.timeout(45000) });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const len = Number(res.headers.get('content-length') || 0);
   if (len > MAX_FILE_SIZE) throw new Error(`过大 ${(len / 1048576).toFixed(1)}MB`);
@@ -338,6 +338,34 @@ async function collectDirs(remoteDir, localDir, out = [], depth = 0) {
   }
   await runWithRetry(jobs1);
 
+  // 没有 .strm 的目录（剧集根目录放 tvshow.nfo/poster、Season 目录等）解析不出真实路径，
+  // 用子目录的真实路径反推（去掉最后一段），否则这些旁路文件会因"无来源"被丢弃。
+  const deriveReal = (remoteDir) => {
+    const seen = new Set();
+    const walkDown = (dir, depth) => {
+      if (depth > 4 || seen.has(dir)) return '';
+      seen.add(dir);
+      const direct = realDirOf.get(dir);
+      if (direct) return direct;
+      const child = dirs.find((x) => x.remoteDir.startsWith(dir + '/'));
+      if (!child) return '';
+      const sub = walkDown(child.remoteDir, depth + 1);
+      if (!sub) return '';
+      // 子目录真实路径去掉与 dir 之间相差的层数
+      const rel = child.remoteDir.slice(dir.length + 1).split('/').filter(Boolean);
+      let out = sub;
+      for (let i = 0; i < rel.length; i++) out = out.slice(0, out.lastIndexOf('/'));
+      return out;
+    };
+    return walkDown(remoteDir, 0);
+  };
+  for (const d of dirs) {
+    if (realDirOf.get(d.remoteDir)) continue;
+    const derived = deriveReal(d.remoteDir);
+    if (derived) realDirOf.set(d.remoteDir, derived);
+  }
+
+
   // 阶段 2：旁路文件（nfo/json/图片/字幕）
   // 虚拟 strm 库的目录列表是完整的（含 nfo/mediainfo.json/jpg），
   // 但 nfo 等不能用虚拟路径 fs/get，必须换成 strm 解析出的真实目录再取。
@@ -381,7 +409,16 @@ async function collectDirs(remoteDir, localDir, out = [], depth = 0) {
 
   fs.mkdirSync(OUT_ROOT, { recursive: true });
   fs.writeFileSync(MTIME_FILE, JSON.stringify(sourceMtime));
-  try { fs.writeFileSync(DIR_CACHE_FILE, JSON.stringify(dirCacheNext)); } catch { /* ignore */ }
+  try {
+    // 合并而不是整体覆盖：--shard 只遍历部分目录，不能把其他目录的缓存丢掉
+    const merged = { ...dirCache, ...dirCacheNext };
+    // 清掉 7 天前的陈旧项，避免文件无限膨胀
+    const cutoff = Math.floor(Date.now() / 1000) - 7 * 86400;
+    for (const k of Object.keys(merged)) {
+      if (merged[k] && typeof merged[k].at === "number" && merged[k].at < cutoff) delete merged[k];
+    }
+    fs.writeFileSync(DIR_CACHE_FILE, JSON.stringify(merged));
+  } catch { /* ignore */ }
   console.log(`目录缓存命中 ${cacheHits} 个（省下同样次数的 fs/list）`);
   console.log(`源 mtime 清单: ${Object.keys(sourceMtime).length} 条`);
   console.log(`完成：下载 ${downloads}，跳过 ${skipped}，失败 ${failed}，API 调用 ${apiCalls}`);
