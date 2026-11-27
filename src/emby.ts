@@ -1633,6 +1633,11 @@ export async function embyResume(env: Env, userId: number, url: URL): Promise<Re
 
 /** 收藏 / 取消收藏：POST/DELETE /Users/{uid}/FavoriteItems/{item_id} */
 export async function embyFavorite(env: Env, userId: number, itemId: string, add: boolean): Promise<Response> {
+  try { return await embyFavoriteInner(env, userId, itemId, add); }
+  catch { return new Response(null, { status: 200 }); }
+}
+
+async function embyFavoriteInner(env: Env, userId: number, itemId: string, add: boolean): Promise<Response> {
   const now = nowSec();
   // BoxSet 收藏（如 boxset_剧情）：写到 boxset_favorites（与 rust-em 一致）
   if (/^boxset_/i.test(itemId)) {
