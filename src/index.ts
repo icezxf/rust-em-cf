@@ -36,7 +36,7 @@ import {
   requireUser,
 } from "./emby";
 import type { Env } from "./types";
-import { json, tokenFromRequest } from "./util";
+import { intParam, json, tokenFromRequest } from "./util";
 import {
   webRepoList,
   webConfig,
@@ -236,15 +236,27 @@ async function handleEmby(request: Request, env: Env, segments: string[], ctx?: 
     return embyItems(env, new URL(request.url), user);
   }
   if (segments[0] === "Items" && segments.length === 4 && segments[2] === "Images") {
-    return embyImage(env, segments[1], segments[3], Number(new URL(request.url).searchParams.get("index") ?? "") || undefined);
+    {
+      const q = new URL(request.url).searchParams;
+      return embyImage(env, segments[1], segments[3], Number(q.get("index") ?? "") || undefined, ctx,
+        { w: intParam(new URL(request.url), "maxWidth", 0), h: intParam(new URL(request.url), "maxHeight", 0) });
+    }
   }
   // 带索引的图片：/Items/{id}/Images/{type}/{index}（详情页剧照会这样请求）
   if (segments[0] === "Items" && segments.length === 5 && segments[2] === "Images") {
-    return embyImage(env, segments[1], segments[3], Number(segments[4]) || undefined);
+    {
+      const q = new URL(request.url).searchParams;
+      return embyImage(env, segments[1], segments[3], Number(segments[4]) || undefined, ctx,
+        { w: intParam(new URL(request.url), "maxWidth", 0), h: intParam(new URL(request.url), "maxHeight", 0) });
+    }
   }
   // 人物/用户图片也走同一套兜底
   if ((segments[0] === "Users" || segments[0] === "Persons") && segments.length >= 4 && segments[2] === "Images") {
-    return embyImage(env, segments[1], segments[3]);
+    {
+      const q = new URL(request.url).searchParams;
+      return embyImage(env, segments[1], segments[3], undefined, ctx,
+        { w: intParam(new URL(request.url), "maxWidth", 0), h: intParam(new URL(request.url), "maxHeight", 0) });
+    }
   }
   if (segments[0] === "Items" && segments.length === 3 && segments[2] === "PlaybackInfo") {
     const token = tokenFromRequest(request) || "";
