@@ -255,7 +255,17 @@ function upsertItem(libId, v) {
     `runtime=CASE WHEN excluded.runtime>0 THEN excluded.runtime ELSE items.runtime END,` +
     `size=CASE WHEN excluded.size>0 THEN excluded.size ELSE items.size END,` +
     `mtime=excluded.mtime,series_id=excluded.series_id,season_number=excluded.season_number,` +
-    `episode_number=excluded.episode_number,parent_id=excluded.parent_id,updated_at=excluded.updated_at`,
+    `episode_number=excluded.episode_number,parent_id=excluded.parent_id,updated_at=excluded.updated_at ` +
+    // 内容完全没变就不执行 UPDATE —— 免费版 D1 每天只有 10 万行写入，
+    // 而全量扫描每次会对所有条目做 upsert（约 1000 行）。
+    `WHERE IFNULL(items.mtime,0) != IFNULL(excluded.mtime,0) ` +
+    `OR IFNULL(items.media_streams,'') != IFNULL(excluded.media_streams,'') ` +
+    `OR IFNULL(items.poster,'') != IFNULL(excluded.poster,'') ` +
+    `OR IFNULL(items.fanart,'') != IFNULL(excluded.fanart,'') ` +
+    `OR IFNULL(items.size,0) != IFNULL(excluded.size,0) ` +
+    `OR IFNULL(items.runtime,0) != IFNULL(excluded.runtime,0) ` +
+    `OR IFNULL(items.episode_number,'') IS NOT IFNULL(excluded.episode_number,'') ` +
+    `OR IFNULL(items.season_number,'') IS NOT IFNULL(excluded.season_number,'')`,
   );
 }
 function upsertLibrary(lib) {
@@ -285,7 +295,14 @@ function insertPersons(actors) {
       `overview=CASE WHEN persons.overview IS NULL OR persons.overview='' THEN excluded.overview ELSE persons.overview END,` +
       `birthday=CASE WHEN persons.birthday IS NULL OR persons.birthday='' THEN excluded.birthday ELSE persons.birthday END,` +
       `deathday=CASE WHEN persons.deathday IS NULL OR persons.deathday='' THEN excluded.deathday ELSE persons.deathday END,` +
-      `birthplace=CASE WHEN persons.birthplace IS NULL OR persons.birthplace='' THEN excluded.birthplace ELSE persons.birthplace END`,
+      `birthplace=CASE WHEN persons.birthplace IS NULL OR persons.birthplace='' THEN excluded.birthplace ELSE persons.birthplace END ` +
+      // 没有可补的字段就不更新（565 个演员每次扫描都写太浪费）
+      `WHERE (IFNULL(persons.thumb,'')='' AND IFNULL(excluded.thumb,'')!='') ` +
+      `OR (IFNULL(persons.tmdb_id,'')='' AND IFNULL(excluded.tmdb_id,'')!='') ` +
+      `OR (IFNULL(persons.overview,'')='' AND IFNULL(excluded.overview,'')!='') ` +
+      `OR (IFNULL(persons.birthday,'')='' AND IFNULL(excluded.birthday,'')!='') ` +
+      `OR (IFNULL(persons.deathday,'')='' AND IFNULL(excluded.deathday,'')!='') ` +
+      `OR (IFNULL(persons.birthplace,'')='' AND IFNULL(excluded.birthplace,'')!='')`,
     );
   }
 }
