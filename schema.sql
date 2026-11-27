@@ -116,7 +116,8 @@ CREATE TABLE IF NOT EXISTS persons (
   sort_name TEXT, original_title TEXT, tmdb_id TEXT, imdb_id TEXT,
   overview TEXT, birthday TEXT, deathday TEXT, birthplace TEXT, thumb TEXT,
   date_created INTEGER DEFAULT 0, taglines TEXT, production_year INTEGER DEFAULT 0,
-  known_for_department TEXT, gender TEXT, home_page_url TEXT, provider_ids TEXT, tags TEXT
+  known_for_department TEXT, gender TEXT, home_page_url TEXT, provider_ids TEXT, tags TEXT,
+  measurements TEXT, height_cm INTEGER DEFAULT 0, weight_kg REAL DEFAULT 0, cup_size TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_persons_name ON persons(name);
 
@@ -135,4 +136,10 @@ CREATE TABLE IF NOT EXISTS play_cache (
   cache_key TEXT PRIMARY KEY,
   url TEXT NOT NULL,
   expires INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS boxset_favorites (
+  user_id INTEGER NOT NULL,
+  boxset_id TEXT NOT NULL,
+  PRIMARY KEY (user_id, boxset_id)
 );
