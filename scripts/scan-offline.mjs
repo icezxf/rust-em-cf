@@ -18,6 +18,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { generateCovers } from './covers.mjs';
+import { generateThumbs } from './thumbs.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const STRM_ROOT = path.join(ROOT, 'strm');
@@ -602,6 +603,8 @@ async function scanLibrary(lib, existing) {
   // 生成拼接封面（先于写库，封面文件会一起提交）
   console.log('\n生成拼接封面...');
   const coverResult = await generateCovers(coverItems, COVERS_DIR);
+  // 预生成手机端海报缩略图（CF 免费版没有图片缩放）
+  await generateThumbs();
   // 记录可用封面，供 Worker 决定是否给类型/标签挂图片
   statements.push('DELETE FROM covers');
   const nowCover = Math.floor(Date.now() / 1000);
