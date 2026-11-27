@@ -479,6 +479,16 @@ export async function embyItems(env: Env, url: URL, user: UserRow): Promise<Resp
   if (listIds.startsWith("boxset_")) return embyBoxSetDetail(env, listIds, user);
   if (incTypes.includes("boxset")) return embyBoxSets(env, url, user);
   const parent = url.searchParams.get("ParentId") || "";
+  // 客户端从 /Items/Root 拿 Id=root 后，会以 ParentId=root 拉下一层=媒体库列表。
+  // 不处理就落到通用分支，把所有视频平铺（rust-em 同款逻辑）。
+  if (parent === "root") {
+    const wantsVideos = /movie|series|episode/i.test(incTypes);
+    if (!wantsVideos) {
+      // 返回媒体库列表（CollectionFolder / UserView）
+      const kind = /userview/i.test(incTypes) ? "UserView" : "CollectionFolder";
+      return embyViewsAsItems(env, user, kind);
+    }
+  }
   const start = Math.max(0, intParam(url, "StartIndex", 0));
   const limit = Math.min(500, Math.max(1, intParam(url, "Limit", 100)));
   const search = (url.searchParams.get("SearchTerm") || "").trim();
@@ -1844,4 +1854,29 @@ export async function embyBoxSetDetail(env: Env, boxsetKey: string, user: UserRo
     MediaType: "Video",
     UserData: { PlaybackPositionTicks: 0, PlayCount: 0, IsFavorite: false, Played: false },
   });
+}
+
+/** /Items?ParentId=root 的媒体库列表（与 rust-em library_views_json 一致） */
+export async function embyViewsAsItems(env: Env, user: UserRow, _kind: string): Promise<Response> {
+  const libs = await allowedLibs(env, user.id, user.is_admin);
+  let rows: { results: LibraryRow[] };
+  if (libs === null) {
+    rows = await env.DB.prepare("SELECT * FROM libraries ORDER BY sort_order, id").all<LibraryRow>();
+  } else if (!libs.length) {
+    return json({ Items: [], TotalRecordCount: 0 });
+  } else {
+    rows = await env.DB.prepare(
+      `SELECT * FROM libraries WHERE id IN (${libs.map(() => "?").join(",")}) ORDER BY sort_order, id`,
+    ).bind(...libs).all<LibraryRow>();
+  }
+  // 库内作品数（movies/Series/tvshows），0 也要给 1（rust-em 注释：0 会被当空库隐藏）
+  const items = [];
+  for (const lib of rows.results) {
+    const c = await env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM items WHERE library_id = ?1 AND type IN ('movies','Series','tvshows')",
+    ).bind(lib.id).first<{ n: number }>();
+    const count = Math.max(1, Number(c?.n) || 0);
+    items.push(viewDto(lib, count, false));
+  }
+  return json({ Items: items, TotalRecordCount: items.length });
 }
