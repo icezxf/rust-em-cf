@@ -183,7 +183,7 @@ function itemDto(row: ItemRow, ud?: UserDataMap): Record<string, unknown> {
   return {
     Name: row.title,
     Id: String(row.id),
-    ServerId: "rust-em-cf-server",
+    ServerId: "rust-em-server",
     ParentId: parentIdOut,
     Type: type,
     IsFolder: isFolder(rawType),
@@ -291,7 +291,7 @@ function viewDto(library: LibraryRow, childCount = 0, hasLibCover = false): Reco
   const collectionType = library.type === "movies" ? "movies" : "tvshows";
   return {
     Name: library.name,
-    ServerId: "rust-em-cf-server",
+    ServerId: "rust-em-server",
     Id: idStr,
     Guid: idStr,
     Etag: `libetag_${library.id}`,
@@ -325,7 +325,7 @@ function publicUser(user: UserRow): Record<string, unknown> {
   return {
     Id: String(user.id),
     Name: user.username,
-    ServerId: "rust-em-cf-server",
+    ServerId: "rust-em-server",
     HasPassword: true,
     HasConfiguredPassword: true,
     PrimaryImageTag: null,
@@ -368,7 +368,7 @@ function userDto(user: UserRow): Record<string, unknown> {
   return {
     Id: String(user.id),
     Name: user.username,
-    ServerId: "rust-em-cf-server",
+    ServerId: "rust-em-server",
     HasPassword: true,
     HasConfiguredPassword: true,
     Policy: policy(user.is_admin === 1),
@@ -413,7 +413,7 @@ export async function embyAuthenticate(request: Request, env: Env): Promise<Resp
     User: userDto(user),
     SessionInfo: { Id: sessionId, UserId: String(user.id), UserName: user.username, IsActive: true },
     AccessToken: token,
-    ServerId: "rust-em-cf-server",
+    ServerId: "rust-em-server",
   });
 }
 
@@ -1237,7 +1237,7 @@ export async function embySessions(env: Env, user: UserRow): Promise<Response> {
     if (session.now_playing) {
       const item = await env.DB.prepare("SELECT id, title, type FROM items WHERE id = ?1")
         .bind(session.now_playing).first<{ id: number; title: string; type: string }>();
-      if (item) nowPlaying = { Id: String(item.id), Name: item.title, Type: item.type, ServerId: "rust-em-cf-server" };
+      if (item) nowPlaying = { Id: String(item.id), Name: item.title, Type: item.type, ServerId: "rust-em-server" };
     }
     return {
       Id: session.id,
@@ -1313,7 +1313,7 @@ export async function filterFacet(env: Env, column: string, kind: string, url: U
     const coverKey = kind === "year" || kind === "officialrating" ? "" : id;
     const hasCover = coverKey && coverKeys.has(coverKey);
     return {
-      Name: name, Id: id, ServerId: "rust-em-cf-server",
+      Name: name, Id: id, ServerId: "rust-em-server",
       Type: kind === "tag" ? "Tag" : typeName, IsFolder: false, MediaType: "Video",
       PrimaryImageAspectRatio: 0.6666666666666666,
       ImageTags: hasCover ? { Primary: `${id}_cover` } : {}, BackdropImageTags: [],
@@ -1348,7 +1348,7 @@ export async function embyAncestors(env: Env, id: string): Promise<Response> {
       const t = itemType(row.type);
       chain.push({
         Id: String(row.id), Name: row.title, Type: t,
-        IsFolder: isFolder(row.type), ServerId: "rust-em-cf-server",
+        IsFolder: isFolder(row.type), ServerId: "rust-em-server",
       });
     }
     const next = row.type === "Episode" ? (row.parent_id || 0) : row.type === "Season" ? (row.series_id || 0) : 0;
@@ -1436,7 +1436,7 @@ export async function embyPerson(env: Env, rawId: string): Promise<Response> {
   return json({
     Name: row.name,
     Id: pid,
-    ServerId: "rust-em-cf-server",
+    ServerId: "rust-em-server",
     Type: "Person",
     SortName: sortName,
     ForcedSortName: sortName,
@@ -1784,7 +1784,7 @@ export async function embyBoxSets(env: Env, url: URL, user: UserRow): Promise<Re
     const obj = {
       Name: name,
       Id: id,
-      ServerId: "rust-em-cf-server",
+      ServerId: "rust-em-server",
       Type: "BoxSet",
       IsFolder: true,
       MediaType: "Video",
