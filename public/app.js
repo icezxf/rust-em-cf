@@ -51,6 +51,14 @@ function logout() {
   hidden($("login"), false);
 }
 
+function switchTab(tab) {
+  document.querySelectorAll(".nav-item").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
+  document.querySelectorAll("[data-panel]").forEach((p) => p.classList.toggle("visible", p.dataset.panel === tab));
+  if (tab === "libraries") { loadLibraryAdmin().catch(() => {}); loadLibraries().catch(() => {}); }
+  if (tab === "users") loadUsers().catch(() => {});
+  if (tab === "browse") loadItems(true).catch(() => {});
+}
+
 async function showApp() {
   hidden($("login"), true);
   hidden($("app"), false);
@@ -59,12 +67,10 @@ async function showApp() {
   const isAdmin = Boolean(state.user?.isAdmin);
   document.querySelectorAll(".admin-only").forEach((el) => hidden(el, !isAdmin));
   $("whoami").textContent = state.user ? `${state.user.username}${isAdmin ? "（管理员）" : ""}` : "";
-  await loadLibraries();
-  if (isAdmin) {
-    await loadUsers();
-    await loadLibraryAdmin();
-  }
-  await loadItems(true);
+  document.querySelectorAll(".nav-item").forEach((b) => {
+    b.onclick = () => switchTab(b.dataset.tab);
+  });
+  switchTab("sync");
 }
 
 async function loadConfig() {
@@ -191,12 +197,21 @@ async function addLibrary() {
   await loadLibraries();
 }
 
-async function triggerSync(full = false) {
-  $("library-state").textContent = full ? "正在触发全量刷新…" : "正在触发增量同步…";
-  const r = await japi("/api/trigger", { method: "POST", body: JSON.stringify({ full }) });
-  $("library-state").textContent = r.error
-    ? `触发失败：${r.error}（可在 GitHub 仓库 Actions 页手动运行）`
-    : "已触发，约 1-2 分钟后生效";
+const ACTION_LABEL = {
+  "sync-incremental": "增量同步",
+  "sync-full": "全量同步",
+  "scan-incremental": "增量扫描",
+  "scan-full": "全量扫描",
+  "all": "同步 + 扫描",
+};
+
+async function triggerAction(action) {
+  const el = $("sync-state");
+  el.textContent = `正在触发「${ACTION_LABEL[action] || action}」…`;
+  const r = await japi("/api/trigger", { method: "POST", body: JSON.stringify({ action }) });
+  el.textContent = r.error
+    ? `触发失败：${r.error}`
+    : `已触发「${ACTION_LABEL[action] || action}」，可在 GitHub Actions 查看进度`;
 }
 
 async function browse(sub = "") {
@@ -311,8 +326,9 @@ $("change-username").onclick = () => changeUsername().catch((e) => { $("account-
 $("add-user").onclick = () => addUser().catch((e) => { $("users-state").textContent = e.message; });
 $("add-lib").onclick = () => addLibrary().catch((e) => { $("library-state").textContent = e.message; });
 $("browse-btn").onclick = () => browse("");
-$("repo-sync-btn").onclick = () => triggerSync(false).catch((e) => { $("library-state").textContent = e.message; });
-$("repo-full-btn").onclick = () => triggerSync(true).catch((e) => { $("library-state").textContent = e.message; });
+document.querySelectorAll("[data-action]").forEach((b) => {
+  b.onclick = () => triggerAction(b.dataset.action).catch((e) => { $("sync-state").textContent = e.message; });
+});
 $("debug-btn").onclick = () => showDebug().catch(() => {});
 $("load-more").onclick = () => loadItems(false);
 $("modal-close").onclick = () => hidden($("modal"), true);
