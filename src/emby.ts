@@ -12,6 +12,8 @@ import {
 import type { Env, ItemRow, LibraryRow, SessionRow, UserRow } from "./types";
 import { intParam, isoDate, json, nowSec, tokenFromRequest } from "./util";
 import { allowedLibs, libFilterClause } from "./perms";
+import { OPENLIST_URL } from "./constants";
+import { Alist } from "./alist";
 
 const PNG = Uint8Array.from([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
@@ -973,8 +975,8 @@ function isOpenlistDirectUrl(url: string, env: Env): boolean {
   try {
     const u = new URL(url);
     if (u.pathname.startsWith("/d/")) return true;
-    const ol = env.OPENLIST_URL ? new URL(env.OPENLIST_URL) : null;
-    return Boolean(ol && u.host === ol.host);
+    const ol = new URL(OPENLIST_URL);
+    return u.host === ol.host;
   } catch { return false; }
 }
 
@@ -984,9 +986,11 @@ function isOpenlistDirectUrl(url: string, env: Env): boolean {
  * 该直链自带签名、客户端无需 openlist 登录即可播放。
  */
 async function resolveOpenlistDirect(strmUrl: string, env: Env, ua = ""): Promise<string | null> {
-  const base = (env.OPENLIST_URL || "").replace(/\/+$/, "");
-  const token = env.OPENLIST_TOKEN;
-  if (!base || !token) return null;
+  const base = OPENLIST_URL.replace(/\/+$/, "");
+  // 用固定账号登录换取 token（Alist 类内部缓存），不再依赖 Worker secret
+  let token = "";
+  try { token = (await Alist.fromEnv(env)).tokenForApi(); } catch { return null; }
+  if (!token) return null;
   let realPath = "";
   try {
     const u = new URL(strmUrl);
