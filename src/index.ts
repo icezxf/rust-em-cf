@@ -38,7 +38,6 @@ import {
 import type { Env } from "./types";
 import { json, tokenFromRequest } from "./util";
 import {
-  webAlistList,
   webRepoList,
   webConfig,
   webItems,
@@ -48,7 +47,6 @@ import {
   webDeleteLibrary,
   webTrigger,
   webLogin,
-  webSaveSettings,
   webChangePassword,
   webListUsers,
   webCreateUser,
@@ -259,7 +257,6 @@ async function handleWeb(request: Request, env: Env, segments: string[]): Promis
   const path = `/${segments.join("/")}`;
   if (path === "/api/login" && method === "POST") return webLogin(request, env);
   if (path === "/api/config") return webConfig(request, env);
-  if (path === "/api/settings" && method === "POST") return webSaveSettings(request, env);
   if (path === "/api/user/password" && method === "POST") return webChangePassword(request, env);
   // 多用户管理
   if (path === "/api/users" && method === "GET") return webListUsers(request, env);
@@ -270,7 +267,6 @@ async function handleWeb(request: Request, env: Env, segments: string[]): Promis
   if (segments[0] === "api" && segments[1] === "users" && segments[2] && method === "DELETE") {
     return webDeleteUser(request, env, Number(segments[2]));
   }
-  if (path === "/api/alist/list") return webAlistList(request, env);
   if (path === "/api/repo/list") return webRepoList(request, env);
   if (path === "/api/libraries" && method === "GET") return webLibraries(request, env);
   if (path === "/api/libraries" && method === "POST") return webCreateLibrary(request, env);
