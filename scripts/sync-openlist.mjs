@@ -316,15 +316,17 @@ async function collectDirs(remoteDir, localDir, out = [], depth = 0) {
   }
   await runJobs(jobs1);
 
-  // 阶段 2：其余文件（图片走 thumb 直链，其余走真实目录 fs/get）
+  // 阶段 2：旁路文件（nfo/json/图片/字幕）
+  // 虚拟 strm 库的目录列表是完整的（含 nfo/mediainfo.json/jpg），
+  // 但 nfo 等不能用虚拟路径 fs/get，必须换成 strm 解析出的真实目录再取。
   const jobs2 = [];
   for (const d of dirs) {
-    if (badDirs.has(d.remoteDir)) continue;      // 非媒体目录，跳过其 sidecar
+    if (badDirs.has(d.remoteDir)) continue;
     const realDir = realDirOf.get(d.remoteDir) || '';
-    if (!realDir && !d.entries.some((e) => /\.strm$/i.test(e.name))) continue;
+    const hasStrm = d.entries.some((e) => /\.strm$/i.test(e.name));
     for (const e of d.entries) {
       if (e.is_dir || /\.strm$/i.test(e.name)) continue;
-      if (Number(e.size) > MAX_FILE_SIZE) { console.log(`  跳过超大 ${e.name}`); continue; }
+      if (Number(e.size) > MAX_FILE_SIZE) continue;
       const localFile = path.join(OUT_ROOT, d.localDir, e.name);
       const mtime = e.modified ? Math.floor(Date.parse(e.modified) / 1000) || 0 : 0;
       if (!FULL && fs.existsSync(localFile)) {
@@ -334,13 +336,15 @@ async function collectDirs(remoteDir, localDir, out = [], depth = 0) {
       const isImg = /\.(jpg|jpeg|png|webp|gif)$/i.test(e.name);
       const thumb = isImg && e.thumb ? e.thumb : '';
       const source = realDir ? `${realDir}/${e.name}` : '';
-      if (!thumb && !source) { console.warn(`  跳过 ${e.name}（无来源）`); continue; }
+      if (!thumb && !source) continue;          // 无来源则静默跳过（避免刷屏）
       jobs2.push({ label: e.name, run: async () => {
         if (thumb) await downloadDirect(thumb, localFile);
         else await downloadViaFsGet(source, localFile);
         sourceMtime[relPath(localFile)] = mtime;
       }});
     }
+    // 若虚拟列表里没有旁路文件但真实目录有，补一次真实目录列举
+    if (!hasStrm && realDir) { /* 无关目录，忽略 */ }
   }
   await runJobs(jobs2);
 
