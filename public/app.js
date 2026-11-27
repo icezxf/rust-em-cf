@@ -186,7 +186,7 @@ async function addLibrary() {
   const r = await japi("/api/libraries", { method: "POST", body: JSON.stringify(body) });
   if (r.error) { $("library-state").textContent = `失败：${r.error}`; return; }
   $("library-state").textContent = `已添加：strm/${r.localDir}。点「同步并扫描」触发扫描入库。`;
-  $("lib-name").value = ""; $("lib-path").value = ""; $("lib-local").value = "";
+  $("lib-name").value = ""; $("lib-path").value = "";
   await loadLibraryAdmin();
   await loadLibraries();
 }
