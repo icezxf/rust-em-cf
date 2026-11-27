@@ -1027,6 +1027,32 @@ async function resolveOpenlistDirect(strmUrl: string, env: Env, ua = ""): Promis
   return raw;
 }
 
+
+/**
+ * 从签名直链里推断剩余有效期（秒）。
+ * - S3/EOS 风格：X-Amz-Date=20261127T083000Z & X-Amz-Expires=900
+ * - 其他：返回 fallback（conservative）
+ */
+function signatureTtl(url: string, fallback: number): number {
+  try {
+    const u = new URL(url);
+    const exp = Number(u.searchParams.get("X-Amz-Expires") || 0);
+    const dateStr = u.searchParams.get("X-Amz-Date") || "";
+    if (exp > 0 && dateStr) {
+      const m = dateStr.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/);
+      if (m) {
+        const signedAt = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]) / 1000;
+        const left = signedAt + exp - nowSec();
+        if (left > 0) return left;
+      }
+    }
+    // 115 等其他网盘：URL 里没有标准过期字段，用保守值
+    return fallback;
+  } catch {
+    return fallback;
+  }
+}
+
 export async function embyStream(request: Request, env: Env, id: string, ctx?: ExecutionContext, userId = 1, isAdmin = false): Promise<Response> {
   const row = await env.DB.prepare("SELECT * FROM items WHERE id = ?1").bind(Number(id)).first<ItemRow>();
   if (row) {
@@ -1064,14 +1090,13 @@ export async function embyStream(request: Request, env: Env, id: string, ctx?: E
   }
   if (!url) return new Response("no url", { status: 404 });
 
-  // openlist /d/ 链接：先查缓存（D1），命中直接 302 到已解析的 CDN 直链（秒开/秒拖）
+  // openlist /d/ 链接：一律解析成【网盘真实直链】再 302 给客户端，并缓存签名地址
   if (isOpenlistDirectUrl(url, env)) {
     const ua = request.headers.get("User-Agent") || "";
-    // 不把客户端 IP 放进 key：CDN 签名链（X-Amz-*）不绑请求方 IP，
-    // 手机网络 IP 频繁变化，带上 IP 会让缓存几乎失效。
     const cacheKey = `${row.id}|${partIdx}|${ua.slice(0, 48)}`;
     const now = nowSec();
-    // 1) 查缓存
+
+    // 1) 命中缓存：直接 302 到真实直链（零延迟）
     let cached = "";
     try {
       const hit = await env.DB.prepare(
@@ -1082,24 +1107,31 @@ export async function embyStream(request: Request, env: Env, id: string, ctx?: E
     if (cached) {
       return new Response(null, { status: 302, headers: { Location: cached, "Cache-Control": "private, max-age=60" } });
     }
-    // 2) 未命中：立刻 302 到 /d/（保证首播可用），后台解析并缓存
-    const bg = (async () => {
-      try {
-        const resolved = await resolveOpenlistDirect(url, env, ua);
-        if (resolved) {
+
+    // 2) 未命中：当场解析成真实直链
+    const resolved = await resolveOpenlistDirect(url, env, ua);
+    if (resolved) {
+      // 缓存时长取「签名有效期 - 60 秒」，并封顶 MAX_TTL，避免缓存过期链接
+      const ttl = Math.max(60, Math.min(signatureTtl(resolved, 600), 1800));
+      const bg = (async () => {
+        try {
           await env.DB.batch([
             env.DB.prepare("DELETE FROM play_cache WHERE expires < ?1").bind(now),
             env.DB.prepare(
               `INSERT INTO play_cache (cache_key, url, expires) VALUES (?1, ?2, ?3)
                ON CONFLICT(cache_key) DO UPDATE SET url = excluded.url, expires = excluded.expires`,
-            ).bind(cacheKey, resolved, now + 300),
+            ).bind(cacheKey, resolved, now + ttl),
           ]);
-        }
-      } catch { /* ignore */ }
-    })();
-    if (ctx) ctx.waitUntil(bg); else bg.catch(() => {});
+        } catch { /* ignore */ }
+      })();
+      if (ctx) ctx.waitUntil(bg); else bg.catch(() => {});
+      return new Response(null, { status: 302, headers: { Location: resolved, "Cache-Control": "private, max-age=60" } });
+    }
+
+    // 3) 解析失败兜底：仍返回 /d/，保证能播
     return new Response(null, { status: 302, headers: { Location: url, "Cache-Control": "no-store" } });
   }
+
 
   // 其它链接：跟随一次跳转拿真实直链；视频流不经过 Worker
   const target = await resolvePlaybackUrl(
