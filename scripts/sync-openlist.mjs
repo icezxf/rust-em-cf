@@ -442,13 +442,13 @@ async function retryPending() {
       const localFile = path.join(OUT_ROOT, d.localDir, e.name);
       const mtime = e.modified ? Math.floor(Date.parse(e.modified) / 1000) || 0 : 0;
       const rel = relPath(localFile);
+      const source = realDir ? `${realDir}/${e.name}` : '';
       if (!isPending(rel) && !FULL && fs.existsSync(localFile)) {
         const ls = fs.statSync(localFile).size, rs = Number(e.size) || 0;
         if (ls > 0 && (rs === 0 || ls === rs)) {
           sourceMtime[rel] = mtime; markFile(rel, 'done', rs, source); skipped++; stat.skippedSize++; continue;
         }
       }
-      const source = realDir ? `${realDir}/${e.name}` : '';
       if (!source) { stat.noSource++; continue; }
       // 一律从真实目录取原图：虚拟库的 thumb 是压缩缩略图，画质明显差
       stat.queued++;
