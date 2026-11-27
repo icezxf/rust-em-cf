@@ -30,6 +30,7 @@ import {
   embyDownload,
   embyUser,
   embyViews,
+  edgeJson,
   filterFacet,
   searchHints,
   emptyResult,
@@ -106,13 +107,14 @@ async function handleEmby(request: Request, env: Env, segments: string[], ctx?: 
 
   if (path === "/Items/Filters" || path === "/Items/Filters2") return embyFilters(env, new URL(request.url));
   // 筛选维度：从 D1 真实数据生成（对齐 rust-em）
-  if (path === "/Genres") return filterFacet(env, "genres", "genre", new URL(request.url));
-  if (path === "/Tags") return filterFacet(env, "tags", "tag", new URL(request.url));
-  if (path === "/Years") return filterFacet(env, "year", "year", new URL(request.url));
+  const facetCache = (fn: () => Promise<Response>) => edgeJson(request, ctx, user.id, 300, fn);
+  if (path === "/Genres") return facetCache(() => filterFacet(env, "genres", "genre", new URL(request.url)));
+  if (path === "/Tags") return facetCache(() => filterFacet(env, "tags", "tag", new URL(request.url)));
+  if (path === "/Years") return facetCache(() => filterFacet(env, "year", "year", new URL(request.url)));
   // 该库无 studios/mpaa 列，返回空数组兜底（客户端可接受）
   if (path === "/Studios" || path === "/OfficialRatings") return emptyResult();
-  if (path === "/Search/Hints") return searchHints(env, new URL(request.url));
-  if (path === "/Items/Counts") return embyCounts(env, new URL(request.url), user);
+  if (path === "/Search/Hints") return edgeJson(request, ctx, user.id, 60, () => searchHints(env, new URL(request.url)));
+  if (path === "/Items/Counts") return edgeJson(request, ctx, user.id, 60, () => embyCounts(env, new URL(request.url), user));
   if (path === "/Branding/Configuration") return json({ LoginDisclaimer: "", CustomCss: "", SplashscreenEnabled: false });
   if (path === "/System/Configuration") {
     return json({
@@ -170,7 +172,7 @@ async function handleEmby(request: Request, env: Env, segments: string[], ctx?: 
       ? await env.DB.prepare("SELECT id, is_admin FROM users WHERE id = ?1").bind(target).first<{ id: number; is_admin: number }>()
       : { id: user.id, is_admin: user.is_admin };
     if (!t) return json({ error: "not found" }, 404);
-    return embyViews(env, String(t.id), t.is_admin === 1);
+    return edgeJson(request, ctx, t.id, 60, () => embyViews(env, String(t.id), t.is_admin === 1));
   }
   if (path.startsWith("/Users/") && path.endsWith("/Items/Latest")) {
     return embyLatest(env, new URL(request.url), user);
