@@ -1,0 +1,43 @@
+[
+  {
+    "MediaSourceInfo": {
+      "Size": 1687861707,
+      "RunTimeTicks": 27989760000,
+      "Bitrate": 4824226,
+      "Container": "mov,mp4,m4a,3gp,3g2,mj2",
+      "MediaStreams": [
+        {
+          "Index": 0,
+          "Type": "Video",
+          "Codec": "hevc",
+          "Language": "und",
+          "Width": 3840,
+          "Height": 2160,
+          "BitDepth": 8,
+          "PixelFormat": "yuv420p",
+          "Profile": "Main",
+          "Level": 150,
+          "ColorSpace": "bt709",
+          "ColorTransfer": "bt709",
+          "ColorPrimaries": "bt709",
+          "BitRate": 4692417,
+          "AvgFrameRate": "25/1",
+          "Default": true,
+          "DisplayTitle": "2160p HEVC 8bit"
+        },
+        {
+          "Index": 1,
+          "Type": "Audio",
+          "Codec": "aac",
+          "Language": "und",
+          "BitRate": 125352,
+          "Channels": 2,
+          "ChannelLayout": "stereo",
+          "SampleRate": 48000,
+          "Default": true,
+          "DisplayTitle": "AAC stereo"
+        }
+      ]
+    }
+  }
+]

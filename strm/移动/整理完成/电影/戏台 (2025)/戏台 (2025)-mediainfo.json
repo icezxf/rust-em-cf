@@ -1,0 +1,68 @@
+[
+  {
+    "MediaSourceInfo": {
+      "Size": 20178204499,
+      "RunTimeTicks": 70304320000,
+      "Bitrate": 22960983,
+      "Container": "mov,mp4,m4a,3gp,3g2,mj2",
+      "MediaStreams": [
+        {
+          "Index": 0,
+          "Type": "Video",
+          "Codec": "hevc",
+          "Language": "und",
+          "Width": 3840,
+          "Height": 1608,
+          "BitDepth": 10,
+          "PixelFormat": "yuv420p10le",
+          "Profile": "Main 10",
+          "Level": 153,
+          "ColorSpace": "bt709",
+          "ColorTransfer": "bt709",
+          "ColorPrimaries": "bt709",
+          "IsHDR": true,
+          "BitRate": 21471289,
+          "AvgFrameRate": "24/1",
+          "Default": true,
+          "DisplayTitle": "2160p HEVC 10bit"
+        },
+        {
+          "Index": 1,
+          "Type": "Audio",
+          "Codec": "eac3",
+          "Language": "und",
+          "BitRate": 448000,
+          "Channels": 6,
+          "ChannelLayout": "5.1(side)",
+          "SampleRate": 48000,
+          "Default": true,
+          "DisplayTitle": "EAC3 5.1(side)"
+        },
+        {
+          "Index": 2,
+          "Type": "Audio",
+          "Codec": "dts",
+          "Language": "und",
+          "BitRate": 768000,
+          "Channels": 6,
+          "ChannelLayout": "5.1(side)",
+          "SampleRate": 48000,
+          "Default": true,
+          "DisplayTitle": "DTS 5.1(side)"
+        },
+        {
+          "Index": 3,
+          "Type": "Audio",
+          "Codec": "aac",
+          "Language": "und",
+          "BitRate": 256000,
+          "Channels": 2,
+          "ChannelLayout": "stereo",
+          "SampleRate": 44100,
+          "Default": true,
+          "DisplayTitle": "AAC stereo"
+        }
+      ]
+    }
+  }
+]
