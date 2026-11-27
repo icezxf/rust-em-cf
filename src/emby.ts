@@ -811,8 +811,11 @@ export async function embyImage(env: Env, rawId: string, type: string, index?: n
   let id = rawId;
   try { id = decodeURIComponent(rawId); } catch { /* 保留原值 */ }
   // 拼接封面：genre_xxx / tag_xxx / boxset_xxx / lib_N -> covers/{id}.jpg
+  // rust-em 封面 tag 格式为 <kind>_<name>_cover（如 genre_剧情_cover）；
+  // 同时兼容旧格式（无 _cover 后缀）与我们的嵌套 scope 名。
   if (/^(genre|tag|boxset|lib)_/.test(id)) {
-    const coverPath = `covers/${id}.jpg`;
+    const coverId = id.replace(/_cover$/i, "");
+    const coverPath = `covers/${coverId}.jpg`;
     const raw = await githubRaw(coverPath, env, ctx);
     if (raw) {
       return new Response(raw.body, {
@@ -1313,7 +1316,7 @@ export async function filterFacet(env: Env, column: string, kind: string, url: U
       Name: name, Id: id, ServerId: "rust-em-cf-server",
       Type: kind === "tag" ? "Tag" : typeName, IsFolder: false, MediaType: "Video",
       PrimaryImageAspectRatio: 0.6666666666666666,
-      ImageTags: hasCover ? { Primary: `cover_${id}` } : {}, BackdropImageTags: [],
+      ImageTags: hasCover ? { Primary: `${id}_cover` } : {}, BackdropImageTags: [],
       ImageBlurHashes: {}, LocationType: "FileSystem",
       UserData: { PlaybackPositionTicks: 0, PlayCount: 0, IsFavorite: false, Played: false, PlayedPercentage: 0, UnplayedItemCount: 1 },
     };
@@ -1409,25 +1412,66 @@ export async function embyPerson(env: Env, rawId: string): Promise<Response> {
   ).bind(Number(rawId) || -1, name).first<Record<string, any>>();
   if (!row) return new Response(JSON.stringify({ error: "not found" }), { status: 404, headers: { "Content-Type": "application/json" } });
   const pid = `person_${encodeURIComponent(row.name)}`;
-  const hasThumb = Boolean(row.thumb);
+  const thumb = row.thumb || "";
+  const hasThumb = Boolean(thumb);
+  const thumbTag = hasThumb ? `tag_${pid}_${shortHash(thumb)}` : null;
+  // 身体资料拼进 Overview（与 rust-em 一致）
+  const phys: string[] = [];
+  if (row.height_cm) phys.push(`身高: ${row.height_cm}cm`);
+  if (row.weight_kg) phys.push(`体重: ${row.weight_kg}kg`);
+  if (row.measurements) phys.push(`三围: ${row.measurements}`);
+  if (row.cup_size) phys.push(`罩杯: ${row.cup_size}`);
+  let overview = row.overview || "";
+  if (phys.length) overview = `【人物资料】${phys.join(" · ")}\n\n${overview}`.trimEnd();
+  // 参演数量（与 rust-em MovieCount/SeriesCount 一致）
+  const cnt = await env.DB.prepare(
+    `SELECT SUM(CASE WHEN type IN ('Movie','movies') THEN 1 ELSE 0 END) AS mc,
+            SUM(CASE WHEN type IN ('Series','tvshows') THEN 1 ELSE 0 END) AS sc
+       FROM items WHERE actors LIKE ?1`,
+  ).bind(`%"name":"${row.name}"%`).first<{ mc: number; sc: number }>();
+  const providerIds: Record<string, string> = {};
+  if (row.tmdb_id) providerIds.Tmdb = String(row.tmdb_id);
+  if (row.imdb_id) providerIds.Imdb = String(row.imdb_id);
+  const sortName = row.sort_name || row.name;
   return json({
     Name: row.name,
     Id: pid,
     ServerId: "rust-em-cf-server",
     Type: "Person",
+    SortName: sortName,
+    ForcedSortName: sortName,
+    OriginalTitle: row.original_title || "",
+    DateCreated: isoDate(row.date_created || 0),
     IsFolder: false,
-    Overview: row.overview || "",
-    BirthDate: row.birthday || null,
-    DeathDate: row.deathday || null,
-    BirthPlace: row.birthplace || null,
-    Gender: row.gender || null,
-    HomePageUrl: row.home_page_url || null,
+    MediaType: "Video",
+    Overview: overview,
+    PremiereDate: row.birthday || null,
+    EndDate: row.deathday || null,
+    ProductionLocations: row.birthplace ? [row.birthplace] : [],
+    ImageTags: hasThumb ? { Primary: thumbTag } : {},
+    PrimaryImageTag: thumbTag,
+    ProviderIds: providerIds,
+    ExternalUrls: [],
+    BackdropImageTags: [],
     Taglines: row.taglines ? [row.taglines] : [],
     ProductionYear: Number(row.production_year) || 0,
-    ImageTags: hasThumb ? { Primary: `tag_${pid}_${shortHash(String(pid))}` } : {},
-    BackdropImageTags: [],
-    ProviderIds: row.tmdb_id ? { Tmdb: String(row.tmdb_id) } : {},
-    UserData: { Played: false, PlayCount: 0, IsFavorite: false, PlaybackPositionTicks: 0 },
+    KnownForDepartment: row.known_for_department || "Acting",
+    Gender: row.gender || "Unknown",
+    HomePageUrl: row.home_page_url || null,
+    MovieCount: Number(cnt?.mc) || 0,
+    SeriesCount: Number(cnt?.sc) || 0,
+    CanDelete: false,
+    CanDownload: false,
+    LocationType: "FileSystem",
+    MediaSources: [],
+    MediaStreams: [],
+    LockedFields: [],
+    LockData: false,
+    RemoteTrailers: [],
+    TagItems: [],
+    GenreItems: [],
+    Tags: [],
+    UserData: { PlaybackPositionTicks: 0, PlayCount: 0, IsFavorite: false, Played: false, Key: pid, ItemId: pid },
   });
 }
 
