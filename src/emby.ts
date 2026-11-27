@@ -1411,11 +1411,24 @@ export async function embyResume(env: Env, userId: number, url: URL): Promise<Re
 
 /** 收藏 / 取消收藏：POST/DELETE /Users/{uid}/FavoriteItems/{item_id} */
 export async function embyFavorite(env: Env, userId: number, itemId: string, add: boolean): Promise<Response> {
+  const now = nowSec();
+  // BoxSet 收藏（如 boxset_剧情）：写到 boxset_favorites（与 rust-em 一致）
+  if (/^boxset_/i.test(itemId)) {
+    if (add) {
+      await env.DB.prepare(
+        "INSERT OR IGNORE INTO boxset_favorites (user_id, boxset_id) VALUES (?1, ?2)",
+      ).bind(userId, itemId).run();
+    } else {
+      await env.DB.prepare("DELETE FROM boxset_favorites WHERE user_id = ?1 AND boxset_id = ?2")
+        .bind(userId, itemId).run();
+    }
+    return new Response(null, { status: 200 });
+  }
+  // 普通条目：user_data.is_favorite
   const id = Number(itemId);
   if (!Number.isFinite(id)) return new Response(null, { status: 404 });
   const exists = await env.DB.prepare("SELECT 1 AS x FROM items WHERE id = ?1").bind(id).first<{ x: number }>();
   if (!exists) return new Response(null, { status: 404 });
-  const now = nowSec();
   await env.DB.prepare(
     `INSERT INTO user_data (user_id, item_id, is_favorite, last_played_date)
      VALUES (?1, ?2, ?3, ?4)
