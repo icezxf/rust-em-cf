@@ -367,9 +367,13 @@ async function scanLibrary(lib, existing) {
         };
       } catch { return null; }
     };
+    const IMG = /(jpg|jpeg|png|webp)$/i;
     const genericPoster = images.find((f) => /^poster\.(jpg|jpeg|png|webp)$/i.test(path.basename(f)))
       || images.find((f) => /^season\s*\d+[-_ ]?poster\.(jpg|jpeg|png|webp)$/i.test(path.basename(f)))
-      || images.find((f) => /[-_]poster\.(jpg|jpeg|png|webp)$/i.test(path.basename(f)));
+      || images.find((f) => /[-_]poster\.(jpg|jpeg|png|webp)$/i.test(path.basename(f)))
+      // 兜底：b站等来源只有 -thumb.jpg，没有 poster
+      || images.find((f) => /[-_]thumb\.(jpg|jpeg|png|webp)$/i.test(path.basename(f)))
+      || images.find((f) => IMG.test(f) && !/fanart|backdrop|clearlogo|logo|banner/i.test(path.basename(f)));
     const genericFanart = images.find((f) => /^(fanart|backdrop)\.(jpg|jpeg|png|webp)$/i.test(path.basename(f)))
       || images.find((f) => /^(fanart|backdrop)[-_].*\.(jpg|jpeg|png|webp)$/i.test(path.basename(f)));
     const defaultPoster = genericPoster ? webPath(genericPoster) : '';
