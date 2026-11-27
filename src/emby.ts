@@ -29,6 +29,24 @@ const PNG = Uint8Array.from([
  * 注意：带 Authorization 头的响应 Cloudflare 默认不缓存（cf.cacheTtl 不生效），
  * 所以这里用 Cache API 显式缓存，第二次起直接从 CF 边缘返回，不再回源 GitHub。
  */
+/** 与 scripts/thumbs.mjs 一致的 thumb key：sha1(repoPath) 前 16 位 */
+async function thumbKeyOf(repoPath: string): Promise<string> {
+  const data = new TextEncoder().encode(repoPath.replace(/^\/+/, ""));
+  const digest = await crypto.subtle.digest("SHA-1", data);
+  return Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 16);
+}
+
+/**
+ * 客户端要小图（maxWidth/maxHeight）时，优先返回预生成的缩略图。
+ * Cloudflare 免费版没有图片缩放，缩略图在 GitHub Actions 里用 sharp 预生成。
+ */
+async function thumbRaw(repoPath: string, env: Env, ctx?: ExecutionContext): Promise<Response | null> {
+  try {
+    const key = await thumbKeyOf(repoPath);
+    return await githubRaw(`thumbs/${key}.jpg`, env, ctx);
+  } catch { return null; }
+}
+
 async function githubRaw(repoPath: string, env: Env, ctx?: ExecutionContext): Promise<Response | null> {
   const token = env.GH_TOKEN;
   const repo = env.MEDIA_REPO || "icezxf/rust-em-cf";
@@ -839,7 +857,7 @@ export async function embyEpisodes(env: Env, seriesId: string, url: URL, userId 
   return json({ Items: all.slice(start, start + limit), TotalRecordCount: all.length });
 }
 
-export async function embyImage(env: Env, rawId: string, type: string, index?: number, ctx?: ExecutionContext): Promise<Response> {
+export async function embyImage(env: Env, rawId: string, type: string, index?: number, ctx?: ExecutionContext, size?: { w: number; h: number }): Promise<Response> {
   // pathname 是 URL 编码的，必须先解码，否则中文名会被二次编码导致 404
   let id = rawId;
   try { id = decodeURIComponent(rawId); } catch { /* 保留原值 */ }
@@ -849,7 +867,9 @@ export async function embyImage(env: Env, rawId: string, type: string, index?: n
   if (/^(genre|tag|boxset|lib)_/.test(id)) {
     const coverId = id.replace(/_cover$/i, "");
     const coverPath = `covers/${coverId}.jpg`;
-    const raw = await githubRaw(coverPath, env, ctx);
+    let raw = null as Response | null;
+    if (size && (size.w > 0 || size.h > 0)) raw = await thumbRaw(coverPath, env, ctx);
+    if (!raw) raw = await githubRaw(coverPath, env, ctx);
     if (raw) {
       return new Response(raw.body, {
         headers: {
@@ -887,8 +907,11 @@ export async function embyImage(env: Env, rawId: string, type: string, index?: n
           });
         }
       } else {
-        // 图片留在 GitHub 仓库，Worker 用 GH_TOKEN 从 raw 代理读取
-        const response = await githubRaw(path, env, ctx);
+        // 图片留在 GitHub 仓库，Worker 用 GH_TOKEN 从 raw 代理读取；
+        // 要小图时先试预生成的缩略图（省流量）
+        let response: Response | null = null;
+        if (size && (size.w > 0 || size.h > 0)) response = await thumbRaw(path, env, ctx);
+        if (!response) response = await githubRaw(path, env, ctx);
         if (response) {
           const type = response.headers.get("Content-Type") || (/\.png$/i.test(path) ? "image/png" : "image/jpeg");
           return new Response(response.body, {
