@@ -2,6 +2,7 @@ export interface Env {
   DB: D1Database;
   ASSETS: Fetcher;
   ADMIN_PASSWORD?: string;
+  REQ_LOG?: string;
   GH_TOKEN?: string;
   MEDIA_REPO?: string;
   MEDIA_BRANCH?: string;
