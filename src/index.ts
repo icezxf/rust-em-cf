@@ -305,6 +305,19 @@ export default {
     const url = new URL(request.url);
     const segments = url.pathname.split("/").filter(Boolean);
 
+    // CORS 预检（浏览器类客户端如网易爆米花 Web 版会先发 OPTIONS，不能进鉴权）
+    if (request.method === "OPTIONS") {
+      return new Response(null, {
+        status: 204,
+        headers: {
+          "Access-Control-Allow-Origin": "*",
+          "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS, HEAD",
+          "Access-Control-Allow-Headers": "*",
+          "Access-Control-Max-Age": "86400",
+        },
+      });
+    }
+
     // 记录 emby 请求到 D1，供排查客户端兼容问题（只留最近 300 条）
     let response: Response;
     const isEmby = segments[0] === "emby" || ["System", "Users", "Items", "Videos", "videos", "Shows", "Sessions", "Library"].includes(segments[0]);
@@ -319,7 +332,12 @@ export default {
     if (isEmby) {
       await logRequest(env, request, response.status).catch(() => {});
     }
-    return response;
+    // 给所有响应加 CORS 头（浏览器类客户端需要）
+    const headers = new Headers(response.headers);
+    headers.set("Access-Control-Allow-Origin", "*");
+    headers.set("Access-Control-Allow-Headers", "*");
+    headers.set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS, HEAD");
+    return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
   },
 };
 
