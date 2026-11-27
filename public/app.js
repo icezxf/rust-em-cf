@@ -69,26 +69,8 @@ async function showApp() {
 
 async function loadConfig() {
   const config = await japi("/api/config");
-  $("alist-state").textContent = config.alistConfigured ? `AList: ${config.alistUrl}` : "AList 未配置";
-  $("alist-url").value = config.alistUrl || "";
-  $("settings-state").textContent = config.alistConfigured
-    ? "已配置，可修改后重新保存"
-    : "请填写 AList 地址和 Token 后保存";
   if (config.user) state.user = config.user;
 }
-
-async function saveSettings() {
-  const body = { alistUrl: $("alist-url").value.trim(), alistToken: $("alist-token").value.trim() };
-  const r = await japi("/api/settings", { method: "POST", body: JSON.stringify(body) });
-  $("settings-state").textContent = r.error
-    ? `保存失败：${r.error}`
-    : `已保存到 D1；GitHub Secrets: ${(r.secrets || []).join(" / ")}`;
-  $("alist-token").value = "";
-  await loadConfig();
-  await loadLibraryAdmin();
-}
-
-/* ---------- 我的账号 ---------- */
 
 async function changeUsername() {
   const name = $("new-username").value.trim();
@@ -324,7 +306,6 @@ function escapeHtml(value) {
 
 $("login-btn").onclick = () => login().catch((e) => { $("login-error").textContent = e.message; });
 $("logout").onclick = logout;
-$("save-settings").onclick = () => saveSettings().catch((e) => { $("settings-state").textContent = e.message; });
 $("change-password").onclick = () => changePassword().catch((e) => { $("account-state").textContent = e.message; });
 $("change-username").onclick = () => changeUsername().catch((e) => { $("account-state").textContent = e.message; });
 $("add-user").onclick = () => addUser().catch((e) => { $("users-state").textContent = e.message; });
