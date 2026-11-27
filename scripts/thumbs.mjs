@@ -28,7 +28,9 @@ export function thumbKey(repoPath) {
 function isPosterLike(name) {
   const n = name.toLowerCase();
   if (!/\.(jpe?g|png|webp)$/.test(n)) return false;
-  if (/fanart|backdrop|thumb|logo|banner|landscape|clearlogo|disc|background/.test(n)) return false;
+  // 注意：不能排除 thumb —— b站/短视频类条目的封面本身就是 *-thumb.jpg，
+  // 单集在没有 poster 时也用 thumb 兜底。
+  if (/fanart|backdrop|logo|banner|landscape|clearlogo|disc|background/.test(n)) return false;
   return /poster|folder|cover|^[^.]*\.(jpe?g|png|webp)$/.test(n) || /poster|folder|cover/.test(n);
 }
 
