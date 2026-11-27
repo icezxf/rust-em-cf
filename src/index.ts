@@ -162,8 +162,15 @@ async function handleEmby(request: Request, env: Env, segments: string[], ctx?: 
     Category: "Library", IsHidden: false, Key: "RefreshLibrary",
   }]);
   if (path.startsWith("/Users/") && path.endsWith("/Views")) {
-    const id = segments[1];
-    return embyViews(env, id, user.is_admin === 1);
+    // 与 rust-em effective_user 一致：管理员可查他人，但权限按【目标用户】算，
+    // 不能用请求者的管理员身份（否则普通用户会看到全部媒体库）。
+    const target = Number(segments[1]) || 0;
+    if (target !== user.id && user.is_admin !== 1) return json({ error: "forbidden" }, 403);
+    const t = target && target !== user.id
+      ? await env.DB.prepare("SELECT id, is_admin FROM users WHERE id = ?1").bind(target).first<{ id: number; is_admin: number }>()
+      : { id: user.id, is_admin: user.is_admin };
+    if (!t) return json({ error: "not found" }, 404);
+    return embyViews(env, String(t.id), t.is_admin === 1);
   }
   if (path.startsWith("/Users/") && path.endsWith("/Items/Latest")) {
     return embyLatest(env, new URL(request.url), user);
