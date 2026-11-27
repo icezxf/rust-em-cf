@@ -333,13 +333,11 @@ async function collectDirs(remoteDir, localDir, out = [], depth = 0) {
         const ls = fs.statSync(localFile).size, rs = Number(e.size) || 0;
         if (ls > 0 && (rs === 0 || ls === rs)) { sourceMtime[relPath(localFile)] = mtime; skipped++; continue; }
       }
-      const isImg = /\.(jpg|jpeg|png|webp|gif)$/i.test(e.name);
-      const thumb = isImg && e.thumb ? e.thumb : '';
       const source = realDir ? `${realDir}/${e.name}` : '';
-      if (!thumb && !source) continue;          // 无来源则静默跳过（避免刷屏）
+      if (!source) continue;
+      // 一律从真实目录取原图：虚拟库的 thumb 是压缩缩略图，画质明显差
       jobs2.push({ label: e.name, run: async () => {
-        if (thumb) await downloadDirect(thumb, localFile);
-        else await downloadViaFsGet(source, localFile);
+        await downloadViaFsGet(source, localFile);
         sourceMtime[relPath(localFile)] = mtime;
       }});
     }
