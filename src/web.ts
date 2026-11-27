@@ -181,7 +181,10 @@ export async function webTrigger(request: Request, env: Env): Promise<Response> 
           "User-Agent": "rust-em-cf",
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ ref: "main", inputs: wf === "scan.yml" ? { full: body.full ? "true" : "false" } : {} }),
+        body: JSON.stringify({
+          ref: "main",
+          inputs: { full: body.full ? "true" : "false" },
+        }),
       });
       results.push({ workflow: wf, status: r.status });
     } catch (e) {
