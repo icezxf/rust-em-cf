@@ -57,9 +57,9 @@ import {
 
 function systemInfo(): Response {
   return json({
-    ServerName: "rust-em-cf",
+    ServerName: "Rust-Em",
     Version: "4.8.0.0",
-    Id: "rust-em-cf-server",
+    Id: "rust-em-server",
     OperatingSystem: "Cloudflare Workers",
     OperatingSystemDisplayName: "Cloudflare Workers",
     HasPendingRestart: false,
@@ -72,9 +72,9 @@ function systemInfo(): Response {
 
 function publicInfo(): Response {
   return json({
-    ServerName: "rust-em-cf",
+    ServerName: "Rust-Em",
     Version: "4.8.0.0",
-    Id: "rust-em-cf-server",
+    Id: "rust-em-server",
     OperatingSystem: "Cloudflare Workers",
     StartupWizardCompleted: true,
   });
@@ -122,7 +122,7 @@ async function handleEmby(request: Request, env: Env, segments: string[], ctx?: 
       MetadataNetworkPath: "",
       PreferredMetadataLanguage: "zh-CN",
       PreferredMetadataCountryCode: "CN",
-      ServerName: "rust-em-cf",
+      ServerName: "Rust-Em",
       SortRemoveWords: [],
       IsStartupWizardCompleted: true,
       DisplaySpecialsWithinSeasons: true,
@@ -330,13 +330,19 @@ export default {
       throw e;
     }
     if (isEmby) {
-      await logRequest(env, request, response.status).catch(() => {});
+      // 用 waitUntil 保证响应返回后日志仍能写入；不要 await 阻塞响应
     }
     // 给所有响应加 CORS 头（浏览器类客户端需要）
     const headers = new Headers(response.headers);
     headers.set("Access-Control-Allow-Origin", "*");
     headers.set("Access-Control-Allow-Headers", "*");
     headers.set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS, HEAD");
+    headers.set("X-Worker-Version", "logfix-20261127");
+    if (isEmby) {
+      // 诊断：同步写一次并把结果放头里（临时）
+      const diag = await logRequest(env, request, response.status);
+      headers.set("X-Log-Diag", diag);
+    }
     return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
   },
 };
@@ -351,20 +357,21 @@ async function dispatch(request: Request, env: Env, segments: string[], ctx?: Ex
     return env.ASSETS.fetch(request);
 }
 
-async function logRequest(env: Env, request: Request, status: number): Promise<void> {
+async function logRequest(env: Env, request: Request, status: number): Promise<string> {
   const url = new URL(request.url);
   // 用与鉴权完全相同的提取逻辑，才能看到客户端（如爆米花）用的认证方式
   const rawToken = tokenFromRequest(request) || "";
   const authHeader = request.headers.get("Authorization") || "";
   const token = (rawToken || (authHeader ? "AUTH:" + authHeader.slice(0, 16) : "")).slice(0, 20);
-  await env.DB.prepare(
-    "INSERT INTO req_log (ts, method, path, query, status, token) VALUES (?1,?2,?3,?4,?5,?6)"
-  ).bind(
-    Math.floor(Date.now() / 1000), request.method, url.pathname,
-    url.search.slice(0, 300), status, token,
-  ).run();
-  // 简单清理：超过 300 条删旧的（低频，出错忽略）
-  await env.DB.prepare(
-    "DELETE FROM req_log WHERE id NOT IN (SELECT id FROM req_log ORDER BY id DESC LIMIT 300)"
-  ).run().catch(() => {});
+  try {
+    await env.DB.prepare(
+      "INSERT INTO req_log (ts, method, path, query, status, token) VALUES (?1,?2,?3,?4,?5,?6)"
+    ).bind(
+      Math.floor(Date.now() / 1000), request.method, url.pathname,
+      url.search.slice(0, 300), status, token,
+    ).run();
+    return "ok";
+  } catch (e) {
+    return "ERR:" + (e instanceof Error ? e.message : String(e));
+  }
 }
