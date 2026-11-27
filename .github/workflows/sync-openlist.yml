@@ -38,16 +38,11 @@ jobs:
             echo "分片清单: $JSON"
           fi
 
-  # ② 每个分片独立 job 并行同步（互不影响，各自有完整时间预算）
+  # ② 单 job 串行跑所有分片（并行会抢 push，改串行）
   sync:
     needs: prepare
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false          # 某个分片失败不影响其他
-      max-parallel: 4           # 同时最多 4 个，避免被网盘限流
-      matrix:
-        shard: ${{ fromJson(needs.prepare.outputs.shards) }}
+    timeout-minutes: 120
     permissions:
       contents: write
     steps:
@@ -55,7 +50,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Sync ${{ matrix.shard }}
+      - name: Sync all shards
         env:
           OPENLIST_URL: ${{ secrets.OPENLIST_URL }}
           OPENLIST_TOKEN: ${{ secrets.OPENLIST_TOKEN }}
@@ -65,8 +60,18 @@ jobs:
         run: |
           EXTRA=""
           if [ "${{ github.event.inputs.full }}" = "true" ]; then EXTRA="--full"; fi
-          node scripts/sync-openlist.mjs --shard "${{ matrix.shard }}" $EXTRA
-      - name: Retry pending (5min loop, up to 3 rounds)
+          echo '${{ needs.prepare.outputs.shards }}' | node -e '
+            let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{
+              try{ JSON.parse(s).forEach(x=>console.log(x)); }catch{ }
+            })' > /tmp/shards.txt
+          echo "分片清单:"; cat /tmp/shards.txt
+          while IFS= read -r sh; do
+            [ -z "$sh" ] && continue
+            echo "======== 分片: $sh ========"
+            node scripts/sync-openlist.mjs --shard "$sh" $EXTRA || echo "  分片 [$sh] 出错，继续"
+          done < /tmp/shards.txt
+
+      - name: Retry pending (5min loop, up to 4 rounds)
         env:
           OPENLIST_URL: ${{ secrets.OPENLIST_URL }}
           OPENLIST_TOKEN: ${{ secrets.OPENLIST_TOKEN }}
@@ -74,36 +79,30 @@ jobs:
           OPENLIST_USER: ${{ secrets.OPENLIST_USER }}
           OPENLIST_PASSWORD: ${{ secrets.OPENLIST_PASSWORD }}
         run: |
-          for r in 1 2 3; do
-            echo "==== 重试轮次 $r ===="
+          for r in 1 2 3 4; do
+            echo "==== pending 重试轮次 $r ===="
             if node scripts/sync-openlist.mjs --retry-pending; then
               echo "全部同步完成"
               break
             fi
-            echo "仍有 pending，等待 5 分钟后重试"
+            echo "仍有 pending，等待 5 分钟"
             sleep 300
           done
 
-      - name: Commit and push this shard
+      - name: Commit and push
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add strm/
-          if git diff --cached --quiet; then
-            echo "本分片无变化"
-            exit 0
-          fi
-          git commit -m "chore(sync): ${{ matrix.shard }}"
-          # 并行 job 会互相抢 push，失败就 rebase 后重试
+          if git diff --cached --quiet; then echo "无变化"; exit 0; fi
+          git commit -m "chore: sync strm from openlist"
           for i in 1 2 3 4 5; do
             if git push; then echo "push 成功"; exit 0; fi
-            echo "push 重试 $i"
-            git fetch origin main || true
-            git rebase origin/main || { git rebase --abort || true; sleep 3; continue; }
+            echo "push 重试 $i"; git fetch origin main || true
+            git rebase --autostash origin/main || { git rebase --abort || true; }
             sleep 3
           done
-          echo "push 最终失败"
-          exit 1
+          echo "push 失败"; exit 1
 
   # ③ 所有分片完成后触发扫描
   notify:
