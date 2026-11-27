@@ -1,0 +1,287 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<movie>
+  <title>家弑服务</title>
+  <originaltitle>家弑服务 #(jsfw)</originaltitle>
+  <sorttitle>jsfw #(家弑服务)</sorttitle>
+  <ratings>
+    <rating name="douban" max="10">
+      <value>7.1</value>
+    </rating>
+  </ratings>
+  <userrating>7.1</userrating>
+  <outline><![CDATA[　　生活困顿的米莉，得到了一份在富豪夫妇妮娜和安德鲁家中做家政的工作。但这份看似理想的工作，很快便变得危机四伏。米莉发现，这个富足家庭光鲜亮丽的外表之下，隐藏着远比她想象中更为危险的秘密。她置身于一个充满阴谋与恐惧的环境中，而这个家庭的悲剧命运也随着交织着秘密、丑闻与权力游戏的风暴在逐渐展开。]]></outline>
+  <plot><![CDATA[　　生活困顿的米莉，得到了一份在富豪夫妇妮娜和安德鲁家中做家政的工作。但这份看似理想的工作，很快便变得危机四伏。米莉发现，这个富足家庭光鲜亮丽的外表之下，隐藏着远比她想象中更为危险的秘密。她置身于一个充满阴谋与恐惧的环境中，而这个家庭的悲剧命运也随着交织着秘密、丑闻与权力游戏的风暴在逐渐展开。]]></plot>
+  <thumb aspect="poster">https://image.tmdb.org/t/p/original/sm5WjHemivXAIphAAEzZ5yCBdNt.jpg</thumb>
+  <thumb aspect="backdrop">https://image.tmdb.org/t/p/original/zTnAnYIn0Iv3cn0ZHlzLhou3ybm.jpg</thumb>
+  <fanart>
+    <thumb aspect="fanart">https://image.tmdb.org/t/p/original/zTnAnYIn0Iv3cn0ZHlzLhou3ybm.jpg</thumb>
+  </fanart>
+  <id>tt27543632</id>
+  <tmdbid>1368166</tmdbid>
+  <imdbid>tt27543632</imdbid>
+  <uniqueid type="imdb" default="true">tt27543632</uniqueid>
+  <uniqueid type="tmdb">1368166</uniqueid>
+  <genre>悬疑</genre>
+  <genre>惊悚</genre>
+  <set></set>
+  <director tmdbid="116805">保罗·费格</director>
+  <premiered>2025-12-18</premiered>
+  <year>2025</year>
+  <fileinfo>
+    <streamdetails></streamdetails>
+  </fileinfo>
+  <actor>
+    <name>西德尼·斯维尼</name>
+    <role>Millie Calloway</role>
+    <thumb>https://image.tmdb.org/t/p/original/qYiaSl0Eb7G3VaxOg8PxExCFwon.jpg</thumb>
+    <tmdbid>115440</tmdbid>
+    <profile>https://www.themoviedb.org/person/115440</profile>
+  </actor>
+  <actor>
+    <name>阿曼达·塞弗里德</name>
+    <role>Nina Winchester</role>
+    <order>1</order>
+    <thumb>https://image.tmdb.org/t/p/original/gtBUIpZ3dvLpOMIVORxE6sHSyZj.jpg</thumb>
+    <tmdbid>71070</tmdbid>
+    <profile>https://www.themoviedb.org/person/71070</profile>
+  </actor>
+  <actor>
+    <name>布兰登·斯克莱纳</name>
+    <role>Andrew Winchester</role>
+    <order>2</order>
+    <thumb>https://image.tmdb.org/t/p/original/juLH1EhkY1Xx9Zai2H4icvfn4pD.jpg</thumb>
+    <tmdbid>1855143</tmdbid>
+    <profile>https://www.themoviedb.org/person/1855143</profile>
+  </actor>
+  <actor>
+    <name>米凯莱·莫罗尼</name>
+    <role>Enzo</role>
+    <order>3</order>
+    <thumb>https://image.tmdb.org/t/p/original/saKjzGAuw8Fiutlv9LweLjAti0Z.jpg</thumb>
+    <tmdbid>2349355</tmdbid>
+    <profile>https://www.themoviedb.org/person/2349355</profile>
+  </actor>
+  <actor>
+    <name>印第安娜·艾尔</name>
+    <role>Cece Winchester</role>
+    <order>4</order>
+    <thumb>https://image.tmdb.org/t/p/original/d9Bk6BWiPmWIx1Ssx36GqReFjQJ.jpg</thumb>
+    <tmdbid>4342318</tmdbid>
+    <profile>https://www.themoviedb.org/person/4342318</profile>
+  </actor>
+  <actor>
+    <name>萨拉·库珀</name>
+    <role>Pam</role>
+    <order>5</order>
+    <thumb>https://image.tmdb.org/t/p/original/85Ys0z9F6LCi0ZloiW2X6WHbZ1i.jpg</thumb>
+    <tmdbid>2035942</tmdbid>
+    <profile>https://www.themoviedb.org/person/2035942</profile>
+  </actor>
+  <actor>
+    <name>伊丽莎白·帕金斯</name>
+    <role>Mrs. Winchester</role>
+    <order>6</order>
+    <thumb>https://image.tmdb.org/t/p/original/t9Cfx8R8hxB1Od46s9CXJMwwNTA.jpg</thumb>
+    <tmdbid>20</tmdbid>
+    <profile>https://www.themoviedb.org/person/20</profile>
+  </actor>
+  <actor>
+    <name>Amanda Joy Erickson</name>
+    <role>Suzanne</role>
+    <order>7</order>
+    <thumb>https://image.tmdb.org/t/p/original/3BieG0s7lddZr8wsNF6Rwfrz9Tm.jpg</thumb>
+    <tmdbid>1517553</tmdbid>
+    <profile>https://www.themoviedb.org/person/1517553</profile>
+  </actor>
+  <actor>
+    <name>梅根·弗格森</name>
+    <role>Jilliane</role>
+    <order>8</order>
+    <thumb>https://image.tmdb.org/t/p/original/eBhtfrvBa9RyQgf52sf1E3jx524.jpg</thumb>
+    <tmdbid>1306314</tmdbid>
+    <profile>https://www.themoviedb.org/person/1306314</profile>
+  </actor>
+  <actor>
+    <name>艾伦·塔玛基</name>
+    <role>Patrice</role>
+    <order>9</order>
+    <thumb>https://image.tmdb.org/t/p/original/kQGqxMmGdpGTvBJEy3gWvMf1fKO.jpg</thumb>
+    <tmdbid>2013576</tmdbid>
+    <profile>https://www.themoviedb.org/person/2013576</profile>
+  </actor>
+  <actor>
+    <name>Peter Colandro</name>
+    <role>Cashier</role>
+    <order>10</order>
+    <tmdbid>5941947</tmdbid>
+    <profile>https://www.themoviedb.org/person/5941947</profile>
+  </actor>
+  <actor>
+    <name>Don DiPetta</name>
+    <role>Officer Jenkins</role>
+    <order>11</order>
+    <thumb>https://image.tmdb.org/t/p/original/e3sv7LBTdAfJqbulhf0GdsqlpnI.jpg</thumb>
+    <tmdbid>1537755</tmdbid>
+    <profile>https://www.themoviedb.org/person/1537755</profile>
+  </actor>
+  <actor>
+    <name>Lamar Baucom-Slaughter</name>
+    <role>Officer Stanley</role>
+    <order>12</order>
+    <thumb>https://image.tmdb.org/t/p/original/kwbAQml0S9sp2BUFQCMdIKHOVLr.jpg</thumb>
+    <tmdbid>4529578</tmdbid>
+    <profile>https://www.themoviedb.org/person/4529578</profile>
+  </actor>
+  <actor>
+    <name>Kathy Costa McKeown</name>
+    <role>Ballet Instructor</role>
+    <order>13</order>
+    <tmdbid>5941950</tmdbid>
+    <profile>https://www.themoviedb.org/person/5941950</profile>
+  </actor>
+  <actor>
+    <name>Alaina Surgener</name>
+    <role>Amanda</role>
+    <order>14</order>
+    <thumb>https://image.tmdb.org/t/p/original/aNBcrN9GlK51ZajUbnaIKJcbW4L.jpg</thumb>
+    <tmdbid>3963321</tmdbid>
+    <profile>https://www.themoviedb.org/person/3963321</profile>
+  </actor>
+  <actor>
+    <name>Cailen Fu</name>
+    <role>Hotel Desk Clerk</role>
+    <order>15</order>
+    <thumb>https://image.tmdb.org/t/p/original/8FmxuhG1bKqkUuk76lMcOFTCk4v.jpg</thumb>
+    <tmdbid>4009305</tmdbid>
+    <profile>https://www.themoviedb.org/person/4009305</profile>
+  </actor>
+  <actor>
+    <name>Alexandra Seal</name>
+    <role>Officer Jessica Connors</role>
+    <order>16</order>
+    <thumb>https://image.tmdb.org/t/p/original/A7xTxAMsWxZX1SnTJPkPsTqnkpG.jpg</thumb>
+    <tmdbid>2605259</tmdbid>
+    <profile>https://www.themoviedb.org/person/2605259</profile>
+  </actor>
+  <actor>
+    <name>Brian D. Cohen</name>
+    <role>Detective Smythe</role>
+    <order>17</order>
+    <thumb>https://image.tmdb.org/t/p/original/y4bxKR30HkFog8Ud9nbcJmzWgsH.jpg</thumb>
+    <tmdbid>3501692</tmdbid>
+    <profile>https://www.themoviedb.org/person/3501692</profile>
+  </actor>
+  <actor>
+    <name>阿拉贝拉·奥利维娅·克拉克</name>
+    <role>Young Nina (8yrs)</role>
+    <order>18</order>
+    <thumb>https://image.tmdb.org/t/p/original/bwTovaznMIXo9Je01soHBCzmFxn.jpg</thumb>
+    <tmdbid>3484286</tmdbid>
+    <profile>https://www.themoviedb.org/person/3484286</profile>
+  </actor>
+  <actor>
+    <name>Ken Barnett</name>
+    <role>Professor</role>
+    <order>19</order>
+    <thumb>https://image.tmdb.org/t/p/original/5BnzSRuLUoJZvypGygnQvBIObgm.jpg</thumb>
+    <tmdbid>210134</tmdbid>
+    <profile>https://www.themoviedb.org/person/210134</profile>
+  </actor>
+  <actor>
+    <name>Matt Walton</name>
+    <role>Lynch</role>
+    <order>20</order>
+    <thumb>https://image.tmdb.org/t/p/original/dIj4KRvazw7HyJIb1tulJUdYx9k.jpg</thumb>
+    <tmdbid>144211</tmdbid>
+    <profile>https://www.themoviedb.org/person/144211</profile>
+  </actor>
+  <actor>
+    <name>Maury Ginsberg</name>
+    <role>Therapist</role>
+    <order>21</order>
+    <thumb>https://image.tmdb.org/t/p/original/mm1j00SK9DYl8yTP40lzMEQw9DA.jpg</thumb>
+    <tmdbid>79987</tmdbid>
+    <profile>https://www.themoviedb.org/person/79987</profile>
+  </actor>
+  <actor>
+    <name>Piper Rae Patterson</name>
+    <role>Pretty Nurse</role>
+    <order>22</order>
+    <thumb>https://image.tmdb.org/t/p/original/1jkf3PzaLV84L6Hn7Bko5FOEVOw.jpg</thumb>
+    <tmdbid>1388401</tmdbid>
+    <profile>https://www.themoviedb.org/person/1388401</profile>
+  </actor>
+  <actor>
+    <name>Sophia Bunnell</name>
+    <role>Kelsey</role>
+    <order>23</order>
+    <thumb>https://image.tmdb.org/t/p/original/eErnFFyKSoGCWJ4f2pfYeBfFVlz.jpg</thumb>
+    <tmdbid>5408742</tmdbid>
+    <profile>https://www.themoviedb.org/person/5408742</profile>
+  </actor>
+  <actor>
+    <name>Jeffrey Bean</name>
+    <role>Andrew&#39;s Reverend</role>
+    <order>24</order>
+    <thumb>https://image.tmdb.org/t/p/original/cwAZ075FqUw0Z8xK5A78pD8E1hH.jpg</thumb>
+    <tmdbid>2585809</tmdbid>
+    <profile>https://www.themoviedb.org/person/2585809</profile>
+  </actor>
+  <actor>
+    <name>Ellen Adair</name>
+    <role>Lisa</role>
+    <order>25</order>
+    <thumb>https://image.tmdb.org/t/p/original/htfFHUP0x6pzzayrsXgKCGH1Gak.jpg</thumb>
+    <tmdbid>1961258</tmdbid>
+    <profile>https://www.themoviedb.org/person/1961258</profile>
+  </actor>
+  <actor>
+    <name>Bryce Biederman</name>
+    <role>Male Student</role>
+    <order>26</order>
+    <thumb>https://image.tmdb.org/t/p/original/vQQQj4GYB8u18LpdyZkvLRKqbkx.jpg</thumb>
+    <tmdbid>1365984</tmdbid>
+    <profile>https://www.themoviedb.org/person/1365984</profile>
+  </actor>
+  <actor>
+    <name>Brian Smyj</name>
+    <role>Charlie</role>
+    <order>27</order>
+    <thumb>https://image.tmdb.org/t/p/original/zpVyJRhBQQZ3bc2COTOtv5iUmv6.jpg</thumb>
+    <tmdbid>1434599</tmdbid>
+    <profile>https://www.themoviedb.org/person/1434599</profile>
+  </actor>
+  <actor>
+    <name>Jen Egan</name>
+    <role>Prison Guard</role>
+    <order>28</order>
+    <tmdbid>2070592</tmdbid>
+    <profile>https://www.themoviedb.org/person/2070592</profile>
+  </actor>
+  <actor>
+    <name>Emely Cartagena</name>
+    <role>Prisoner</role>
+    <order>29</order>
+    <thumb>https://image.tmdb.org/t/p/original/m9dmOFQgVowBvCI9qSNyIw7u0jj.jpg</thumb>
+    <tmdbid>2902440</tmdbid>
+    <profile>https://www.themoviedb.org/person/2902440</profile>
+  </actor>
+  <actor>
+    <name>Hannah Scott</name>
+    <role>Prisoner</role>
+    <order>30</order>
+    <thumb>https://image.tmdb.org/t/p/original/j46iWEDyMzR9kMYIfhUkeGNyGWR.jpg</thumb>
+    <tmdbid>2491932</tmdbid>
+    <profile>https://www.themoviedb.org/person/2491932</profile>
+  </actor>
+  <actor>
+    <name>Hannah Cruz</name>
+    <role>Lexi</role>
+    <order>31</order>
+    <thumb>https://image.tmdb.org/t/p/original/3VeOQ8P6M8hDnPn8xIE77QxmlPN.jpg</thumb>
+    <tmdbid>4762336</tmdbid>
+    <profile>https://www.themoviedb.org/person/4762336</profile>
+  </actor>
+  <resume></resume>
+  <dateadded>2026-11-13</dateadded>
+</movie>
