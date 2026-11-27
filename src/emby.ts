@@ -148,7 +148,11 @@ function itemDto(row: ItemRow, ud?: UserDataMap): Record<string, unknown> {
     : `lib_${libraryId}`;
 
   // 该库无 series 名称列，SeriesName 留给客户端靠 SeriesId 关联
-  const hasPoster = Boolean(row.poster);
+  // 与 rust-em 一致：没有 poster 时，单集用 thumb 兜底
+  const isEp = row.type === "Episode";
+  const finalPoster = row.poster || (isEp ? (row.thumb_path || "") : "");
+  const hasPoster = Boolean(finalPoster);
+  const posterTag = hasPoster ? `tag_${row.id}_${shortHash(finalPoster)}` : "";
   const hasFanart = Boolean(row.fanart);
   const genresArr = row.genres ? row.genres.split(" / ").filter(Boolean) : [];
   const tagsArr = row.tags ? row.tags.split(" / ").filter(Boolean) : [];
@@ -229,13 +233,13 @@ function itemDto(row: ItemRow, ud?: UserDataMap): Record<string, unknown> {
     ExternalUrls: [],
     ImageTags: (() => {
       const tags: Record<string, string> = {};
-      if (hasPoster) tags.Primary = `tag_${row.id}`;
+      if (hasPoster) tags.Primary = posterTag;
       if (row.logo_path) tags.Logo = `logo_${row.id}`;
       if (row.thumb_path) tags.Thumb = `thumb_${row.id}`;
       if (row.banner_path) tags.Banner = `banner_${row.id}`;
       return tags;
     })(),
-    BackdropImageTags: hasFanart ? [`backdrop_${row.id}`] : [],
+    BackdropImageTags: hasFanart ? [`backdrop_${row.id}_${shortHash(row.fanart || "")}`] : [],
     RemoteTrailers: [],
     SupportsRemoteControl: true,
     RecursiveItemCount: 0,
@@ -267,6 +271,17 @@ function itemDto(row: ItemRow, ud?: UserDataMap): Record<string, unknown> {
     PlayedPercentage: ticks > 0 ? Math.round(((ud?.positionTicks ?? 0) / ticks) * 1000) / 10 : 0,
     UnplayedItemCount: (ud?.playCount ?? 0) > 0 ? 0 : 1,
   };
+}
+
+/** 稳定短 hash（用于 ImageTag，海报变了 tag 就变，客户端才会刷新缓存） */
+function shortHash(input: string): string {
+  let h1 = 0x811c9dc5, h2 = 0x01000193;
+  for (let i = 0; i < input.length; i++) {
+    const c = input.charCodeAt(i);
+    h1 = (h1 ^ c) * 0x01000193 >>> 0;
+    h2 = (h2 + c) * 0x811c9dc5 >>> 0;
+  }
+  return (h1.toString(16).padStart(8, "0") + h2.toString(16).padStart(8, "0")).slice(0, 8);
 }
 
 function viewDto(library: LibraryRow, childCount = 0, hasLibCover = false): Record<string, unknown> {
@@ -1344,11 +1359,12 @@ export async function searchHints(env: Env, url: URL): Promise<Response> {
   const hints = rows.results.map((r) => {
     const type = itemType(r.type);
     const hasPoster = Boolean(r.poster);
+    const tag = hasPoster ? `tag_${r.id}_${shortHash(r.poster || "")}` : "";
     return {
       ItemId: String(r.id), Id: String(r.id), Name: r.title, Type: type,
       ProductionYear: Number(r.year) || 0,
-      ImageTags: hasPoster ? { Primary: `tag_${r.id}` } : {},
-      PrimaryImageTag: hasPoster ? `tag_${r.id}` : "",
+      ImageTags: hasPoster ? { Primary: tag } : {},
+      PrimaryImageTag: hasPoster ? tag : "",
       MatchedTerm: term,
     };
   });
@@ -1395,7 +1411,7 @@ export async function embyPerson(env: Env, rawId: string): Promise<Response> {
     HomePageUrl: row.home_page_url || null,
     Taglines: row.taglines ? [row.taglines] : [],
     ProductionYear: Number(row.production_year) || 0,
-    ImageTags: hasThumb ? { Primary: `tag_${pid}` } : {},
+    ImageTags: hasThumb ? { Primary: `tag_${pid}_${shortHash(String(pid))}` } : {},
     BackdropImageTags: [],
     ProviderIds: row.tmdb_id ? { Tmdb: String(row.tmdb_id) } : {},
     UserData: { Played: false, PlayCount: 0, IsFavorite: false, PlaybackPositionTicks: 0 },
