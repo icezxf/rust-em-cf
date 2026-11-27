@@ -829,13 +829,8 @@ function containerFromUrl(url?: string | null): string {
 function normalizeStreams(raw: string | null | undefined, estBitrate: number): Record<string, unknown>[] {
   let arr: any[] = [];
   try { const p = raw ? JSON.parse(raw) : []; if (Array.isArray(p)) arr = p; } catch { /* ignore */ }
-  if (!arr.length) {
-    return [{
-      Index: 0, Type: "Video", Codec: "h264", IsDefault: true, IsForced: false, IsExternal: false,
-      IsTextSubtitleStream: false, SupportsExternalStream: false, Protocol: "File",
-      Width: 0, Height: 0, BitRate: estBitrate, DisplayTitle: "1080p H264",
-    }];
-  }
+  // 没有 mediainfo 就返回空数组，不伪造编码/分辨率（否则客户端会显示不存在的 "1080p H264"）
+  if (!arr.length) return [];
   return arr.map((s, i) => {
     const o: Record<string, unknown> = { ...s };
     if (typeof o.Index !== "number") o.Index = i;
