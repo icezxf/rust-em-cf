@@ -53,3 +53,46 @@ video { width: 100%; border-radius: 10px; background: #000; }
 .library-row .meta strong { display: block; font-size: 14px; }
 .library-row .meta span { display: block; color: #6b7280; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .library-row button { padding: 6px 10px; font-size: 12px; }
+
+/* ---------- 布局：侧边栏 + 卡片 ---------- */
+.layout { display: flex; min-height: 100vh; }
+.sidebar {
+  width: 190px; flex: 0 0 190px; background: #14171d;
+  border-right: 1px solid #23262e; display: flex; flex-direction: column;
+  padding: 16px 0; position: sticky; top: 0; height: 100vh;
+}
+.sidebar .brand {
+  font-weight: 700; font-size: 15px; padding: 0 18px 16px; color: #e6e8ee;
+}
+.sidebar nav { display: flex; flex-direction: column; gap: 2px; padding: 0 8px; }
+.nav-item {
+  text-align: left; background: none; border: 0; color: #8b93a7;
+  padding: 10px 12px; border-radius: 8px; cursor: pointer; font-size: 14px;
+}
+.nav-item:hover { background: #1c2029; color: #e6e8ee; }
+.nav-item.active { background: #1e2530; color: #6aa9ff; font-weight: 600; }
+.sidebar-foot { margin-top: auto; padding: 12px 16px 0; display: flex; flex-direction: column; gap: 8px; }
+.content { flex: 1; padding: 22px 26px; max-width: 880px; }
+.panel { display: none; }
+.panel.visible { display: block; }
+.card {
+  background: #16191f; border: 1px solid #23262e; border-radius: 14px;
+  padding: 16px 18px; margin-bottom: 16px;
+}
+.card h3 { margin: 0 0 6px; font-size: 15px; color: #e6e8ee; }
+.btn-row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+.btn-row button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 16px; }
+.btn-row .sub { font-size: 11px; opacity: .65; font-weight: 400; }
+.field { margin-bottom: 10px; }
+.field label { display: block; font-size: 12px; color: #8b93a7; margin-bottom: 4px; }
+.inline { display: flex; gap: 8px; }
+.inline input { flex: 1; }
+button.small { padding: 6px 10px; font-size: 12px; }
+@media (max-width: 700px) {
+  .layout { flex-direction: column; }
+  .sidebar { width: auto; flex: none; height: auto; position: static; flex-direction: row;
+    overflow-x: auto; padding: 10px; border-right: 0; border-bottom: 1px solid #23262e; }
+  .sidebar .brand, .sidebar-foot { display: none; }
+  .sidebar nav { flex-direction: row; }
+  .content { padding: 14px; max-width: none; }
+}
