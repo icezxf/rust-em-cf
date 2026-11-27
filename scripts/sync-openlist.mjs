@@ -9,7 +9,7 @@
  *  - 目录下所有文件都同步，不管后缀；超过 20MB 跳过（视频本体留在网盘）
  *  - 风控（借鉴 QMS）：串行/有界并发列目录、下载并发池、429/5xx 指数退避、401 重登、固定 UA
  *
- * 环境变量: OPENLIST_URL, OPENLIST_TOKEN（GitHub Secrets）
+ * 凭据: config/openlist.yml（私有仓库，用户名密码）；环境变量可覆盖
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -39,10 +39,28 @@ const MAX_DEPTH = 10;         // b站视频: /strm/移动/整理完成/b站/我�
 const MAX_DIRS = 3000;        // 单次同步最多遍历的目录数（含 115 全量）
 const MAX_CONSEC_FAIL = 10;   // 连续失败这么多次就中止，避免无意义重试拖时间
 
-const BASE = (process.env.OPENLIST_URL || '').replace(/\/+$/, '');
+// 凭据优先级：config/openlist.yml（私有仓库）> 环境变量 > 预置 token
+// 用用户名密码登录，每次同步自动换 token，避免 token 48 小时过期
+const CFG = (() => {
+  try {
+    const t = fs.readFileSync(path.join(ROOT, 'config/openlist.yml'), 'utf8');
+    const get = (k) => {
+      const m = t.match(new RegExp(`^\\s*${k}\\s*:\\s*(.+)$`, 'm'));
+      return m ? m[1].trim().replace(/^['"]|['"]$/g, '') : '';
+    };
+    return { url: get('url'), username: get('username'), password: get('password') };
+  } catch { return { url: '', username: '', password: '' }; }
+})();
+
+const BASE = (CFG.url || process.env.OPENLIST_URL || '').replace(/\/+$/, '');
 let TOKEN = process.env.OPENLIST_TOKEN || '';
-const USER = process.env.OPENLIST_USER, PASS = process.env.OPENLIST_PASSWORD;
-if (!BASE || (!TOKEN && !(USER && PASS))) { console.error('缺少 OPENLIST_URL 或凭据'); process.exit(1); }
+const USER = CFG.username || process.env.OPENLIST_USER || '';
+const PASS = CFG.password || process.env.OPENLIST_PASSWORD || '';
+if (!BASE || (!TOKEN && !(USER && PASS))) {
+  console.error('缺少 OPENLIST_URL 或凭据（config/openlist.yml 或环境变量）');
+  process.exit(1);
+}
+console.log(`凭据来源: ${CFG.username ? 'config/openlist.yml (用户名密码)' : (TOKEN ? '环境变量 TOKEN' : '环境变量用户名密码')}`);
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let apiCalls = 0, downloads = 0, skipped = 0, failed = 0;
