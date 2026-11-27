@@ -342,10 +342,15 @@ async function collectDirs(remoteDir, localDir, out = [], depth = 0) {
   // 虚拟 strm 库的目录列表是完整的（含 nfo/mediainfo.json/jpg），
   // 但 nfo 等不能用虚拟路径 fs/get，必须换成 strm 解析出的真实目录再取。
   const jobs2 = [];
+  const stat = { noReal: 0, noSource: 0, skippedSize: 0, queued: 0, dirsNoReal: [] };
   for (const d of dirs) {
     if (badDirs.has(d.remoteDir)) continue;
     const realDir = realDirOf.get(d.remoteDir) || '';
     const hasStrm = d.entries.some((e) => /\.strm$/i.test(e.name));
+    if (hasStrm && !realDir) {
+      stat.dirsNoReal.push(d.remoteDir);
+      stat.noReal += d.entries.filter((e) => !e.is_dir && !/\.strm$/i.test(e.name)).length;
+    }
     for (const e of d.entries) {
       if (e.is_dir || /\.strm$/i.test(e.name)) continue;
       if (Number(e.size) > MAX_FILE_SIZE) continue;
@@ -353,11 +358,12 @@ async function collectDirs(remoteDir, localDir, out = [], depth = 0) {
       const mtime = e.modified ? Math.floor(Date.parse(e.modified) / 1000) || 0 : 0;
       if (!FULL && fs.existsSync(localFile)) {
         const ls = fs.statSync(localFile).size, rs = Number(e.size) || 0;
-        if (ls > 0 && (rs === 0 || ls === rs)) { sourceMtime[relPath(localFile)] = mtime; skipped++; continue; }
+        if (ls > 0 && (rs === 0 || ls === rs)) { sourceMtime[relPath(localFile)] = mtime; skipped++; stat.skippedSize++; continue; }
       }
       const source = realDir ? `${realDir}/${e.name}` : '';
-      if (!source) continue;
+      if (!source) { stat.noSource++; continue; }
       // 一律从真实目录取原图：虚拟库的 thumb 是压缩缩略图，画质明显差
+      stat.queued++;
       jobs2.push({ label: e.name, run: async () => {
         await downloadViaFsGet(source, localFile);
         sourceMtime[relPath(localFile)] = mtime;
@@ -365,6 +371,11 @@ async function collectDirs(remoteDir, localDir, out = [], depth = 0) {
     }
     // 若虚拟列表里没有旁路文件但真实目录有，补一次真实目录列举
     if (!hasStrm && realDir) { /* 无关目录，忽略 */ }
+  }
+  console.log(`阶段2 统计: 排队 ${stat.queued} 个 | 已存在跳过 ${stat.skippedSize} | 无真实目录而丢弃 ${stat.noReal} | 无来源 ${stat.noSource}`);
+  if (stat.dirsNoReal.length) {
+    console.log(`  ⚠ 有 strm 但解析不出真实目录的目录 ${stat.dirsNoReal.length} 个，样例:`);
+    stat.dirsNoReal.slice(0, 5).forEach((x) => console.log(`    ${x}`));
   }
   await runWithRetry(jobs2);
 
