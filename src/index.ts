@@ -91,7 +91,10 @@ async function handleEmby(request: Request, env: Env, segments: string[], ctx?: 
   if (path === "/Users/AuthenticateByName" && method === "POST") return embyAuthenticate(request, env);
   if (path === "/Auth/Keys") return json({ Items: [], TotalRecordCount: 0 });
   if (path === "/Sessions/Logout" && method === "POST") return embyLogout(request, env);
-  if (path === "/DisplayPreferences/x") return json({ Id: "default", ViewType: "Poster", SortBy: "SortName" });
+  if (path.startsWith("/DisplayPreferences/")) return json({
+    Id: "default", ViewType: "Poster", SortBy: "SortName",
+    PrimaryImageHeight: 250, PrimaryImageWidth: 250, ScrollDirection: "Horizontal",
+  });
 
   const user = await requireUser(request, env);
   if (!user) return json({ error: "Unauthorized" }, 401);
@@ -131,19 +134,33 @@ async function handleEmby(request: Request, env: Env, segments: string[], ctx?: 
   if (path === "/System/ActivityLog/Entries") return json({ Items: [], TotalRecordCount: 0 });
   // MediaFolders 复用库视图（rust-em 同款）；VirtualFolders 是另一种结构
   if (path === "/Library/MediaFolders") return embyViews(env, String(user.id), user.is_admin === 1);
-  if (path === "/ScheduledTasks/Running/RefreshLibrary") return json([]);
+  if (path === "/ScheduledTasks/Running/RefreshLibrary") return new Response(null, { status: 204 });
   if (path === "/Library/VirtualFolders") {
     const rows = await env.DB.prepare("SELECT * FROM libraries ORDER BY id").all();
     return json(rows.results.map((row: any) => ({
       Name: row.name,
-      Locations: [row.path],
-      CollectionType: row.type === "movies" ? "movies" : "tvshows",
-      LibraryOptions: { PathInfos: [{ Path: row.path }] },
-      ItemId: `lib_${row.id}`,
       Id: `lib_${row.id}`,
+      Guid: `lib_${row.id}`,
+      Path: `/media/lib_${row.id}`,
+      CollectionType: row.type === "movies" ? "movies" : "tvshows",
+      LibraryOptions: { PathInfos: [], EnablePhotos: true, EnableRealtimeMonitor: false, SaveLocalMetadata: true },
+      ItemId: `lib_${row.id}`,
+      PrimaryImageItemId: "",
+      RefreshStatus: "Idle",
+      Locations: [row.path],
     })));
   }
-  if (path === "/ScheduledTasks") return json([]);
+  if (path === "/ScheduledTasks") return json([{
+    Name: "Scan Media Library", State: "Idle", Id: "RefreshLibrary",
+    LastExecutionResult: {
+      StartTimeUtc: "2024-01-01T00:00:00.0000000Z",
+      EndTimeUtc: "2024-01-01T00:00:00.0000000Z",
+      Status: "Completed", Error: "",
+    },
+    Triggers: [{ Type: "IntervalTrigger", IntervalTicks: 864000000000 }],
+    Description: "Scans your media library for new and updated files.",
+    Category: "Library", IsHidden: false, Key: "RefreshLibrary",
+  }]);
   if (path.startsWith("/Users/") && path.endsWith("/Views")) {
     const id = segments[1];
     return embyViews(env, id, user.is_admin === 1);
