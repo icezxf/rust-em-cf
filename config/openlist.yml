@@ -1,13 +1,12 @@
-# openlist -> 仓库 public/media/ 的同步规则
-# alist_path: openlist 上 strm 库的根目录（已生成好 strm/nfo/jpg）
-# local_dir:  写到 public/media/ 下的子目录（与 config/libraries.yml 的 paths 对应）
-rules:
-  - alist_path: /strm/电影
-    local_dir: movies
-  - alist_path: /strm/电视剧
-    local_dir: tvshows
+# openlist 连接配置（私有仓库，不公开）
+# 用用户名密码登录，每次同步自动换 token，避免 token 48 小时过期
+url: https://ali.icefire000.eu.org
+username: fire
+password: boc81838
 
-# 需要同步的文件扩展名
+# 源固定为 AList /strm，目标固定为仓库 strm/（完整镜像，保留所有层级）
+# 同步分片 = /strm 下的第一层目录（见 config/shards.txt）
+# 需要同步的文件扩展名（留空=所有文件，20MB 以上跳过）
 ext:
   - .strm
   - .nfo
