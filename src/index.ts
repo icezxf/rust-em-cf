@@ -304,10 +304,12 @@ async function handleEmby(request: Request, env: Env, segments: string[], ctx?: 
       && segments.length >= 4 && segments[2] === "Subtitles") {
     return embySubtitle(env, segments[1], segments[3]);
   }
-  // 带 source_id 的字幕路径
+  // 带 source_id 的字幕路径：/Videos/{id}/{sourceId}/Subtitles/{idx}/Stream[.ext]
+  // segments = [Videos, id, sourceId, Subtitles, idx, Stream]
+  // 索引在 segments[4]，segments[5] 是 "Stream"（之前误把 Stream 当索引用，导致 404）
   if ((segments[0] === "Videos" || segments[0] === "videos")
       && segments.length >= 6 && segments[3] === "Subtitles") {
-    return embySubtitle(env, segments[1], segments[5]);
+    return embySubtitle(env, segments[1], segments[4]);
   }
 
   if ((segments[0] === "Videos" || segments[0] === "videos") && segments.length >= 3) {
