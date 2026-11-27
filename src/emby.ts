@@ -1775,20 +1775,23 @@ export async function embyAncestorsFull(env: Env, id: string): Promise<Response>
   const lib = await env.DB.prepare("SELECT * FROM libraries WHERE id = ?1").bind(Number(row.library_id))
     .first<LibraryRow>();
   if (lib) out.push(viewDto(lib, 0, false));
+
+  // 向上收集祖先（只包含 Series/Season，不含自身）。
+  // 注意：Series/Season 用负数稳定 ID，不能用 > 0 判断结束。
   const chain: ItemRow[] = [];
+  const seen = new Set<number>([Number(row.id)]);
   let parentId = Number(row.parent_id) || 0;
-  let sid = Number(row.series_id) || 0;
-  if (sid && sid !== Number(row.id)) {
-    const s = await env.DB.prepare("SELECT * FROM items WHERE id = ?1").bind(sid).first<ItemRow>();
-    if (s) chain.push(s);
-  }
-  while (parentId > 0 && chain.length < 5) {
+  // 单集可能只设了 series_id 没设 parent_id，先补跳一次
+  if (!parentId && Number(row.series_id)) parentId = Number(row.series_id);
+  for (let depth = 0; depth < 5 && parentId && !seen.has(parentId); depth++) {
     const p = await env.DB.prepare("SELECT * FROM items WHERE id = ?1").bind(parentId).first<ItemRow>();
     if (!p) break;
-    if (!chain.some((c) => Number(c.id) === Number(p.id))) chain.push(p);
+    seen.add(Number(p.id));
+    chain.push(p);
     parentId = Number(p.parent_id) || 0;
   }
-  chain.sort((a, b) => (Number(a.season_number) || 0) - (Number(b.season_number) || 0));
+  // chain 目前是 [Season, Series] 这样由近到远，反转成由远到近
+  chain.reverse();
   for (const c of chain) out.push(itemDto(c));
   return json(out);
 }
