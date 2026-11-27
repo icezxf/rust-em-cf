@@ -1189,7 +1189,78 @@ function signatureTtl(url: string, fallback: number): number {
   }
 }
 
+/**
+ * 通用边缘缓存：只用于幂等的只读 GET 接口。
+ * key 带 userId，避免 A 用户看到 B 的播放状态/权限范围。
+ * CF 免费版没有 KV，caches.default 是唯一的选择，但它就在边缘，命中约 1ms。
+ */
+export async function edgeJson(
+  request: Request,
+  ctx: ExecutionContext | undefined,
+  userId: number,
+  ttl: number,
+  produce: () => Promise<Response>,
+): Promise<Response> {
+  const url = new URL(request.url);
+  let cache: Cache | null = null;
+  try { cache = (caches as unknown as { default: Cache }).default; } catch { cache = null; }
+  const key = new Request(
+    `https://edge-json.internal/u${userId}${url.pathname}${url.search}`,
+  );
+  if (cache) {
+    try {
+      const hit = await cache.match(key);
+      if (hit) {
+        const body = await hit.text();
+        return new Response(body, {
+          status: 200,
+          headers: { "Content-Type": "application/json; charset=utf-8", "X-Edge-Cache": "hit" },
+        });
+      }
+    } catch { /* ignore */ }
+  }
+  const resp = await produce();
+  // 只缓存成功响应，并且要把 body 读出来（原响应体已消费，需重建）
+  if (cache && resp.status === 200) {
+    try {
+      const body = await resp.clone().text();
+      const put = cache.put(
+        key,
+        new Response(body, {
+          headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": `public, max-age=${ttl}` },
+        }),
+      );
+      if (ctx) ctx.waitUntil(put.catch(() => {}));
+    } catch { /* ignore */ }
+  }
+  return resp;
+}
+
 export async function embyStream(request: Request, env: Env, id: string, ctx?: ExecutionContext, userId = 1, isAdmin = false): Promise<Response> {
+  const url0 = new URL(request.url);
+  const msid0 = url0.searchParams.get("MediaSourceId") || "";
+  const cd0 = msid0.match(/_cd(\d+)$/);
+  const part0 = cd0 ? Number(cd0[1]) : 0;
+  const ua0 = request.headers.get("User-Agent") || "";
+  const cache = (caches as unknown as { default: Cache }).default;
+  // 缓存 key 带 userId：命中即返回，完全跳过 D1（省一次 ~250ms 往返）。
+  // 代价：撤销某个用户的库授权后，其已缓存的直链最多还能用 TTL 时长（≤30 分钟）。
+  const playKey = new Request(
+    `https://play-cache.internal/u${userId}/${encodeURIComponent(id)}/${part0}/${shortHash(ua0.slice(0, 48))}`,
+  );
+  try {
+    const hit = await cache.match(playKey);
+    if (hit) {
+      const cachedUrl = await hit.text();
+      if (cachedUrl) {
+        return new Response(null, {
+          status: 302,
+          headers: { Location: cachedUrl, "Cache-Control": "private, max-age=60", "X-Play-Cache": "hit" },
+        });
+      }
+    }
+  } catch { /* 缓存不可用时继续走正常流程 */ }
+
   const row = await env.DB.prepare("SELECT * FROM items WHERE id = ?1").bind(Number(id)).first<ItemRow>();
   if (row) {
     const libs = await allowedLibs(env, userId, isAdmin);
@@ -1228,35 +1299,15 @@ export async function embyStream(request: Request, env: Env, id: string, ctx?: E
 
   // openlist /d/ 链接：一律解析成【网盘真实直链】再 302 给客户端，并缓存签名地址
   if (isOpenlistDirectUrl(url, env)) {
-    const ua = request.headers.get("User-Agent") || "";
-    // 缓存改到 CF Cache API（边缘内存）：D1 在美国，每次往返 200-300ms，
-    // 而播放时客户端会连续请求多个分片，走边缘缓存几乎零延迟、且零 D1 读写。
-    const cache = (caches as unknown as { default: Cache }).default;
-    const uaHash = shortHash(ua.slice(0, 48));
-    const cacheKey = new Request(`https://play-cache.internal/${row.id}/${partIdx}/${uaHash}`);
-
-    // 1) 命中边缘缓存：直接 302（同一 colo 内 ~1ms）
-    try {
-      const hit = await cache.match(cacheKey);
-      if (hit) {
-        const cachedUrl = await hit.text();
-        if (cachedUrl) {
-          return new Response(null, {
-            status: 302,
-            headers: { Location: cachedUrl, "Cache-Control": "private, max-age=60", "X-Play-Cache": "hit" },
-          });
-        }
-      }
-    } catch { /* 缓存不可用时忽略 */ }
-
-    // 2) 未命中：当场解析成真实直链
+    const ua = ua0;
+    // 未命中（上面已查过边缘缓存）：当场解析成真实直链
     const resolved = await resolveOpenlistDirect(url, env, ua);
     if (resolved) {
       // 缓存时长取「签名有效期 - 60 秒」，并封顶 MAX_TTL，避免缓存过期链接
       const ttl = Math.max(60, Math.min(signatureTtl(resolved, PLAY_CACHE_DEFAULT_TTL), PLAY_CACHE_MAX_TTL));
       try {
         const put = cache.put(
-          cacheKey,
+          playKey,
           new Response(resolved, {
             headers: { "Content-Type": "text/plain", "Cache-Control": `public, max-age=${ttl}` },
           }),
