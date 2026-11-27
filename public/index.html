@@ -9,7 +9,7 @@
 <body>
   <div id="login" class="login">
     <h1>Rust-Em CF</h1>
-    <p class="hint">Cloudflare Worker + AList + D1 的 Emby 兼容服务</p>
+    <p class="hint">Cloudflare Worker + D1 的 Emby 兼容服务（同步由 GitHub Actions 完成）</p>
     <input id="username" placeholder="用户名" value="admin">
     <input id="password" type="password" placeholder="密码">
     <button id="login-btn">登录</button>
@@ -19,20 +19,10 @@
   <div id="app" class="hidden">
     <header>
       <strong>Rust-Em CF</strong>
-      <span id="alist-state" class="badge"></span>
       <span id="whoami" class="badge"></span>
       <button id="logout" class="ghost">退出</button>
     </header>
 
-    <section class="panel">
-      <h2>AList 连接</h2>
-      <div class="form-row">
-        <input id="alist-url" placeholder="AList 地址，如 https://alist.example.com">
-        <input id="alist-token" type="password" placeholder="AList Token">
-        <button id="save-settings">保存</button>
-      </div>
-      <div id="settings-state" class="hint"></div>
-    </section>
 
     <section class="panel" id="account-panel">
       <h2>我的账号</h2>
