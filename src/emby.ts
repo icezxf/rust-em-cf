@@ -826,13 +826,16 @@ export async function embyEpisodes(env: Env, seriesId: string, url: URL, userId 
   const seriesRow = await env.DB.prepare("SELECT title FROM items WHERE id = ?1").bind(sid).first<{ title: string }>();
   const seriesName = seriesRow?.title || "";
   const udMap = await loadUserData(env, rows.results.map((r) => r.id), userId);
-  const items = rows.results.map((row) => {
+  const all = rows.results.map((row) => {
     const dto = itemDto(row, udMap.get(String(row.id)));
     dto.SeriesName = seriesName;
     dto.SeriesId = String(sid);
     return dto;
   });
-  return json({ Items: items, TotalRecordCount: items.length });
+  // 尊重 StartIndex / Limit（客户端会分页拉取），TotalRecordCount 仍给全量
+  const start = Math.max(0, intParam(url, "StartIndex", 0));
+  const limit = Math.min(500, Math.max(1, intParam(url, "Limit", all.length || 1)));
+  return json({ Items: all.slice(start, start + limit), TotalRecordCount: all.length });
 }
 
 export async function embyImage(env: Env, rawId: string, type: string, index?: number, ctx?: ExecutionContext): Promise<Response> {
