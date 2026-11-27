@@ -203,7 +203,19 @@ async function handleEmby(request: Request, env: Env, segments: string[], ctx?: 
     return embyItems(env, new URL(request.url), user);
   }
 
-  if (path === "/Items" || path === "/Items/Root") {
+  // /Items/Root 必须是单个 CollectionFolder 对象（rust-em/标准 Emby 行为），
+  // 不是影片列表——客户端用它判断层级，返回列表会导致首页变成平铺。
+  if (path === "/Items/Root") {
+    const n = await env.DB.prepare("SELECT COUNT(*) AS c FROM libraries").first<{ c: number }>();
+    return json({
+      Name: "root", Id: "root", ServerId: "rust-em-server",
+      IsFolder: true, Type: "CollectionFolder", CollectionType: null, ParentId: null,
+      ChildCount: n?.c ?? 0, RecursiveItemCount: n?.c ?? 0,
+      ImageTags: {}, BackdropImageTags: [], ImageBlurHashes: {}, ProviderIds: {},
+      UserData: { PlaybackPositionTicks: 0, PlayCount: 0, IsFavorite: false, Played: false, PlayedPercentage: 0 },
+    });
+  }
+  if (path === "/Items") {
     return embyItems(env, new URL(request.url), user);
   }
   if (segments[0] === "Items" && segments.length === 4 && segments[2] === "Images") {
