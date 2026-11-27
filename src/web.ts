@@ -169,11 +169,33 @@ export async function webTrigger(request: Request, env: Env): Promise<Response> 
   const token = env.GH_TOKEN;
   if (!token) return json({ error: "GH_TOKEN 未配置，无法触发 Actions" }, 400);
   const repo = env.MEDIA_REPO || "icezxf/rust-em-cf";
-  const body = (await request.json().catch(() => ({}))) as { full?: boolean };
+  const body = (await request.json().catch(() => ({}))) as {
+    action?: string;   // sync-incremental | sync-full | scan-incremental | scan-full | all
+    shard?: string;
+  };
+  const act = body.action || "sync-incremental";
+
+  // 只同步 strm（不扫描）
+  // 只扫描（不同步）
+  // all：先同步再扫描（不改，保持兼容）
+  type Job = { wf: string; inputs: Record<string, string> };
+  const jobs: Job[] = [];
+  const full = act.endsWith("-full");
+  if (act.startsWith("sync")) {
+    const inputs: Record<string, string> = { full: full ? "true" : "false" };
+    if (body.shard) inputs.shard = body.shard;
+    jobs.push({ wf: "sync-openlist.yml", inputs });
+  } else if (act.startsWith("scan")) {
+    jobs.push({ wf: "scan.yml", inputs: { full: full ? "true" : "false" } });
+  } else {
+    jobs.push({ wf: "sync-openlist.yml", inputs: { full: "false" } });
+    jobs.push({ wf: "scan.yml", inputs: { full: "false" } });
+  }
+
   const results = [];
-  for (const wf of ["sync-openlist.yml", "scan.yml"]) {
+  for (const j of jobs) {
     try {
-      const r = await fetch(`https://api.github.com/repos/${repo}/actions/workflows/${wf}/dispatches`, {
+      const r = await fetch(`https://api.github.com/repos/${repo}/actions/workflows/${j.wf}/dispatches`, {
         method: "POST",
         headers: {
           Authorization: `Bearer ${token}`,
@@ -181,14 +203,11 @@ export async function webTrigger(request: Request, env: Env): Promise<Response> 
           "User-Agent": "rust-em-cf",
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({
-          ref: "main",
-          inputs: { full: body.full ? "true" : "false" },
-        }),
+        body: JSON.stringify({ ref: "main", inputs: j.inputs }),
       });
-      results.push({ workflow: wf, status: r.status });
+      results.push({ workflow: j.wf, status: r.status });
     } catch (e) {
-      results.push({ workflow: wf, error: String(e) });
+      results.push({ workflow: j.wf, error: String(e) });
     }
   }
   const failed = results.filter((r: any) => r.error || (r.status && r.status >= 400));
