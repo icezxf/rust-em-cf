@@ -415,7 +415,16 @@ export async function embyAuthenticate(request: Request, env: Env): Promise<Resp
   const username = String(body.Username || body.username || qs.get("Username") || qs.get("username") || "");
   const password = String(body.Pw || body.Password || body.password || qs.get("Pw") || qs.get("Password") || qs.get("password") || "");
   const user = await authenticate(env, username, password);
-  if (!user) return json({ error: "Invalid credentials" }, 401);
+  if (!user) {
+    // 诊断头：暴露收到的 body 字段名（不含密码值），供排查客户端兼容性
+    return json(
+      { error: "Invalid credentials" },
+      401,
+      {
+        "X-Auth-Diag": `keys=${Object.keys(body).join(",")}|u=${username.length}|p=${password.length}|qs=${new URL(request.url).search.slice(0, 60)}`,
+      },
+    );
+  }
   const info = clientInfo(request.headers);
   const sessionId = await createSession(env, user, info.client, info.device);
   const token = await createToken(env, user, sessionId);
