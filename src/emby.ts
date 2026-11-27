@@ -24,19 +24,55 @@ const PNG = Uint8Array.from([
 ]);
 
 /** 从 GitHub raw 读取仓库媒体文件（私有仓库需带 GH_TOKEN）。repoPath 形如 strm/电影/xxx.jpg */
-async function githubRaw(repoPath: string, env: Env): Promise<Response | null> {
+/**
+ * 从 GitHub raw 取仓库文件。
+ * 注意：带 Authorization 头的响应 Cloudflare 默认不缓存（cf.cacheTtl 不生效），
+ * 所以这里用 Cache API 显式缓存，第二次起直接从 CF 边缘返回，不再回源 GitHub。
+ */
+async function githubRaw(repoPath: string, env: Env, ctx?: ExecutionContext): Promise<Response | null> {
   const token = env.GH_TOKEN;
-  if (!token) return null;
   const repo = env.MEDIA_REPO || "icezxf/rust-em-cf";
   const branch = env.MEDIA_BRANCH || "main";
-  const clean = repoPath.replace(/^\/+/, "").split("/").map(encodeURIComponent).join("/");
-  const url = `https://raw.githubusercontent.com/${repo}/${branch}/${clean}`;
+  const cleanKey = repoPath.replace(/^\/+/, "");
+
+  // 1) 先查 CF 边缘缓存（key 用内部域名，与 repoPath 一一对应）
+  const cache = (caches as unknown as { default: Cache }).default;
+  const cacheKey = new Request(`https://img-cache.internal/${branch}/${cleanKey.split("/").map(encodeURIComponent).join("/")}`);
+  if (cache) {
+    try {
+      const hit = await cache.match(cacheKey);
+      if (hit) {
+        const h = new Response(hit.body, hit);
+        h.headers.set("X-Img-Cache", "hit");
+        return h;
+      }
+    } catch { /* ignore */ }
+  }
+
+  if (!token) return null;
+  const url = `https://raw.githubusercontent.com/${repo}/${branch}/${cleanKey.split("/").map(encodeURIComponent).join("/")}`;
   try {
     const res = await fetch(url, {
       headers: { Authorization: `Bearer ${token}`, "User-Agent": "rust-em-cf" },
       cf: { cacheTtl: 86400, cacheEverything: true } as Record<string, unknown>,
     } as RequestInit);
-    return res.ok ? res : null;
+    if (!res.ok) return null;
+
+    const body = await res.arrayBuffer();
+    const type = res.headers.get("Content-Type") || "application/octet-stream";
+    const out = new Response(body, {
+      headers: {
+        "X-Img-Cache": "miss",
+        "Content-Type": type,
+        // 仓库内容按 commit 变，图片基本不变，缓存 1 天；刷图靠 path 变化
+        "Cache-Control": "public, max-age=86400",
+      },
+    });
+    if (cache) {
+      const put = cache.put(cacheKey, out.clone()).catch(() => {});
+      if (ctx) ctx.waitUntil(put);
+    }
+    return out;
   } catch {
     return null;
   }
@@ -742,17 +778,21 @@ export async function embyEpisodes(env: Env, seriesId: string, url: URL, userId 
   return json({ Items: items, TotalRecordCount: items.length });
 }
 
-export async function embyImage(env: Env, rawId: string, type: string, index?: number): Promise<Response> {
+export async function embyImage(env: Env, rawId: string, type: string, index?: number, ctx?: ExecutionContext): Promise<Response> {
   // pathname 是 URL 编码的，必须先解码，否则中文名会被二次编码导致 404
   let id = rawId;
   try { id = decodeURIComponent(rawId); } catch { /* 保留原值 */ }
   // 拼接封面：genre_xxx / tag_xxx / boxset_xxx / lib_N -> covers/{id}.jpg
   if (/^(genre|tag|boxset|lib)_/.test(id)) {
     const coverPath = `covers/${id}.jpg`;
-    const raw = await githubRaw(coverPath, env);
+    const raw = await githubRaw(coverPath, env, ctx);
     if (raw) {
       return new Response(raw.body, {
-        headers: { "Content-Type": "image/jpeg", "Cache-Control": "public, max-age=86400" },
+        headers: {
+          "Content-Type": raw.headers.get("Content-Type") || "image/jpeg",
+          "Cache-Control": "public, max-age=86400",
+          "X-Img-Cache": raw.headers.get("X-Img-Cache") || "unknown",
+        },
       });
     }
     return new Response(PNG, { headers: { "Content-Type": "image/png" } });
@@ -784,11 +824,15 @@ export async function embyImage(env: Env, rawId: string, type: string, index?: n
         }
       } else {
         // 图片留在 GitHub 仓库，Worker 用 GH_TOKEN 从 raw 代理读取
-        const response = await githubRaw(path, env);
+        const response = await githubRaw(path, env, ctx);
         if (response) {
           const type = response.headers.get("Content-Type") || (/\.png$/i.test(path) ? "image/png" : "image/jpeg");
           return new Response(response.body, {
-            headers: { "Content-Type": type, "Cache-Control": "public, max-age=86400" },
+            headers: {
+              "Content-Type": type,
+              "Cache-Control": "public, max-age=86400",
+              "X-Img-Cache": response.headers.get("X-Img-Cache") || "unknown",
+            },
           });
         }
       }
@@ -1028,6 +1072,11 @@ async function resolveOpenlistDirect(strmUrl: string, env: Env, ua = ""): Promis
 }
 
 
+/** 播放直链缓存默认时长（秒）。115 等无标准过期字段的网盘用这个值：10 分钟 */
+const PLAY_CACHE_DEFAULT_TTL = 600;
+/** 缓存时长上限，防止个别网盘给出超长有效期 */
+const PLAY_CACHE_MAX_TTL = 1800;
+
 /**
  * 从签名直链里推断剩余有效期（秒）。
  * - S3/EOS 风格：X-Amz-Date=20261127T083000Z & X-Amz-Expires=900
@@ -1112,7 +1161,7 @@ export async function embyStream(request: Request, env: Env, id: string, ctx?: E
     const resolved = await resolveOpenlistDirect(url, env, ua);
     if (resolved) {
       // 缓存时长取「签名有效期 - 60 秒」，并封顶 MAX_TTL，避免缓存过期链接
-      const ttl = Math.max(60, Math.min(signatureTtl(resolved, 600), 1800));
+      const ttl = Math.max(60, Math.min(signatureTtl(resolved, PLAY_CACHE_DEFAULT_TTL), PLAY_CACHE_MAX_TTL));
       const bg = (async () => {
         try {
           await env.DB.batch([
@@ -1376,7 +1425,7 @@ export async function embyPersonItems(env: Env, rawId: string, url: URL): Promis
 }
 
 /** /Persons/{id}/Images/{type}：演员头像（远程 URL 直接代理） */
-export async function embyPersonImage(env: Env, rawId: string): Promise<Response> {
+export async function embyPersonImage(env: Env, rawId: string, ctx?: ExecutionContext): Promise<Response> {
   const name = decodeURIComponent(rawId.replace(/^person_/, ""));
   const row = await env.DB.prepare("SELECT thumb FROM persons WHERE id = ?1 OR name = ?2 LIMIT 1")
     .bind(Number(rawId) || -1, name).first<{ thumb: string | null }>();
