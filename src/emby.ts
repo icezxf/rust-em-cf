@@ -1229,39 +1229,45 @@ export async function embyStream(request: Request, env: Env, id: string, ctx?: E
   // openlist /d/ 链接：一律解析成【网盘真实直链】再 302 给客户端，并缓存签名地址
   if (isOpenlistDirectUrl(url, env)) {
     const ua = request.headers.get("User-Agent") || "";
-    const cacheKey = `${row.id}|${partIdx}|${ua.slice(0, 48)}`;
-    const now = nowSec();
+    // 缓存改到 CF Cache API（边缘内存）：D1 在美国，每次往返 200-300ms，
+    // 而播放时客户端会连续请求多个分片，走边缘缓存几乎零延迟、且零 D1 读写。
+    const cache = (caches as unknown as { default: Cache }).default;
+    const uaHash = shortHash(ua.slice(0, 48));
+    const cacheKey = new Request(`https://play-cache.internal/${row.id}/${partIdx}/${uaHash}`);
 
-    // 1) 命中缓存：直接 302 到真实直链（零延迟）
-    let cached = "";
+    // 1) 命中边缘缓存：直接 302（同一 colo 内 ~1ms）
     try {
-      const hit = await env.DB.prepare(
-        "SELECT url FROM play_cache WHERE cache_key = ?1 AND expires > ?2",
-      ).bind(cacheKey, now).first<{ url: string }>();
-      cached = hit?.url || "";
-    } catch { /* 表不存在时忽略 */ }
-    if (cached) {
-      return new Response(null, { status: 302, headers: { Location: cached, "Cache-Control": "private, max-age=60" } });
-    }
+      const hit = await cache.match(cacheKey);
+      if (hit) {
+        const cachedUrl = await hit.text();
+        if (cachedUrl) {
+          return new Response(null, {
+            status: 302,
+            headers: { Location: cachedUrl, "Cache-Control": "private, max-age=60", "X-Play-Cache": "hit" },
+          });
+        }
+      }
+    } catch { /* 缓存不可用时忽略 */ }
 
     // 2) 未命中：当场解析成真实直链
     const resolved = await resolveOpenlistDirect(url, env, ua);
     if (resolved) {
       // 缓存时长取「签名有效期 - 60 秒」，并封顶 MAX_TTL，避免缓存过期链接
       const ttl = Math.max(60, Math.min(signatureTtl(resolved, PLAY_CACHE_DEFAULT_TTL), PLAY_CACHE_MAX_TTL));
-      const bg = (async () => {
-        try {
-          await env.DB.batch([
-            env.DB.prepare("DELETE FROM play_cache WHERE expires < ?1").bind(now),
-            env.DB.prepare(
-              `INSERT INTO play_cache (cache_key, url, expires) VALUES (?1, ?2, ?3)
-               ON CONFLICT(cache_key) DO UPDATE SET url = excluded.url, expires = excluded.expires`,
-            ).bind(cacheKey, resolved, now + ttl),
-          ]);
-        } catch { /* ignore */ }
-      })();
-      if (ctx) ctx.waitUntil(bg); else bg.catch(() => {});
-      return new Response(null, { status: 302, headers: { Location: resolved, "Cache-Control": "private, max-age=60" } });
+      try {
+        const put = cache.put(
+          cacheKey,
+          new Response(resolved, {
+            headers: { "Content-Type": "text/plain", "Cache-Control": `public, max-age=${ttl}` },
+          }),
+        );
+        if (ctx) ctx.waitUntil(put.catch(() => {}));
+        else await put.catch(() => {});
+      } catch { /* ignore */ }
+      return new Response(null, {
+        status: 302,
+        headers: { Location: resolved, "Cache-Control": "private, max-age=60", "X-Play-Cache": "miss" },
+      });
     }
 
     // 3) 解析失败：直接报错（不再回退 openlist /d/，避免客户端拿到需要二次签名的链接）
