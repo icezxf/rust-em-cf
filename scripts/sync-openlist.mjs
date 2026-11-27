@@ -22,6 +22,7 @@ const SRC_ROOT = '/strm';
 const STATE_FILE = path.join(ROOT, '.sync-state.json');
 const MTIME_FILE = path.join(OUT_ROOT, '.source-mtime.json');
 const DIR_CACHE_FILE = path.join(OUT_ROOT, '.dir-cache.json');
+const MANIFEST_FILE = path.join(OUT_ROOT, '.sync-manifest.json');
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36';
 const CONCURRENCY = 8;
 const PAGE_SIZE = 500;
@@ -65,6 +66,31 @@ console.log(`凭据来源: ${CFG.username ? 'config/openlist.yml (用户名密�
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let apiCalls = 0, downloads = 0, skipped = 0, failed = 0;
 const sourceMtime = {};
+// 同步清单：记录每个目标文件的期望大小与状态（done/pending），
+// pending 的下次运行优先重试，避免"静默缺失"。
+const manifest = (() => {
+  try { return JSON.parse(fs.readFileSync(MANIFEST_FILE, 'utf8')); } catch { return { files: {} }; }
+})();
+if (!manifest.files) manifest.files = {};
+const manifestTouched = new Set();
+
+/** 标记清单状态 */
+function markFile(rel, status, size, src) {
+  const prev = manifest.files[rel] || {};
+  manifest.files[rel] = {
+    size,
+    status,
+    tries: status === 'pending' ? (prev.tries || 0) + 1 : 0,
+    at: Math.floor(Date.now() / 1000),
+    // 记住真实源路径：重试时直接用，不用再遍历目录
+    src: src || prev.src || '',
+  };
+  manifestTouched.add(rel);
+}
+/** 该文件上次是否失败（需要强制重试） */
+function isPending(rel) {
+  return manifest.files[rel]?.status === 'pending';
+}
 // 目录列表缓存：目录 mtime 未变则复用上次的 list 结果，避免重复调用 fs/list
 const dirCache = (() => {
   try { return JSON.parse(fs.readFileSync(DIR_CACHE_FILE, 'utf8')); } catch { return {}; }
@@ -195,7 +221,11 @@ async function runWithRetry(jobs, rounds = 3) {
     }
     pending = await runJobs(pending);
   }
-  for (const t of pending) { failed++; }
+  for (const t of pending) {
+    failed++;
+    // 记进清单，下次运行优先重试
+    if (t.rel) markFile(t.rel, 'pending', 0);
+  }
   return pending;
 }
 
@@ -257,7 +287,32 @@ async function collectDirs(remoteDir, localDir, out = [], depth = 0) {
   return out;
 }
 
+/** 只处理清单里 pending 的文件（工作流末尾循环调用，直到全部完成） */
+async function retryPending() {
+  const pending = Object.entries(manifest.files).filter(([, v]) => v.status === 'pending' && v.src);
+  if (!pending.length) { console.log('清单里没有待重试文件'); return { left: 0, ok: 0, fail: 0 }; }
+  console.log(`待重试 ${pending.length} 个文件…`);
+  const jobs = [];
+  for (const [rel, v] of pending) {
+    const localFile = path.join(ROOT, rel);
+    jobs.push({ label: path.basename(rel), rel, run: async () => {
+      await downloadViaFsGet(v.src, localFile);
+      markFile(rel, 'done', v.size || 0, v.src);
+    }});
+  }
+  await runWithRetry(jobs);
+  const left = Object.values(manifest.files).filter((v) => v.status === 'pending').length;
+  try { fs.writeFileSync(MANIFEST_FILE, JSON.stringify(manifest)); } catch { /* ignore */ }
+  console.log(`重试结束：剩余 pending ${left}`);
+  return { left, ok: downloads, fail: failed };
+}
+
 (async () => {
+  if (process.argv.includes('--retry-pending')) {
+    await login();
+    const r = await retryPending();
+    process.exit(r.left > 0 ? 2 : 0);
+  }
   console.log(`AList ${SRC_ROOT} -> 仓库 strm/  （完整镜像，${FULL ? '全量刷新' : '增量'}，并发 ${CONCURRENCY}）`);
   let dirs = [];
   if (shardArg) {
@@ -308,13 +363,15 @@ async function collectDirs(remoteDir, localDir, out = [], depth = 0) {
       const mtime = e.modified ? Math.floor(Date.parse(e.modified) / 1000) || 0 : 0;
       const usable = fs.existsSync(localFile) && fs.statSync(localFile).size > 0
         && /^https?:\/\//i.test(fs.readFileSync(localFile, 'utf8').trim());
-      if (!FULL && usable) {
+      if (isPending(relPath(localFile))) { /* 上次失败，强制重下 */ }
+      else if (!FULL && usable) {
         const rf = realFileFromStrm(fs.readFileSync(localFile, 'utf8'));
         if (rf) realDirOf.set(d.remoteDir, rf.slice(0, rf.lastIndexOf('/')));
         sourceMtime[relPath(localFile)] = mtime;
+        markFile(relPath(localFile), 'done', Number(e.size) || 0, remotePath);
         skipped++; continue;
       }
-      jobs1.push({ label: e.name, run: async () => {
+      jobs1.push({ label: e.name, rel: relPath(localFile), run: async () => {
         if (badDirs.has(d.remoteDir)) return;
         try {
           const buf = await downloadViaFsGet(remotePath, localFile);
@@ -384,17 +441,21 @@ async function collectDirs(remoteDir, localDir, out = [], depth = 0) {
       if (Number(e.size) > MAX_FILE_SIZE) continue;
       const localFile = path.join(OUT_ROOT, d.localDir, e.name);
       const mtime = e.modified ? Math.floor(Date.parse(e.modified) / 1000) || 0 : 0;
-      if (!FULL && fs.existsSync(localFile)) {
+      const rel = relPath(localFile);
+      if (!isPending(rel) && !FULL && fs.existsSync(localFile)) {
         const ls = fs.statSync(localFile).size, rs = Number(e.size) || 0;
-        if (ls > 0 && (rs === 0 || ls === rs)) { sourceMtime[relPath(localFile)] = mtime; skipped++; stat.skippedSize++; continue; }
+        if (ls > 0 && (rs === 0 || ls === rs)) {
+          sourceMtime[rel] = mtime; markFile(rel, 'done', rs, source); skipped++; stat.skippedSize++; continue;
+        }
       }
       const source = realDir ? `${realDir}/${e.name}` : '';
       if (!source) { stat.noSource++; continue; }
       // 一律从真实目录取原图：虚拟库的 thumb 是压缩缩略图，画质明显差
       stat.queued++;
-      jobs2.push({ label: e.name, run: async () => {
+      jobs2.push({ label: e.name, rel, run: async () => {
         await downloadViaFsGet(source, localFile);
-        sourceMtime[relPath(localFile)] = mtime;
+        sourceMtime[rel] = mtime;
+        markFile(rel, 'done', Number(e.size) || 0, source);
       }});
     }
     // 若虚拟列表里没有旁路文件但真实目录有，补一次真实目录列举
@@ -421,6 +482,16 @@ async function collectDirs(remoteDir, localDir, out = [], depth = 0) {
   } catch { /* ignore */ }
   console.log(`目录缓存命中 ${cacheHits} 个（省下同样次数的 fs/list）`);
   console.log(`源 mtime 清单: ${Object.keys(sourceMtime).length} 条`);
+  // 清单统计
+  const all = Object.entries(manifest.files);
+  const doneN = all.filter(([, v]) => v.status === 'done').length;
+  const pendN = all.filter(([, v]) => v.status === 'pending').length;
+  try { fs.writeFileSync(MANIFEST_FILE, JSON.stringify(manifest)); } catch { /* ignore */ }
+  console.log(`清单: 已完成 ${doneN}，待重试 ${pendN}（共 ${all.length}）`);
+  if (pendN) {
+    console.log(`  待重试样例:`);
+    all.filter(([, v]) => v.status === 'pending').slice(0, 5).forEach(([k]) => console.log(`    ${k}`));
+  }
   console.log(`完成：下载 ${downloads}，跳过 ${skipped}，失败 ${failed}，API 调用 ${apiCalls}`);
   if (failed > 0 && downloads === 0) process.exit(1);
 })().catch((e) => { console.error(e); process.exit(1); });
