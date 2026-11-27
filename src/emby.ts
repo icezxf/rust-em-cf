@@ -1454,12 +1454,15 @@ export async function searchHints(env: Env, url: URL): Promise<Response> {
 }
 
 export async function embyLogout(request: Request, env: Env): Promise<Response> {
-  const token = tokenFromRequest(request);
-  if (token) {
-    const user = await userByToken(env, token);
-    if (user) await removeUserSessions(env, user.id);
-    await deleteToken(env, token);
-  }
+  // 登出不因写库失败而报错（如 D1 额度耗尽），客户端只需 204
+  try {
+    const token = tokenFromRequest(request);
+    if (token) {
+      const user = await userByToken(env, token);
+      if (user) await removeUserSessions(env, user.id);
+      await deleteToken(env, token);
+    }
+  } catch { /* ignore */ }
   return new Response(null, { status: 204 });
 }
 
