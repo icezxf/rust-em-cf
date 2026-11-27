@@ -353,8 +353,10 @@ async function dispatch(request: Request, env: Env, segments: string[], ctx?: Ex
 
 async function logRequest(env: Env, request: Request, status: number): Promise<void> {
   const url = new URL(request.url);
-  const token = (url.searchParams.get("api_key") || url.searchParams.get("token") ||
-    (request.headers.get("X-Emby-Token")) || "").slice(0, 8);
+  // 用与鉴权完全相同的提取逻辑，才能看到客户端（如爆米花）用的认证方式
+  const rawToken = tokenFromRequest(request) || "";
+  const authHeader = request.headers.get("Authorization") || "";
+  const token = (rawToken || (authHeader ? "AUTH:" + authHeader.slice(0, 16) : "")).slice(0, 20);
   await env.DB.prepare(
     "INSERT INTO req_log (ts, method, path, query, status, token) VALUES (?1,?2,?3,?4,?5,?6)"
   ).bind(
