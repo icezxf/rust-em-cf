@@ -209,6 +209,7 @@ function itemDto(row: ItemRow, ud?: UserDataMap): Record<string, unknown> {
     Size: row.size || 0,
     Bitrate: (row.size && row.runtime) ? Math.floor((row.size * 8) / row.runtime) : 0,
     DateCreated: isoDate(row.mtime || nowSec()),
+    EndDate: isoDate(row.mtime || nowSec()),
     PrimaryImageAspectRatio: aspectRatio,
     Container: containerFromUrl(row.strm_url),
     MediaSourceCount: isPlayable ? 1 : 0,
