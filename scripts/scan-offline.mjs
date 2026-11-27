@@ -120,12 +120,9 @@ const getBaseStem = (stem) => {
 const cleanTitle = (n) => n.replace(/\.strm$/i, '').replace(/[._]+/g, ' ').trim();
 const yearFromName = (n) => { const m = n.match(/(19|20)\d{2}/); return m ? m[0] : ''; };
 function parseEpisode(n) {
-  // 与 rust-em 的 re_tv / re_ep 对齐：
-  //   S01E01 / S1EP2 / Season 1 Episode 2 / Season 1 E2 / 1x02 / E05 / EP05 / 第5集
-  // 先剔除分辨率（1920x1080）等，避免被 1x02 模式误判成 S20E108
-  const cleaned = n.replace(/\b\d{3,4}\s*[x×]\s*\d{3,4}\b/gi, ' ');
-  const tv = cleaned.match(/(?:S|Season)\s*(\d{1,2})[\s._-]*(?:E|EP|Episode|episode)\s*(\d{1,3})/i)
-    || cleaned.match(/(?:^|[^\d])(\d{1,2})x(\d{1,3})(?![\d])/i);
+  // 与 rust-em 的 re_tv / re_ep 完全一致，不加 1x02、不做分辨率保护：
+  //   S01E01 / S1EP2 / Season 1 Episode 2 / E05 / EP05 / 第5集
+  const tv = n.match(/(?:S|Season)\s*(\d{1,2})[\s._-]*(?:E|EP|Episode|episode)\s*(\d{1,3})/i);
   if (tv) return { season: Number(tv[1]), episode: Number(tv[2]), explicit: true };
   const ep = n.match(/(?:^|[^A-Za-z])(?:E|EP)\s*(\d{1,3})(?!\d)/i) || n.match(/第\s*(\d{1,3})\s*集/);
   if (ep) return { season: null, episode: Number(ep[1]), explicit: true };
