@@ -7,82 +7,155 @@
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
+  <!-- 登录 -->
   <div id="login" class="login">
     <h1>Rust-Em CF</h1>
-    <p class="hint">Cloudflare Worker + D1 的 Emby 兼容服务（同步由 GitHub Actions 完成）</p>
+    <p class="hint">Cloudflare Worker + D1 的 Emby 兼容服务</p>
     <input id="username" placeholder="用户名" value="admin">
     <input id="password" type="password" placeholder="密码">
     <button id="login-btn">登录</button>
     <p id="login-error" class="error"></p>
   </div>
 
-  <div id="app" class="hidden">
-    <header>
-      <strong>Rust-Em CF</strong>
-      <span id="whoami" class="badge"></span>
-      <button id="logout" class="ghost">退出</button>
-    </header>
-
-
-    <section class="panel" id="account-panel">
-      <h2>我的账号</h2>
-      <div class="form-row">
-        <input id="new-username" placeholder="新用户名">
-        <input id="uname-old-pass" type="password" placeholder="当前密码（验证用）">
-        <button id="change-username" class="ghost">改用户名</button>
+  <!-- 主界面 -->
+  <div id="app" class="layout hidden">
+    <!-- 侧边栏 -->
+    <aside class="sidebar">
+      <div class="brand">Rust-Em CF</div>
+      <nav>
+        <button class="nav-item active" data-tab="sync">同步与扫描</button>
+        <button class="nav-item" data-tab="libraries">媒体库</button>
+        <button class="nav-item admin-only" data-tab="users">用户管理</button>
+        <button class="nav-item" data-tab="account">我的账号</button>
+        <button class="nav-item admin-only" data-tab="debug">诊断</button>
+      </nav>
+      <div class="sidebar-foot">
+        <span id="whoami" class="badge"></span>
+        <button id="logout" class="ghost small">退出</button>
       </div>
-      <div class="form-row">
-        <input id="old-password" type="password" placeholder="当前密码">
-        <input id="new-password" type="password" placeholder="新密码（至少 4 位）">
-        <button id="change-password">修改密码</button>
-      </div>
-      <div id="account-state" class="hint"></div>
-    </section>
+    </aside>
 
-    <section class="panel admin-only hidden">
-      <h2>用户管理</h2>
-      <div class="form-row">
-        <input id="new-user-name" placeholder="新用户名">
-        <input id="new-user-pass" type="password" placeholder="密码（至少 4 位）">
-        <button id="add-user">添加用户</button>
-      </div>
-      <div id="users-list" class="library-list"></div>
-      <div id="users-state" class="hint"></div>
-    </section>
+    <!-- 内容区 -->
+    <main class="content">
+      <!-- 同步与扫描 -->
+      <section data-panel="sync" class="panel visible">
+        <h2>同步与扫描</h2>
+        <p class="hint">同步 = AList <code>/strm</code> → 仓库 <code>strm/</code>；扫描 = 仓库 → 数据库。两步独立。</p>
 
-    <section class="panel admin-only hidden">
-      <h2>媒体库</h2>
-      <div class="form-row">
-        <input id="lib-name" placeholder="媒体库名称（如 电影）">
-        <select id="lib-type">
-          <option value="movies">电影</option>
-          <option value="tvshows">剧集</option>
-        </select>
-        <input id="lib-path" placeholder="仓库 strm 下目录，如 电影">
-        <button id="browse-btn" class="ghost">浏览仓库目录</button>
-      </div>
-      <div class="form-row">
-        <button id="add-lib">添加媒体库</button>
-        <button id="repo-sync-btn" class="ghost">增量同步（推荐）</button>
-        <button id="repo-full-btn" class="ghost">全量刷新（重新拉取全部）</button>
-      </div>
-      <p class="hint">同步工作流固定把 AList 的 /strm 整目录镜像到仓库 strm/，网页只用它选子目录建库。</p>
-      <div id="library-list" class="library-list"></div>
-      <div id="library-state" class="hint"></div>
-    </section>
+        <div class="card">
+          <h3>① 同步 strm</h3>
+          <p class="hint">把 AList 的文件拉到 GitHub 仓库（strm / nfo / mediainfo / 图片 / 字幕）。</p>
+          <div class="btn-row">
+            <button data-action="sync-incremental">增量同步<span class="sub">只补新增/变化</span></button>
+            <button class="ghost" data-action="sync-full">全量同步<span class="sub">全部重新拉取，慢</span></button>
+          </div>
+        </div>
 
-    <section class="panel">
-      <h2>媒体</h2>
-      <div id="libraries" class="chips"></div>
-      <div id="items" class="grid"></div>
-      <button id="load-more" class="ghost hidden">加载更多</button>
-    </section>
+        <div class="card">
+          <h3>② 扫描入库</h3>
+          <p class="hint">解析仓库里的 NFO / mediainfo，写入数据库并生成封面。</p>
+          <div class="btn-row">
+            <button data-action="scan-incremental">增量扫描<span class="sub">只处理变化的条目</span></button>
+            <button class="ghost" data-action="scan-full">全量扫描<span class="sub">重扫所有条目</span></button>
+          </div>
+        </div>
 
-    <section class="panel admin-only hidden">
-      <h2>诊断</h2>
-      <button id="debug-btn" class="ghost">运行诊断</button>
-      <pre id="debug-output" class="hint" style="white-space:pre-wrap;max-height:260px;overflow:auto"></pre>
-    </section>
+        <div class="card">
+          <h3>一键完成</h3>
+          <div class="btn-row">
+            <button class="ghost" data-action="all">同步 + 扫描<span class="sub">并行触发，可能有时序问题</span></button>
+          </div>
+        </div>
+
+        <div id="sync-state" class="hint"></div>
+      </section>
+
+      <!-- 媒体库 -->
+      <section data-panel="libraries" class="panel">
+        <h2>媒体库</h2>
+        <p class="hint">媒体库对应仓库 <code>strm/</code> 下的某个子目录。</p>
+
+        <div class="card admin-only">
+          <h3>添加媒体库</h3>
+          <div class="field">
+            <label>名称</label>
+            <input id="lib-name" placeholder="如 电影">
+          </div>
+          <div class="field">
+            <label>类型</label>
+            <select id="lib-type">
+              <option value="movies">电影</option>
+              <option value="tvshows">剧集</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>仓库目录</label>
+            <div class="inline">
+              <input id="lib-path" placeholder="如 移动/整理完成/电影">
+              <button id="browse-btn" class="ghost">浏览</button>
+            </div>
+          </div>
+          <button id="add-lib">添加媒体库</button>
+          <div id="library-state" class="hint"></div>
+        </div>
+
+        <div class="card">
+          <h3>现有媒体库</h3>
+          <div id="library-list" class="library-list"></div>
+        </div>
+      </section>
+
+      <!-- 用户管理 -->
+      <section data-panel="users" class="panel admin-only">
+        <h2>用户管理</h2>
+        <div class="card">
+          <h3>添加用户</h3>
+          <div class="field"><label>用户名</label><input id="new-user-name" placeholder="至少 2 位"></div>
+          <div class="field"><label>密码</label><input id="new-user-pass" type="password" placeholder="至少 4 位"></div>
+          <button id="add-user">添加用户</button>
+          <div id="users-state" class="hint"></div>
+        </div>
+        <div class="card">
+          <h3>用户列表</h3>
+          <div id="users-list" class="library-list"></div>
+        </div>
+      </section>
+
+      <!-- 我的账号 -->
+      <section data-panel="account" class="panel">
+        <h2>我的账号</h2>
+        <div class="card">
+          <h3>修改用户名</h3>
+          <div class="field"><label>新用户名</label><input id="new-username" placeholder="新用户名"></div>
+          <div class="field"><label>当前密码</label><input id="uname-old-pass" type="password" placeholder="验证用"></div>
+          <button id="change-username" class="ghost">修改用户名</button>
+        </div>
+        <div class="card">
+          <h3>修改密码</h3>
+          <div class="field"><label>当前密码</label><input id="old-password" type="password"></div>
+          <div class="field"><label>新密码</label><input id="new-password" type="password" placeholder="至少 4 位"></div>
+          <button id="change-password">修改密码</button>
+          <div id="account-state" class="hint"></div>
+        </div>
+      </section>
+
+      <!-- 诊断 -->
+      <section data-panel="debug" class="panel admin-only">
+        <h2>诊断</h2>
+        <div class="card">
+          <button id="debug-btn" class="ghost">运行诊断</button>
+          <pre id="debug-output" class="hint" style="white-space:pre-wrap;max-height:400px;overflow:auto"></pre>
+        </div>
+      </section>
+
+      <!-- 媒体浏览 -->
+      <section data-panel="browse" class="panel">
+        <h2>媒体</h2>
+        <div id="libraries" class="chips"></div>
+        <div id="items" class="grid"></div>
+        <button id="load-more" class="ghost hidden">加载更多</button>
+      </section>
+    </main>
   </div>
 
   <div id="modal" class="modal hidden">
