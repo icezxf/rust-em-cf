@@ -1,14 +1,10 @@
 export interface Env {
   DB: D1Database;
   ASSETS: Fetcher;
-  ALIST_URL?: string;
-  ALIST_TOKEN?: string;
   ADMIN_PASSWORD?: string;
   GH_TOKEN?: string;
   MEDIA_REPO?: string;
   MEDIA_BRANCH?: string;
-  OPENLIST_URL?: string;
-  OPENLIST_TOKEN?: string;
 }
 
 export interface UserRow {
