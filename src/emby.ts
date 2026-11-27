@@ -387,12 +387,21 @@ function clientInfo(headers: Headers): { client: string; device: string } {
 }
 
 async function bodyJson(request: Request): Promise<Record<string, unknown>> {
-  const type = request.headers.get("Content-Type") || "";
-  if (type.includes("application/json")) {
-    return await request.json<Record<string, unknown>>().catch(() => ({}));
-  }
+  const type = (request.headers.get("Content-Type") || "").toLowerCase();
   if (type.includes("application/x-www-form-urlencoded")) {
     const text = await request.text();
+    const data: Record<string, string> = {};
+    new URLSearchParams(text).forEach((v, k) => (data[k] = v));
+    return data;
+  }
+  // 不管 Content-Type 是什么都先试 JSON：
+  // 爆米花(Filmly) 认证时可能不写 Content-Type 或写成 text/plain
+  const text = await request.text();
+  if (text.trim()) {
+    try {
+      const j = JSON.parse(text);
+      if (j && typeof j === "object") return j as Record<string, unknown>;
+    } catch { /* 不是 JSON，继续按 form 解析 */ }
     const data: Record<string, string> = {};
     new URLSearchParams(text).forEach((v, k) => (data[k] = v));
     return data;
@@ -402,8 +411,9 @@ async function bodyJson(request: Request): Promise<Record<string, unknown>> {
 
 export async function embyAuthenticate(request: Request, env: Env): Promise<Response> {
   const body = await bodyJson(request);
-  const username = String(body.Username || body.username || "");
-  const password = String(body.Pw || body.Password || body.password || "");
+  const qs = new URL(request.url).searchParams;
+  const username = String(body.Username || body.username || qs.get("Username") || qs.get("username") || "");
+  const password = String(body.Pw || body.Password || body.password || qs.get("Pw") || qs.get("Password") || qs.get("password") || "");
   const user = await authenticate(env, username, password);
   if (!user) return json({ error: "Invalid credentials" }, 401);
   const info = clientInfo(request.headers);
