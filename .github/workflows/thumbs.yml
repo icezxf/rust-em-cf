@@ -6,6 +6,7 @@ on:
   push:
     paths:
       - 'scripts/thumbs.mjs'
+      - 'scripts/actors.mjs'
 
 concurrency:
   group: thumbs
@@ -26,13 +27,15 @@ jobs:
         run: npm install --no-save sharp 2>&1 | tail -2
       - name: Generate thumbnails
         run: node scripts/thumbs.mjs
+      - name: Download actor portraits
+        run: node scripts/actors.mjs
       - name: Commit thumbnails
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add thumbs/
-          if git diff --cached --quiet; then echo "缩略图无变化"; exit 0; fi
-          git commit -m "chore: regenerate poster thumbnails"
+          git add thumbs/ actors/
+          if git diff --cached --quiet; then echo "无变化"; exit 0; fi
+          git commit -m "chore: regenerate thumbnails + actor portraits"
           for i in 1 2 3 4 5; do
             if git push; then echo "push 成功"; exit 0; fi
             echo "push 重试 $i"
