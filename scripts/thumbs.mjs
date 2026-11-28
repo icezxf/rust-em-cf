@@ -80,8 +80,19 @@ export async function generateThumbs() {
       generated++;
     } catch { failed++; }
   }
-  console.log(`  [thumbs] 生成 ${generated}，跳过 ${skipped}，失败 ${failed}（候选 ${cands.length}）`);
-  return { generated, skipped, failed };
+  // 清理：删掉源图已不存在（或不再是海报类）的缩略图，避免仓库无限膨胀。
+  // 候选为 0 时跳过，防止 strm 为空时误删全部。
+  let removed = 0;
+  if (cands.length > 0) {
+    const keep = new Set(cands.map((src) => thumbKey(path.relative(ROOT, src).split(path.sep).join('/')) + '.jpg'));
+    let existing = [];
+    try { existing = fs.readdirSync(THUMBS_DIR); } catch { existing = []; }
+    for (const f of existing) {
+      if (!keep.has(f)) { try { fs.unlinkSync(path.join(THUMBS_DIR, f)); removed++; } catch { /* ignore */ } }
+    }
+  }
+  console.log(`  [thumbs] 生成 ${generated}，跳过 ${skipped}，失败 ${failed}，清理 ${removed}（候选 ${cands.length}）`);
+  return { generated, skipped, failed, removed };
 }
 
 // 直接运行时执行
