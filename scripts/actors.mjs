@@ -82,8 +82,18 @@ export async function generateActors() {
     }
   }
   await Promise.all(Array.from({ length: Math.min(CONCURRENCY, Math.max(1, urls.length)) }, () => worker()));
-  console.log(`  [actors] 下载 ${done}，已存在跳过 ${skipped}，失败 ${failed}`);
-  return { done, skipped, failed, total: urls.length };
+  // 清理：删掉不再被任何 NFO 引用的演员头像
+  let removed = 0;
+  if (urls.length > 0) {
+    const keep = new Set(urls.map((u) => actorKey(u) + '.jpg'));
+    let existing = [];
+    try { existing = fs.readdirSync(ACTORS_DIR); } catch { existing = []; }
+    for (const f of existing) {
+      if (!keep.has(f)) { try { fs.unlinkSync(path.join(ACTORS_DIR, f)); removed++; } catch { /* ignore */ } }
+    }
+  }
+  console.log(`  [actors] 下载 ${done}，跳过 ${skipped}，失败 ${failed}，清理 ${removed}（共 ${urls.length} 个地址）`);
+  return { done, skipped, failed, removed, total: urls.length };
 }
 
 if (process.argv[1] && process.argv[1].endsWith('actors.mjs')) {
