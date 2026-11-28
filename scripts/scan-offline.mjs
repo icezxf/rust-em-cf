@@ -252,7 +252,7 @@ function upsertItem(libId, v) {
     'original_title','sort_title','country','language','writers','trailer','releasedate','media_streams','date_created','primary_image_aspect_ratio','stills','parts'];
   const base = [libId, v.title, v.type, v.strmPath, v.strmUrl || '', v.poster || '', v.fanart || '', v.plot || '', v.year || '', v.genres || '', v.tags || '', v.runtime || 0, v.size || 0, v.mtime || 0, v.seriesId || '', v.seasonNumber || '', v.episodeNumber || '', v.parentId || '', v.mtime || 0,
     v.logo || '', v.thumb || '', v.banner || '', v.rating || 0, v.mpaa || '', v.directors || '', v.actors || '', v.num || '', v.premiered || '', v.tagline || '', v.studios || '', v.tmdbId || '', v.imdbId || '', v.series || '', v.label || '', v.setName || '',
-    v.originalTitle || '', v.sortTitle || '', v.country || '', v.language || '', v.writers || '', v.trailer || '', v.releasedate || '', v.mediaStreams || '', v.mtime || 0, v.aspectRatio || 0, v.stills || '', v.parts || ''];
+    v.originalTitle || '', v.sortTitle || '', v.country || '', v.language || '', v.writers || '', v.trailer || '', v.releasedate || '', v.mediaStreams || '', v.dateCreated || v.mtime || 0, v.aspectRatio || 0, v.stills || '', v.parts || ''];
   const colList = v.id ? ['id', ...cols] : cols;
   const vals = v.id ? [v.id, ...base] : base;
   // 只更新"新值非空"的字段，避免二次扫描把已有元数据清空
@@ -594,13 +594,21 @@ async function scanLibrary(lib, existing) {
         upsertItem(lib.id, { id: seasonId, title: seasonMeta.title || `Season ${season}`, type: 'Season',
           series: seriesMeta.title || s.title,  // 季也带剧名，详情页/客户端列表要用
           strmPath: `season:${s.seriesKey}:${season}`, seriesId, parentId: seriesId,
-          seasonNumber: season, poster: seasonPoster, fanart, plot: seasonMeta.plot, year: seasonMeta.year,
+          seasonNumber: season, poster: seasonPoster, fanart, plot: seasonMeta.plot,
+          premiered: seasonMeta.premiered || '',
+          year: seasonMeta.year || (seasonMeta.premiered && seasonMeta.premiered.length >= 4 ? String(seasonMeta.premiered).slice(0, 4) : ''),
           genres: seasonMeta.genres, tags: seasonMeta.tags, runtime: seasonMeta.runtime, mtime });
         if (seriesMeta.actors && seriesMeta.actors.length) insertPersons(seriesMeta.actors);
         // 记录：这部剧有季评分，末尾统一给"没评分的剧集"补上（与 rust-em 一致）
         if (Number(seasonMeta.rating) > 0) seriesRatingFixup.add(seriesId);
-        upsertItem(lib.id, { ...common, title: meta.title || cleanTitle(name), type: 'Episode',
+        // 与 rust-em 一致：标题为空或含 "SxxExx" 时用「第 N 集」
+        let epTitle = meta.title || cleanTitle(name);
+        if (!epTitle || /s\d{1,2}\s*e\d{1,3}/i.test(epTitle)) epTitle = `第 ${episode} 集`;
+        // rust-em 用 NFO 的 <dateadded> 作为入库时间，取不到才用 mtime
+        const daTs = meta.date_added ? Math.floor(Date.parse(meta.date_added) / 1000) : 0;
+        upsertItem(lib.id, { ...common, title: epTitle, num: String(episode), type: 'Episode',
           series: seriesMeta.title || s.title,  // 所属剧名，客户端列表直接用
+          dateCreated: daTs > 0 ? daTs : mtime,
           seriesId, parentId: seasonId, seasonNumber: season, episodeNumber: episode });
       }
       scanned++;
