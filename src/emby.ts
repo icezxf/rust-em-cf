@@ -1867,7 +1867,8 @@ export async function embyNextUp(env: Env, userId: number, url: URL): Promise<Re
                  JOIN user_data ud3 ON ud3.item_id = CAST(e3.id AS TEXT) AND ud3.user_id = ?
                 WHERE e3.type = 'Episode' AND e3.series_id = e.series_id) DESC
      LIMIT ?`;
-  params.push(userId, userId, limit);
+  // SQL 里共 4 处 userId 占位（CTE / 主 JOIN / NOT EXISTS / ORDER BY）+ 1 个 limit
+  params.push(userId, userId, userId, limit);
 
   const rows = await env.DB.prepare(sql).bind(...params).all<ItemRow>();
   const seriesMap = new Map<number, string>();
