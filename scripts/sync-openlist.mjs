@@ -29,6 +29,10 @@ const PAGE_SIZE = 500;
 const MAX_RETRY = 3;
 const MAX_FILE_SIZE = 20 * 1024 * 1024;            // 20MB
 const FULL = process.argv.includes('--full');
+// FULL 语义：忽略目录缓存重新列 + 清理 AList 已不存在的本地文件。
+// 是否重下已有文件由 --force 单独控制（默认跳过已有且大小一致的文件，
+// 否则全量同步每次都要重拉 500+ 文件，慢且浪费网盘配额）。
+const FORCE = process.argv.includes('--force');
 // 借鉴 QMS ExpandDirectoryScan：大目录拆成子任务分片跑，单次只处理一个分片
 // 用法: node scripts/sync-openlist.mjs --shard "电影"
 const shardArg = (() => {
@@ -367,7 +371,7 @@ async function retryPending() {
       const usable = fs.existsSync(localFile) && fs.statSync(localFile).size > 0
         && /^https?:\/\//i.test(fs.readFileSync(localFile, 'utf8').trim());
       if (isPending(relPath(localFile))) { /* 上次失败，强制重下 */ }
-      else if (!FULL && usable) {
+      else if (!FORCE && usable) {
         const rf = realFileFromStrm(fs.readFileSync(localFile, 'utf8'));
         if (rf) realDirOf.set(d.remoteDir, rf.slice(0, rf.lastIndexOf('/')));
         sourceMtime[relPath(localFile)] = mtime;
@@ -446,7 +450,7 @@ async function retryPending() {
       const mtime = e.modified ? Math.floor(Date.parse(e.modified) / 1000) || 0 : 0;
       const rel = relPath(localFile);
       const source = realDir ? `${realDir}/${e.name}` : '';
-      if (!isPending(rel) && !FULL && fs.existsSync(localFile)) {
+      if (!isPending(rel) && !FORCE && fs.existsSync(localFile)) {
         const ls = fs.statSync(localFile).size, rs = Number(e.size) || 0;
         if (ls > 0 && (rs === 0 || ls === rs)) {
           sourceMtime[rel] = mtime; markFile(rel, 'done', rs, source); skipped++; stat.skippedSize++; continue;
