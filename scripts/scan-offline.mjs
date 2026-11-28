@@ -238,6 +238,8 @@ const stableId = (key) => -Math.abs(hashStr(key)) || -1;
 /* ---------- SQL ---------- */
 const statements = [];
 const seriesRatingFixup = new Set();
+/** TMDB 的 /t/p/original/ 会 404，入库时统一改成 w500 */
+const fixTmdbThumb = (u) => (u ? String(u).replace(/image\.tmdb\.org\/t\/p\/original\//i, 'image.tmdb.org/t/p/w500/') : '');
 // 本次扫描实际生成的剧集类 strm_path（Series/Season/Episode）。
 // 全量模式下据此删除已不存在的旧条目（比如 ID 规则变更后遗留的孤儿）。
 const keptTvPaths = new Map(); // libId -> Set<strm_path>
@@ -298,6 +300,9 @@ function upsertLibrary(lib) {
 
 /* ---------- 演员表（persons） ---------- */
 const personSeen = new Set();
+/** TMDB 的 /t/p/original/ 会 404，入库时统一改成 w500 */
+const fixTmdbThumb = (u) => (u ? String(u).replace(/image\.tmdb\.org\/t\/p\/original\//i, 'image.tmdb.org/t/p/w500/') : '');
+
 function insertPersons(actors) {
   if (!Array.isArray(actors) || !actors.length) return;
   for (const a of actors) {
@@ -308,7 +313,7 @@ function insertPersons(actors) {
     // 只补空字段；已有资料不覆盖（与 rust-em insert_persons 一致）
     statements.push(
       `INSERT INTO persons (name, sort_name, thumb, tmdb_id, overview, birthday, deathday, birthplace, date_created) ` +
-      `VALUES (${[name, name, a.thumb || '', a.tmdbid || '', a.biography || '', a.birthday || '', a.deathday || '', a.birthplace || '', now].map(esc).join(',')}) ` +
+      `VALUES (${[name, name, fixTmdbThumb(a.thumb), a.tmdbid || '', a.biography || '', a.birthday || '', a.deathday || '', a.birthplace || '', now].map(esc).join(',')}) ` +
       `ON CONFLICT(name) DO UPDATE SET ` +
       `thumb=CASE WHEN persons.thumb IS NULL OR persons.thumb='' THEN excluded.thumb ELSE persons.thumb END,` +
       `tmdb_id=CASE WHEN persons.tmdb_id IS NULL OR persons.tmdb_id='' THEN excluded.tmdb_id ELSE persons.tmdb_id END,` +
@@ -490,7 +495,9 @@ async function scanLibrary(lib, existing) {
         rating: meta.rating || 0,
         mpaa: meta.mpaa || '',
         directors: meta.directors || '',
-        actors: meta.actors && meta.actors.length ? JSON.stringify(meta.actors) : '',
+        actors: meta.actors && meta.actors.length
+          ? JSON.stringify(meta.actors.map((a) => ({ ...a, thumb: fixTmdbThumb(a.thumb) })))
+          : '',
         num: meta.num || '',
         premiered: meta.premiered || '',
         releasedate: meta.releasedate || '',
