@@ -929,6 +929,33 @@ export async function embyImage(env: Env, rawId: string, type: string, index?: n
     : t === "screenshot" || t === "scene"
       ? (typeof index === "number" && stills[index] ? stills[index] : stills[0] || null)
     : row?.poster;
+  // Season 没有自己的背景/logo 时，继承所属剧集的（标准 Emby 行为）
+  if (!path && (t === "backdrop" || t === "fanart" || t === "logo" || t === "thumb") && row) {
+    // 该条目的 series_id 需要单独查（上面只取了图片列）
+    const sg = await env.DB.prepare("SELECT series_id, fanart, logo_path, thumb_path FROM items WHERE id = ?1")
+      .bind(Number(id)).first<{ series_id: number | null; fanart: string | null; logo_path: string | null; thumb_path: string | null }>();
+    const sid = Number(sg?.series_id) || 0;
+    if (sid) {
+      const se = await env.DB.prepare("SELECT fanart, logo_path, thumb_path FROM items WHERE id = ?1")
+        .bind(sid).first<{ fanart: string | null; logo_path: string | null; thumb_path: string | null }>();
+      if (se) {
+        const inherit = (t === "backdrop" || t === "fanart") ? se.fanart
+          : t === "logo" ? se.logo_path
+          : se.thumb_path;
+        if (inherit) {
+          const raw = /^https?:\/\//i.test(inherit) ? await fetch(inherit) : await githubRaw(inherit, env, ctx);
+          if (raw) {
+            return new Response(raw.body, {
+              headers: {
+                "Content-Type": raw.headers.get("Content-Type") || "image/jpeg",
+                "Cache-Control": "public, max-age=86400",
+              },
+            });
+          }
+        }
+      }
+    }
+  }
   if (path) {
     try {
       if (/^https?:\/\//i.test(path)) {
