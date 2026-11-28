@@ -6,7 +6,11 @@ on:
   workflow_dispatch:
     inputs:
       full:
-        description: '全量刷新（忽略本地文件重新拉取，慢）'
+        description: '全量刷新（重新列目录 + 清理已删除的媒体；已有文件仍跳过）'
+        type: boolean
+        default: false
+      force:
+        description: '强制重新下载（忽略已有文件，很慢，仅怀疑文件损坏时用）'
         type: boolean
         default: false
       shard:
@@ -59,7 +63,8 @@ jobs:
           OPENLIST_PASSWORD: ${{ secrets.OPENLIST_PASSWORD }}
         run: |
           EXTRA=""
-          if [ "${{ github.event.inputs.full }}" = "true" ]; then EXTRA="--full"; fi
+          if [ "${{ github.event.inputs.full }}" = "true" ]; then EXTRA="$EXTRA --full"; fi
+          if [ "${{ github.event.inputs.force }}" = "true" ]; then EXTRA="$EXTRA --force"; fi
           echo '${{ needs.prepare.outputs.shards }}' | node -e '
             let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{
               try{ JSON.parse(s).forEach(x=>console.log(x)); }catch{ }
