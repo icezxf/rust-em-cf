@@ -40,9 +40,12 @@ async function thumbKeyOf(repoPath: string): Promise<string> {
  * 客户端要小图（maxWidth/maxHeight）时，优先返回预生成的缩略图。
  * Cloudflare 免费版没有图片缩放，缩略图在 GitHub Actions 里用 sharp 预生成。
  */
+// 必须与 scripts/thumbs.mjs 的 THUMB_VERSION 一致（生成方式变更时同步改）
+const THUMB_VERSION = "v2-fill";
+
 async function thumbRaw(repoPath: string, env: Env, ctx?: ExecutionContext): Promise<Response | null> {
   try {
-    const key = await thumbKeyOf(repoPath);
+    const key = await thumbKeyOf(repoPath + THUMB_VERSION);
     return await githubRaw(`thumbs/${key}.jpg`, env, ctx);
   } catch { return null; }
 }
