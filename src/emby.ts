@@ -1827,26 +1827,55 @@ export async function embySimilar(env: Env, id: string, url: URL): Promise<Respo
 /** 接下来播放：每个剧集第一个未看完/未播的单集 */
 export async function embyNextUp(env: Env, userId: number, url: URL): Promise<Response> {
   const limit = Math.min(50, Math.max(1, intParam(url, "Limit", 24)));
-  // 与 rust-em 完全一致：必须 JOIN user_data 且 playback_position_ticks > 0，
-  // 即只返回【用户真的看了一半】的集。否则每部剧详情页都会凭空出现"继续观看"。
-  let sql = `SELECT e.* FROM items e
-     JOIN user_data ud ON ud.item_id = CAST(e.id AS TEXT) AND ud.user_id = ?1
-     WHERE e.type = 'Episode' AND ud.playback_position_ticks > 0`;
-  const params: unknown[] = [userId];
   const seriesId = url.searchParams.get("SeriesId") || "";
-  if (seriesId) { sql += " AND e.series_id = ?"; params.push(Number(seriesId)); }
   const parentId = url.searchParams.get("ParentId") || url.searchParams.get("SeasonId") || "";
-  if (parentId) { sql += " AND e.parent_id = ?"; params.push(Number(parentId)); }
-  sql += " ORDER BY ud.last_played_date DESC LIMIT ?";
-  params.push(limit);
+
+  // 标准 Emby 的 NextUp 语义（rust-em 的实现过于简化）：
+  //   1) 只看用户【已经开始看】的剧（至少一集有播放记录或进度）
+  //   2) 每部剧返回【第一个未看】的集
+  //      - 看到一半的那集本身未看完，自然会被选中
+  //      - 刚看完上一集，则返回下一集
+  //   3) 从没看过的剧完全不出现
+  const params: unknown[] = [userId];
+  let startedFilter = "";
+  if (seriesId) { startedFilter += " AND e.series_id = ?"; params.push(Number(seriesId)); }
+  if (parentId) { startedFilter += " AND e.parent_id = ?"; params.push(Number(parentId)); }
+
+  const sql = `
+    WITH started AS (
+      SELECT DISTINCT e.series_id AS sid
+        FROM items e
+        JOIN user_data ud ON ud.item_id = CAST(e.id AS TEXT) AND ud.user_id = ?
+       WHERE e.type = 'Episode'
+         AND (IFNULL(ud.play_count, 0) > 0 OR IFNULL(ud.playback_position_ticks, 0) > 0)${startedFilter}
+    )
+    SELECT e.* FROM items e
+      JOIN started s ON s.sid = e.series_id
+      LEFT JOIN user_data ud ON ud.item_id = CAST(e.id AS TEXT) AND ud.user_id = ?
+     WHERE e.type = 'Episode'
+       AND IFNULL(ud.play_count, 0) = 0
+       AND NOT EXISTS (
+         SELECT 1 FROM items e2
+           LEFT JOIN user_data ud2 ON ud2.item_id = CAST(e2.id AS TEXT) AND ud2.user_id = ?
+          WHERE e2.type = 'Episode' AND e2.series_id = e.series_id
+            AND IFNULL(ud2.play_count, 0) = 0
+            AND (IFNULL(e2.season_number,0) < IFNULL(e.season_number,0)
+                 OR (IFNULL(e2.season_number,0) = IFNULL(e.season_number,0)
+                     AND IFNULL(e2.episode_number,0) < IFNULL(e.episode_number,0)))
+       )
+     ORDER BY (SELECT MAX(ud3.last_played_date) FROM items e3
+                 JOIN user_data ud3 ON ud3.item_id = CAST(e3.id AS TEXT) AND ud3.user_id = ?
+                WHERE e3.type = 'Episode' AND e3.series_id = e.series_id) DESC
+     LIMIT ?`;
+  params.push(userId, userId, limit);
 
   const rows = await env.DB.prepare(sql).bind(...params).all<ItemRow>();
   const seriesMap = new Map<number, string>();
   for (const r of rows.results) {
     const sid = Number(r.series_id) || 0;
     if (sid && !seriesMap.has(sid)) {
-      const s = await env.DB.prepare("SELECT title FROM items WHERE id = ?1").bind(sid).first<{ title: string }>();
-      seriesMap.set(sid, s?.title || "");
+      const t = await env.DB.prepare("SELECT title FROM items WHERE id = ?1").bind(sid).first<{ title: string }>();
+      seriesMap.set(sid, t?.title || "");
     }
   }
   const ud = await loadUserData(env, rows.results.map((r) => r.id), userId);
