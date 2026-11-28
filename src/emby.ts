@@ -604,7 +604,23 @@ export async function embyItems(env: Env, url: URL, user: UserRow): Promise<Resp
   const studioIds = [...splitIds(url.searchParams.get("StudioIds")), ...splitIds(url.searchParams.get("Studios"))];
   if (studioIds.length) addFacet(studioIds, "studio_", ["studios"]);
   const personIds = splitIds(url.searchParams.get("PersonIds"));
-  if (personIds.length) addFacet(personIds, "person_", ["directors", "actors"]);
+  if (personIds.length) {
+    // 演员/导演存在 actors JSON 数组里，必须额外匹配 JSON 格式（rust-em 同款）：
+    //   %"name":"檀健次"% / %"name": "檀健次"%
+    // 只匹配分隔符边界会漏掉 JSON 存储的人名。
+    const ors: string[] = [];
+    for (const rawId of personIds) {
+      const name = decodeURIComponent(rawId.startsWith("person_") ? rawId.slice(7) : rawId).trim();
+      if (!name) continue;
+      ors.push(
+        "directors = ? OR directors LIKE ? OR directors LIKE ? OR directors LIKE ? OR directors LIKE ?" +
+        " OR actors LIKE ? OR actors LIKE ? OR actors LIKE ? OR actors LIKE ? OR actors LIKE ?",
+      );
+      params.push(name, `${name} / %`, `% / ${name}`, `% / ${name} / %`, `%${name}%`,
+                  `%"name":"${name}"%`, `%"name": "${name}"%`, `%${name}%`, `%${name}%`, `%${name}%`);
+    }
+    if (ors.length) where += ` AND (${ors.join(" OR ")})`;
+  }
   const years = splitIds(url.searchParams.get("Years"));
   if (years.length) {
     where += ` AND year IN (${years.map(() => "?").join(",")})`;
