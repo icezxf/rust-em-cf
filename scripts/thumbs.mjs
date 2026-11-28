@@ -86,9 +86,9 @@ export async function generateThumbs() {
     } catch { failed++; }
   }
   // 清理：删掉源图已不存在（或不再是海报类）的缩略图，避免仓库无限膨胀。
-  // 候选为 0 时跳过，防止 strm 为空时误删全部。
+  // 候选为 0 或本次没生成任何图时跳过，防止误删全部。
   let removed = 0;
-  if (cands.length > 0) {
+  if (cands.length > 0 && generated > 0) {
     const keep = new Set(cands.map((src) => thumbKey(path.relative(ROOT, src).split(path.sep).join('/') + THUMB_VERSION) + '.jpg'));
     let existing = [];
     try { existing = fs.readdirSync(THUMBS_DIR); } catch { existing = []; }
