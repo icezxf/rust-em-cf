@@ -603,6 +603,8 @@ async function scanLibrary(lib, existing) {
           series: seriesMeta.title || s.title,  // 季也带剧名，详情页/客户端列表要用
           strmPath: `season:${s.seriesKey}:${season}`, seriesId, parentId: seriesId,
           seasonNumber: season, poster: seasonPoster, fanart, plot: seasonMeta.plot,
+          // 之前漏了 rating：season.nfo 里的 <rating> 完全没用上
+          rating: Number(seasonMeta.rating) || 0,
           premiered: seasonMeta.premiered || '',
           year: seasonMeta.year || (seasonMeta.premiered && seasonMeta.premiered.length >= 4 ? String(seasonMeta.premiered).slice(0, 4) : ''),
           genres: seasonMeta.genres, tags: seasonMeta.tags, runtime: seasonMeta.runtime, mtime });
