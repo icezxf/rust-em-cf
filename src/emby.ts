@@ -1039,13 +1039,21 @@ export async function embyImage(env: Env, rawId: string, type: string, index?: n
 /** 挑默认音轨/字幕：优先 IsDefault，否则第一条 */
 function pickDefault(streams: Record<string, unknown>[], type: string): number {
   let first = -1;
+  let chinese = -1;
   for (const s of streams) {
     if (s.Type !== type) continue;
     const idx = typeof s.Index === "number" ? s.Index : -1;
     if (first === -1) first = idx;
+    // 中文优先：Language=chi/zho/zh/cn 或 Title 含 Chinese/Simplified/中文/简体
+    const lang = String(s.Language || "").toLowerCase();
+    const title = String(s.Title || "").toLowerCase();
+    const isChinese = /^(chi|zho|zh|cn|zh-cn|zh-hans|zh-hant)$/.test(lang)
+      || /chinese|simplified|traditional|中文|简体|繁体/.test(title);
+    if (isChinese && chinese === -1) chinese = idx;
     if (s.IsDefault === true) return idx;
   }
-  return first;
+  // 没有显式 IsDefault 时，中文优先（字幕/音轨都是）
+  return chinese !== -1 ? chinese : first;
 }
 
 /** 从 strm 里的直链推断容器（mkv/mp4/ts...），rust-em 同款 */
