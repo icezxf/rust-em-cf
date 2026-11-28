@@ -180,7 +180,7 @@ export async function webTrigger(request: Request, env: Env): Promise<Response> 
   if (!token) return json({ error: "GH_TOKEN 未配置，无法触发 Actions" }, 400);
   const repo = env.MEDIA_REPO || "icezxf/rust-em-cf";
   const body = (await request.json().catch(() => ({}))) as {
-    action?: string;   // sync-incremental | sync-full | scan-incremental | scan-full | all
+    action?: string;   // sync-incremental | sync-full | sync-force | scan-incremental | scan-full | all
     shard?: string;
   };
   const act = body.action || "sync-incremental";
@@ -193,6 +193,8 @@ export async function webTrigger(request: Request, env: Env): Promise<Response> 
   const full = act.endsWith("-full");
   if (act.startsWith("sync")) {
     const inputs: Record<string, string> = { full: full ? "true" : "false" };
+    // sync-force：强制重新下载（忽略已有文件）
+    if (act === "sync-force") { inputs.full = "true"; inputs.force = "true"; }
     if (body.shard) inputs.shard = body.shard;
     jobs.push({ wf: "sync-openlist.yml", inputs });
   } else if (act.startsWith("scan")) {
