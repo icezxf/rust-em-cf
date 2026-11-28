@@ -98,6 +98,22 @@ async function handleEmby(request: Request, env: Env, segments: string[], ctx?: 
     PrimaryImageHeight: 250, PrimaryImageWidth: 250, ScrollDirection: "Horizontal",
   });
 
+  // 图片接口：与 rust-em 一致【不需要鉴权】——Yamby 等客户端取图时不带 token，
+  // 强制鉴权会让它们 401 刷不出图。图片本身不含隐私，权限靠图片 id 不可猜测。
+  if (method === "GET" || method === "HEAD") {
+    if (segments[0] === "Items" && (segments.length === 4 || segments.length === 5) && segments[2] === "Images") {
+      const q = new URL(request.url).searchParams;
+      const index = segments.length === 5 ? (Number(segments[4]) || undefined) : (Number(q.get("index")) || undefined);
+      const size = { w: intParam(new URL(request.url), "maxWidth", 0), h: intParam(new URL(request.url), "maxHeight", 0) };
+      return embyImage(env, segments[1], segments[3], index, ctx, size, 1, true);
+    }
+    if ((segments[0] === "Users" || segments[0] === "Persons") && segments.length >= 4 && segments[2] === "Images") {
+      const q = new URL(request.url).searchParams;
+      const size = { w: intParam(new URL(request.url), "maxWidth", 0), h: intParam(new URL(request.url), "maxHeight", 0) };
+      return embyImage(env, segments[1], segments[3], undefined, ctx, size, 1, true);
+    }
+  }
+
   const user = await requireUser(request, env);
   if (!user) return json({ error: "Unauthorized" }, 401);
 
@@ -245,32 +261,6 @@ async function handleEmby(request: Request, env: Env, segments: string[], ctx?: 
   if (path === "/Items") {
     return embyItems(env, new URL(request.url), user);
   }
-  if (segments[0] === "Items" && segments.length === 4 && segments[2] === "Images") {
-    {
-      const q = new URL(request.url).searchParams;
-      return embyImage(env, segments[1], segments[3], Number(q.get("index") ?? "") || undefined, ctx,
-        { w: intParam(new URL(request.url), "maxWidth", 0), h: intParam(new URL(request.url), "maxHeight", 0) },
-        user.id, user.is_admin === 1);
-    }
-  }
-  // 带索引的图片：/Items/{id}/Images/{type}/{index}（详情页剧照会这样请求）
-  if (segments[0] === "Items" && segments.length === 5 && segments[2] === "Images") {
-    {
-      const q = new URL(request.url).searchParams;
-      return embyImage(env, segments[1], segments[3], Number(segments[4]) || undefined, ctx,
-        { w: intParam(new URL(request.url), "maxWidth", 0), h: intParam(new URL(request.url), "maxHeight", 0) },
-        user.id, user.is_admin === 1);
-    }
-  }
-  // 人物/用户图片也走同一套兜底
-  if ((segments[0] === "Users" || segments[0] === "Persons") && segments.length >= 4 && segments[2] === "Images") {
-    {
-      const q = new URL(request.url).searchParams;
-      return embyImage(env, segments[1], segments[3], undefined, ctx,
-        { w: intParam(new URL(request.url), "maxWidth", 0), h: intParam(new URL(request.url), "maxHeight", 0) },
-        user.id, user.is_admin === 1);
-    }
-  }
   if (segments[0] === "Items" && segments.length === 3 && segments[2] === "PlaybackInfo") {
     const token = tokenFromRequest(request) || "";
     return embyPlaybackInfo(env, segments[1], token, new URL(request.url).origin, user.id, user.is_admin === 1);
@@ -278,7 +268,6 @@ async function handleEmby(request: Request, env: Env, segments: string[], ctx?: 
   if (segments[0] === "Items" && segments.length === 3 && segments[2] === "Download") return embyDownload(request, env, segments[1]);
   // 演员：/Persons[/{id}[/Items|/Images/{type}]]
   if (segments[0] === "Persons") {
-    if (segments.length >= 4 && segments[2] === "Images") return embyPersonImage(env, segments[1], ctx, user.id, user.is_admin === 1);
     if (segments.length >= 3 && segments[2] === "Items") return embyPersonItems(env, segments[1], new URL(request.url));
     if (segments.length >= 2) return embyPerson(env, segments[1]);
     return emptyResult();
