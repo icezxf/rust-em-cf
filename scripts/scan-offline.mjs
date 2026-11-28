@@ -586,9 +586,20 @@ async function scanLibrary(lib, existing) {
           country: seriesMeta.country || '', language: seriesMeta.language || '',
           writers: seriesMeta.writers || '', trailer: seriesMeta.trailer || '',
         } : {};
+        // 剧集 logo：rust-em 会找 clearlogo.{ext} 和 logo.{ext}（之前完全没传，导致剧集没有 clearlogo）
+        const seriesLogo = (() => {
+          for (const ext of ['png', 'jpg', 'jpeg', 'webp']) {
+            for (const base of ['clearlogo', 'logo']) {
+              const f = join(tvShowDir, `${base}.${ext}`);
+              if (fs.existsSync(f)) return webPath(f);
+            }
+          }
+          return resolveAsset(tvShowDir, seriesMeta.logo) || '';
+        })();
         upsertItem(lib.id, { id: seriesId, title: seriesMeta.title || s.title, type: 'Series',
           series: seriesMeta.title || s.title,
-          strmPath: `series:${s.seriesKey}`, poster: resolveAsset(tvShowDir, seriesMeta.poster) || seriesPoster,
+          strmPath: `series:${s.seriesKey}`, logo: seriesLogo,
+          poster: resolveAsset(tvShowDir, seriesMeta.poster) || seriesPoster,
           fanart: resolveAsset(tvShowDir, seriesMeta.fanart) || seriesFanart,
           plot: seriesMeta.plot, year: seriesMeta.year, genres: seriesMeta.genres, tags: seriesMeta.tags,
           runtime: seriesMeta.runtime, mtime, ...seriesExtra });
