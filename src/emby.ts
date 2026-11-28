@@ -500,6 +500,30 @@ export async function embyItems(env: Env, url: URL, user: UserRow): Promise<Resp
   const listIds = url.searchParams.get("ListItemIds") || "";
   if (listIds.startsWith("boxset_")) return embyBoxSetDetail(env, listIds, user);
   if (incTypes.includes("boxset")) return embyBoxSets(env, url, user);
+  // 收藏的演员：IncludeItemTypes=Person + Filters=IsFavorite（rust-em 同款）。
+  // 客户端「收藏」页里点演员分类时会调这个，不实现就看不到收藏的演员。
+  if (incTypes.includes("person") && /isfavorite/i.test(url.searchParams.get("Filters") || "")) {
+    const rows = await env.DB.prepare(
+      "SELECT item_id FROM user_data WHERE user_id = ?1 AND is_favorite = 1 AND item_id LIKE 'person_%'",
+    ).bind(user.id).all<{ item_id: string }>();
+    const items: Record<string, unknown>[] = [];
+    for (const r of rows.results) {
+      let name = r.item_id;
+      try { name = decodeURIComponent(r.item_id).replace(/^person_/, ""); } catch { name = name.replace(/^person_/, ""); }
+      const hit = await env.DB.prepare(
+        "SELECT 1 AS x FROM items WHERE actors LIKE ?1 OR directors LIKE ?1 LIMIT 1",
+      ).bind(`%"name":"${name}"%`).first<{ x: number }>();
+      if (!hit) continue;
+      const tag = `tag_person_${encodeURIComponent(name)}_${shortHash(name)}`;
+      items.push({
+        Name: name, Id: r.item_id, ServerId: "rust-em-server", Type: "Person",
+        IsFolder: false, MediaType: "Video",
+        ImageTags: { Primary: tag }, PrimaryImageTag: tag,
+        UserData: { PlaybackPositionTicks: 0, PlayCount: 0, IsFavorite: true, Played: false },
+      });
+    }
+    return json({ Items: items, TotalRecordCount: items.length });
+  }
   const parent = url.searchParams.get("ParentId") || "";
   // 客户端从 /Items/Root 拿 Id=root 后，会以 ParentId=root 拉下一层=媒体库列表。
   // 不处理就落到通用分支，把所有视频平铺（rust-em 同款逻辑）。
