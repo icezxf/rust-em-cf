@@ -1939,8 +1939,25 @@ export async function embySimilar(env: Env, id: string, url: URL): Promise<Respo
   const limit = Math.min(50, Math.max(1, intParam(url, "Limit", 12)));
   const row = await env.DB.prepare("SELECT * FROM items WHERE id = ?1").bind(Number(id)).first<ItemRow>();
   if (!row) return json({ Items: [], TotalRecordCount: 0 });
+
+  // 与 rust-em 一致：季/集详情的"相似"只在【本剧范围内】返回其它季，绝不混入电影/其它剧
+  if (row.type === "Season" || row.type === "Episode") {
+    const sid = Number(row.series_id) || Number(row.id);
+    const seasons = await env.DB.prepare(
+      `SELECT * FROM items WHERE type = 'Season' AND series_id = ?1 ${row.type === "Season" ? "AND id != ?2" : ""}
+        ORDER BY season_number ASC, id ASC LIMIT 8`,
+    ).bind(sid, ...(row.type === "Season" ? [Number(row.id)] : [])).all<ItemRow>();
+    const items = seasons.results.map((r) => {
+      const dto = itemDto(r);
+      dto.SeriesId = String(sid);
+      return dto;
+    });
+    return json({ Items: items, TotalRecordCount: items.length });
+  }
+
   const genres = (row.genres || "").split(" / ").map((g) => g.trim()).filter(Boolean);
-  const wantType = row.type === "Series" ? "Series" : row.type === "Movie" ? "Movie" : row.type;
+  const wantType = row.type === "Series" || row.type === "tvshows" ? "Series"
+    : row.type === "Movie" || row.type === "movies" ? "Movie" : row.type;
   let rows: { results: ItemRow[] };
   if (genres.length) {
     const like = genres.map(() => "genres LIKE ?").join(" OR ");
