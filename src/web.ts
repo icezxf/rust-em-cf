@@ -229,6 +229,20 @@ export async function webTrigger(request: Request, env: Env): Promise<Response> 
 export async function webDeleteLibrary(request: Request, env: Env, id: number): Promise<Response> {
   const user = await requireAdmin(request, env);
   if (!user) return json({ error: "forbidden" }, 403);
+  // 删库是常规操作，但 ID 一变客户端缓存的 ParentId 就全部失效。
+  // 删之前把 path->id 记下来，下次用同一路径重建时复用同一个 ID。
+  try {
+    const lib = await env.DB.prepare("SELECT path FROM libraries WHERE id = ?1").bind(id).first<{ path: string }>();
+    if (lib?.path) {
+      const raw = await env.DB.prepare("SELECT value FROM settings WHERE key = 'lib_id_map'").first<{ value: string }>();
+      let map: Record<string, number> = {};
+      try { map = raw?.value ? JSON.parse(raw.value) : {}; } catch { map = {}; }
+      map[lib.path] = id;
+      await env.DB.prepare(
+        "INSERT INTO settings (key, value) VALUES ('lib_id_map', ?1) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+      ).bind(JSON.stringify(map)).run();
+    }
+  } catch { /* 记不住也不影响删除 */ }
   await env.DB.batch([
     env.DB.prepare("DELETE FROM items WHERE library_id = ?1").bind(id),
     env.DB.prepare("DELETE FROM libraries WHERE id = ?1").bind(id),
@@ -373,11 +387,29 @@ export async function webCreateLibrary(request: Request, env: Env): Promise<Resp
   if (!localDir) return json({ error: "请选择仓库 strm 下的目录" }, 400);
   const sortOrder = (await env.DB.prepare("SELECT COALESCE(MAX(sort_order),0)+1 AS n FROM libraries")
     .first<{ n: number }>())?.n ?? 1;
+  // 如果这个路径之前被删过，复用它的旧 ID —— 否则客户端缓存的 lib_X 会全部失效
+  let reuseId = 0;
   try {
-    await env.DB.prepare(
-      `INSERT INTO libraries (name, type, path, local_dir, created_at, sort_order)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6)`,
-    ).bind(name, type, `strm/${localDir}`, localDir, nowSec(), sortOrder).run();
+    const raw = await env.DB.prepare("SELECT value FROM settings WHERE key = 'lib_id_map'").first<{ value: string }>();
+    const map: Record<string, number> = raw?.value ? JSON.parse(raw.value) : {};
+    const remembered = Number(map[`strm/${localDir}`] || map[localDir] || 0);
+    if (remembered > 0) {
+      const taken = await env.DB.prepare("SELECT 1 AS x FROM libraries WHERE id = ?1").bind(remembered).first<{ x: number }>();
+      if (!taken) reuseId = remembered;
+    }
+  } catch { /* ignore */ }
+  try {
+    if (reuseId > 0) {
+      await env.DB.prepare(
+        `INSERT INTO libraries (id, name, type, path, local_dir, created_at, sort_order)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)`,
+      ).bind(reuseId, name, type, `strm/${localDir}`, localDir, nowSec(), sortOrder).run();
+    } else {
+      await env.DB.prepare(
+        `INSERT INTO libraries (name, type, path, local_dir, created_at, sort_order)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)`,
+      ).bind(name, type, `strm/${localDir}`, localDir, nowSec(), sortOrder).run();
+    }
   } catch (e) {
     return json({ error: String(e) }, 400);
   }
