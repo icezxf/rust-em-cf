@@ -801,11 +801,32 @@ export async function embyItemDetail(env: Env, id: string, token: string, origin
     dto.SeasonCount = c?.seasons ?? 0;
     dto.ChildCount = c?.seasons ?? 0;
     dto.RecursiveItemCount = c?.eps ?? 0;
+    // 详情页也要给 UserData.UnplayedItemCount（标准 Emby 位置，客户端据此显示角标/继续观看）
+    const un = await env.DB.prepare(
+      `SELECT COUNT(*) AS n FROM items e
+         LEFT JOIN user_data ud ON ud.item_id = CAST(e.id AS TEXT) AND ud.user_id = ?2
+        WHERE e.type='Episode' AND e.series_id = ?1 AND IFNULL(ud.play_count,0) = 0`,
+    ).bind(row.id, userId).first<{ n: number }>();
+    const u = (dto.UserData || {}) as Record<string, unknown>;
+    u.UnplayedItemCount = Number(un?.n) || 0;
+    u.Played = (Number(un?.n) || 0) === 0;
+    dto.UserData = u;
+    dto.UnplayedItemCount = Number(un?.n) || 0;
   } else if (t === "Season") {
     const c = await env.DB.prepare("SELECT COUNT(*) AS eps FROM items WHERE parent_id = ?1 AND type='Episode'")
       .bind(row.id).first<{ eps: number }>();
     dto.ChildCount = c?.eps ?? 0;
     dto.RecursiveItemCount = c?.eps ?? 0;
+    const un = await env.DB.prepare(
+      `SELECT COUNT(*) AS n FROM items e
+         LEFT JOIN user_data ud ON ud.item_id = CAST(e.id AS TEXT) AND ud.user_id = ?2
+        WHERE e.type='Episode' AND e.parent_id = ?1 AND IFNULL(ud.play_count,0) = 0`,
+    ).bind(row.id, userId).first<{ n: number }>();
+    const u = (dto.UserData || {}) as Record<string, unknown>;
+    u.UnplayedItemCount = Number(un?.n) || 0;
+    u.Played = (Number(un?.n) || 0) === 0;
+    dto.UserData = u;
+    dto.UnplayedItemCount = Number(un?.n) || 0;
   }
   // 详情也带完整 MediaSources：Hills 等客户端直接从详情取 DirectStreamUrl，不走 PlaybackInfo
   if (t === "Movie" || t === "Episode") {
