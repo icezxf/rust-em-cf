@@ -685,7 +685,13 @@ async function fillSeriesCounts(env: Env, items: Record<string, unknown>[], user
       it.SeasonCount = Number(r?.seasons ?? 0);
       it.ChildCount = Number(r?.seasons ?? 0);
       it.RecursiveItemCount = Number(r?.eps ?? 0);
-      it.UnplayedItemCount = unMap.get(Number(it.Id)) ?? 0;
+      const un = unMap.get(Number(it.Id)) ?? 0;
+      it.UnplayedItemCount = un;
+      // 标准 Emby 把 UnplayedItemCount / Played 放在 UserData 里，客户端据此显示角标和"继续观看"
+      const uds = (it.UserData || {}) as Record<string, unknown>;
+      uds.UnplayedItemCount = un;
+      uds.Played = un === 0;
+      it.UserData = uds;
     }
   }
   if (seasonIds.length) {
@@ -705,7 +711,12 @@ async function fillSeriesCounts(env: Env, items: Record<string, unknown>[], user
       if (it.Type !== "Season") continue;
       it.ChildCount = map.get(Number(it.Id)) ?? 0;
       it.RecursiveItemCount = it.ChildCount;
-      it.UnplayedItemCount = unS.get(Number(it.Id)) ?? 0;
+      const un = unS.get(Number(it.Id)) ?? 0;
+      it.UnplayedItemCount = un;
+      const uds = (it.UserData || {}) as Record<string, unknown>;
+      uds.UnplayedItemCount = un;
+      uds.Played = un === 0;
+      it.UserData = uds;
     }
   }
 }
