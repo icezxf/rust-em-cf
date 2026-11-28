@@ -803,6 +803,13 @@ export async function embyLatest(env: Env, url: URL, user?: UserRow): Promise<Re
 }
 
 export async function embyItemDetail(env: Env, id: string, token: string, origin: string, userId = 1, isAdmin = false): Promise<Response> {
+  // 与 rust-em 一致：/Items/{person_xxx} 和 /Users/{uid}/Items/{person_xxx}
+  // 也要能返回演员详情（客户端点演员会走这个路由，而不是 /Persons/...）
+  let decodedId = id;
+  try { decodedId = decodeURIComponent(id); } catch { /* 保留原值 */ }
+  if (decodedId.startsWith("person_")) {
+    return embyPerson(env, decodedId);
+  }
   const row = await env.DB.prepare("SELECT * FROM items WHERE id = ?1").bind(Number(id)).first<ItemRow>();
   if (!row) return json({ error: "not found" }, 404);
   const libs = await allowedLibs(env, userId, isAdmin);
