@@ -238,6 +238,9 @@ const stableId = (key) => -Math.abs(hashStr(key)) || -1;
 /* ---------- SQL ---------- */
 const statements = [];
 const seriesRatingFixup = new Set();
+// 本次扫描实际生成的剧集类 strm_path（Series/Season/Episode）。
+// 全量模式下据此删除已不存在的旧条目（比如 ID 规则变更后遗留的孤儿）。
+const keptTvPaths = new Map(); // libId -> Set<strm_path>
 const coverItems = [];
 const coverSeen = new Set();
 function esc(v) {
@@ -247,6 +250,11 @@ function esc(v) {
   return `'${String(v).replace(/'/g, "''")}'`;
 }
 function upsertItem(libId, v) {
+  if (v.type === 'Series' || v.type === 'Season' || v.type === 'Episode') {
+    let set = keptTvPaths.get(libId);
+    if (!set) { set = new Set(); keptTvPaths.set(libId, set); }
+    if (v.strmPath) set.add(v.strmPath);
+  }
   const cols = ['library_id','title','type','strm_path','strm_url','poster','fanart','plot','year','genres','tags','runtime','size','mtime','series_id','season_number','episode_number','parent_id','updated_at',
     'logo_path','thumb_path','banner_path','rating','mpaa','directors','actors','num','premiered','tagline','studios','tmdb_id','imdb_id','series','label','set_name',
     'original_title','sort_title','country','language','writers','trailer','releasedate','media_streams','date_created','primary_image_aspect_ratio','stills','parts'];
@@ -672,6 +680,21 @@ async function scanLibrary(lib, existing) {
       `WHERE id = ${sid} AND (rating IS NULL OR rating = 0) ` +
       `AND EXISTS (SELECT 1 FROM items x WHERE x.type='Season' AND x.series_id = ${sid} AND x.rating > 0)`,
     );
+  }
+
+  // 全量模式：删掉本次扫描没再出现的剧集类条目（孤儿 Series/Season/Episode）。
+  // 只在 FULL 下做，避免分片扫描把其他库的条目误删。
+  if (FULL && keptTvPaths.size) {
+    let removed = 0;
+    for (const [libId, set] of keptTvPaths) {
+      const list = [...set].map((x) => esc(x)).join(',');
+      if (!list) continue;
+      statements.push(
+        `DELETE FROM items WHERE library_id = ${libId} AND type IN ('Series','Season','Episode') AND strm_path NOT IN (${list})`,
+      );
+      removed++;
+    }
+    if (removed) console.log(`  全量模式：将清理 ${removed} 个媒体库中已失效的剧集类条目`);
   }
 
   const sql = statements.join(';\n');
