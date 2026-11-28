@@ -1724,11 +1724,44 @@ export async function embyPersonItems(env: Env, rawId: string, url: URL): Promis
 }
 
 /** /Persons/{id}/Images/{type}：演员头像（远程 URL 直接代理） */
-export async function embyPersonImage(env: Env, rawId: string, ctx?: ExecutionContext): Promise<Response> {
+export async function embyPersonImage(env: Env, rawId: string, ctx?: ExecutionContext, userId = 1, isAdmin = false): Promise<Response> {
   const name = decodeURIComponent(rawId.replace(/^person_/, ""));
+  const PNG_H = { "Content-Type": "image/png" };
+
+  // 非管理员：只允许看"出现在其授权库作品里"的演员（与 rust-em 一致）
+  if (!isAdmin) {
+    try {
+      const libs = await allowedLibs(env, userId, isAdmin);
+      if (libs !== null) {
+        if (!libs.length) return new Response(PNG, { headers: PNG_H });
+        const ph = libs.map(() => "?").join(",");
+        const hit = await env.DB.prepare(
+          `SELECT 1 AS ok FROM items WHERE library_id IN (${ph}) AND actors LIKE ? LIMIT 1`,
+        ).bind(...libs, `%"name":"${name}"%`).first<{ ok: number }>();
+        if (!hit?.ok) return new Response(PNG, { headers: PNG_H });
+      }
+    } catch { /* 校验失败不阻塞 */ }
+  }
+
   const row = await env.DB.prepare("SELECT thumb FROM persons WHERE id = ?1 OR name = ?2 LIMIT 1")
     .bind(Number(rawId) || -1, name).first<{ thumb: string | null }>();
-  const thumb = row?.thumb || "";
+  let thumb = row?.thumb || "";
+
+  // 与 rust-em 一致：persons.thumb 为空时，从 items.actors JSON 里找该演员的 thumb
+  if (!thumb) {
+    for (const pattern of [`%"name":"${name}"%`, `%"name": "${name}"%`]) {
+      const it = await env.DB.prepare(
+        "SELECT actors FROM items WHERE actors LIKE ?1 AND actors != '' LIMIT 1",
+      ).bind(pattern).first<{ actors: string }>();
+      if (!it?.actors) continue;
+      try {
+        const arr = JSON.parse(it.actors) as { name?: string; thumb?: string }[];
+        const found = arr.find((a) => a?.name === name && a?.thumb);
+        if (found?.thumb) { thumb = found.thumb; break; }
+      } catch { /* ignore */ }
+    }
+  }
+
   if (thumb && /^https?:\/\//i.test(thumb)) {
     try {
       const res = await fetch(thumb, { signal: AbortSignal.timeout(15000) });
@@ -1740,14 +1773,16 @@ export async function embyPersonImage(env: Env, rawId: string, ctx?: ExecutionCo
     } catch { /* fall through */ }
   }
   if (thumb) {
-    const raw = await githubRaw(thumb, env);
+    // 先试缩略图，再试原图
+    const t = await thumbRaw(thumb, env, ctx);
+    const raw = t || await githubRaw(thumb, env, ctx);
     if (raw) {
       return new Response(raw.body, {
         headers: { "Content-Type": raw.headers.get("Content-Type") || "image/jpeg", "Cache-Control": "public, max-age=86400" },
       });
     }
   }
-  return new Response(PNG, { headers: { "Content-Type": "image/png" } });
+  return new Response(PNG, { headers: PNG_H });
 }
 
 /** /Videos/{id}/Subtitles/{index}/Stream：外挂字幕 */
