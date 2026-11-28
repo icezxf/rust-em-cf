@@ -1891,7 +1891,22 @@ async function embyFavoriteInner(env: Env, userId: number, itemId: string, add: 
     }
     return new Response(null, { status: 200 });
   }
-  // 普通条目：user_data.is_favorite
+  // 演员收藏：person_xxx 字符串 id 直接写 user_data（rust-em 同款）
+  let decodedId = itemId;
+  try { decodedId = decodeURIComponent(itemId); } catch { /* 保留 */ }
+  if (decodedId.startsWith("person_") || decodedId.startsWith("studio_")) {
+    const exists = await env.DB.prepare(
+      "SELECT 1 AS x FROM items WHERE actors LIKE ? OR directors LIKE ? LIMIT 1",
+    ).bind(`%"name":"${decodedId.slice(7)}"%`, `%"name":"${decodedId.slice(7)}"%`).first<{ x: number }>();
+    if (!exists) return new Response(null, { status: 404 });
+    await env.DB.prepare(
+      `INSERT INTO user_data (user_id, item_id, is_favorite, last_played_date)
+       VALUES (?1, ?2, ?3, ?4)
+       ON CONFLICT(user_id, item_id) DO UPDATE SET is_favorite = excluded.is_favorite`,
+    ).bind(userId, decodedId, add ? 1 : 0, String(now)).run();
+    return new Response(null, { status: 200 });
+  }
+  // 普通条目（含季/剧集/电影，id 可为负数）：user_data.is_favorite
   const id = Number(itemId);
   if (!Number.isFinite(id)) return new Response(null, { status: 404 });
   const exists = await env.DB.prepare("SELECT 1 AS x FROM items WHERE id = ?1").bind(id).first<{ x: number }>();
