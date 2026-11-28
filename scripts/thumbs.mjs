@@ -20,7 +20,7 @@ const QUALITY = 80;
 // 原图小于这个体积就不生成缩略图（收益太小）
 const MIN_SRC_BYTES = 60 * 1024;
 // 生成方式变更时改这个标记，强制重建全部缩略图
-const THUMB_VERSION = 'v2-fill';
+const THUMB_VERSION = 'v3-mixed';
 
 export function thumbKey(repoPath) {
   return crypto.createHash('sha1').update(repoPath).digest('hex').slice(0, 16);
@@ -72,13 +72,17 @@ export async function generateThumbs() {
       if (st.size < MIN_SRC_BYTES) { skipped++; continue; }
       // 已生成且比源文件新就跳过（增量）
       if (fs.existsSync(outPath) && fs.statSync(outPath).mtimeMs >= st.mtimeMs) { skipped++; continue; }
-      // 与 rust-em 的 resize_exact(w, h) 一致：拉伸到精确的海报比例。
-      // 用 fit:'inside' 会保留 16:9 之类的原始比例，客户端按 PrimaryImageAspectRatio(0.667)
-      // 去裁切就会变成"截取"，只能看到中间一块；拉伸后整张图都在框内。
-      const buf = await sharp(src)
-        .resize({ width: MAX_W, height: MAX_H, fit: 'fill' })
-        .jpeg({ quality: QUALITY, mozjpeg: true })
-        .toBuffer();
+      // 两种情况要区别对待：
+      // - 条目海报（strm/ 下的单张图）：拉伸到 400×600 海报比例，
+      //   否则 16:9 的 b站 截图会被客户端按 0.667 比例裁掉两侧。
+      // - 拼接封面（covers/ 下的库/类型/合集封面）：是 1200×600 之类的横图，
+      //   强行拉伸成 400×600 会压扁变形，必须保持原比例缩放。
+      const isComposite = rel.startsWith('covers/');
+      let pipe = sharp(src);
+      pipe = isComposite
+        ? pipe.resize({ width: 800, height: 800, fit: 'inside', withoutEnlargement: true })
+        : pipe.resize({ width: MAX_W, height: MAX_H, fit: 'fill' });
+      const buf = await pipe.jpeg({ quality: QUALITY, mozjpeg: true }).toBuffer();
       // 缩略图没变小就不写（省仓库体积）
       if (buf.length >= st.size) { skipped++; continue; }
       fs.writeFileSync(outPath, buf);
