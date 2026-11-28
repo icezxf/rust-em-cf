@@ -428,7 +428,24 @@ async function scanLibrary(lib, existing) {
     const defaultFanart = genericFanart ? webPath(genericFanart) : '';
     // logo / thumb / banner / 剧照（对齐 rust-em 的图片字段）
     const pickImg = (res) => { const f = images.find((x) => res.test(path.basename(x))); return f ? webPath(f) : ''; };
-    const logoPath = pickImg(/^(clearlogo|logo)[-_.]/i) || pickImg(/^(clearlogo|logo)\.(png|jpg|jpeg|webp)$/i);
+    // rust-em 的 get_image_type：先去掉"媒体名-"前缀，再判断剩余部分的类型。
+    // 电影的 logo 常命名为 "一战再战 (2025)-clearlogo.png"（类型在【后】），
+    // 之前的正则只认 "clearlogo-xxx"（类型在前），所以电影 logo 全部漏掉。
+    const pickTypedImg = (types) => {
+      const stemOf = (x) => path.basename(x).replace(/\.(jpe?g|png|webp)$/i, '');
+      for (const f of images) {
+        let stem = stemOf(f);
+        // 去掉"媒体名-"前缀（若剩下的正好是类型名）
+        const stripped = stem.replace(/^.+?[-_ ](?=(clearlogo|logo|poster|fanart|thumb|banner|backdrop)[-_.]?$)/i, '');
+        if (stripped !== stem) stem = stripped;
+        for (const t of types) {
+          if (new RegExp(`^${t}([-_.].*)?$`, 'i').test(stem)) return webPath(f);
+        }
+      }
+      return '';
+    };
+    const logoPath = pickTypedImg(['clearlogo', 'logo'])
+      || pickImg(/^(clearlogo|logo)[-_.]/i) || pickImg(/^(clearlogo|logo)\.(png|jpg|jpeg|webp)$/i);
     const bannerPath = pickImg(/^(banner)[-_.]/i) || pickImg(/^banner\.(png|jpg|jpeg|webp)$/i);
     const thumbPath = pickImg(/^thumb\.(png|jpg|jpeg|webp)$/i);
     const stills = [
