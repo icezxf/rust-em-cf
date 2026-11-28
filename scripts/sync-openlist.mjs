@@ -73,6 +73,8 @@ const manifest = (() => {
 })();
 if (!manifest.files) manifest.files = {};
 const manifestTouched = new Set();
+// 本次运行确认存在的文件（用于 --full 时清理仓库里已失效的旧文件）
+const seenThisRun = new Set();
 
 /** 标记清单状态 */
 function markFile(rel, status, size, src) {
@@ -86,6 +88,7 @@ function markFile(rel, status, size, src) {
     src: src || prev.src || '',
   };
   manifestTouched.add(rel);
+  if (status === 'done') seenThisRun.add(rel);
 }
 /** 该文件上次是否失败（需要强制重试） */
 function isPending(rel) {
@@ -492,6 +495,33 @@ async function retryPending() {
     console.log(`  待重试样例:`);
     all.filter(([, v]) => v.status === 'pending').slice(0, 5).forEach(([k]) => console.log(`    ${k}`));
   }
+  // --full 时清理该分片范围内、AList 已不再列出的本地文件。
+  // 保留集的依据必须是「AList 实际返回的条目」（dirs 里每个目录的 entries），
+  // 而不是"本次下载/跳过过哪些"——后者会漏掉所有已存在但没走 markFile 的文件（例如 .strm 本身）。
+  if (FULL && dirs.length > 0) {
+    const keep = new Set();
+    for (const d of dirs) {
+      for (const e of d.entries || []) {
+        if (e.is_dir) continue;
+        keep.add(relPath(path.join(OUT_ROOT, d.localDir, e.name)));
+      }
+    }
+    const keepState = new Set(['.sync-manifest.json', '.dir-cache.json', '.source-mtime.json', '.gitkeep']);
+    let pruned = 0;
+    for (const d of dirs) {
+      const localDir = path.join(OUT_ROOT, d.localDir);
+      let entries = [];
+      try { entries = fs.readdirSync(localDir, { withFileTypes: true }); } catch { continue; }
+      for (const e of entries) {
+        if (e.isDirectory()) continue;
+        if (keepState.has(e.name)) continue;
+        const rel = relPath(path.join(localDir, e.name));
+        if (!keep.has(rel)) { try { fs.unlinkSync(path.join(localDir, e.name)); pruned++; } catch { /* ignore */ } }
+      }
+    }
+    if (pruned) console.log(`全量模式：清理 ${pruned} 个 AList 已不存在的本地文件`);
+  }
+
   console.log(`完成：下载 ${downloads}，跳过 ${skipped}，失败 ${failed}，API 调用 ${apiCalls}`);
   if (failed > 0 && downloads === 0) process.exit(1);
 })().catch((e) => { console.error(e); process.exit(1); });
