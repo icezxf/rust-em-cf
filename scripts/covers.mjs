@@ -12,6 +12,7 @@
  * 类型/标签同时生成库内版本 genre_l{lib}_{名}.jpg，避免跨库混图。
  */
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 import path from 'node:path';
 
 const CELL_W = 400;
@@ -50,7 +51,12 @@ export function collectCoverJobs(items) {
       push(`tag_${sanitizeName(t)}`, 'facet', it.poster, MAX_FACET);
       if (it.libraryId != null) push(`tag_${sanitizeName(`l${it.libraryId}_${t}`)}`, 'facet', it.poster, MAX_FACET);
     }
-    for (const b of split(it.setName)) push(`boxset_${sanitizeName(b)}`, 'facet', it.poster, MAX_FACET);
+    // 与 API 的 boxsetId(name) 完全一致：boxset_<sha256 hex>
+    // （之前用 sanitizeName 生成 boxset_<剧名>，和 API 请求的 boxset_<hash> 对不上，封面永远 404）
+    for (const b of split(it.setName)) {
+      const h = crypto.createHash('sha256').update(b.trim()).digest('hex');
+      push(`boxset_${h}`, 'facet', it.poster, MAX_FACET);
+    }
   }
   return jobs;
 }
