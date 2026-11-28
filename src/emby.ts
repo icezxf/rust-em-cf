@@ -828,6 +828,22 @@ export async function embyItemDetail(env: Env, id: string, token: string, origin
     dto.UserData = u;
     dto.UnplayedItemCount = Number(un?.n) || 0;
   }
+  // 季没有自己的背景/logo 时继承所属剧集（标准 Emby 行为：季页显示剧集背景和 logo）
+  if (t === "Season") {
+    const sid = Number(row.series_id) || 0;
+    if (sid) {
+      const se = await env.DB.prepare("SELECT fanart, logo_path FROM items WHERE id = ?1")
+        .bind(sid).first<{ fanart: string | null; logo_path: string | null }>();
+      const tags = (dto.ImageTags || {}) as Record<string, string>;
+      if (se?.fanart && !((dto.BackdropImageTags as string[]) || []).length) {
+        dto.BackdropImageTags = [`backdrop_${row.id}_inherit`];
+      }
+      if (se?.logo_path && !tags.Logo) {
+        tags.Logo = `logo_${row.id}_inherit`;
+        dto.ImageTags = tags;
+      }
+    }
+  }
   // 详情也带完整 MediaSources：Hills 等客户端直接从详情取 DirectStreamUrl，不走 PlaybackInfo
   if (t === "Movie" || t === "Episode") {
     dto.MediaSources = [fullMediaSource(row, token, origin, crypto.randomUUID())];
