@@ -905,10 +905,15 @@ export async function embyEpisodes(env: Env, seriesId: string, url: URL, userId 
   return json({ Items: all.slice(start, start + limit), TotalRecordCount: all.length });
 }
 
-export async function embyImage(env: Env, rawId: string, type: string, index?: number, ctx?: ExecutionContext, size?: { w: number; h: number }): Promise<Response> {
+export async function embyImage(env: Env, rawId: string, type: string, index?: number, ctx?: ExecutionContext, size?: { w: number; h: number }, userId = 1, isAdmin = false): Promise<Response> {
   // pathname 是 URL 编码的，必须先解码，否则中文名会被二次编码导致 404
   let id = rawId;
   try { id = decodeURIComponent(rawId); } catch { /* 保留原值 */ }
+  // 演员头像走的是 /Items/person_xxx/Images/Primary，必须在这里转交给演员处理逻辑，
+  // 否则会当成普通条目查 items 表查不到，直接返回 1x1 PNG（之前一直是这个 bug）。
+  if (id.startsWith("person_")) {
+    return embyPersonImage(env, id, ctx, userId, isAdmin);
+  }
   // 拼接封面：genre_xxx / tag_xxx / boxset_xxx / lib_N -> covers/{id}.jpg
   // rust-em 封面 tag 格式为 <kind>_<name>_cover（如 genre_剧情_cover）；
   // 同时兼容旧格式（无 _cover 后缀）与我们的嵌套 scope 名。
@@ -1764,9 +1769,19 @@ export async function embyPersonImage(env: Env, rawId: string, ctx?: ExecutionCo
 
   if (thumb && /^https?:\/\//i.test(thumb)) {
     // TMDB 的 /t/p/original/ 路径会 404（真实验证），w500 才有效。
-    // NFO 里大量演员头像用的就是 original，必须改写，否则 443 个演员全没图。
     const tmdbFixed = thumb.replace(/image\.tmdb\.org\/t\/p\/original\//i, "image.tmdb.org/t/p/w500/");
     if (tmdbFixed !== thumb) thumb = tmdbFixed;
+    // 优先用仓库里预下载的副本（scripts/actors.mjs 生成）：
+    // CF Worker 直连 image.tmdb.org 不稳定，走 GitHub + 边缘缓存才可靠。
+    try {
+      const key = await thumbKeyOf(thumb);
+      const cached = await githubRaw(`actors/${key}.jpg`, env, ctx);
+      if (cached) {
+        return new Response(cached.body, {
+          headers: { "Content-Type": "image/jpeg", "Cache-Control": "public, max-age=86400" },
+        });
+      }
+    } catch { /* 没有副本就回退到直接拉 TMDB */ }
     try {
       const res = await fetch(thumb, { signal: AbortSignal.timeout(15000) });
       if (res.ok) {
