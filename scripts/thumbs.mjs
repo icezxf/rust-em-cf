@@ -66,7 +66,7 @@ export async function generateThumbs() {
   let generated = 0, skipped = 0, failed = 0;
   for (const src of cands) {
     const rel = path.relative(ROOT, src).split(path.sep).join('/');
-    const outPath = path.join(THUMBS_DIR, thumbKey(rel) + '.jpg');
+    const outPath = path.join(THUMBS_DIR, thumbKey(rel + THUMB_VERSION) + '.jpg');
     try {
       const st = fs.statSync(src);
       if (st.size < MIN_SRC_BYTES) { skipped++; continue; }
