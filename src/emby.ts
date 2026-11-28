@@ -1827,13 +1827,20 @@ export async function embySimilar(env: Env, id: string, url: URL): Promise<Respo
 /** 接下来播放：每个剧集第一个未看完/未播的单集 */
 export async function embyNextUp(env: Env, userId: number, url: URL): Promise<Response> {
   const limit = Math.min(50, Math.max(1, intParam(url, "Limit", 24)));
-  const rows = await env.DB.prepare(
-    `SELECT e.* FROM items e
-     LEFT JOIN user_data ud ON ud.item_id = CAST(e.id AS TEXT) AND ud.user_id = ?1
-     WHERE e.type = 'Episode' AND IFNULL(ud.play_count, 0) = 0
-     ORDER BY e.series_id, e.season_number, e.episode_number
-     LIMIT ?2`,
-  ).bind(userId, limit).all<ItemRow>();
+  // 与 rust-em 完全一致：必须 JOIN user_data 且 playback_position_ticks > 0，
+  // 即只返回【用户真的看了一半】的集。否则每部剧详情页都会凭空出现"继续观看"。
+  let sql = `SELECT e.* FROM items e
+     JOIN user_data ud ON ud.item_id = CAST(e.id AS TEXT) AND ud.user_id = ?1
+     WHERE e.type = 'Episode' AND ud.playback_position_ticks > 0`;
+  const params: unknown[] = [userId];
+  const seriesId = url.searchParams.get("SeriesId") || "";
+  if (seriesId) { sql += " AND e.series_id = ?"; params.push(Number(seriesId)); }
+  const parentId = url.searchParams.get("ParentId") || url.searchParams.get("SeasonId") || "";
+  if (parentId) { sql += " AND e.parent_id = ?"; params.push(Number(parentId)); }
+  sql += " ORDER BY ud.last_played_date DESC LIMIT ?";
+  params.push(limit);
+
+  const rows = await env.DB.prepare(sql).bind(...params).all<ItemRow>();
   const seriesMap = new Map<number, string>();
   for (const r of rows.results) {
     const sid = Number(r.series_id) || 0;
