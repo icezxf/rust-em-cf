@@ -1763,6 +1763,10 @@ export async function embyPersonImage(env: Env, rawId: string, ctx?: ExecutionCo
   }
 
   if (thumb && /^https?:\/\//i.test(thumb)) {
+    // TMDB 的 /t/p/original/ 路径会 404（真实验证），w500 才有效。
+    // NFO 里大量演员头像用的就是 original，必须改写，否则 443 个演员全没图。
+    const tmdbFixed = thumb.replace(/image\.tmdb\.org\/t\/p\/original\//i, "image.tmdb.org/t/p/w500/");
+    if (tmdbFixed !== thumb) thumb = tmdbFixed;
     try {
       const res = await fetch(thumb, { signal: AbortSignal.timeout(15000) });
       if (res.ok) {
