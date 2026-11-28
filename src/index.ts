@@ -275,7 +275,7 @@ async function handleEmby(request: Request, env: Env, segments: string[], ctx?: 
   if (segments[0] === "Items" && segments.length === 3 && segments[2] === "Download") return embyDownload(request, env, segments[1]);
   // 演员：/Persons[/{id}[/Items|/Images/{type}]]
   if (segments[0] === "Persons") {
-    if (segments.length >= 4 && segments[2] === "Images") return embyPersonImage(env, segments[1]);
+    if (segments.length >= 4 && segments[2] === "Images") return embyPersonImage(env, segments[1], ctx, user.id, user.is_admin === 1);
     if (segments.length >= 3 && segments[2] === "Items") return embyPersonItems(env, segments[1], new URL(request.url));
     if (segments.length >= 2) return embyPerson(env, segments[1]);
     return emptyResult();
