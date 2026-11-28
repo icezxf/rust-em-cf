@@ -1830,57 +1830,52 @@ export async function embyNextUp(env: Env, userId: number, url: URL): Promise<Re
   const seriesId = url.searchParams.get("SeriesId") || "";
   const parentId = url.searchParams.get("ParentId") || url.searchParams.get("SeasonId") || "";
 
-  // 标准 Emby 的 NextUp 语义（rust-em 的实现过于简化）：
-  //   1) 只看用户【已经开始看】的剧（至少一集有播放记录或进度）
-  //   2) 每部剧返回【第一个未看】的集
-  //      - 看到一半的那集本身未看完，自然会被选中
-  //      - 刚看完上一集，则返回下一集
-  //   3) 从没看过的剧完全不出现
-  const params: unknown[] = [userId];
-  let startedFilter = "";
-  if (seriesId) { startedFilter += " AND e.series_id = ?"; params.push(Number(seriesId)); }
-  if (parentId) { startedFilter += " AND e.parent_id = ?"; params.push(Number(parentId)); }
-
-  const sql = `
-    WITH started AS (
-      SELECT DISTINCT e.series_id AS sid
-        FROM items e
-        JOIN user_data ud ON ud.item_id = CAST(e.id AS TEXT) AND ud.user_id = ?
-       WHERE e.type = 'Episode'
-         AND (IFNULL(ud.play_count, 0) > 0 OR IFNULL(ud.playback_position_ticks, 0) > 0)${startedFilter}
-    )
-    SELECT e.* FROM items e
-      JOIN started s ON s.sid = e.series_id
-      LEFT JOIN user_data ud ON ud.item_id = CAST(e.id AS TEXT) AND ud.user_id = ?
+  // 标准 Emby 的 NextUp：只看"已经开始看"的剧，每部剧返回【第一个未看】的集。
+  // （rust-em 只返回看到一半的集，不是真机行为。）
+  // D1 跑不动复杂的 CTE + 相关子查询，所以拆成两步小查询。
+  let startedSql = `SELECT DISTINCT e.series_id AS sid
+      FROM items e
+      JOIN user_data ud ON ud.item_id = CAST(e.id AS TEXT) AND ud.user_id = ?1
      WHERE e.type = 'Episode'
-       AND IFNULL(ud.play_count, 0) = 0
-       AND NOT EXISTS (
-         SELECT 1 FROM items e2
-           LEFT JOIN user_data ud2 ON ud2.item_id = CAST(e2.id AS TEXT) AND ud2.user_id = ?
-          WHERE e2.type = 'Episode' AND e2.series_id = e.series_id
-            AND IFNULL(ud2.play_count, 0) = 0
-            AND (IFNULL(e2.season_number,0) < IFNULL(e.season_number,0)
-                 OR (IFNULL(e2.season_number,0) = IFNULL(e.season_number,0)
-                     AND IFNULL(e2.episode_number,0) < IFNULL(e.episode_number,0)))
-       )
-     ORDER BY (SELECT MAX(ud3.last_played_date) FROM items e3
-                 JOIN user_data ud3 ON ud3.item_id = CAST(e3.id AS TEXT) AND ud3.user_id = ?
-                WHERE e3.type = 'Episode' AND e3.series_id = e.series_id) DESC
-     LIMIT ?`;
-  // SQL 里共 4 处 userId 占位（CTE / 主 JOIN / NOT EXISTS / ORDER BY）+ 1 个 limit
-  params.push(userId, userId, userId, limit);
+       AND (IFNULL(ud.play_count,0) > 0 OR IFNULL(ud.playback_position_ticks,0) > 0)`;
+  const startedParams: unknown[] = [userId];
+  if (seriesId) { startedSql += " AND e.series_id = ?"; startedParams.push(Number(seriesId)); }
+  if (parentId) { startedSql += " AND e.parent_id = ?"; startedParams.push(Number(parentId)); }
+  const started = await env.DB.prepare(startedSql).bind(...startedParams).all<{ sid: number }>();
 
-  const rows = await env.DB.prepare(sql).bind(...params).all<ItemRow>();
+  const picked: number[] = [];
+  for (const row of started.results) {
+    const sid = Number(row.sid);
+    if (!sid) continue;
+    // 该剧第一个未看的集（按季、集号排序）
+    const ep = await env.DB.prepare(
+      `SELECT e.id FROM items e
+         LEFT JOIN user_data ud ON ud.item_id = CAST(e.id AS TEXT) AND ud.user_id = ?1
+        WHERE e.type = 'Episode' AND e.series_id = ?2 AND IFNULL(ud.play_count,0) = 0
+        ORDER BY IFNULL(e.season_number,0), IFNULL(e.episode_number,0)
+        LIMIT 1`,
+    ).bind(userId, sid).first<{ id: number }>();
+    if (ep?.id) picked.push(Number(ep.id));
+    if (picked.length >= limit) break;
+  }
+
+  if (!picked.length) return json({ Items: [], TotalRecordCount: 0 });
+  const ph = picked.map(() => "?").join(",");
+  const rows = await env.DB.prepare(`SELECT * FROM items WHERE id IN (${ph})`).bind(...picked).all<ItemRow>();
+  const ordered = picked
+    .map((id) => rows.results.find((r) => Number(r.id) === id))
+    .filter(Boolean) as ItemRow[];
+
   const seriesMap = new Map<number, string>();
-  for (const r of rows.results) {
+  for (const r of ordered) {
     const sid = Number(r.series_id) || 0;
     if (sid && !seriesMap.has(sid)) {
       const t = await env.DB.prepare("SELECT title FROM items WHERE id = ?1").bind(sid).first<{ title: string }>();
       seriesMap.set(sid, t?.title || "");
     }
   }
-  const ud = await loadUserData(env, rows.results.map((r) => r.id), userId);
-  const items = rows.results.map((r) => {
+  const ud = await loadUserData(env, ordered.map((r) => r.id), userId);
+  const items = ordered.map((r) => {
     const dto = itemDto(r, ud.get(String(r.id)));
     const sid = Number(r.series_id) || 0;
     if (sid) { dto.SeriesId = String(sid); dto.SeriesName = seriesMap.get(sid) || null; }
