@@ -41,7 +41,7 @@ async function thumbKeyOf(repoPath: string): Promise<string> {
  * Cloudflare 免费版没有图片缩放，缩略图在 GitHub Actions 里用 sharp 预生成。
  */
 // 必须与 scripts/thumbs.mjs 的 THUMB_VERSION 一致（生成方式变更时同步改）
-const THUMB_VERSION = "v3-mixed";
+const THUMB_VERSION = "v4-nostretch";
 
 async function thumbRaw(repoPath: string, env: Env, ctx?: ExecutionContext): Promise<Response | null> {
   try {
