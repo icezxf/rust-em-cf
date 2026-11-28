@@ -1880,9 +1880,17 @@ export async function embyResume(env: Env, userId: number, url: URL): Promise<Re
 }
 
 /** 收藏 / 取消收藏：POST/DELETE /Users/{uid}/FavoriteItems/{item_id} */
+/** rust-em 同款 UserData 返回体：客户端要解析 JSON，空 body 会报 "type string is not a subtype" */
+function favoriteResponse(itemId: string, add: boolean): Response {
+  return json({
+    Played: false, PlayCount: 0, IsFavorite: add, PlaybackPositionTicks: 0,
+    Key: itemId, ItemId: itemId,
+  });
+}
+
 export async function embyFavorite(env: Env, userId: number, itemId: string, add: boolean): Promise<Response> {
   try { return await embyFavoriteInner(env, userId, itemId, add); }
-  catch { return new Response(null, { status: 200 }); }
+  catch { return favoriteResponse(itemId, add); }
 }
 
 async function embyFavoriteInner(env: Env, userId: number, itemId: string, add: boolean): Promise<Response> {
@@ -1897,7 +1905,7 @@ async function embyFavoriteInner(env: Env, userId: number, itemId: string, add: 
       await env.DB.prepare("DELETE FROM boxset_favorites WHERE user_id = ?1 AND boxset_id = ?2")
         .bind(userId, itemId).run();
     }
-    return new Response(null, { status: 200 });
+    return favoriteResponse(itemId, add);
   }
   // 演员收藏：person_xxx 字符串 id 直接写 user_data（rust-em 同款）
   let decodedId = itemId;
@@ -1912,7 +1920,7 @@ async function embyFavoriteInner(env: Env, userId: number, itemId: string, add: 
        VALUES (?1, ?2, ?3, ?4)
        ON CONFLICT(user_id, item_id) DO UPDATE SET is_favorite = excluded.is_favorite`,
     ).bind(userId, decodedId, add ? 1 : 0, String(now)).run();
-    return new Response(null, { status: 200 });
+    return favoriteResponse(itemId, add);
   }
   // 普通条目（含季/剧集/电影，id 可为负数）：user_data.is_favorite
   const id = Number(itemId);
@@ -1924,13 +1932,20 @@ async function embyFavoriteInner(env: Env, userId: number, itemId: string, add: 
      VALUES (?1, ?2, ?3, ?4)
      ON CONFLICT(user_id, item_id) DO UPDATE SET is_favorite = excluded.is_favorite`,
   ).bind(userId, String(id), add ? 1 : 0, String(now)).run();
-  return new Response(null, { status: 200 });
+  return favoriteResponse(itemId, add);
 }
 
 /** 标记已看 / 未看：POST/DELETE /Users/{uid}/PlayedItems/{item_id} */
+function playedResponse(itemId: string, played: boolean): Response {
+  return json({
+    Played: played, PlayCount: played ? 1 : 0, IsFavorite: false, PlaybackPositionTicks: 0,
+    Key: itemId, ItemId: itemId,
+  });
+}
+
 export async function embyPlayed(env: Env, userId: number, itemId: string, played: boolean): Promise<Response> {
   try { return await embyPlayedInner(env, userId, itemId, played); }
-  catch { return new Response(null, { status: 200 }); }
+  catch { return playedResponse(itemId, played); }
 }
 
 async function embyPlayedInner(env: Env, userId: number, itemId: string, played: boolean): Promise<Response> {
@@ -1960,7 +1975,7 @@ async function embyPlayedInner(env: Env, userId: number, itemId: string, played:
       ).bind(userId, String(c.id), count, ticks, played ? String(now) : null).run();
     }
   }
-  return new Response(null, { status: 200 });
+  return playedResponse(itemId, played);
 }
 
 /** 从"继续观看"移除：/Users/{uid}/Items/{item_id}/HideFromResume */
