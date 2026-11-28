@@ -25,7 +25,11 @@ export function nowSec(): number {
 }
 
 export function isoDate(seconds: number): string {
-  return new Date(seconds * 1000).toISOString();
+  // 标准 Emby / rust-em 格式：7 位小数（.0000000Z）。
+  // JS 的 toISOString() 只有 3 位（.000Z），部分严格客户端（Yamby 等）
+  // 反序列化时会报 "type string is not a subtype"，必须补到 7 位。
+  if (!Number.isFinite(seconds) || seconds <= 0) return "2024-01-01T00:00:00.0000000Z";
+  return new Date(seconds * 1000).toISOString().replace(/\.\d{3}Z$/, ".0000000Z");
 }
 
 export function tokenFromRequest(request: Request): string | null {
