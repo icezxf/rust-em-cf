@@ -682,6 +682,18 @@ async function scanLibrary(lib, existing) {
   // 生成拼接封面（先于写库，封面文件会一起提交）
   console.log('\n生成拼接封面...');
   const coverResult = await generateCovers(coverItems, COVERS_DIR);
+  // 全量模式：删掉已不存在条目的拼接封面（分片模式绝不删，避免误删其他库）
+  if (FULL && Array.isArray(coverResult.keys) && coverResult.keys.length > 0) {
+    const keep = new Set(coverResult.keys.map((k) => String(k)));
+    let pruned = 0;
+    try {
+      for (const f of fs.readdirSync(COVERS_DIR)) {
+        const base = f.replace(/\.(jpg|jpeg|png|webp|hash)$/i, '');
+        if (!keep.has(base)) { try { fs.unlinkSync(join(COVERS_DIR, f)); pruned++; } catch { /* ignore */ } }
+      }
+    } catch { /* ignore */ }
+    if (pruned) console.log(`  全量模式：清理 ${pruned} 个失效封面文件`);
+  }
   // 预生成手机端海报缩略图（CF 免费版没有图片缩放）
   await generateThumbs();
   // 记录可用封面，供 Worker 决定是否给类型/标签挂图片
