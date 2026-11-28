@@ -132,12 +132,23 @@ function seriesFromPath(abs) {
   const rel = path.relative(MEDIA_ROOT, abs).split(path.sep).filter(Boolean);
   const file = rel.pop() || '';
   let season = 1; let title = rel[rel.length - 1] || '未分类剧集';
+  let seriesDepth = rel.length; // 剧集根目录占据 rel[0..seriesDepth)
   for (let i = rel.length - 1; i >= 0; i--) {
     const m = rel[i].match(/^(?:Season|S)\s*(\d{1,2})$/i);
-    if (m) { season = Number(m[1]); title = rel[i - 1] || title; break; }
+    if (m) { season = Number(m[1]); title = rel[i - 1] || title; seriesDepth = i; break; }
   }
+  const seasonDirRel = rel.join('/');
+  const seriesDirRel = rel.slice(0, seriesDepth).join('/');
   const ep = parseEpisode(file);
-  return { title, season: ep?.season ?? season };
+  return {
+    title,
+    season: ep?.season ?? season,
+    // 关键：Series/Season 的身份必须用【目录路径】，不能用剧名 ——
+    // 用剧名会让同名剧（或不同年份/不同子目录）的剧集互相串台。
+    seriesKey: seriesDirRel || title,
+    seriesDir: path.join(MEDIA_ROOT, seriesDirRel),
+    seasonDir: path.join(MEDIA_ROOT, seasonDirRel),
+  };
 }
 function decodeXml(v) {
   return v.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
@@ -226,6 +237,7 @@ const stableId = (key) => -Math.abs(hashStr(key)) || -1;
 
 /* ---------- SQL ---------- */
 const statements = [];
+const seriesRatingFixup = new Set();
 const coverItems = [];
 const coverSeen = new Set();
 function esc(v) {
@@ -552,8 +564,8 @@ async function scanLibrary(lib, existing) {
         const s = seriesFromPath(abs);
         const season = parsed?.season ?? s.season;
         const episode = parsed?.episode ?? 0;
-        const seriesId = stableId(`series:${s.title}`);
-        const seasonId = stableId(`season:${s.title}:${season}`);
+        const seriesId = stableId(`series:${s.seriesKey}`);
+        const seasonId = stableId(`season:${s.seriesKey}:${season}`);
         const seriesExtra = seriesMeta.title ? {
           rating: seriesMeta.rating || 0, mpaa: seriesMeta.mpaa || '',
           directors: seriesMeta.directors || '',
@@ -568,16 +580,25 @@ async function scanLibrary(lib, existing) {
         } : {};
         upsertItem(lib.id, { id: seriesId, title: seriesMeta.title || s.title, type: 'Series',
           series: seriesMeta.title || s.title,
-          strmPath: `series:${s.title}`, poster: resolveAsset(tvShowDir, seriesMeta.poster) || seriesPoster,
+          strmPath: `series:${s.seriesKey}`, poster: resolveAsset(tvShowDir, seriesMeta.poster) || seriesPoster,
           fanart: resolveAsset(tvShowDir, seriesMeta.fanart) || seriesFanart,
           plot: seriesMeta.plot, year: seriesMeta.year, genres: seriesMeta.genres, tags: seriesMeta.tags,
           runtime: seriesMeta.runtime, mtime, ...seriesExtra });
+        // 季海报：与 rust-em 完全一致的优先级
+        const sPad = String(season).padStart(2, '0');
+        const seasonPoster =
+          (() => { const f = join(s.seriesDir, `season${sPad}-poster.jpg`); return fs.existsSync(f) ? webPath(f) : ''; })()
+          || (() => { const f = join(s.seriesDir, `season${season}-poster.jpg`); return fs.existsSync(f) ? webPath(f) : ''; })()
+          || images.find((f) => /^poster\.(jpg|jpeg|png|webp)$/i.test(path.basename(f)))
+          || poster;
         upsertItem(lib.id, { id: seasonId, title: seasonMeta.title || `Season ${season}`, type: 'Season',
           series: seriesMeta.title || s.title,  // 季也带剧名，详情页/客户端列表要用
-          strmPath: `season:${s.title}:${season}`, seriesId, parentId: seriesId,
-          seasonNumber: season, poster, fanart, plot: seasonMeta.plot, year: seasonMeta.year,
+          strmPath: `season:${s.seriesKey}:${season}`, seriesId, parentId: seriesId,
+          seasonNumber: season, poster: seasonPoster, fanart, plot: seasonMeta.plot, year: seasonMeta.year,
           genres: seasonMeta.genres, tags: seasonMeta.tags, runtime: seasonMeta.runtime, mtime });
         if (seriesMeta.actors && seriesMeta.actors.length) insertPersons(seriesMeta.actors);
+        // 记录：这部剧有季评分，末尾统一给"没评分的剧集"补上（与 rust-em 一致）
+        if (Number(seasonMeta.rating) > 0) seriesRatingFixup.add(seriesId);
         upsertItem(lib.id, { ...common, title: meta.title || cleanTitle(name), type: 'Episode',
           series: seriesMeta.title || s.title,  // 所属剧名，客户端列表直接用
           seriesId, parentId: seasonId, seasonNumber: season, episodeNumber: episode });
@@ -634,6 +655,15 @@ async function scanLibrary(lib, existing) {
   const nowCover = Math.floor(Date.now() / 1000);
   for (const k of (coverResult.keys || [])) {
     statements.push(`INSERT OR REPLACE INTO covers (key, mtime) VALUES (${esc(k)}, ${nowCover})`);
+  }
+
+  // 评分兜底：剧集自身没评分时，用季的评分补上（与 rust-em 一致）
+  for (const sid of seriesRatingFixup) {
+    statements.push(
+      `UPDATE items SET rating = (SELECT MAX(rating) FROM items x WHERE x.type='Season' AND x.series_id = ${sid} AND x.rating > 0) ` +
+      `WHERE id = ${sid} AND (rating IS NULL OR rating = 0) ` +
+      `AND EXISTS (SELECT 1 FROM items x WHERE x.type='Season' AND x.series_id = ${sid} AND x.rating > 0)`,
+    );
   }
 
   const sql = statements.join(';\n');
