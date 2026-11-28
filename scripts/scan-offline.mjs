@@ -715,6 +715,11 @@ async function scanLibrary(lib, existing) {
     if (removed) console.log(`  全量模式：将清理 ${removed} 个媒体库中已失效的剧集类条目`);
   }
 
+  // 兜底：把历史遗留的 TMDB original 地址统一改成 w500（正常情况 0 行受影响）
+  statements.push(
+    "UPDATE persons SET thumb = REPLACE(thumb, 'image.tmdb.org/t/p/original/', 'image.tmdb.org/t/p/w500/') WHERE thumb LIKE '%t/p/original/%'",
+  );
+
   const sql = statements.join(';\n');
   if (!sql.trim()) { console.log('无条目变化，跳过 D1 写入。'); return; }
   console.log(`\n写入 D1: ${statements.length} 条语句...`);
