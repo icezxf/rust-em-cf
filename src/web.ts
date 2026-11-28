@@ -56,16 +56,26 @@ export async function webChangePassword(request: Request, env: Env): Promise<Res
   }
   if (body.newPassword) {
     if (body.newPassword.length < 4) return json({ error: "新密码至少 4 位" }, 400);
-    await updatePassword(env, targetId, body.newPassword);
+    const res = await env.DB.prepare("UPDATE users SET password_hash = ?1 WHERE id = ?2")
+      .bind(await sha256(body.newPassword), targetId).run();
+    // 关键：必须检查真实影响行数，否则"显示成功但没改"
+    if (!res.meta || Number(res.meta.changes) === 0) {
+      return json({ error: `密码未更新：用户 id=${targetId} 不存在` }, 400);
+    }
+    // 改密后吊销该用户所有 token，避免旧 token 继续有效导致"看起来没生效"
+    try { await env.DB.prepare("DELETE FROM tokens WHERE user_id = ?1").bind(targetId).run(); } catch { /* ignore */ }
   }
   // 改用户名（仅本人，或管理员改他人）
   if (body.newUsername && body.newUsername.trim() && body.newUsername.trim() !== user.username) {
     const name = body.newUsername.trim();
     if (name.length < 2) return json({ error: "用户名至少 2 位" }, 400);
     try {
-      await env.DB.prepare("UPDATE users SET username = ?1 WHERE id = ?2").bind(name, targetId).run();
-    } catch {
-      return json({ error: "用户名已存在" }, 400);
+      const res = await env.DB.prepare("UPDATE users SET username = ?1 WHERE id = ?2").bind(name, targetId).run();
+      if (!res.meta || Number(res.meta.changes) === 0) {
+        return json({ error: `用户名未更新：用户 id=${targetId} 不存在` }, 400);
+      }
+    } catch (e) {
+      return json({ error: `用户名修改失败：${e instanceof Error ? e.message : "可能已存在"}` }, 400);
     }
   }
   return json({ status: "ok" });
