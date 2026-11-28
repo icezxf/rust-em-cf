@@ -250,7 +250,7 @@ function esc(v) {
   return `'${String(v).replace(/'/g, "''")}'`;
 }
 function upsertItem(libId, v) {
-  if (v.type === 'Series' || v.type === 'Season' || v.type === 'Episode') {
+  if (v.type === 'Series' || v.type === 'Season' || v.type === 'Episode' || v.type === 'Movie') {
     let set = keptTvPaths.get(libId);
     if (!set) { set = new Set(); keptTvPaths.set(libId, set); }
     if (v.strmPath) set.add(v.strmPath);
@@ -720,11 +720,11 @@ async function scanLibrary(lib, existing) {
       const list = [...set].map((x) => esc(x)).join(',');
       if (!list) continue;
       statements.push(
-        `DELETE FROM items WHERE library_id = ${libId} AND type IN ('Series','Season','Episode') AND strm_path NOT IN (${list})`,
+        `DELETE FROM items WHERE library_id = ${libId} AND type IN ('Series','Season','Episode','Movie') AND strm_path NOT IN (${list})`,
       );
       removed++;
     }
-    if (removed) console.log(`  全量模式：将清理 ${removed} 个媒体库中已失效的剧集类条目`);
+    if (removed) console.log(`  全量模式：将清理 ${removed} 个媒体库中已失效的条目（含电影）`);
   }
 
   // 兜底：把历史遗留的 TMDB original 地址统一改成 w500（正常情况 0 行受影响）
