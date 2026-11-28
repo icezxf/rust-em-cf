@@ -238,8 +238,6 @@ const stableId = (key) => -Math.abs(hashStr(key)) || -1;
 /* ---------- SQL ---------- */
 const statements = [];
 const seriesRatingFixup = new Set();
-/** TMDB 的 /t/p/original/ 会 404，入库时统一改成 w500 */
-const fixTmdbThumb = (u) => (u ? String(u).replace(/image\.tmdb\.org\/t\/p\/original\//i, 'image.tmdb.org/t/p/w500/') : '');
 // 本次扫描实际生成的剧集类 strm_path（Series/Season/Episode）。
 // 全量模式下据此删除已不存在的旧条目（比如 ID 规则变更后遗留的孤儿）。
 const keptTvPaths = new Map(); // libId -> Set<strm_path>
