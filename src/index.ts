@@ -85,9 +85,10 @@ async function handleEmby(request: Request, env: Env, segments: string[], ctx?: 
   const method = request.method;
   const path = `/${segments.join("/")}`;
 
-  if (path === "/System/Info/Public") return publicInfo();
-  if (path === "/System/Info") return systemInfo();
-  if (path === "/System/Ping") return new Response("Emby Server", { status: 200 });
+  if (path === "/System/Info/Public") return edgeJson(request, ctx, 0, 3600, async () => publicInfo());
+  if (path === "/System/Info") return edgeJson(request, ctx, 0, 3600, async () => systemInfo());
+  // Ping 用于探活，缓存要短（1 小时会掩盖宕机）
+  if (path === "/System/Ping") return edgeJson(request, ctx, 0, 30, async () => new Response("Emby Server", { status: 200 }));
   if (path === "/Users/Public") return embyPublicUsers(env);
   if (path === "/Users/AuthenticateByName" && method === "POST") return embyAuthenticate(request, env);
   if (path === "/Auth/Keys") return json({ Items: [], TotalRecordCount: 0 });
@@ -115,9 +116,9 @@ async function handleEmby(request: Request, env: Env, segments: string[], ctx?: 
   if (path === "/Studios" || path === "/OfficialRatings") return emptyResult();
   if (path === "/Search/Hints") return edgeJson(request, ctx, user.id, 60, () => searchHints(env, new URL(request.url)));
   if (path === "/Items/Counts") return edgeJson(request, ctx, user.id, 60, () => embyCounts(env, new URL(request.url), user));
-  if (path === "/Branding/Configuration") return json({ LoginDisclaimer: "", CustomCss: "", SplashscreenEnabled: false });
+  if (path === "/Branding/Configuration") return edgeJson(request, ctx, 0, 3600, async () => json({ LoginDisclaimer: "", CustomCss: "", SplashscreenEnabled: false }));
   if (path === "/System/Configuration") {
-    return json({
+    return edgeJson(request, ctx, 0, 3600, async () => json({
       EnableCaseSensitiveItemIds: false,
       DisableLiveTvChannelUserDataName: false,
       MetadataPath: "",
@@ -131,9 +132,9 @@ async function handleEmby(request: Request, env: Env, segments: string[], ctx?: 
       EnableFolderView: true,
       EnableGroupingMoviesIntoCollections: false,
       EnableGroupingShowsIntoCollections: false,
-    });
+    }));
   }
-  if (path === "/System/ActivityLog/Entries") return json({ Items: [], TotalRecordCount: 0 });
+  if (path === "/System/ActivityLog/Entries") return edgeJson(request, ctx, 0, 3600, async () => json({ Items: [], TotalRecordCount: 0 }));
   // MediaFolders 复用库视图（rust-em 同款）；VirtualFolders 是另一种结构
   if (path === "/Library/MediaFolders") return embyViews(env, String(user.id), user.is_admin === 1);
   if (path === "/ScheduledTasks/Running/RefreshLibrary") return new Response(null, { status: 204 });
