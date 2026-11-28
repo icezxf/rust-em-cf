@@ -249,7 +249,8 @@ async function handleEmby(request: Request, env: Env, segments: string[], ctx?: 
     {
       const q = new URL(request.url).searchParams;
       return embyImage(env, segments[1], segments[3], Number(q.get("index") ?? "") || undefined, ctx,
-        { w: intParam(new URL(request.url), "maxWidth", 0), h: intParam(new URL(request.url), "maxHeight", 0) });
+        { w: intParam(new URL(request.url), "maxWidth", 0), h: intParam(new URL(request.url), "maxHeight", 0) },
+        user.id, user.is_admin === 1);
     }
   }
   // 带索引的图片：/Items/{id}/Images/{type}/{index}（详情页剧照会这样请求）
@@ -257,7 +258,8 @@ async function handleEmby(request: Request, env: Env, segments: string[], ctx?: 
     {
       const q = new URL(request.url).searchParams;
       return embyImage(env, segments[1], segments[3], Number(segments[4]) || undefined, ctx,
-        { w: intParam(new URL(request.url), "maxWidth", 0), h: intParam(new URL(request.url), "maxHeight", 0) });
+        { w: intParam(new URL(request.url), "maxWidth", 0), h: intParam(new URL(request.url), "maxHeight", 0) },
+        user.id, user.is_admin === 1);
     }
   }
   // 人物/用户图片也走同一套兜底
@@ -265,7 +267,8 @@ async function handleEmby(request: Request, env: Env, segments: string[], ctx?: 
     {
       const q = new URL(request.url).searchParams;
       return embyImage(env, segments[1], segments[3], undefined, ctx,
-        { w: intParam(new URL(request.url), "maxWidth", 0), h: intParam(new URL(request.url), "maxHeight", 0) });
+        { w: intParam(new URL(request.url), "maxWidth", 0), h: intParam(new URL(request.url), "maxHeight", 0) },
+        user.id, user.is_admin === 1);
     }
   }
   if (segments[0] === "Items" && segments.length === 3 && segments[2] === "PlaybackInfo") {
