@@ -33,8 +33,9 @@ async function listDir(p) {
 }
 
 // 优先读固定清单文件（CI 稳定，不依赖列目录）；读不到再动态列
+const FORCE_DYNAMIC = process.argv.includes('--dynamic');
 const SHARDS_FILE = new URL('../config/shards.txt', import.meta.url);
-try {
+if (!FORCE_DYNAMIC) try {
   const lines = fs.readFileSync(SHARDS_FILE, 'utf8').split(/\r?\n/);
   const names = lines.map((x) => x.trim()).filter((x) => x && !x.startsWith('#'));
   if (names.length) { names.forEach((n) => console.log(n)); process.exit(0); }
