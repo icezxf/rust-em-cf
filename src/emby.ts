@@ -1204,7 +1204,14 @@ function fullMediaSource(row: ItemRow, token: string, origin: string, playSessio
   const mediaStreams = normalizeStreams(row.media_streams, estBitrate);
   // rust-em：MediaSource.Path = strm 里的网盘直链（媒体信息页显示），
   // DirectStreamUrl 才是实际播放地址。之前两者都填 API 地址，导致媒体信息看不到源链接。
-  const sourcePath = String(row.strm_url || "").replace(/&amp;/g, "&") || streamUrl;
+  let sourcePath = String(row.strm_url || "").replace(/&amp;/g, "&") || streamUrl;
+  // strm 里的路径是 URL 编码的（%E7%A7%BB%E5%8A%A8...），客户端媒体信息页看不懂。
+  // 只做字符串替换解码，用于【显示】；不经过 URL.toString()（它会把中文再编码回去）。
+  // DirectStreamUrl 用的是独立的 streamUrl，完全不受这里影响。
+  try {
+    sourcePath = sourcePath.replace(/^(https?:\/\/[^/]+)(\/[^?#]*)/, (_m, origin, p) =>
+      origin + decodeURIComponent(p));
+  } catch { /* 解码失败就保持原样 */ }
   return {
     Id: msId,
     ItemId: String(row.id),
