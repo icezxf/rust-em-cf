@@ -265,10 +265,15 @@ async function collectDirs(remoteDir, localDir, out = [], depth = 0) {
   // 复用缓存：父目录里给过该子目录的 modified，且未变化 -> 直接用上次的列表
   const hint = dirHint.get(remoteDir);
   const cached = dirCache[remoteDir];
-  // 缓存 6 小时过期：避免某次 AList 返回不完整列表后被永久复用，导致一直缺文件
-  const CACHE_MAX_AGE = 6 * 3600;
+  // 缓存策略：AList 官方 fs/list 只能列一层、无递归 API；虚拟 /strm 目录的 modified
+  // 不随子文件变化，所以不能只靠 modified 判断。
+  //   - 分片根目录：每次都列（1-2 次 API），保证新增/删除的文件能发现
+  //   - 子目录：缓存 13 小时（定时同步间隔 12h），大幅减少网盘 API 调用
+  const isShardRoot = remoteDir.replace(/^\/+|\/+$/g, "") === shardArg.replace(/^\/+|\/+$/g, "");
+  const CACHE_MAX_AGE = isShardRoot ? 0 : 13 * 3600;
   const cacheFresh = cached && typeof cached.at === "number" && (Math.floor(Date.now() / 1000) - cached.at) < CACHE_MAX_AGE;
-  if (!FULL && hint && cached && cacheFresh && cached.modified === hint && Array.isArray(cached.entries)) {
+  if (!FULL && !isShardRoot && cached && cacheFresh && Array.isArray(cached.entries)
+      && (!hint || cached.modified === hint)) {
     entries = cached.entries;
     dirCacheNext[remoteDir] = cached;
     cacheHits++;
