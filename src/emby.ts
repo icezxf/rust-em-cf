@@ -192,17 +192,37 @@ function itemDto(row: ItemRow, ud?: UserDataMap): Record<string, unknown> {
   const studiosArr = split(row.studios);
   const countries = split(row.country);
   let people: Record<string, unknown>[] = [];
+  // 导演：rust-em 把 directors 拆进 People(Type=Director)，且演员里同名的不再重复列。
+  const directorNames = split(row.directors as string | null);
+  const directorSet = new Set(directorNames);
+  const personTag = (name: string) => `tag_person_${encodeURIComponent(name)}_${shortHash(name)}`;
+  for (const d of directorNames) {
+    people.push({
+      Name: d,
+      Id: `person_${encodeURIComponent(d)}`,
+      Role: "",
+      Type: "Director",
+      PrimaryImageTag: personTag(d),
+      ImageTags: { Primary: personTag(d) },
+    });
+  }
   try {
     const arr = row.actors ? JSON.parse(row.actors) : [];
     if (Array.isArray(arr)) {
-      people = arr.filter((a: any) => a && a.name).map((a: any, i: number) => ({
-        Name: a.name,
-        Id: `person_${encodeURIComponent(a.name)}`,
-        Role: a.role || "",
-        Type: "Actor",
-        PrimaryImageTag: a.thumb ? `tag_person_${i}` : undefined,
-        ImageTags: a.thumb ? { Primary: `tag_person_${i}` } : {},
-      }));
+      let i = 0;
+      for (const a of arr) {
+        if (!a || !a.name || directorSet.has(a.name)) continue;
+        const tag = personTag(a.name);
+        people.push({
+          Name: a.name,
+          Id: `person_${encodeURIComponent(a.name)}`,
+          Role: a.role || "",
+          Type: "Actor",
+          PrimaryImageTag: a.thumb || a.tmdbid ? tag : undefined,
+          ImageTags: a.thumb || a.tmdbid ? { Primary: tag } : {},
+        });
+        i++;
+      }
     }
   } catch { /* ignore */ }
   const providerIds: Record<string, string> = {};
