@@ -117,6 +117,15 @@ async function handleEmby(request: Request, env: Env, segments: string[], ctx?: 
   const user = await requireUser(request, env);
   if (!user) return json({ error: "Unauthorized" }, 401);
 
+  // 与 rust-em effective_user 一致：/Users/{id}/... 只能访问自己，
+  // 管理员可访问他人。防止普通用户越权读写别人的收藏/进度/媒体。
+  if (segments[0] === "Users" && segments.length >= 2 && /^\d+$/.test(segments[1])) {
+    const targetUid = Number(segments[1]);
+    if (targetUid !== user.id && user.id !== 1) {
+      return json({ error: "Forbidden" }, 403);
+    }
+  }
+
   if (path === "/Sessions" && method === "GET") return embySessions(env, user);
   if (path === "/Sessions/Playing" && method === "POST") return embyPlaying(request, env, user);
   if (path === "/Sessions/Playing/Progress" && method === "POST") return embyPlaying(request, env, user);
