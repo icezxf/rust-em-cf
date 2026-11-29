@@ -687,11 +687,11 @@ export async function embyItems(env: Env, url: URL, user: UserRow): Promise<Resp
     if (ors.length) where += ` AND (${ors.join(` ${joiner} `)})`;
   };
   const genreIds = [...splitIds(url.searchParams.get("GenreIds")), ...splitIds(url.searchParams.get("Genres"))];
-  if (genreIds.length) addFacet(genreIds, "genre_", ["genres"]);
+  if (genreIds.length) addFacet(genreIds, "genre_", ["genres"]);  // OR
   const tagIds = [...splitIds(url.searchParams.get("TagIds")), ...splitIds(url.searchParams.get("Tags"))];
   if (tagIds.length) addFacet(tagIds, "tag_", ["tags"], "AND");  // rust-em：标签之间是 AND
   const studioIds = [...splitIds(url.searchParams.get("StudioIds")), ...splitIds(url.searchParams.get("Studios"))];
-  if (studioIds.length) addFacet(studioIds, "studio_", ["studios"]);
+  if (studioIds.length) addFacet(studioIds, "studio_", ["studios"]);  // OR
   const personIds = splitIds(url.searchParams.get("PersonIds"));
   if (personIds.length) {
     // 演员/导演存在 actors JSON 数组里，必须额外匹配 JSON 格式（rust-em 同款）：
