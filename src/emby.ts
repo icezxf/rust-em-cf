@@ -1175,6 +1175,12 @@ const LANG_ZH: Record<string, string> = {
   "zh-hant": "繁体中文", cmn: "普通话", yue: "粤语",
   eng: "英语", jpn: "日语", kor: "韩语", fre: "法语", fra: "法语", ger: "德语", deu: "德语",
   spa: "西班牙语", ita: "意大利语", por: "葡萄牙语", rus: "俄语", tha: "泰语", vie: "越南语",
+  ara: "阿拉伯语", cat: "加泰罗尼亚语", cze: "捷克语", ces: "捷克语", dan: "丹麦语",
+  gre: "希腊语", ell: "希腊语", baq: "巴斯克语", euq: "巴斯克语", fin: "芬兰语",
+  fil: "菲律宾语", glg: "加利西亚语", heb: "希伯来语", hrv: "克罗地亚语", hun: "匈牙利语",
+  ind: "印度尼西亚语", may: "马来语", msa: "马来语", nob: "挪威语", nor: "挪威语",
+  dut: "荷兰语", nld: "荷兰语", pol: "波兰语", rum: "罗马尼亚语", ron: "罗马尼亚语",
+  swe: "瑞典语", tur: "土耳其语", ukr: "乌克兰语",
   und: "未知",
 };
 
@@ -1240,16 +1246,17 @@ function normalizeStreams(raw: string | null | undefined, estBitrate: number): R
         o.DisplayTitle = `${res} ${codec}`.trim();
       }
     } else {
+      // 源的 DisplayTitle 经常只有编码名（40 个字幕全是 "SUBRIP"，无法区分），
+      // 必须用 Language + Title 重建，客户端才分得清每条语言/版本。
       const dl = String(o.DisplayLanguage || "");
-      const title = String(o.DisplayTitle || "");
-      // 源 Title 形如 "English EAC3 5.1(side)" / "简体 (SUBRIP)" / "Chinese xxx"
-      // 开头若是英文语言名（English/Chinese/Japanese...）就替换成中文
-      const enLang = title.match(/^(English|Chinese|Japanese|Korean|French|German|Spanish|Italian|Portuguese|Russian|Thai|Vietnamese|Unknown)\b/i);
-      if (enLang && dl) {
-        o.DisplayTitle = dl + title.slice(enLang[0].length);
-      } else if (!title && dl) {
-        o.DisplayTitle = `${dl} ${codec}`.trim();
-      }
+      const srcTitle = String(o.Title || "");
+      const code = String(o.Codec || "").toUpperCase();
+      const parts: string[] = [];
+      if (dl && dl !== "未知") parts.push(dl);
+      // Title 里有有效描述（Simplified/Traditional/Brazilian/HiFi无损声...）就保留
+      if (srcTitle && !/^(eng|chi|jpn|und|subrip)$/i.test(srcTitle)) parts.push(srcTitle);
+      parts.push(code);
+      o.DisplayTitle = [...new Set(parts)].join(" ").trim() || codec;
     }
     return o;
   });
