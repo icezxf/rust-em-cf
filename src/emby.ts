@@ -252,7 +252,7 @@ function itemDto(row: ItemRow, ud?: UserDataMap): Record<string, unknown> {
     SetName: row.set_name || "",
     ProbeEngine: "cf-native",
     HideMissingActorImages: true,
-    ExternalUrls: [],
+    ExternalUrls: externalUrls(itemType(row.type), String(row.tmdb_id || ""), String(row.imdb_id || ""), String(row.title || "")),
     ImageTags: (() => {
       const tags: Record<string, string> = {};
       if (hasPoster) tags.Primary = posterTag;
@@ -297,6 +297,45 @@ function itemDto(row: ItemRow, ud?: UserDataMap): Record<string, unknown> {
 }
 
 /** 稳定短 hash（用于 ImageTag，海报变了 tag 就变，客户端才会刷新缓存） */
+/** 与 rust-em build_external_urls 一致：TMDB/IMDb/JavStash/StashDB/TPDB/Wikidata/Wikipedia 链接 */
+function externalUrls(itemType: string, tmdbId: string, imdbId: string, name = "", providerIds: Record<string, string> = {}): Record<string, string>[] {
+  const urls: Record<string, string>[] = [];
+  const tmdb = String(tmdbId || "");
+  const imdb = String(imdbId || "");
+  if (tmdb && tmdb !== "0") {
+    const path = itemType === "Series" || itemType === "tvshows" ? "tv"
+      : itemType === "Person" ? "person" : "movie";
+    urls.push({ Name: "TheMovieDb", Url: `https://www.themoviedb.org/${path}/${tmdb}` });
+  }
+  if (imdb && imdb !== "0" && imdb.startsWith("tt")) {
+    const path = itemType === "Person" ? "name" : "title";
+    urls.push({ Name: "IMDb", Url: `https://www.imdb.com/${path}/${imdb}` });
+  }
+  // 豆瓣：源数据没有 douban id，用片名搜索页（影视条目才有意义）
+  if (name && itemType !== "Person") {
+    urls.push({
+      Name: "豆瓣",
+      Url: `https://search.douban.com/movie/subject_search?search_text=${encodeURIComponent(name)}`,
+    });
+  }
+  for (const [key, label, tmpl] of [
+    ["JavStash", "JavStash", "https://javstash.org/performers/{}"],
+    ["StashDB", "StashDB", "https://stashdb.org/performers/{}"],
+    ["TPDB", "TPDB", "https://theporndb.net/performers/{}"],
+  ] as const) {
+    const v = String(providerIds[key] || "").trim();
+    if (v) urls.push({ Name: label, Url: tmpl.replace("{}", v) });
+  }
+  const wikidata = String(providerIds.Wikidata || "").trim();
+  if (wikidata) urls.push({ Name: "Wikidata", Url: `https://www.wikidata.org/wiki/${wikidata}` });
+  const wikipedia = String(providerIds.Wikipedia || "").trim();
+  if (wikipedia) urls.push({
+    Name: "Wikipedia",
+    Url: wikipedia.startsWith("http") ? wikipedia : `https://en.wikipedia.org/wiki/${wikipedia}`,
+  });
+  return urls;
+}
+
 function shortHash(input: string): string {
   let h1 = 0x811c9dc5, h2 = 0x01000193;
   for (let i = 0; i < input.length; i++) {
@@ -1759,7 +1798,7 @@ export async function embyPerson(env: Env, rawId: string): Promise<Response> {
     ImageTags: hasThumb ? { Primary: thumbTag } : {},
     PrimaryImageTag: thumbTag,
     ProviderIds: providerIds,
-    ExternalUrls: [],
+    ExternalUrls: externalUrls("Person", String(row.tmdb_id || ""), String(row.imdb_id || ""), "", providerIds),
     BackdropImageTags: [],
     Taglines: row.taglines ? [row.taglines] : [],
     ProductionYear: Number(row.production_year) || 0,
