@@ -150,10 +150,26 @@ async function api(endpoint, body) {
   throw new Error(`API ${endpoint} 重试失败`);
 }
 
+// 顶层目录集合（每个分片的第一层）：--full 时这些目录用 refresh=true 强制网盘刷新，
+// 让删除/新增立即可见；其余目录一律 refresh=false 走 AList 缓存。
+// 实测 refresh=true 要 12-17s/次，false 只要 2-4s/次，这是同步慢的真正原因。
+const refreshedDirs = new Set();
+function refreshFor(p) {
+  if (!FULL) return false;                       // 增量：全部走缓存
+  const rel = p.replace(/^\/+/, "").replace(/\/+$/, "");
+  const depth = rel.split("/").length;
+  // /strm 下第一层（如 移动/整理完成/电影 的深度视分片而定），用分片根目录判断
+  if (shardArg && rel === shardArg.replace(/^\/+|\/+$/g, "")) {
+    if (!refreshedDirs.has(rel)) { refreshedDirs.add(rel); return true; }
+  }
+  return depth <= 2 && !refreshedDirs.has(rel) ? (refreshedDirs.add(rel), true) : false;
+}
+
 async function listDir(p) {
   const out = []; let page = 1;
+  const refresh = refreshFor(p);
   for (;;) {
-    const data = await api('/api/fs/list', { path: p, password: '', page, per_page: PAGE_SIZE, refresh: true });
+    const data = await api('/api/fs/list', { path: p, password: '', page, per_page: PAGE_SIZE, refresh });
     const content = data.content || [];
     out.push(...content);
     if (content.length < PAGE_SIZE) break;
