@@ -96,3 +96,11 @@ button.small { padding: 6px 10px; font-size: 12px; }
   .sidebar nav { flex-direction: row; }
   .content { padding: 14px; max-width: none; }
 }
+
+/* 登录页 logo（与 rust-em 同款 favicon） */
+.logo {
+  width: 1.4em;
+  height: 1.4em;
+  vertical-align: -0.25em;
+  margin-right: 0.3em;
+}
