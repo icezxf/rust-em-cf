@@ -670,16 +670,25 @@ export async function embyItems(env: Env, url: URL, user: UserRow): Promise<Resp
   };
   const addFacet = (rawIds: string[], prefix: string, columns: string[], joiner: "OR" | "AND" = "OR") => {
     const ors: string[] = [];
+    const names: string[] = [];
+    const libScopes: number[] = [];
+    // 先收集，不边循环边改 where/params —— 否则多个带库作用域的值会让
+    // library_id 占位符与参数错位（第2个 library_id 拿到类型名 → 结果为空）。
     for (const rawId of rawIds) {
-      let raw = rawId.startsWith(prefix) ? rawId.slice(prefix.length) : rawId;
+      const raw = rawId.startsWith(prefix) ? rawId.slice(prefix.length) : rawId;
       const [nameRaw, libScope] = splitLibScope(raw.trim());
       const name = nameRaw.trim();
-      if (libScope != null) { where += " AND library_id = ?"; params.push(libScope); }
+      if (libScope != null && !libScopes.includes(libScope)) libScopes.push(libScope);
       if (!name) continue;
-      // 每个列 4 个占位（=、前缀、后缀、中间），与 rust-em 的分隔符边界匹配一致
       const per: string[] = [];
       for (const c of columns) per.push(`${c} = ?`, `${c} LIKE ?`, `${c} LIKE ?`, `${c} LIKE ?`);
       ors.push(`(${per.join(" OR ")})`);
+      names.push(name);
+    }
+    // where 里先出现 library_id 占位符，就先 push 这些参数
+    for (const lib of libScopes) { where += " AND library_id = ?"; params.push(lib); }
+    // 再按 ors 顺序 push 类型参数
+    for (const name of names) {
       for (let k = 0; k < columns.length; k++) {
         params.push(name, `${name} / %`, `% / ${name}`, `% / ${name} / %`);
       }
