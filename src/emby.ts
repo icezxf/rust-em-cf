@@ -196,16 +196,14 @@ function itemDto(row: ItemRow, ud?: UserDataMap): Record<string, unknown> {
   const directorNames = split(row.directors as string | null);
   const directorSet = new Set(directorNames);
   const personTag = (name: string) => `tag_person_${encodeURIComponent(name)}_${shortHash(name)}`;
-  for (const d of directorNames) {
-    people.push({
-      Name: d,
-      Id: `person_${encodeURIComponent(d)}`,
-      Role: "",
-      Type: "Director",
-      PrimaryImageTag: personTag(d),
-      ImageTags: { Primary: personTag(d) },
-    });
-  }
+  const directorPeople: Record<string, unknown>[] = directorNames.map((d) => ({
+    Name: d,
+    Id: `person_${encodeURIComponent(d)}`,
+    Role: "",
+    Type: "Director",
+    PrimaryImageTag: personTag(d),
+    ImageTags: { Primary: personTag(d) },
+  }));
   try {
     const arr = row.actors ? JSON.parse(row.actors) : [];
     if (Array.isArray(arr)) {
@@ -225,6 +223,8 @@ function itemDto(row: ItemRow, ud?: UserDataMap): Record<string, unknown> {
       }
     }
   } catch { /* ignore */ }
+  // 导演排在演员后面：客户端把 People 全当演职人员显示时，导演就排在最后
+  people.push(...directorPeople);
   const providerIds: Record<string, string> = {};
   if (row.tmdb_id) providerIds.Tmdb = String(row.tmdb_id);
   if (row.imdb_id) providerIds.Imdb = String(row.imdb_id);
