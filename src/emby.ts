@@ -1296,6 +1296,15 @@ function fullMediaSource(row: ItemRow, token: string, origin: string, playSessio
   ).toString();
   // 优先用数据库里 mediainfo 生成的真实媒体流（对齐 rust-em：只补缺失字段，不覆盖）
   const mediaStreams = normalizeStreams(row.media_streams, estBitrate);
+  // 关键：客户端（尤其 Yamby/爆米花）常忽略 DefaultSubtitleStreamIndex，
+  // 而是按每个流的 IsDefault 决定默认音轨/字幕。把我们选中的默认流打上 IsDefault=true，
+  // 否则源数据里全是 false 时客户端会选第一条字幕（英语 SDH）。
+  const defAudio = pickDefault(mediaStreams, "Audio");
+  const defSub = pickDefault(mediaStreams, "Subtitle");
+  for (const st of mediaStreams) {
+    if (st.Type === "Audio") st.IsDefault = st.Index === defAudio;
+    else if (st.Type === "Subtitle") st.IsDefault = st.Index === defSub;
+  }
   // rust-em：MediaSource.Path = strm 里的网盘直链（媒体信息页显示），
   // DirectStreamUrl 才是实际播放地址。之前两者都填 API 地址，导致媒体信息看不到源链接。
   let sourcePath = String(row.strm_url || "").replace(/&amp;/g, "&") || streamUrl;
