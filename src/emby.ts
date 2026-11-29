@@ -1014,11 +1014,25 @@ export async function embySeasons(env: Env, seriesId: string, userId = 1): Promi
     .first<{ title: string; series: string | null }>();
   const seriesName = seriesRow?.title || "";
   const udMap = await loadUserData(env, rows.results.map((r) => r.id), userId);
+  // 每季未看集数（客户端季卡片角标读 UserData.UnplayedItemCount）
+  const unplayed = await env.DB.prepare(
+    `SELECT e.parent_id AS pid, COUNT(*) AS n FROM items e
+       LEFT JOIN user_data ud ON ud.item_id = CAST(e.id AS TEXT) AND ud.user_id = ?2
+      WHERE e.type = 'Episode' AND e.series_id = ?1 AND IFNULL(ud.play_count, 0) = 0
+      GROUP BY e.parent_id`,
+  ).bind(sid, userId).all<{ pid: number; n: number }>();
+  const unMap = new Map(unplayed.results.map((r) => [Number(r.pid), Number(r.n)]));
   const items = rows.results.map((row) => {
     const dto = itemDto(row, udMap.get(String(row.id)));
     const n = countMap.get(row.id) ?? 0;
+    const un = unMap.get(Number(row.id)) ?? 0;
     dto.ChildCount = n;
     dto.RecursiveItemCount = n;
+    dto.UnplayedItemCount = un;
+    const uds = (dto.UserData || {}) as Record<string, unknown>;
+    uds.UnplayedItemCount = un;
+    uds.Played = un === 0;
+    dto.UserData = uds;
     dto.SeriesName = seriesName;
     dto.SeriesId = String(sid);
     return dto;
