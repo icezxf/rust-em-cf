@@ -1763,9 +1763,9 @@ function shouldPersistProgress(userId: number, itemId: number, pos: number): boo
 export async function embyPlaying(request: Request, env: Env, user: UserRow, stop = false): Promise<Response> {
   try {
     return await embyPlayingInner(request, env, user, stop);
-  } catch (e) {
-    // 诊断：临时输出错误原因，便于定位进度写不进去的问题
-    return new Response(null, { status: 204, headers: { "X-Progress-Err": String(e instanceof Error ? e.message : e).slice(0, 120) } });
+  } catch {
+    // 写库失败不干扰播放：客户端只关心 2xx，静默降级
+    return new Response(null, { status: 204 });
   }
 }
 
