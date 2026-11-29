@@ -5,8 +5,26 @@
  */
 import fs from 'node:fs';
 
-const BASE = (process.env.OPENLIST_URL || '').replace(/\/+$/, '');
-const TOKEN = process.env.OPENLIST_TOKEN || '';
+import { execFileSync } from 'node:child_process';
+
+// 和 sync-openlist.mjs 一样：优先读 config/openlist.yml 的账号密码登录，
+// 避免依赖可能过期的 OPENLIST_TOKEN secret。
+let BASE = (process.env.OPENLIST_URL || '').replace(/\/+$/, '');
+let TOKEN = process.env.OPENLIST_TOKEN || '';
+try {
+  const cfg = fs.readFileSync(new URL('../config/openlist.yml', import.meta.url), 'utf8');
+  const g = (k) => (cfg.match(new RegExp(`${k}:\\s*(.+)`)) || [])[1]?.trim().replace(/^["\x27]|["\x27]$/g, '') || '';
+  if (g('url')) BASE = g('url').replace(/\/+$/, '');
+  if (g('username') && g('password')) {
+    const r = await fetch(`${BASE}/api/auth/login`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: g('username'), password: g('password') }),
+      signal: AbortSignal.timeout(20000),
+    });
+    const j = await r.json();
+    if (j.data?.token) TOKEN = j.data.token;
+  }
+} catch { /* 用 env 兜底 */ }
 const ROOTS = (process.env.ALIST_STRM_ROOT || '/strm').split(',').map((x) => x.trim()).filter(Boolean);
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
