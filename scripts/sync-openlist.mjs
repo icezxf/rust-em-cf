@@ -272,7 +272,9 @@ async function collectDirs(remoteDir, localDir, out = [], depth = 0) {
   const isShardRoot = remoteDir.replace(/^\/+|\/+$/g, "") === shardArg.replace(/^\/+|\/+$/g, "");
   const CACHE_MAX_AGE = isShardRoot ? 0 : 13 * 3600;
   const cacheFresh = cached && typeof cached.at === "number" && (Math.floor(Date.now() / 1000) - cached.at) < CACHE_MAX_AGE;
-  if (!FULL && !isShardRoot && cached && cacheFresh && Array.isArray(cached.entries)
+  // 空 entries 的缓存不可信：AList 偶发返回空列表会被缓存下来，导致该目录永远同步不到内容。
+  // 只允许非空缓存命中，空的一律重新列。
+  if (!FULL && !isShardRoot && cached && cacheFresh && Array.isArray(cached.entries) && cached.entries.length > 0
       && (!hint || cached.modified === hint)) {
     entries = cached.entries;
     dirCacheNext[remoteDir] = cached;
