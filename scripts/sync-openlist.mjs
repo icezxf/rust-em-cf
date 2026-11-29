@@ -24,7 +24,7 @@ const MTIME_FILE = path.join(OUT_ROOT, '.source-mtime.json');
 const DIR_CACHE_FILE = path.join(OUT_ROOT, '.dir-cache.json');
 const MANIFEST_FILE = path.join(OUT_ROOT, '.sync-manifest.json');
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36';
-const CONCURRENCY = 8;
+const CONCURRENCY = 1;   // 对齐 QMS：115/网盘 QPS 默认 1，避免限流
 const PAGE_SIZE = 500;
 const MAX_RETRY = 3;
 const MAX_FILE_SIZE = 20 * 1024 * 1024;            // 20MB
@@ -124,14 +124,15 @@ function isPermanent(msg) {
 async function api(endpoint, body) {
   let retriedAuth = false;
   for (let attempt = 0; attempt < MAX_RETRY; attempt++) {
-    await login();
+    // 对齐 QMS：登录只做一次；仅 401 时才重新登录。避免每次重试都打 AList 登录 API。
+    if (!TOKEN || retriedAuth) { await login(); retriedAuth = false; }
     const res = await fetch(`${BASE}${endpoint}`, {
       method: 'POST',
       headers: { Authorization: TOKEN, 'Content-Type': 'application/json', 'User-Agent': UA },
       body: JSON.stringify(body), signal: AbortSignal.timeout(45000),
     });
     if (res.status === 429 || res.status >= 500) {
-      const wait = 2000 * (attempt + 1) ** 2;   // 2s / 8s / 18s，给网盘限流留恢复时间
+      const wait = 60000 * (attempt + 1);   // 对齐 QMS：OpenlistRetryDelay 默认 60 秒
       console.warn(`  API ${endpoint} HTTP ${res.status}，退避 ${wait}ms`);
       await sleep(wait); continue;
     }
@@ -308,9 +309,10 @@ async function collectDirs(remoteDir, localDir, out = [], depth = 0) {
   for (const sd of subdirs) {
     if (sd.modified) dirHint.set(`${remoteDir}/${sd.name}`, sd.modified);
   }
-  const BATCH = 8;   // 移动云盘单次 list 要 3-7 秒，提高并发缩短总时长
+  const BATCH = 1;   // 对齐 QMS：串行列目录，避免触发网盘限流（115 QPS=1）
   for (let i = 0; i < subdirs.length; i += BATCH) {
     if (out.length >= MAX_DIRS || consecFail >= MAX_CONSEC_FAIL) break;
+    if (i > 0) await sleep(1000);   // 对齐 QMS：目录间 1 秒间隔，降低网盘压力
     await Promise.all(subdirs.slice(i, i + BATCH).map((sd) =>
       collectDirs(`${remoteDir}/${sd.name}`, path.join(localDir, sd.name), out, depth + 1)));
   }
