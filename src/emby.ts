@@ -1169,6 +1169,15 @@ function containerFromUrl(url?: string | null): string {
 }
 
 /** 补齐媒体流必填字段（严格客户端缺 IsDefault/IsForced/IsExternal 会解码失败） */
+/** 语言代码 → 中文显示名（客户端中文界面用） */
+const LANG_ZH: Record<string, string> = {
+  chi: "中文", zho: "中文", zh: "中文", "zh-cn": "简体中文", "zh-hans": "简体中文",
+  "zh-hant": "繁体中文", cmn: "普通话", yue: "粤语",
+  eng: "英语", jpn: "日语", kor: "韩语", fre: "法语", fra: "法语", ger: "德语", deu: "德语",
+  spa: "西班牙语", ita: "意大利语", por: "葡萄牙语", rus: "俄语", tha: "泰语", vie: "越南语",
+  und: "未知",
+};
+
 function normalizeStreams(raw: string | null | undefined, estBitrate: number): Record<string, unknown>[] {
   let arr: any[] = [];
   try { const p = raw ? JSON.parse(raw) : []; if (Array.isArray(p)) arr = p; } catch { /* ignore */ }
@@ -1176,23 +1185,61 @@ function normalizeStreams(raw: string | null | undefined, estBitrate: number): R
   if (!arr.length) return [];
   return arr.map((s, i) => {
     const o: Record<string, unknown> = { ...s };
+    // 键名迁移（rust-em 同款）：老字段名 → 标准字段名
+    for (const [oldK, newK] of [
+      ["Default", "IsDefault"], ["Forced", "IsForced"], ["External", "IsExternal"],
+      ["CodecType", "Type"], ["codec_type", "Type"],
+    ] as const) {
+      if (o[newK] === undefined && o[oldK] !== undefined) { o[newK] = o[oldK]; delete o[oldK]; }
+    }
+    // Type 归一到标准大小写
+    const typeMap: Record<string, string> = {
+      video: "Video", audio: "Audio", subtitle: "Subtitle", attachment: "Attachment", data: "Data",
+    };
+    if (typeof o.Type === "string") o.Type = typeMap[o.Type.toLowerCase()] || o.Type;
     if (typeof o.Index !== "number") o.Index = i;
     if (typeof o.IsDefault !== "boolean") o.IsDefault = o.Type === "Video";
     if (typeof o.IsForced !== "boolean") o.IsForced = false;
     if (typeof o.IsExternal !== "boolean") o.IsExternal = false;
     if (typeof o.SupportsExternalStream !== "boolean") o.SupportsExternalStream = o.Type === "Subtitle";
     if (typeof o.IsTextSubtitleStream !== "boolean") o.IsTextSubtitleStream = o.Type === "Subtitle";
+    if (typeof o.IsHDR !== "boolean") o.IsHDR = false;
     if (!o.Protocol) o.Protocol = "File";
-    if (typeof o.BitRate !== "number") o.BitRate = 0;
+    if (typeof o.BitRate !== "number") o.BitRate = Number(o.BitRate) || 0;
+    if (typeof o.RunTimeTicks !== "number") o.RunTimeTicks = 0;
+    if (typeof o.StartTimeTicks !== "number") o.StartTimeTicks = 0;
+    if (!o.TimeBase) o.TimeBase = "1/1000";
+    // 按类型补必填字段（rust-em 同款）+ 中文 DisplayLanguage
+    const lang = String(o.Language || "").toLowerCase();
+    const zh = LANG_ZH[lang];
+    if (lang && zh) o.DisplayLanguage = zh;
+    if (o.Type === "Video") {
+      for (const k of ["Width","Height","BitDepth","Level","RefFrames"]) if (typeof o[k] !== "number") o[k] = 0;
+      for (const k of ["AverageFrameRate","RealFrameRate"]) if (typeof o[k] !== "number") o[k] = 0;
+      for (const k of ["PixelFormat","Profile","ColorSpace","ColorTransfer","ColorPrimaries","ColorRange","AspectRatio"]) if (!o[k]) o[k] = "";
+      if (!o.VideoRange) o.VideoRange = "SDR";
+      if (!o.VideoRangeType) o.VideoRangeType = "SDR";
+    } else if (o.Type === "Audio") {
+      if (!o.Language) o.Language = "";
+      if (!o.DisplayLanguage) o.DisplayLanguage = "";
+      for (const k of ["Channels","SampleRate"]) if (typeof o[k] !== "number") o[k] = 0;
+      if (!o.ChannelLayout) o.ChannelLayout = "";
+    } else if (o.Type === "Subtitle") {
+      if (!o.Language) o.Language = "";
+      if (!o.DisplayLanguage) o.DisplayLanguage = "";
+      o.IsTextSubtitleStream = true;
+      o.SupportsExternalStream = true;
+    }
+    // DisplayTitle 兜底（用中文 DisplayLanguage）
     if (!o.DisplayTitle) {
       const codec = String(o.Codec || "").toUpperCase();
       if (o.Type === "Video") {
         const h = Number(o.Height) || 0;
-        const res = h >= 2160 ? "4K" : h >= 1080 ? "1080p" : h >= 720 ? "720p" : "";
+        const res = h >= 2160 ? "4K" : h >= 1080 ? "1080p" : h > 0 ? "720p" : "";
         o.DisplayTitle = `${res} ${codec}`.trim();
       } else {
-        const lang = String(o.Language || o.DisplayLanguage || "");
-        o.DisplayTitle = `${lang} ${codec}`.trim() || codec;
+        const dl = String(o.DisplayLanguage || "");
+        o.DisplayTitle = `${dl} ${codec}`.trim() || codec;
       }
     }
     return o;
