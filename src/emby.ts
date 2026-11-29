@@ -1270,6 +1270,9 @@ function isOpenlistDirectUrl(url: string, env: Env): boolean {
  * /d/ 不带认证会 500；/api/fs/get 返回的 raw_url 会 302 到 CDN 签名直链，
  * 该直链自带签名、客户端无需 openlist 登录即可播放。
  */
+/** 解析网盘直链时使用的固定 UA（不用客户端 UA，避免被 AList/CDN 拒绝） */
+const PLAY_RESOLVE_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36";
+
 async function resolveOpenlistDirect(strmUrl: string, env: Env, ua = ""): Promise<string | null> {
   const base = OPENLIST_URL.replace(/\/+$/, "");
   // 用固定账号登录换取 token（Alist 类内部缓存），不再依赖 Worker secret
@@ -1289,7 +1292,9 @@ async function resolveOpenlistDirect(strmUrl: string, env: Env, ua = ""): Promis
     try {
       const res = await fetch(`${base}/api/fs/get`, {
         method: "POST",
-        headers: { Authorization: token, "Content-Type": "application/json", ...(ua ? { "User-Agent": ua } : {}) },
+        // 用固定 UA 调 AList：某些客户端 UA（如 Filmly）会被 AList/CDN 拒绝，导致解析失败 502。
+        // 客户端 UA 只用于缓存 key 区分，绝不能传给后端。
+        headers: { Authorization: token, "Content-Type": "application/json", "User-Agent": PLAY_RESOLVE_UA },
         body: JSON.stringify({ path: realPath, password: "" }),
         signal: AbortSignal.timeout(25000),
       });
@@ -1303,7 +1308,7 @@ async function resolveOpenlistDirect(strmUrl: string, env: Env, ua = ""): Promis
   if (!raw) return null;
   // 再跟一次：raw_url -> CDN 签名直链（客户端少一跳，兼容只跟一次重定向的播放器）
   try {
-    const hop = await fetch(raw, { redirect: "manual", signal: AbortSignal.timeout(20000), headers: ua ? { "User-Agent": ua } : {} });
+    const hop = await fetch(raw, { redirect: "manual", signal: AbortSignal.timeout(20000), headers: { "User-Agent": PLAY_RESOLVE_UA } });
     const loc = hop.headers.get("Location");
     if (loc) return new URL(loc, raw).toString();
   } catch { /* 跟随失败就用 raw_url */ }
