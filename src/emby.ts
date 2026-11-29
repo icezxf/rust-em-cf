@@ -150,6 +150,30 @@ async function loadUserData(env: Env, ids: (number | string)[], userId: number):
   return out;
 }
 
+/** 从条目的 strm_content / strm_url 还原网盘真实路径（客户端详情页 Path 显示用） */
+function realPathOf(row: ItemRow | Record<string, unknown>): string {
+  const content = String(row.strm_content || "");
+  if (content) {
+    const line = content.split(/\r?\n/).map((x) => x.trim()).find((x) => x && /^https?:\/\//i.test(x));
+    if (line) {
+      try {
+        const u = new URL(line);
+        if (u.pathname.startsWith("/d/")) return decodeURIComponent(u.pathname.slice(3));
+      } catch { /* ignore */ }
+      return line;
+    }
+  }
+  const url = String(row.strm_url || "");
+  if (url) {
+    try {
+      const u = new URL(url);
+      if (u.pathname.startsWith("/d/")) return decodeURIComponent(u.pathname.slice(3));
+    } catch { /* ignore */ }
+    return url;
+  }
+  return String(row.strm_path || "");
+}
+
 function itemDto(row: ItemRow, ud?: UserDataMap): Record<string, unknown> {
   const ticks = Math.max(0, row.runtime) * 10_000_000;
   const rawType = row.type || "";
@@ -267,7 +291,9 @@ function itemDto(row: ItemRow, ud?: UserDataMap): Record<string, unknown> {
     RecursiveItemCount: 0,
     ChildCount: 0,
     SeasonCount: 0,
-    Path: row.strm_path || "",
+    // 客户端"源文件路径"应显示网盘真实路径（rust-em 的 file_path），
+    // 不是仓库里的 strm 相对路径。优先用 strm_content（若有），否则从 strm_url 解码。
+    Path: realPathOf(row),
     MediaSources: isPlayable ? [{
       Id: String(row.id),
       ItemId: String(row.id),
