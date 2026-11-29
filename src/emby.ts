@@ -1753,7 +1753,7 @@ function shouldPersistProgress(userId: number, itemId: number, pos: number): boo
   const prev = progressThrottle.get(key);
   if (!prev) { progressThrottle.set(key, { pos, at: now }); return true; }
   const posDelta = Math.abs(pos - prev.pos) / 10_000_000; // ticks -> 秒
-  if (posDelta >= 60 || now - prev.at >= 300) {
+  if (posDelta >= 30 || now - prev.at >= 120) {
     progressThrottle.set(key, { pos, at: now });
     return true;
   }
@@ -1771,15 +1771,33 @@ export async function embyPlaying(request: Request, env: Env, user: UserRow, sto
 }
 
 async function embyPlayingInner(request: Request, env: Env, user: UserRow, stop: boolean): Promise<Response> {
+  const body = await bodyJson(request);
+  const itemId = Number(body.ItemId);
+  const position = Number(body.PositionTicks) || 0;
+  const paused = body.IsPaused === true;
+
   if (stop) {
+    // 停播是最后一次机会写真实进度：客户端会在 Stopped 里带最终 PositionTicks，
+    // 无条件写入（绕过节流），把节流造成的误差归零。
+    if (Number.isFinite(itemId) && itemId > 0) {
+      progressThrottle.delete(`${user.id}:${itemId}`);
+      // 只在 Stopped 带有效进度时覆盖；若客户端只发 ItemId（不带 PositionTicks），
+      // 保留已有进度，避免把正确进度清成 0。
+      if (position > 0) {
+        await env.DB.prepare(
+          `INSERT INTO user_data (user_id, item_id, playback_position_ticks, last_played_date)
+           VALUES (?1, ?2, ?3, ?4)
+           ON CONFLICT(user_id, item_id) DO UPDATE SET
+             playback_position_ticks = excluded.playback_position_ticks,
+             last_played_date = excluded.last_played_date`,
+        ).bind(user.id, String(itemId), position, String(nowSec())).run();
+      }
+    }
     await stopPlaying(env, user.id);
     return new Response(null, { status: 204 });
   }
-  const body = await bodyJson(request);
-  const itemId = Number(body.ItemId);
+
   if (Number.isFinite(itemId) && itemId > 0) {
-    const position = Number(body.PositionTicks) || 0;
-    const paused = body.IsPaused === true;
     // 进度没明显变化：sessions 和 user_data 都不写（省 D1 写入）
     if (!shouldPersistProgress(user.id, itemId, position)) {
       return new Response(null, { status: 204 });
