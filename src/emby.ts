@@ -1230,16 +1230,25 @@ function normalizeStreams(raw: string | null | undefined, estBitrate: number): R
       o.IsTextSubtitleStream = true;
       o.SupportsExternalStream = true;
     }
-    // DisplayTitle 兜底（用中文 DisplayLanguage）
-    if (!o.DisplayTitle) {
-      const codec = String(o.Codec || "").toUpperCase();
-      if (o.Type === "Video") {
+    // DisplayTitle：源里的 Title 常是英文（"English EAC3 5.1"），中文界面要翻译语言部分。
+    // 用 DisplayLanguage（已中文化）替换 Title 开头的英文语言名。
+    const codec = String(o.Codec || "").toUpperCase();
+    if (o.Type === "Video") {
+      if (!o.DisplayTitle) {
         const h = Number(o.Height) || 0;
         const res = h >= 2160 ? "4K" : h >= 1080 ? "1080p" : h > 0 ? "720p" : "";
         o.DisplayTitle = `${res} ${codec}`.trim();
-      } else {
-        const dl = String(o.DisplayLanguage || "");
-        o.DisplayTitle = `${dl} ${codec}`.trim() || codec;
+      }
+    } else {
+      const dl = String(o.DisplayLanguage || "");
+      const title = String(o.DisplayTitle || "");
+      // 源 Title 形如 "English EAC3 5.1(side)" / "简体 (SUBRIP)" / "Chinese xxx"
+      // 开头若是英文语言名（English/Chinese/Japanese...）就替换成中文
+      const enLang = title.match(/^(English|Chinese|Japanese|Korean|French|German|Spanish|Italian|Portuguese|Russian|Thai|Vietnamese|Unknown)\b/i);
+      if (enLang && dl) {
+        o.DisplayTitle = dl + title.slice(enLang[0].length);
+      } else if (!title && dl) {
+        o.DisplayTitle = `${dl} ${codec}`.trim();
       }
     }
     return o;
