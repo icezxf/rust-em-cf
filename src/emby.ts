@@ -152,25 +152,11 @@ async function loadUserData(env: Env, ids: (number | string)[], userId: number):
 
 /** 从条目的 strm_content / strm_url 还原网盘真实路径（客户端详情页 Path 显示用） */
 function realPathOf(row: ItemRow | Record<string, unknown>): string {
-  const content = String(row.strm_content || "");
-  if (content) {
-    const line = content.split(/\r?\n/).map((x) => x.trim()).find((x) => x && /^https?:\/\//i.test(x));
-    if (line) {
-      try {
-        const u = new URL(line);
-        if (u.pathname.startsWith("/d/")) return decodeURIComponent(u.pathname.slice(3));
-      } catch { /* ignore */ }
-      return line;
-    }
-  }
+  // 客户端"媒体信息"页显示 strm 里的原始内容（网盘链接），不是解码后的本地路径。
+  const content = String(row.strm_content || "").trim();
+  if (content) return content;
   const url = String(row.strm_url || "");
-  if (url) {
-    try {
-      const u = new URL(url);
-      if (u.pathname.startsWith("/d/")) return decodeURIComponent(u.pathname.slice(3));
-    } catch { /* ignore */ }
-    return url;
-  }
+  if (url) return url;
   return String(row.strm_path || "");
 }
 
@@ -1216,11 +1202,14 @@ function fullMediaSource(row: ItemRow, token: string, origin: string, playSessio
   ).toString();
   // 优先用数据库里 mediainfo 生成的真实媒体流（对齐 rust-em：只补缺失字段，不覆盖）
   const mediaStreams = normalizeStreams(row.media_streams, estBitrate);
+  // rust-em：MediaSource.Path = strm 里的网盘直链（媒体信息页显示），
+  // DirectStreamUrl 才是实际播放地址。之前两者都填 API 地址，导致媒体信息看不到源链接。
+  const sourcePath = String(row.strm_url || "").replace(/&amp;/g, "&") || streamUrl;
   return {
     Id: msId,
     ItemId: String(row.id),
     PlaySessionId: playSessionId,
-    Path: streamUrl,
+    Path: sourcePath,
     DirectStreamUrl: streamUrl,
     Protocol: "Http",
     Container: containerFromUrl(row.strm_url),
