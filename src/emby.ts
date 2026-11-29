@@ -1255,6 +1255,8 @@ function normalizeStreams(raw: string | null | undefined, estBitrate: number): R
     } else if (o.Type === "Subtitle") {
       if (!o.Language) o.Language = "";
       if (!o.DisplayLanguage) o.DisplayLanguage = "";
+      // 去掉 SDH 标记：部分客户端会无条件优先选 SDH 字幕，导致中文默认失效
+      if (typeof o.Title === "string" && /sdh/i.test(o.Title)) o.Title = "";
       o.IsTextSubtitleStream = true;
       o.SupportsExternalStream = true;
     }
@@ -1275,8 +1277,12 @@ function normalizeStreams(raw: string | null | undefined, estBitrate: number): R
       const code = String(o.Codec || "").toUpperCase();
       const parts: string[] = [];
       if (dl && dl !== "未知") parts.push(dl);
+      // 注意：某些客户端（Yamby 等）会把 Title 含 "SDH" 的字幕当成默认字幕，
+      // 即使 IsDefault=false 也会优先选它。把 SDH 标记去掉，避免覆盖我们的中文默认。
+      let safeTitle = srcTitle;
+      if (/^sdh$/i.test(safeTitle) || /^dub\s*\|\s*stripped_sdh$/i.test(safeTitle)) safeTitle = "";
       // Title 里有有效描述（Simplified/Traditional/Brazilian/HiFi无损声...）就保留
-      if (srcTitle && !/^(eng|chi|jpn|und|subrip)$/i.test(srcTitle)) parts.push(srcTitle);
+      if (safeTitle && !/^(eng|chi|jpn|und|subrip)$/i.test(safeTitle)) parts.push(safeTitle);
       parts.push(code);
       o.DisplayTitle = [...new Set(parts)].join(" ").trim() || codec;
     }
