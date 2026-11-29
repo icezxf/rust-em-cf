@@ -1761,12 +1761,11 @@ function shouldPersistProgress(userId: number, itemId: number, pos: number): boo
 }
 
 export async function embyPlaying(request: Request, env: Env, user: UserRow, stop = false): Promise<Response> {
-  // 播放进度上报绝不能因为写库失败而干扰播放（如 D1 额度耗尽）。
-  // 客户端只关心 2xx，写失败静默忽略。
   try {
     return await embyPlayingInner(request, env, user, stop);
-  } catch {
-    return new Response(null, { status: 204 });
+  } catch (e) {
+    // 诊断：临时输出错误原因，便于定位进度写不进去的问题
+    return new Response(null, { status: 204, headers: { "X-Progress-Err": String(e instanceof Error ? e.message : e).slice(0, 120) } });
   }
 }
 
