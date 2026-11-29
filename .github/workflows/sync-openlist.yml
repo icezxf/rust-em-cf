@@ -31,15 +31,42 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - id: list
+        env:
+          OPENLIST_URL: ${{ secrets.OPENLIST_URL }}
+          OPENLIST_TOKEN: ${{ secrets.OPENLIST_TOKEN }}
+          ALIST_STRM_ROOT: ${{ secrets.ALIST_STRM_ROOT }}
+          OPENLIST_USER: ${{ secrets.OPENLIST_USER }}
+          OPENLIST_PASSWORD: ${{ secrets.OPENLIST_PASSWORD }}
+          CF_D1_DATABASE_ID: ${{ secrets.CF_D1_DATABASE_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           if [ -n "${{ github.event.inputs.shard }}" ]; then
             echo "shards=[\"${{ github.event.inputs.shard }}\"]" >> $GITHUB_OUTPUT
           else
-            # config/shards.txt 每行一个分片（# 开头是注释）
-            JSON=$(grep -v '^\s*#' config/shards.txt | grep -v '^\s*$' \
-                   | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.stringify(s.split("\n").map(x=>x.trim()).filter(Boolean))))')
+            # 动态列 AList /strm 顶层目录 —— /strm 下有什么就同步什么，不再靠手维护清单。
+            # 先尝试用 config/openlist.yml 的账号密码登录（和同步脚本一致），拿不到 token 就用 secrets。
+            TOKEN="${OPENLIST_TOKEN}"
+            if [ -f config/openlist.yml ] && [ -n "$OPENLIST_USER" ]; then
+              TOKEN=$(node -e '
+                const fs=require("fs");const c=fs.readFileSync("config/openlist.yml","utf8");
+                const g=(k)=> (c.match(new RegExp(k+":\\s*(.+)"))||[])[1]?.trim().replace(/^["\x27]|["\x27]$/g,"")||"";
+                const url=(g("url")||process.env.OPENLIST_URL).replace(/\/+$/,"");
+                fetch(url+"/api/auth/login",{method:"POST",headers:{"Content-Type":"application/json"},
+                  body:JSON.stringify({username:g("username")||process.env.OPENLIST_USER,password:g("password")||process.env.OPENLIST_PASSWORD}),
+                  signal:AbortSignal.timeout(20000)})
+                  .then(r=>r.json()).then(j=>console.log(j.data?.token||"")).catch(()=>console.log(""));
+              ')
+            fi
+            export OPENLIST_TOKEN="$TOKEN"
+            JSON=$(node scripts/list-shards.mjs --dynamic 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.stringify(s.split("\n").map(x=>x.trim()).filter(Boolean))))')
+            if [ "$JSON" = "[]" ]; then
+              echo "::error::动态列目录失败，fallback 到 config/shards.txt"
+              JSON=$(grep -v '^\s*#' config/shards.txt | grep -v '^\s*$' \
+                     | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.stringify(s.split("\n").map(x=>x.trim()).filter(Boolean))))')
+            fi
             echo "shards=$JSON" >> $GITHUB_OUTPUT
-            echo "分片清单: $JSON"
+            echo "分片清单(动态): $JSON"
           fi
 
   # ② 单 job 串行跑所有分片（并行会抢 push，改串行）
