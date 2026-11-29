@@ -1301,6 +1301,17 @@ function fullMediaSource(row: ItemRow, token: string, origin: string, playSessio
   // 否则源数据里全是 false 时客户端会选第一条字幕（英语 SDH）。
   const defAudio = pickDefault(mediaStreams, "Audio");
   const defSub = pickDefault(mediaStreams, "Subtitle");
+  // 部分客户端（Yamby/爆米花）忽略 DefaultSubtitleStreamIndex 和 IsDefault，
+  // 只取"字幕列表第一条"。把默认字幕（中文）移到字幕组最前，并把 IsDefault 同步过去。
+  const subStreams = mediaStreams.filter((s) => s.Type === "Subtitle");
+  const chosenSub = subStreams.find((s) => s.Index === defSub);
+  if (chosenSub && subStreams.length > 1 && subStreams[0] !== chosenSub) {
+    // 交换 Index：默认字幕拿到字幕组最小 Index
+    const first = subStreams[0];
+    const tmp = first.Index;
+    first.Index = chosenSub.Index;
+    chosenSub.Index = tmp;
+  }
   for (const st of mediaStreams) {
     if (st.Type === "Audio") st.IsDefault = st.Index === defAudio;
     else if (st.Type === "Subtitle") st.IsDefault = st.Index === defSub;
