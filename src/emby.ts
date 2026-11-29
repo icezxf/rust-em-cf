@@ -525,6 +525,20 @@ export async function embyItems(env: Env, url: URL, user: UserRow): Promise<Resp
     return json({ Items: items, TotalRecordCount: items.length });
   }
   const parent = url.searchParams.get("ParentId") || "";
+  // 裸顶层请求（爆米花/Yamby 首屏）：只带 ExcludeItemTypes + Fields，无 ParentId、
+  // 无 IncludeItemTypes、无 Recursive、无搜索/筛选。语义是「列根目录媒体库」。
+  // rust-em 专门识别这种模式返回媒体库列表；不处理就落到通用分支返回全部视频平铺。
+  {
+    const noPositiveType = !incTypes;
+    const notRecursive = url.searchParams.get("Recursive") !== "true";
+    const q = url.searchParams;
+    const noSearch = !(q.get("SearchTerm") || "").trim();
+    const noScope = !["PersonIds","GenreIds","Genres","TagIds","Tags","StudioIds","Studios","Years","OfficialRatings","Filters"]
+      .some((k) => q.has(k));
+    if (!parent && noPositiveType && notRecursive && noSearch && noScope) {
+      return embyViewsAsItems(env, user, "UserView");
+    }
+  }
   // 客户端从 /Items/Root 拿 Id=root 后，会以 ParentId=root 拉下一层=媒体库列表。
   // 不处理就落到通用分支，把所有视频平铺（rust-em 同款逻辑）。
   if (parent === "root") {
