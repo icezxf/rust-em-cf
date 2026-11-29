@@ -1135,23 +1135,45 @@ export async function embyImage(env: Env, rawId: string, type: string, index?: n
 }
 
 /** 挑默认音轨/字幕：优先 IsDefault，否则第一条 */
+/** 按类型挑选默认流：音轨英文优先；字幕 中英双语 > 简体中文 > 繁体 > 英语 > 其它 */
 function pickDefault(streams: Record<string, unknown>[], type: string): number {
-  let first = -1;
-  let chinese = -1;
-  for (const s of streams) {
-    if (s.Type !== type) continue;
-    const idx = typeof s.Index === "number" ? s.Index : -1;
-    if (first === -1) first = idx;
-    // 中文优先：Language=chi/zho/zh/cn 或 Title 含 Chinese/Simplified/中文/简体
-    const lang = String(s.Language || "").toLowerCase();
-    const title = String(s.Title || "").toLowerCase();
-    const isChinese = /^(chi|zho|zh|cn|zh-cn|zh-hans|zh-hant)$/.test(lang)
-      || /chinese|simplified|traditional|中文|简体|繁体/.test(title);
-    if (isChinese && chinese === -1) chinese = idx;
-    if (s.IsDefault === true) return idx;
+  const candidates = streams.filter((s) => s.Type === type);
+  if (!candidates.length) return -1;
+
+  if (type === "Audio") {
+    // 音轨：优先英文，其次 IsDefault，其次第一条
+    const eng = candidates.find((s) => String(s.Language || "").toLowerCase() === "eng");
+    if (eng) return Number(eng.Index);
+    const def = candidates.find((s) => s.IsDefault === true);
+    return Number((def || candidates[0]).Index);
   }
-  // 没有显式 IsDefault 时，中文优先（字幕/音轨都是）
-  return chinese !== -1 ? chinese : first;
+
+  if (type === "Subtitle") {
+    const score = (s: Record<string, unknown>): number => {
+      const lang = String(s.Language || "").toLowerCase();
+      const title = String(s.Title || s.DisplayTitle || "").toLowerCase();
+      const both = /bilingual|双语|chi.*eng|eng.*chi|chinese.*english|english.*chinese/.test(title);
+      if (both) return 100;                                        // 中英双语
+      if (lang === "chi" || lang === "zh") {
+        if (/simple|simplified|简体|zh-hans|zh-cn/.test(title)) return 90;  // 简体中文
+        if (/trad|繁体|zh-hant/.test(title)) return 80;             // 繁体中文
+        return 85;                                                  // 中文（未标明）
+      }
+      if (lang === "eng") return 70;                               // 英语
+      return 10;
+    };
+    let best = candidates[0];
+    let bestScore = -1;
+    for (const s of candidates) {
+      // 用户偏好（双语/简体）优先；源 IsDefault 只作同分时的微弱加分
+      const sc = score(s) + (s.IsDefault === true ? 1 : 0);
+      if (sc > bestScore) { bestScore = sc; best = s; }
+    }
+    return Number(best.Index);
+  }
+
+  const def = candidates.find((s) => s.IsDefault === true);
+  return Number((def || candidates[0]).Index);
 }
 
 /** 从 strm 里的直链推断容器（mkv/mp4/ts...），rust-em 同款 */
