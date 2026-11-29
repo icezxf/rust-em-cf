@@ -1691,13 +1691,44 @@ export async function filterFacet(env: Env, column: string, kind: string, url: U
 }
 
 export async function embyFilters(env: Env, url: URL): Promise<Response> {
-  const genres = await filterFacet(env, "genres", "genre", url);
-  const tags = await filterFacet(env, "tags", "tag", url);
-  const years = await filterFacet(env, "year", "year", url);
-  const g = (await genres.json() as { Items: unknown[] }).Items;
-  const t = (await tags.json() as { Items: unknown[] }).Items;
-  const y = (await years.json() as { Items: unknown[] }).Items;
-  return json({ Genres: g, Tags: t, OfficialRatings: [], Years: y });
+  // 与 rust-em / 标准 Emby 一致：
+  //   Genres = [{Name, Id}]（带库作用域），Tags = string[]，
+  //   OfficialRatings = string[]，Years = number[]（倒序）。
+  const parent = url.searchParams.get("ParentId") || "";
+  const libScope = parent.startsWith("lib_") ? parent.slice(4) : "";
+  const scopeClause = libScope ? " AND library_id = " + Number(libScope) : "";
+
+  const genreRows = await env.DB.prepare(
+    `SELECT DISTINCT genres FROM items WHERE genres IS NOT NULL AND genres != ''${scopeClause}`,
+  ).all<{ genres: string }>();
+  const tagRows = await env.DB.prepare(
+    `SELECT DISTINCT tags FROM items WHERE tags IS NOT NULL AND tags != ''${scopeClause}`,
+  ).all<{ tags: string }>();
+  const yearRows = await env.DB.prepare(
+    `SELECT DISTINCT year FROM items WHERE year IS NOT NULL AND year != ''${scopeClause}`,
+  ).all<{ year: string }>();
+  const ratingRows = await env.DB.prepare(
+    `SELECT DISTINCT mpaa FROM items WHERE mpaa IS NOT NULL AND mpaa != ''${scopeClause}`,
+  ).all<{ mpaa: string }>();
+
+  const split = (s: string) => String(s || "").split(" / ").map((x) => x.trim()).filter(Boolean);
+  const gs = new Set<string>();
+  genreRows.results.forEach((r) => split(r.genres).forEach((g) => gs.add(g)));
+  const ts = new Set<string>();
+  tagRows.results.forEach((r) => split(r.tags).forEach((t) => ts.add(t)));
+  const rs = new Set<string>();
+  ratingRows.results.forEach((r) => split(r.mpaa).forEach((x) => rs.add(x)));
+  const ys = new Set<number>();
+  yearRows.results.forEach((r) => { const n = Number(r.year); if (Number.isFinite(n)) ys.add(n); });
+
+  const Genres = [...gs].sort().map((g) => ({
+    Name: g,
+    Id: `genre_${libScope ? `l${libScope}_${g}` : g}`,
+  }));
+  const Tags = [...ts].sort();
+  const OfficialRatings = [...rs].sort();
+  const Years = [...ys].sort((a, b) => b - a);
+  return json({ Genres, Tags, OfficialRatings, Years });
 }
 
 /** 祖先链（面包屑）：从直接父级往上到媒体库，供客户端导航 */
