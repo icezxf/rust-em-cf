@@ -477,7 +477,7 @@ export async function webRepoList(request: Request, env: Env): Promise<Response>
 /* ============ 115 开放平台授权管理 ============ */
 import {
   DEFAULT_115_APPID, clearToken as clearV115Token, exchangeToken,
-  getQrCode, loadToken, qrStatus, saveToken,
+  getQrCode, loadToken, qrStatus, pollTokenDirect, saveToken,
 } from "./v115";
 
 /** 发起授权：生成二维码，verifier 暂存在 settings 表（等轮询/换token用） */
@@ -507,14 +507,18 @@ export async function webV115AuthPoll(request: Request, env: Env): Promise<Respo
     return json({ status: 5, error: "二维码已过期，请重新获取" });
   }
   try {
-    const status = await qrStatus(pending.uid, pending.time, pending.sign);
-    if (status === 2) {
-      const tok = await exchangeToken(pending.uid, pending.verifier, pending.app_id);
-      await saveToken(env, tok);
+    // 优先直接尝试换 token（绕过 qrcodeapi/get/status，该域名从海外访问常超时）
+    const direct = await pollTokenDirect(pending.uid, pending.verifier, pending.app_id);
+    if (direct.token) {
+      await saveToken(env, direct.token);
       await setSetting(env, "v115_pending", "");
       return json({ status: 2, ok: true });
     }
-    return json({ status });
+    if (!direct.pending) return json({ status: -1, error: direct.error || "授权失败" });
+    // 还没确认：尝试用 qrcodeapi 拿到更细的状态（失败也无妨，继续等待）
+    let status = 0;
+    try { status = await qrStatus(pending.uid, pending.time, pending.sign); } catch { /* 超时忽略 */ }
+    return json({ status: status === 2 ? 2 : 0, pending: true });
   } catch (e) {
     return json({ status: -1, error: String(e instanceof Error ? e.message : e) });
   }
