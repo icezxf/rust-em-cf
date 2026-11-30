@@ -56,7 +56,7 @@ function switchTab(tab) {
   document.querySelectorAll("[data-panel]").forEach((p) => p.classList.toggle("visible", p.dataset.panel === tab));
   if (tab === "libraries") { loadLibraryAdmin().catch(() => {}); loadLibraries().catch(() => {}); }
   if (tab === "users") loadUsers().catch(() => {});
-  if (tab === "sync") loadSyncDirs().catch(() => {});
+  if (tab === "actors") initActors().catch((e) => { $("actors-state").textContent = e.message; });
   if (tab === "v115") loadV115().catch((e) => { $("v115-status").textContent = e.message; });
   if (tab === "browse") loadItems(true).catch(() => {});
 }
@@ -373,61 +373,17 @@ async function clearV115() {
   loadV115().catch(() => {});
 }
 
-
-/* ===== 同步目录配置 ===== */
-async function loadSyncDirs() {
-  const st = $("sync-dirs-state");
-  if (st) st.textContent = "";
-  const d = await japi("/api/sync-dirs");
-  // AList
-  const ta = $("sync-dirs-alist");
-  ta.value = (d.saved?.alist || []).join("\n");
-  const opts = d.options?.alist || [];
-  $("sync-dirs-alist-opts").innerHTML = opts.length
-    ? "可选顶层: " + opts.map((n) => `<code>${escapeHtml(n)}</code>`).join(" ")
-    : "（未取到 AList 目录列表）";
-  // 115（路径文本 + 顶层快捷按钮）
-  const ta115 = $("sync-dirs-115");
-  ta115.value = (d.saved?.v115 || []).join("\n");
-  const opts115 = d.options?.v115 || [];
-  const box115 = $("sync-dirs-115-opts");
-  if (!d.v115Authorized) {
-    box115.innerHTML = `<span style="color:#fbbf24">115 未授权，无法列出目录</span>`;
-  } else if (!opts115.length) {
-    box115.textContent = "";
-  } else {
-    box115.innerHTML = "顶层快捷填入: " + opts115.map((n) =>
-      `<a href="javascript:void(0)" data-append115="${escapeHtml(n)}"><code>${escapeHtml(n)}</code></a>`
-    ).join(" ");
-    box115.querySelectorAll("[data-append115]").forEach((a) => {
-      a.onclick = () => {
-        const v = a.dataset.append115;
-        const cur = ta115.value.split("\n").map((x) => x.trim()).filter(Boolean);
-        if (!cur.includes(v)) cur.push(v);
-        ta115.value = cur.join("\n");
-      };
-    });
-  }
-}
-
-async function saveSyncDirs() {
-  const alist = $("sync-dirs-alist").value.split("\n").map((x) => x.trim()).filter(Boolean);
-  const v115 = $("sync-dirs-115").value.split("\n").map((x) => x.trim()).filter(Boolean);
-  const r = await japi("/api/sync-dirs", { method: "POST", body: JSON.stringify({ alist, v115 }) });
-  $("sync-dirs-state").textContent = r.ok
-    ? `✅ 已保存：AList ${alist.length} 项，115 ${v115.length} 项`
-    : "❌ 保存失败：" + (r.error || "未知");
-}
-
-
 function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 
 $("login-btn").onclick = () => login().catch((e) => { $("login-error").textContent = e.message; });
 $("logout").onclick = logout;
-$("sync-dirs-save").onclick = () => saveSyncDirs().catch((e) => { $("sync-dirs-state").textContent = e.message; });
-$("sync-dirs-reload").onclick = () => loadSyncDirs().catch((e) => { $("sync-dirs-state").textContent = e.message; });
+$("actors-load").onclick = () => loadActors().catch((e) => { $("actors-state").textContent = e.message; });
+$("actors-select-all").onclick = () => checkAllActors(true);
+$("actors-select-meta").onclick = () => checkMetaActors();
+$("actors-refresh-selected").onclick = () => refreshActors(true).catch((e) => { $("actors-state").textContent = e.message; });
+$("actors-refresh-all").onclick = () => refreshActors(false).catch((e) => { $("actors-state").textContent = e.message; });
 $("v115-start").onclick = () => startV115().catch((e) => { $("v115-poll").textContent = e.message; });
 $("v115-clear").onclick = () => clearV115().catch((e) => { $("v115-status").textContent = e.message; });
 $("change-password").onclick = () => changePassword().catch((e) => { $("account-state").textContent = e.message; });
@@ -443,3 +399,74 @@ $("load-more").onclick = () => loadItems(false);
 $("modal-close").onclick = () => hidden($("modal"), true);
 
 if (state.token) showApp();
+
+/* ===== 演员数据页 ===== */
+let actorsLibs = [];
+let actorsData = [];
+
+async function initActors() {
+  const d = await japi("/api/actors");
+  actorsLibs = d.libraries || [];
+  const box = $("actors-libs");
+  box.innerHTML = actorsLibs.map((l) =>
+    `<label style="display:inline-block;margin-right:14px"><input type="checkbox" data-actor-lib="${l.id}" checked> ${escapeHtml(l.name)}</label>`
+  ).join("") || "（无媒体库）";
+  $("actors-stat").textContent = `共 ${d.total || 0} 个演员，${d.withMeta || 0} 个已有元数据`;
+  actorsData = d.items || [];
+  renderActors();
+}
+
+function selectedLibs() {
+  const ids = [];
+  document.querySelectorAll("[data-actor-lib]").forEach((el) => { if (el.checked) ids.push(Number(el.dataset.actorLib)); });
+  return ids;
+}
+
+function renderActors() {
+  const box = $("actors-list");
+  if (!actorsData.length) { box.textContent = "（无演员）"; return; }
+  box.innerHTML = `<table style="width:100%;font-size:13px;border-collapse:collapse">
+    <thead><tr style="text-align:left"><th style="width:28px"></th><th>姓名</th><th>状态</th><th>简介</th></tr></thead>
+    <tbody>${actorsData.map((a, i) => `<tr style="border-bottom:1px solid #eee">
+      <td><input type="checkbox" data-actor-idx="${i}" ${a.hasMeta ? "" : "checked"}></td>
+      <td>${escapeHtml(a.name)}</td>
+      <td>${a.hasMeta ? '<span style="color:#4ade80">已有Meta</span>' : a.hasThumb ? '<span style="color:#fbbf24">仅头像</span>' : '<span style="color:#f87171">空壳</span>'}</td>
+      <td>${escapeHtml((a.overview || "").slice(0, 40))}</td>
+    </tr>`).join("")}</tbody></table>`;
+}
+
+async function loadActors() {
+  const ids = selectedLibs();
+  const d = await japi(`/api/actors?library_id=${ids.join(",")}`);
+  actorsData = d.items || [];
+  $("actors-stat").textContent = `共 ${d.total || 0} 个演员，${d.withMeta || 0} 个已有元数据`;
+  renderActors();
+}
+
+function checkAllActors(v) {
+  document.querySelectorAll("[data-actor-idx]").forEach((el) => { el.checked = v; });
+}
+function checkMetaActors() {
+  document.querySelectorAll("[data-actor-idx]").forEach((el) => {
+    const a = actorsData[Number(el.dataset.actorIdx)];
+    el.checked = !!(a && !a.hasMeta);
+  });
+}
+
+async function refreshActors(selectedOnly) {
+  const ids = selectedLibs();
+  let names = [];
+  if (selectedOnly) {
+    document.querySelectorAll("[data-actor-idx]").forEach((el) => {
+      if (el.checked) names.push(actorsData[Number(el.dataset.actorIdx)].name);
+    });
+    if (!names.length) { $("actors-state").textContent = "请先勾选演员"; return; }
+  }
+  const body = { library_ids: ids, mode: "incremental" };
+  if (names.length) body.only_names = names;
+  const r = await japi("/api/actors/refresh", { method: "POST", body: JSON.stringify(body) });
+  $("actors-state").textContent = r.ok
+    ? `✅ 已触发刷新（${names.length ? `${names.length} 个演员` : "全量"}）。可在 GitHub Actions 查看进度。`
+    : "❌ " + (r.error || "失败");
+}
+
