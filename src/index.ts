@@ -388,7 +388,7 @@ export default {
 
     // 记录 emby 请求到 D1，供排查客户端兼容问题（只留最近 300 条）
     let response: Response;
-    const isEmby = segments[0] === "emby" || ["System", "Users", "Items", "Videos", "videos", "Shows", "Sessions", "Library"].includes(segments[0]);
+    const isEmby = segments[0] === "emby" || ["115", "System", "Users", "Items", "Videos", "videos", "Shows", "Sessions", "Library"].includes(segments[0]);
     try {
       response = await dispatch(request, env, segments, ctx);
     } catch (e) {
