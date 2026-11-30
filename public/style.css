@@ -104,3 +104,18 @@ button.small { padding: 6px 10px; font-size: 12px; }
   vertical-align: -0.25em;
   margin-right: 0.3em;
 }
+
+/* ===== 媒体库首页卡片 / 筛选 chips ===== */
+.lib-cards { display:grid; grid-template-columns:repeat(auto-fill,minmax(180px,1fr)); gap:14px; margin-top:14px; }
+.lib-card { background:#1b1f27; border:1px solid #2c3340; border-radius:12px; padding:18px; cursor:pointer; transition:.15s; text-align:center; }
+.lib-card:hover { border-color:#3b82f6; transform:translateY(-2px); }
+.lib-icon { font-size:34px; margin-bottom:8px; }
+.lib-name { font-weight:600; font-size:15px; margin-bottom:4px; }
+.lib-meta { font-size:12px; color:#8b95a5; }
+.chips { display:flex; flex-wrap:wrap; gap:8px; margin:12px 0; }
+.chip { background:#1b1f27; border:1px solid #2c3340; border-radius:16px; padding:6px 14px; cursor:pointer; color:#cbd5e1; }
+.chip.active { background:#3b82f6; border-color:#3b82f6; color:#fff; }
+details.card > summary { cursor:pointer; font-weight:600; list-style:none; padding:2px 0; }
+details.card > summary::-webkit-details-marker { display:none; }
+details.card[open] > summary { margin-bottom:12px; color:#60a5fa; }
+.page-head { margin-bottom:12px; }
