@@ -1,0 +1,935 @@
+﻿[Script Info]
+;SrtEdit 6.3.2012.1001
+;Copyright(C) 2005-2012 Yuan Weiguo
+
+Title: 
+Original Script: 
+Original Translation: 
+Original Timing: 
+Original Editing: 
+Script Updated By: 
+Update Details: 
+ScriptType: v4.00+
+Collisions: Reverse
+PlayResX: 384
+PlayResY: 288
+Timer: 100.0000
+Synch Point: 
+WrapStyle: 0
+ScaledBorderAndShadow: no
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,方正黑体_GBK,20,&H00FFFFFF,&HF0000000,&H00000000,&H32000000,0,0,0,0,100,100,0,0,1,2,1,2,5,5,2,134
+Style: 华文中宋,STZhongsong,20,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,1,1,8,10,10,10,1
+Style: 黑体,SimHei,20,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,8,10,10,10,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:02.71,0:00:04.00,Default,,0000,0000,0000,,海豹突击队前情提要\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Previously on SEAL Team...
+Dialogue: 0,0:00:07.72,0:00:10.01,Default,,0000,0000,0000,,这是用来购买火箭\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}That is the IP used to purchase the rockets
+Dialogue: 0,0:00:10.05,0:00:11.09,Default,,0000,0000,0000,,来袭击科兰普敦号的IP地址\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}that hit the Crampton.
+Dialogue: 0,0:00:11.14,0:00:12.26,Default,,0000,0000,0000,,手机信号的集中程度\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Concentration of the cell phones,
+Dialogue: 0,0:00:12.30,0:00:13.35,Default,,0000,0000,0000,,他说这是马蜂窝\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}he says that that's the hornets' nest.
+Dialogue: 0,0:00:13.39,0:00:15.06,Default,,0000,0000,0000,,那就是他 那就是亚西里\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}That's him. That's Yasiri.
+Dialogue: 0,0:00:15.10,0:00:16.93,Default,,0000,0000,0000,,我们过去 制服警卫\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}We'll pull up, get the drop on the guard,
+Dialogue: 0,0:00:16.98,0:00:18.77,Default,,0000,0000,0000,,把亚西里扔进卡车\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}throw Yasiri in the truck, and we're gone.
+Dialogue: 0,0:00:18.85,0:00:20.31,Default,,0000,0000,0000,,-带我们离开这里  -我们没暴露 动手吧\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- Get us the fuck out of here. - We're clean. Let's do this!
+Dialogue: 0,0:00:20.35,0:00:22.15,Default,,0000,0000,0000,,我们被发现了 带我们离开这\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}We're made. Get us the fuck out of here now.
+Dialogue: 0,0:00:22.19,0:00:23.98,Default,,0000,0000,0000,,目标就在我们面前 我们有机会\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Asset was right in front of us. We had him.
+Dialogue: 0,0:00:24.02,0:00:25.65,Default,,0000,0000,0000,,是我的脑袋 我们要是没有机会\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}It's my head. We don't get
+Dialogue: 0,0:00:25.69,0:00:27.28,Default,,0000,0000,0000,,再抓捕亚西里\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}another shot here at, uh, Yasiri,
+Dialogue: 0,0:00:27.32,0:00:29.03,Default,,0000,0000,0000,,指挥部就要问问题了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Command's gonna start asking questions.
+Dialogue: 0,0:00:29.07,0:00:30.49,Default,,0000,0000,0000,,是 我已经错过一次治疗了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Yeah, I missed one treatment already.
+Dialogue: 0,0:00:30.53,0:00:32.70,Default,,0000,0000,0000,,这次袭击 我可能要错过更多治疗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}This raid, I'm probably gonna miss more.
+Dialogue: 0,0:00:32.74,0:00:33.82,Default,,0000,0000,0000,,但是 你知道 听着 我没事\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}But, you know, look, I'm good.
+Dialogue: 0,0:00:33.87,0:00:35.20,Default,,0000,0000,0000,,如果我们能在伊斯兰国\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}What if you're able to take out ISIS
+Dialogue: 0,0:00:35.24,0:00:36.49,Default,,0000,0000,0000,,规模壮大之前消灭伊斯兰国呢\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}before it even became ISIS?
+Dialogue: 0,0:00:36.54,0:00:37.91,Default,,0000,0000,0000,,-你要去哪  -指挥官\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- Where the hell are you going? - Commander!
+Dialogue: 0,0:00:39.46,0:00:40.87,Default,,0000,0000,0000,,她没子弹了 我们得帮她\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}She's Winchester! We got to help her out!
+Dialogue: 0,0:00:40.92,0:00:42.92,Default,,0000,0000,0000,,他们要活捉她\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}They're gonna take her alive.
+Dialogue: 0,0:00:42.96,0:00:45.13,Default,,0000,0000,0000,,必须这样做不可\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}It's the way it must be!
+Dialogue: 0,0:00:45.21,0:00:46.46,Default,,0000,0000,0000,,老天\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Christ!
+Dialogue: 0,0:00:46.51,0:00:48.21,Default,,0000,0000,0000,,我已经检查过备用伞了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Hey, I already checked those reserve flaps.
+Dialogue: 0,0:00:48.26,0:00:50.22,Default,,0000,0000,0000,,-你觉得我没有做好工作  -斯宾塞\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- You think I'm not doing my job? - Spenser.
+Dialogue: 0,0:00:50.26,0:00:51.55,Default,,0000,0000,0000,,闭上嘴 卡尔森\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Hey, shut your mouth, Karlson.
+Dialogue: 0,0:00:51.59,0:00:53.89,Default,,0000,0000,0000,,规定要求两名检察员检查装备\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Hey, protocol is two inspectors check the gear.
+Dialogue: 0,0:00:53.93,0:00:55.55,Default,,0000,0000,0000,,去坐下 让我们剩下的人来处理\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Take a seat. Rest of us will handle this.
+Dialogue: 0,0:00:59.39,0:01:01.81,Default,,0000,0000,0000,,天呐 天呐 天呐\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Oh, my God. Oh, my God! Oh, my God!
+Dialogue: 0,0:01:01.81,0:01:03.69,Default,,0000,0000,0000,,没关系 没关系\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}It's okay. It's okay.
+Dialogue: 0,0:01:03.77,0:01:05.27,Default,,0000,0000,0000,,你不放心让我照顾孩子\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You don't trust me with my own son.
+Dialogue: 0,0:01:05.32,0:01:07.69,Default,,0000,0000,0000,,我克服了我这辈子面对的所有困难\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I have overcome every obstacle that I've ever faced in my life,
+Dialogue: 0,0:01:07.73,0:01:09.90,Default,,0000,0000,0000,,现在突然之间 大家觉得\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}and now all of a sudden, people just think that I'm...
+Dialogue: 0,0:01:09.95,0:01:11.82,Default,,0000,0000,0000,,我连最简单的事情都做不好\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}that I'm incapable of the simplest shit.
+Dialogue: 0,0:01:11.86,0:01:13.24,Default,,0000,0000,0000,,不 我只是想要帮你\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}No, I'm just trying to help you.
+Dialogue: 0,0:01:13.28,0:01:15.66,Default,,0000,0000,0000,,-我不需要你的帮助  -别走\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- I don't need your help! - Don't go.
+Dialogue: 0,0:01:15.70,0:01:18.04,Default,,0000,0000,0000,,克雷 别走\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Clay, don't go!
+Dialogue: 0,0:02:09.59,0:02:11.13,Default,,0000,0000,0000,,克雷\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Clay.
+Dialogue: 0,0:02:22.23,0:02:23.85,Default,,0000,0000,0000,,搞什么 哥们\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}What in the hell, man?
+Dialogue: 0,0:02:23.89,0:02:25.31,Default,,0000,0000,0000,,我差点把你打成筛子\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I almost turned you into the Blond Dahlia.
+Dialogue: 0,0:02:25.35,0:02:28.23,Default,,0000,0000,0000,,你在这做什么\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}What are you doing here?
+Dialogue: 0,0:02:28.27,0:02:30.36,Default,,0000,0000,0000,,斯黛拉把布莱恩带去娘家了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Stella took Brian to go see her parents.
+Dialogue: 0,0:02:31.40,0:02:33.11,Default,,0000,0000,0000,,没了他们公寓里空荡荡的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Apartment felt empty without 'em.
+Dialogue: 0,0:02:33.15,0:02:34.40,Default,,0000,0000,0000,,我有你的钥匙\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I had your key.
+Dialogue: 0,0:02:35.95,0:02:37.41,Default,,0000,0000,0000,,我以为你和莉安在德克萨斯\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I thought you were in Texas with Leanne.
+Dialogue: 0,0:02:38.66,0:02:40.24,Default,,0000,0000,0000,,是 之前是 直到\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Yeah, I-I was, until, uh,
+Dialogue: 0,0:02:40.29,0:02:42.20,Default,,0000,0000,0000,,汉娜的闹腾姐姐\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Hannah's hurricane sister showed up
+Dialogue: 0,0:02:42.25,0:02:44.04,Default,,0000,0000,0000,,我只能跑路\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}and I had to necessitate an exfil,
+Dialogue: 0,0:02:44.08,0:02:46.33,Default,,0000,0000,0000,,因为她不喜欢我\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}'cause she don't like me much.
+Dialogue: 0,0:02:47.46,0:02:51.63,Default,,0000,0000,0000,,你老婆孩子为什么\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Um, why would, uh, your-your wife and kid
+Dialogue: 0,0:02:51.67,0:02:53.92,Default,,0000,0000,0000,,回娘家了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}take a solo trip to see her parents?
+Dialogue: 0,0:02:53.97,0:02:55.88,Default,,0000,0000,0000,,因为\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}'Cause...
+Dialogue: 0,0:02:55.93,0:02:59.89,Default,,0000,0000,0000,,我的岳父岳母就是打了鸡血的汉娜的姐姐\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}my in-laws are Hannah's sister on steroids.
+Dialogue: 0,0:02:59.93,0:03:01.14,Default,,0000,0000,0000,,说的也是\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Touché.
+Dialogue: 0,0:03:02.27,0:03:04.23,Default,,0000,0000,0000,,我觉得斯黛拉可能和其他人一样\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I just thought maybe Stella made it onto the list
+Dialogue: 0,0:03:04.27,0:03:05.39,Default,,0000,0000,0000,,成了你躲着走的人了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}of people that you're ghosting.
+Dialogue: 0,0:03:05.44,0:03:07.52,Default,,0000,0000,0000,,我没有躲人\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I'm not ghosting anyone.
+Dialogue: 0,0:03:10.82,0:03:12.32,Default,,0000,0000,0000,,这份工作让我很吃不消\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}This work's been kicking my ass.
+Dialogue: 0,0:03:13.53,0:03:15.86,Default,,0000,0000,0000,,你知道 说到工作\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You know, speaking of work...
+Dialogue: 0,0:03:15.90,0:03:17.45,Default,,0000,0000,0000,,你为什么白天睡觉\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}why the hell are you taking a nap
+Dialogue: 0,0:03:17.49,0:03:19.11,Default,,0000,0000,0000,,不去训练我们的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}in the middle of the day and not out there
+Dialogue: 0,0:03:19.16,0:03:20.66,Default,,0000,0000,0000,,海豹新人\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}training our SEAL pups?
+Dialogue: 0,0:03:20.70,0:03:22.16,Default,,0000,0000,0000,,我腿疼 兄弟\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}My fucking leg's been aching, man.
+Dialogue: 0,0:03:22.20,0:03:24.29,Default,,0000,0000,0000,,需要时间休息 缓一缓\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Just needed to take some time off, let it rest.
+Dialogue: 0,0:03:24.33,0:03:25.96,Default,,0000,0000,0000,,有多疼 多长时间\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Aching how bad, and how much time?
+Dialogue: 0,0:03:26.00,0:03:27.54,Default,,0000,0000,0000,,行了 你猜怎么着 桑尼 够了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Okay, you know what, Sonny? Just, that's it.
+Dialogue: 0,0:03:27.58,0:03:29.29,Default,,0000,0000,0000,,别再盘问我了 好吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Enough with the interrogations, all right?
+Dialogue: 0,0:03:31.13,0:03:32.21,Default,,0000,0000,0000,,好\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Yeah.
+Dialogue: 0,0:03:33.46,0:03:35.26,Default,,0000,0000,0000,,好 你说得对\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Okay, you're right. Uh...
+Dialogue: 0,0:03:35.30,0:03:37.34,Default,,0000,0000,0000,,听着 但是布莱恩和斯黛拉\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Look, um, but Brian and-and Stella,
+Dialogue: 0,0:03:37.38,0:03:39.34,Default,,0000,0000,0000,,他们不在城里 所以\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}they're-they're out of town, so, uh...
+Dialogue: 0,0:03:39.39,0:03:42.64,Default,,0000,0000,0000,,不如你和我 我们弥补一下失去的时光\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}why don't you and I, we-we make up for some lost time
+Dialogue: 0,0:03:42.68,0:03:47.18,Default,,0000,0000,0000,,来个战后放松\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}and-and, uh, we have ourselves a little battle-boo-looza?
+Dialogue: 0,0:03:49.02,0:03:50.56,Default,,0000,0000,0000,,-兄弟之旅  -没错\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- Boys trip? - Yeah.
+Dialogue: 0,0:03:50.61,0:03:53.48,Default,,0000,0000,0000,,我们一直说要去弓箭狩猎\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}We always talked about doing that-that bow-hunting trip.
+Dialogue: 0,0:03:53.53,0:03:56.19,Default,,0000,0000,0000,,不如我们去山里\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}What do you say we head up to the mountains
+Dialogue: 0,0:03:56.24,0:03:57.78,Default,,0000,0000,0000,,来体验一把《第一滴血》\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}and get our Rambo on?
+Dialogue: 0,0:04:01.95,0:04:04.12,Default,,0000,0000,0000,,不介意呼吸新鲜空气换换风景\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Wouldn't mind some fresh air and a change of scenery.
+Dialogue: 0,0:04:07.91,0:04:09.17,Default,,0000,0000,0000,,给我说说\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Hey, catch me up.
+Dialogue: 0,0:04:09.21,0:04:10.71,Default,,0000,0000,0000,,你去看艾玛 布拉德和麦克\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}How was your trip to see Emma
+Dialogue: 0,0:04:10.75,0:04:13.54,Default,,0000,0000,0000,,-之行怎么样了  -好了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- and Brad and Mikey? - Whoa. Okay.
+Dialogue: 0,0:04:13.59,0:04:15.84,Default,,0000,0000,0000,,把布拉德和我的孩子放在一起 我不喜欢\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Sliding Brad in there with my kids, I don't like.
+Dialogue: 0,0:04:15.88,0:04:18.09,Default,,0000,0000,0000,,所以 情况不错\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}So, it was fine.
+Dialogue: 0,0:04:18.13,0:04:19.59,Default,,0000,0000,0000,,还行\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}It was fine.
+Dialogue: 0,0:04:23.68,0:04:25.06,Default,,0000,0000,0000,,阿富汗怎么样\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}How was Afghanistan?
+Dialogue: 0,0:04:27.39,0:04:31.23,Default,,0000,0000,0000,,我设法把一个女人转移到了塔吉克斯坦\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I managed to relocate a woman to Tajikistan,
+Dialogue: 0,0:04:31.27,0:04:34.15,Default,,0000,0000,0000,,-把她安顿了下来  -塔吉克斯坦\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- get her settled there. - Tajikistan?
+Dialogue: 0,0:04:34.19,0:04:36.07,Default,,0000,0000,0000,,听起来任务成功了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}That sounds like mission success.
+Dialogue: 0,0:04:36.11,0:04:38.11,Default,,0000,0000,0000,,算不上\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Hardly.
+Dialogue: 0,0:04:38.15,0:04:40.65,Default,,0000,0000,0000,,塔利班在我们转移之前抓到了她的同事\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Taliban grabbed her colleagues before we moved.
+Dialogue: 0,0:04:40.74,0:04:44.45,Default,,0000,0000,0000,,听起来B队被从叙利亚调回国了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Sounds like Bravo getting ripped home from Syria.
+Dialogue: 0,0:04:46.29,0:04:48.12,Default,,0000,0000,0000,,所以你见了孩子才不高兴\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}That's why you couldn't enjoy seeing your kids,
+Dialogue: 0,0:04:48.16,0:04:50.08,Default,,0000,0000,0000,,还有没解决的事情\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}all the loose ends hanging up there.
+Dialogue: 0,0:04:50.12,0:04:53.38,Default,,0000,0000,0000,,发生什么了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}What happened?
+Dialogue: 0,0:04:53.46,0:04:57.30,Default,,0000,0000,0000,,我们在完成任务之间就被叫停了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Plug got pulled before we even got the job finished.
+Dialogue: 0,0:04:57.34,0:05:02.59,Default,,0000,0000,0000,,还有 让一个战士\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}And, uh, also managed to get a great warrior
+Dialogue: 0,0:05:02.64,0:05:04.05,Default,,0000,0000,0000,,在任务期间被杀\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}killed in the process.
+Dialogue: 0,0:05:04.10,0:05:05.60,Default,,0000,0000,0000,,是彻头彻尾的任务失败\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}It was a complete mission failure.
+Dialogue: 0,0:05:05.64,0:05:08.22,Default,,0000,0000,0000,,完全的任务失败\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Complete fucking mission failure.
+Dialogue: 0,0:05:08.27,0:05:09.39,Default,,0000,0000,0000,,你失去了什么人\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Who'd you lose?
+Dialogue: 0,0:05:10.89,0:05:12.56,Default,,0000,0000,0000,,友军的领队\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}The leader of our partner force.
+Dialogue: 0,0:05:14.06,0:05:15.86,Default,,0000,0000,0000,,我们被包围了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I mean, we were fucked.
+Dialogue: 0,0:05:15.90,0:05:19.40,Default,,0000,0000,0000,,然后她挺身而出 我们得以撤离\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Then she made a move, and, uh, we were able to clear out.
+Dialogue: 0,0:05:19.44,0:05:21.15,Default,,0000,0000,0000,,为全队牺牲了自己\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Sacrificed herself for the team.
+Dialogue: 0,0:05:22.78,0:05:24.53,Default,,0000,0000,0000,,很有B1的风范\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}That's very Bravo 1 of her.
+Dialogue: 0,0:05:24.57,0:05:28.41,Default,,0000,0000,0000,,是 那些害死她的人还逍遥法外\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Yeah, well, the shit birds who got her are still out there.
+Dialogue: 0,0:05:29.87,0:05:33.29,Default,,0000,0000,0000,,我猜未竟的事业也是会传染的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I guess unfinished business is also contagious.
+Dialogue: 0,0:05:35.79,0:05:36.92,Default,,0000,0000,0000,,是\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Yeah.
+Dialogue: 0,0:05:39.51,0:05:41.42,Default,,0000,0000,0000,,不如我们离开这里\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}What do you say we get out of here
+Dialogue: 0,0:05:41.47,0:05:44.59,Default,,0000,0000,0000,,去好点的地方 忘记这些糟心的事情\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}go somewhere nicer, just forget all this bullshit for a while?
+Dialogue: 0,0:05:44.64,0:05:46.64,Default,,0000,0000,0000,,让自己分心好忘记没能完成的事情\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Distract ourselves from what we failed to accomplish?
+Dialogue: 0,0:05:46.68,0:05:47.81,Default,,0000,0000,0000,,好啊\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Yeah.
+Dialogue: 0,0:05:47.85,0:05:49.68,Default,,0000,0000,0000,,-不算最坏的注意  -好\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- I've heard worse ideas. - All right.
+Dialogue: 0,0:05:49.72,0:05:52.31,Default,,0000,0000,0000,,我得先去打探一下情况 好吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I have to go rattle a cage, though, first, okay?
+Dialogue: 0,0:05:52.35,0:05:54.10,Default,,0000,0000,0000,,-你能接受吗  -好 随你怎么做\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- You okay with that? - Yeah, whatever you gotta do.
+Dialogue: 0,0:05:54.19,0:05:56.19,Default,,0000,0000,0000,,-好  -75号\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- Okay. - Number 75.
+Dialogue: 0,0:05:56.23,0:05:57.61,Default,,0000,0000,0000,,是我们 我们到了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}That's us. We're up.
+Dialogue: 0,0:05:57.65,0:05:59.23,Default,,0000,0000,0000,,不过我们得先把卷饼吃完\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}We're gonna eat that burrito, though, first.
+Dialogue: 0,0:05:59.28,0:06:00.61,Default,,0000,0000,0000,,这才算开个头\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}That's what kicks it off, all right?
+Dialogue: 0,0:06:06.78,0:06:09.62,Default,,0000,0000,0000,,-你做得很好 亲爱的  -谢谢\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- Ah, you do good work, babe. - Thanks.
+Dialogue: 0,0:06:09.70,0:06:11.87,Default,,0000,0000,0000,,你准备好给洗手间贴瓷砖了吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You ready to move on to tiling the bathrooms?
+Dialogue: 0,0:06:11.91,0:06:13.79,Default,,0000,0000,0000,,不管准没准备好 都得去做\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Ready or not, it's gotta get done.
+Dialogue: 0,0:06:13.83,0:06:17.25,Default,,0000,0000,0000,,不敢相信我们下周就要开业了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Cannot believe that we are about to open next week.
+Dialogue: 0,0:06:17.29,0:06:18.38,Default,,0000,0000,0000,,-我知道  -谢谢你\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- I know. - Thank you
+Dialogue: 0,0:06:18.42,0:06:19.42,Default,,0000,0000,0000,,在我不在的时候\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}for keeping the train moving
+Dialogue: 0,0:06:19.50,0:06:20.88,Default,,0000,0000,0000,,让工程继续 亲爱的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}while I was gone, baby.
+Dialogue: 0,0:06:20.92,0:06:24.13,Default,,0000,0000,0000,,所以 我在想我们可以\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}So, I was thinking we could set these
+Dialogue: 0,0:06:24.18,0:06:26.34,Default,,0000,0000,0000,,错开铺而不是对齐铺\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}in a brick pattern instead of stacked.
+Dialogue: 0,0:06:26.43,0:06:29.05,Default,,0000,0000,0000,,亲爱的 那些瓷砖对吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Babe, are these the right tiles?
+Dialogue: 0,0:06:29.10,0:06:31.39,Default,,0000,0000,0000,,我以为我们选的是玻璃的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I-I thought we picked out glass.
+Dialogue: 0,0:06:31.43,0:06:33.02,Default,,0000,0000,0000,,本来是 但是我想要降低成本\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}We did, but I'm just trying to keep costs down.
+Dialogue: 0,0:06:33.06,0:06:35.64,Default,,0000,0000,0000,,是 所以我们花了一周时间\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Yeah, which is why we spent the whole week
+Dialogue: 0,0:06:35.69,0:06:37.90,Default,,0000,0000,0000,,回来之后就在自己贴瓷砖\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}since I've been back doing the installation ourselves.
+Dialogue: 0,0:06:37.94,0:06:40.40,Default,,0000,0000,0000,,我是说 能省一点是一点\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Well, I mean, every little bit helps.
+Dialogue: 0,0:06:40.44,0:06:43.36,Default,,0000,0000,0000,,这些在你派驻的时候促销 所以\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I mean, these were on sale when you were deployed, so...
+Dialogue: 0,0:06:47.78,0:06:49.12,Default,,0000,0000,0000,,我以为我们应该\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I thought we were supposed
+Dialogue: 0,0:06:49.16,0:06:51.16,Default,,0000,0000,0000,,一起做决定的 亲爱的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}to be making decisions together, baby.
+Dialogue: 0,0:06:51.20,0:06:52.66,Default,,0000,0000,0000,,我不想要等你的意见\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I didn't want to miss out on a deal
+Dialogue: 0,0:06:52.75,0:06:54.12,Default,,0000,0000,0000,,错过好价钱\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}waiting for you to weigh in.
+Dialogue: 0,0:06:54.16,0:06:56.46,Default,,0000,0000,0000,,说好的要心存感激呢\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}And what happened to being grateful?
+Dialogue: 0,0:06:56.50,0:06:58.29,Default,,0000,0000,0000,,我在没有你的时候继续工程\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I kept the train moving without you.
+Dialogue: 0,0:06:58.34,0:07:00.21,Default,,0000,0000,0000,,我有 我有感激\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I am. I am grateful.
+Dialogue: 0,0:07:00.25,0:07:03.42,Default,,0000,0000,0000,,我很感激 只是 我感觉成了局外人\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I'm very grateful, I just-- I'm feeling left out.
+Dialogue: 0,0:07:03.51,0:07:04.84,Default,,0000,0000,0000,,感觉让你失望了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}And like I let you down.
+Dialogue: 0,0:07:05.93,0:07:09.18,Default,,0000,0000,0000,,努力维系B队让我把中心从这里移开了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Trying to hold Bravo up took my focus away from here.
+Dialogue: 0,0:07:10.43,0:07:11.93,Default,,0000,0000,0000,,你觉得这一点会改变吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You think that's ever gonna change?
+Dialogue: 0,0:07:13.39,0:07:15.98,Default,,0000,0000,0000,,如果我要承担起责任我必须这么做\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}It's gonna have to if I want to pull my weight around here.
+Dialogue: 0,0:07:17.81,0:07:20.44,Default,,0000,0000,0000,,B队让我只顾眼前\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Bravo keeps me in my three-foot world, and...
+Dialogue: 0,0:07:22.69,0:07:23.86,Default,,0000,0000,0000,,你知道吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You know what?
+Dialogue: 0,0:07:25.03,0:07:26.86,Default,,0000,0000,0000,,也许是时候退一步\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Maybe it's time we take a step back
+Dialogue: 0,0:07:26.95,0:07:28.70,Default,,0000,0000,0000,,一起想办法解决这件事\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}and figure this out together.
+Dialogue: 0,0:07:29.95,0:07:31.95,Default,,0000,0000,0000,,-好的  -好的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- Okay. - Okay.
+Dialogue: 0,0:07:38.50,0:07:40.25,Default,,0000,0000,0000,,戴维斯上尉\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Lieutenant Davis.
+Dialogue: 0,0:07:40.29,0:07:41.96,Default,,0000,0000,0000,,希望你这迟到的毛病\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I hope to hell you got a doctor's note
+Dialogue: 0,0:07:42.00,0:07:43.46,Default,,0000,0000,0000,,已经去看过医生了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}for this type of tardiness.
+Dialogue: 0,0:07:43.55,0:07:45.88,Default,,0000,0000,0000,,不 我没有 但是我在里士满吃了午餐\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}No, I don't, but I do have some pickles
+Dialogue: 0,0:07:45.92,0:07:47.68,Default,,0000,0000,0000,,带了些酸黄瓜回来\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}from the lunch I just had in Richmond.
+Dialogue: 0,0:07:47.72,0:07:50.97,Default,,0000,0000,0000,,多少酸黄瓜也没办法让我去\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Ugh, no amount of pickles would ever make me
+Dialogue: 0,0:07:51.01,0:07:53.22,Default,,0000,0000,0000,,-里士满  -嗯\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- want to go to Richmond. - Mm.
+Dialogue: 0,0:07:53.31,0:07:54.89,Default,,0000,0000,0000,,你去那儿做什么\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}What the hell you doing up there?
+Dialogue: 0,0:07:54.93,0:07:57.14,Default,,0000,0000,0000,,我想要了解一下在委员会之外的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I was trying to get to know my committee colleagues
+Dialogue: 0,0:07:57.19,0:07:58.44,Default,,0000,0000,0000,,我的同僚\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}away from the committee.
+Dialogue: 0,0:07:58.48,0:08:00.44,Default,,0000,0000,0000,,你知道 折中妥协\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You know, met in the middle rather than...
+Dialogue: 0,0:08:00.48,0:08:02.61,Default,,0000,0000,0000,,好吧 你呢\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Okay, how about you?
+Dialogue: 0,0:08:02.65,0:08:05.15,Default,,0000,0000,0000,,你为什么在休假期间来队里\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Why are you haunting DEVGRU on your leave?
+Dialogue: 0,0:08:05.19,0:08:06.36,Default,,0000,0000,0000,,我来拿这些\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I went to pick up these.
+Dialogue: 0,0:08:06.40,0:08:08.40,华文中宋,,0,0,0,,{\fs12\pos(191.2,4.667)}戴维·克罗克特（Davy Crokett）美国战争英雄 在阿拉莫战役中战死
+Dialogue: 0,0:08:06.40,0:08:08.40,Default,,0000,0000,0000,,你知道 我和克雷·克罗克特\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You know, me and, uh, Clay-vy Crockett
+Dialogue: 0,0:08:08.45,0:08:10.28,Default,,0000,0000,0000,,要去全金属的小屋\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}are heading up to Full Metal's cabin
+Dialogue: 0,0:08:10.32,0:08:11.57,Default,,0000,0000,0000,,打猎\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}to get our hunt on.
+Dialogue: 0,0:08:11.62,0:08:13.28,Default,,0000,0000,0000,,-听起来很有意思  -是啊\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- That sounds fun. - Yeah, man.
+Dialogue: 0,0:08:13.33,0:08:14.58,Default,,0000,0000,0000,,有点诡异 但是\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}A little creepy, but...
+Dialogue: 0,0:08:14.62,0:08:15.91,Default,,0000,0000,0000,,也许吧\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Maybe.
+Dialogue: 0,0:08:19.25,0:08:20.33,Default,,0000,0000,0000,,克雷还好吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}How's Clay doing?
+Dialogue: 0,0:08:20.38,0:08:21.79,Default,,0000,0000,0000,,要不是你在\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Well, if you weren't so busy
+Dialogue: 0,0:08:21.84,0:08:23.21,Default,,0000,0000,0000,,巴结你的文职朋友\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}courting your cake-eater friends,
+Dialogue: 0,0:08:23.25,0:08:24.84,Default,,0000,0000,0000,,你就不会来问我这个\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}you wouldn't have to ask the guy who's been
+Dialogue: 0,0:08:24.88,0:08:26.67,Default,,0000,0000,0000,,-一个月都在海外的人这个问题  -嗯\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- out of the country for a month. - Mm-hmm.
+Dialogue: 0,0:08:26.72,0:08:29.51,Default,,0000,0000,0000,,-所以 他还好吗  -是 他还好\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- So, he's good? - Yeah, he's good.
+Dialogue: 0,0:08:29.55,0:08:31.05,Default,,0000,0000,0000,,那就好\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I'm glad to hear it.
+Dialogue: 0,0:08:31.09,0:08:34.14,Default,,0000,0000,0000,,我得声明 我经常惦记他\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}And for the record, I think of him constantly.
+Dialogue: 0,0:08:34.18,0:08:36.14,Default,,0000,0000,0000,,我巴结文职人员\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}The reason that I'm courting cake-eaters
+Dialogue: 0,0:08:36.18,0:08:38.56,Default,,0000,0000,0000,,是要说服他们作战人员安全\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}is trying to convince them that war fighter safety
+Dialogue: 0,0:08:38.60,0:08:40.64,Default,,0000,0000,0000,,和国家安全并不抵触\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}and national security aren't mutually exclusive.
+Dialogue: 0,0:08:40.69,0:08:42.81,Default,,0000,0000,0000,,是 就知道你在为正义而战\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Yeah, should've known you were fighting the good fight,
+Dialogue: 0,0:08:42.86,0:08:44.77,Default,,0000,0000,0000,,-不是在活络关系  -是啊\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- not just rubbing elbows. - Oh, well,
+Dialogue: 0,0:08:44.77,0:08:47.03,Default,,0000,0000,0000,,这是我最起码能做的 毕竟是我\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}it's the least that I can do, since I let Bravo
+Dialogue: 0,0:08:47.03,0:08:48.90,Default,,0000,0000,0000,,让B队被无人机打了个措手不及\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}take a knife to a drone fight in Syria.
+Dialogue: 0,0:08:48.95,0:08:51.78,Default,,0000,0000,0000,,那个事故 不是你的错\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}That clusterfuck, that's not on you.
+Dialogue: 0,0:08:51.82,0:08:53.57,Default,,0000,0000,0000,,B队知道你靠得住\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Bravo knows you got our back.
+Dialogue: 0,0:08:54.66,0:08:56.91,Default,,0000,0000,0000,,我得进去了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Mm. Well, I gotta get inside.
+Dialogue: 0,0:08:56.95,0:08:58.20,Default,,0000,0000,0000,,你能替我和克雷问好吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You'll tell Clay I said hey?
+Dialogue: 0,0:08:58.25,0:09:00.00,Default,,0000,0000,0000,,-我会的  -好\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- I will. - Okay.
+Dialogue: 0,0:09:00.04,0:09:02.37,Default,,0000,0000,0000,,我保证给你打一只负鼠\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}And, uh, I'll make sure we kill you up
+Dialogue: 0,0:09:02.42,0:09:04.71,Default,,0000,0000,0000,,来配你的酸黄瓜\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}one of them possums for your pickles.
+Dialogue: 0,0:09:04.75,0:09:07.38,Default,,0000,0000,0000,,太蠢了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}So stupid.
+Dialogue: 0,0:09:07.42,0:09:08.71,Default,,0000,0000,0000,,再见\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Bye.
+Dialogue: 0,0:09:15.93,0:09:17.14,Default,,0000,0000,0000,,你在这做什么\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}What are you doing here?
+Dialogue: 0,0:09:17.18,0:09:18.77,Default,,0000,0000,0000,,什么意思 我在这做什么\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}What do you mean, what am I doing here?
+Dialogue: 0,0:09:18.81,0:09:20.73,Default,,0000,0000,0000,,我们还需要为死去的水手\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}We still need to get justice for our dead sailors
+Dialogue: 0,0:09:20.77,0:09:22.06,Default,,0000,0000,0000,,还有女子自卫军讨回公道\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}and the YPJ.
+Dialogue: 0,0:09:22.10,0:09:23.85,Default,,0000,0000,0000,,把B队调回来不是我的决定\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Hey, bringing Bravo home wasn't my decision.
+Dialogue: 0,0:09:23.90,0:09:25.06,Default,,0000,0000,0000,,是高层的决定\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Call came from above.
+Dialogue: 0,0:09:25.11,0:09:26.73,Default,,0000,0000,0000,,那好 想办法把我们弄回去\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Okay, so figure out a way to get us back.
+Dialogue: 0,0:09:26.78,0:09:28.65,Default,,0000,0000,0000,,我还在寻找可行动情报\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I'm still looking for something actionable.
+Dialogue: 0,0:09:28.69,0:09:29.65,Default,,0000,0000,0000,,无人机不算吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Drones aren't fucking actionable?
+Dialogue: 0,0:09:29.69,0:09:30.78,Default,,0000,0000,0000,,叙利亚政府对外界说\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Not when the Syrian government
+Dialogue: 0,0:09:30.82,0:09:32.57,Default,,0000,0000,0000,,是我们的就不算\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}has told the world that they were ours.
+Dialogue: 0,0:09:32.61,0:09:34.70,Default,,0000,0000,0000,,我需要新情报来迫使指挥部行动\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I need new intel to force Command's hand.
+Dialogue: 0,0:09:34.74,0:09:37.28,Default,,0000,0000,0000,,诺里指挥官 说得没错\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Commander Nouri, she was right.
+Dialogue: 0,0:09:37.33,0:09:39.45,Default,,0000,0000,0000,,我们利用完女子自卫军就抛弃她们\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}We just used the YPJ and abandoned 'em.
+Dialogue: 0,0:09:39.50,0:09:40.83,Default,,0000,0000,0000,,我也有问题\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Hey, I've got questions, too
+Dialogue: 0,0:09:40.91,0:09:42.21,Default,,0000,0000,0000,,科兰普敦袭击案的报告说\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}The report for the Crampton attack
+Dialogue: 0,0:09:42.25,0:09:44.54,Default,,0000,0000,0000,,近距离武器防御系统没有故障 是被干扰了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}said CIWZ didn't fail, it was jammed,
+Dialogue: 0,0:09:44.58,0:09:46.46,Default,,0000,0000,0000,,沙姆人居然能\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}which is pretty sophisticated tech
+Dialogue: 0,0:09:46.50,0:09:48.71,Default,,0000,0000,0000,,拿到这么精密的装备\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}for the al-Sham brigade to have access to.
+Dialogue: 0,0:09:48.76,0:09:50.71,Default,,0000,0000,0000,,是 一个当地民兵装备真不少\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Yeah, that's a lot of tech for a local militia.
+Dialogue: 0,0:09:50.76,0:09:54.34,Default,,0000,0000,0000,,我同意 所以我认为亚西里的民兵\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I agree, which is why I believe Yasiri's militants
+Dialogue: 0,0:09:54.39,0:09:56.05,Default,,0000,0000,0000,,是其他势力的代理人\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}are a proxy for someone stronger.
+Dialogue: 0,0:09:56.10,0:09:58.39,Default,,0000,0000,0000,,-很可能有国家层面的资助  -国家层面 会是谁\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- Probably a state actor. - A state actor-- who?
+Dialogue: 0,0:09:58.47,0:09:59.93,Default,,0000,0000,0000,,我在想办法弄清楚\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I'm trying to figure that out.
+Dialogue: 0,0:09:59.98,0:10:01.35,Default,,0000,0000,0000,,别光想 做点什么\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Instead of trying, start doing.
+Dialogue: 0,0:10:01.39,0:10:03.64,Default,,0000,0000,0000,,两次机会都没抓到亚西里\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Says the guy who twice had Yasiri in his crosshairs
+Dialogue: 0,0:10:03.69,0:10:04.85,Default,,0000,0000,0000,,空手回来的人还好意思说\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}and came home empty.
+Dialogue: 0,0:10:06.57,0:10:08.36,Default,,0000,0000,0000,,大家还好吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Everyone okay?
+Dialogue: 0,0:10:10.32,0:10:12.19,Default,,0000,0000,0000,,怎么了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}What's going on?
+Dialogue: 0,0:10:12.24,0:10:13.45,Default,,0000,0000,0000,,不在叙利亚完成任务\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Just spinning our wheels here
+Dialogue: 0,0:10:13.49,0:10:15.28,Default,,0000,0000,0000,,只能在这无所事事\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}instead of getting the job done in Syria.
+Dialogue: 0,0:10:15.32,0:10:18.41,Default,,0000,0000,0000,,没人喜欢夹着尾巴 但是命令就是命令\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}No one likes tucking tail, but orders are orders.
+Dialogue: 0,0:10:20.04,0:10:21.79,Default,,0000,0000,0000,,你猜怎么着 克雷\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You know what? Clay's getting
+Dialogue: 0,0:10:21.83,0:10:24.25,Default,,0000,0000,0000,,在绿队干的活比我们在这加起来都要多\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}more work done at Green Team than we are here combined.
+Dialogue: 0,0:10:24.29,0:10:25.71,Default,,0000,0000,0000,,-嗯  -怎么了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- Mm. - What?
+Dialogue: 0,0:10:27.09,0:10:28.79,Default,,0000,0000,0000,,克雷出事了吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Something wrong with Clay?
+Dialogue: 0,0:10:28.80,0:10:30.71,Default,,0000,0000,0000,,-出过事  -不好意思\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- There was. - I'm sorry.
+Dialogue: 0,0:10:30.76,0:10:32.42,Default,,0000,0000,0000,,什么叫出过事\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}What do you mean, "there was"?
+Dialogue: 0,0:10:32.47,0:10:34.88,Default,,0000,0000,0000,,斯宾塞的上级在他出现失常行为之后\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Spenser's superior suggested he take some time off
+Dialogue: 0,0:10:34.93,0:10:37.76,Default,,0000,0000,0000,,-建议他回家休养  -失常行为\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- after some erratic behavior. - "Erratic behavior."
+Dialogue: 0,0:10:37.80,0:10:39.56,Default,,0000,0000,0000,,什么叫失常行为\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}What do you mean, erratic behavior?
+Dialogue: 0,0:10:39.64,0:10:41.18,Default,,0000,0000,0000,,大概就是你从海军训练出来的利器\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Probably the same stuff you'd do
+Dialogue: 0,0:10:41.22,0:10:43.48,Default,,0000,0000,0000,,转变为训练利器教员的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}if you went from being the Navy's deadliest weapon
+Dialogue: 0,0:10:43.52,0:10:45.90,Default,,0000,0000,0000,,过程中会出现的事情 军士长\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}to training the Navy's deadliest weapon, Master Chief.
+Dialogue: 0,0:10:45.94,0:10:47.31,Default,,0000,0000,0000,,他会好起来的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}He'll be fine.
+Dialogue: 0,0:10:48.82,0:10:51.28,Default,,0000,0000,0000,,你们也一样\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}As the two of you should be, too.
+Dialogue: 0,0:10:51.28,0:10:54.99,Default,,0000,0000,0000,,不管这是在争论什么 赶紧结束\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}And whatever this argument is, wrap it up.
+Dialogue: 0,0:10:55.03,0:10:56.41,Default,,0000,0000,0000,,是 长官\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Yes, sir.
+Dialogue: 0,0:11:00.20,0:11:01.41,Default,,0000,0000,0000,,我不知道\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I had no idea.
+Dialogue: 0,0:11:02.45,0:11:04.12,Default,,0000,0000,0000,,我就在这 我都不知道\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I'm here and I had no idea
+Dialogue: 0,0:11:04.16,0:11:05.87,Default,,0000,0000,0000,,管好叙利亚 好吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Just take care of Syria, all right?
+Dialogue: 0,0:11:05.96,0:11:07.21,Default,,0000,0000,0000,,我担心克雷\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I'll worry about Clay.
+Dialogue: 0,0:11:26.56,0:11:29.10,Default,,0000,0000,0000,,好了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Here we go.
+Dialogue: 0,0:11:29.15,0:11:32.40,Default,,0000,0000,0000,,开始派对吧\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Let's get this party started.
+Dialogue: 0,0:11:35.70,0:11:38.07,Default,,0000,0000,0000,,这就是大学炸弹客的住所\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}So, this is how the Unabomber lived.
+Dialogue: 0,0:11:38.11,0:11:40.03,Default,,0000,0000,0000,,对\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Oh, yeah.
+Dialogue: 0,0:11:40.08,0:11:42.66,Default,,0000,0000,0000,,当心 隔墙有耳\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Be careful. They're listening.
+Dialogue: 0,0:11:43.87,0:11:45.58,Default,,0000,0000,0000,,这对一个最忠于队伍的人\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}It's not exactly a nice thing to say
+Dialogue: 0,0:11:45.62,0:11:47.46,Default,,0000,0000,0000,,来说可不是什么好话\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}about the ultimate team guy.
+Dialogue: 0,0:11:47.50,0:11:49.58,Default,,0000,0000,0000,,他还在度假小屋里摆了我们的照片\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}He's got our picture in his vacation home.
+Dialogue: 0,0:11:51.17,0:11:54.80,Default,,0000,0000,0000,,他想要和我们在一起 哪怕是在休假期间\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}He wanted us with him, even when he got away.
+Dialogue: 0,0:12:02.26,0:12:04.77,Default,,0000,0000,0000,,-这就行了  -这是金属画的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- There we go. - Metal made these?
+Dialogue: 0,0:12:04.81,0:12:06.81,Default,,0000,0000,0000,,是啊\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Oh, yeah, man.
+Dialogue: 0,0:12:06.89,0:12:09.73,Default,,0000,0000,0000,,从来没见过他画画 他相当有水准\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Never seen his drawings before? He is quite the artist.
+Dialogue: 0,0:12:09.77,0:12:11.77,Default,,0000,0000,0000,,那家伙在救伤直升机上说的话\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}That guy said more to me on his Medevac flight
+Dialogue: 0,0:12:11.82,0:12:14.15,Default,,0000,0000,0000,,比我和他行动三年说的都要多\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}than the three years I operated next to him.
+Dialogue: 0,0:12:22.45,0:12:24.70,Default,,0000,0000,0000,,这是寻宝图吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Is this a treasure map?
+Dialogue: 0,0:12:27.83,0:12:29.54,Default,,0000,0000,0000,,你觉得他在林子里埋了钱吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You think he buried cash in the woods?
+Dialogue: 0,0:12:29.58,0:12:32.08,Default,,0000,0000,0000,,就算全金属在休假期间当江洋大盗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}If Metal played John Dillinger in his downtime,
+Dialogue: 0,0:12:32.13,0:12:34.09,Default,,0000,0000,0000,,你会惊讶吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}would you be surprised?
+Dialogue: 0,0:12:34.13,0:12:35.46,Default,,0000,0000,0000,,乖乖\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Oh, man.
+Dialogue: 0,0:12:35.51,0:12:37.17,Default,,0000,0000,0000,,我忘了 看看这个\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I forgot. Check this out.
+Dialogue: 0,0:12:37.22,0:12:40.01,Default,,0000,0000,0000,,是 我们得安顿下来\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Oh, yes, we get settled in.
+Dialogue: 0,0:12:40.05,0:12:41.59,Default,,0000,0000,0000,,然后我们就能看看\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Then we can watch
+Dialogue: 0,0:12:41.64,0:12:43.97,Default,,0000,0000,0000,,反斗神鹰的原版冒险了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}the original adventures of Topper Harley.
+Dialogue: 0,0:12:44.01,0:12:46.31,Default,,0000,0000,0000,,我估计\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I'm, uh, assuming, uh,
+Dialogue: 0,0:12:46.35,0:12:48.31,Default,,0000,0000,0000,,你想要下铺\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}you want to have the bottom bunk, yeah?
+Dialogue: 0,0:12:55.28,0:12:57.28,Default,,0000,0000,0000,,以为你要不吃药做复健\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Thought you were fixing to do rehab clean.
+Dialogue: 0,0:12:57.32,0:12:59.20,Default,,0000,0000,0000,,本来是\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I was.
+Dialogue: 0,0:12:59.28,0:13:01.16,Default,,0000,0000,0000,,后来我意识到我丢了一条腿\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}And then I realized I lost my fucking leg.
+Dialogue: 0,0:13:04.91,0:13:06.87,Default,,0000,0000,0000,,我见过你在行动之后吃维柯丁\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I-I've seen you chug Vikes after ops.
+Dialogue: 0,0:13:06.91,0:13:08.70,Default,,0000,0000,0000,,你要因为我偶尔吃一片\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You're-you're gonna bust my balls
+Dialogue: 0,0:13:08.75,0:13:11.21,Default,,0000,0000,0000,,-找我麻烦吗  -我理解 我理解\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- for taking one now and then? - I-I get it, I get it.
+Dialogue: 0,0:13:12.29,0:13:14.04,Default,,0000,0000,0000,,自然的东西不是总能\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Look, the natural stuff doesn't always cut it
+Dialogue: 0,0:13:14.09,0:13:16.67,Default,,0000,0000,0000,,撑过绿队一天的训练\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}after a long day of Green Team.
+Dialogue: 0,0:13:16.71,0:13:19.55,Default,,0000,0000,0000,,你是想要看我尿检\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Now, do you want to watch me pee in a cup,
+Dialogue: 0,0:13:19.59,0:13:21.97,Default,,0000,0000,0000,,还是要看瓦莱丽亚·格里诺\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}or do you want to watch Valeria Golino
+Dialogue: 0,0:13:22.01,0:13:24.39,Default,,0000,0000,0000,,把橄榄从肚脐弹到嘴里\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}shoot an olive from her belly button into her mouth.
+Dialogue: 0,0:13:24.43,0:13:27.22,Default,,0000,0000,0000,,严格来说 是查理·辛按了她的肚皮\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Well, technically, Charlie Sheen triggers the olive
+Dialogue: 0,0:13:27.27,0:13:29.56,Default,,0000,0000,0000,,才把橄榄弹起来的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}by pressing on her belly.
+Dialogue: 0,0:13:36.94,0:13:39.28,Default,,0000,0000,0000,,这就是迹象了 有老鼠\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}That's a telltale sign right there, there's a rat.
+Dialogue: 0,0:13:39.32,0:13:40.40,Default,,0000,0000,0000,,见鬼\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Shit.
+Dialogue: 0,0:13:40.45,0:13:42.20,Default,,0000,0000,0000,,家里有鼠害了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}There are sharks in the homestead.
+Dialogue: 0,0:13:42.28,0:13:44.45,Default,,0000,0000,0000,,好吧\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Well...
+Dialogue: 0,0:13:45.78,0:13:47.33,Default,,0000,0000,0000,,如果没有海军电影\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}...if not a Navy movie...
+Dialogue: 0,0:13:49.45,0:13:52.83,Default,,0000,0000,0000,,来一把海军桌游怎么样\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}...how about a Navy board game?
+Dialogue: 0,0:13:52.87,0:13:56.04,Default,,0000,0000,0000,,就算你作弊\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Even if you do cheat.
+Dialogue: 0,0:13:59.21,0:14:01.72,Default,,0000,0000,0000,,别多想\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}No need to overthink it.
+Dialogue: 0,0:14:01.80,0:14:03.68,Default,,0000,0000,0000,,依照我安排的形成\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Based on the itinerary I've planned,
+Dialogue: 0,0:14:03.72,0:14:05.97,Default,,0000,0000,0000,,你可以少打包\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}you can pack lightly.
+Dialogue: 0,0:14:07.64,0:14:10.52,Default,,0000,0000,0000,,你的心思根本不在我们的出行上\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Your mind is not on our getaway at all.
+Dialogue: 0,0:14:12.14,0:14:13.73,Default,,0000,0000,0000,,你还在想克雷吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Are you still thinking about Clay?
+Dialogue: 0,0:14:16.11,0:14:18.48,Default,,0000,0000,0000,,我说西奥·帕帕达基斯的事情吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Did I ever tell you about Theo Papadakis?
+Dialogue: 0,0:14:19.57,0:14:21.82,Default,,0000,0000,0000,,-之前在B队  -是 在阿富汗被\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- Used to be in Bravo? - Yeah, lost his leg
+Dialogue: 0,0:14:21.86,0:14:23.45,Default,,0000,0000,0000,,手榴弹炸断了腿\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}to a grenade in Afghanistan.
+Dialogue: 0,0:14:23.49,0:14:25.03,Default,,0000,0000,0000,,在受伤之后\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}After his injury, he was out of sight
+Dialogue: 0,0:14:25.07,0:14:26.99,Default,,0000,0000,0000,,我就没关注过他 我就\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}and out of mind to me, and I just...
+Dialogue: 0,0:14:27.03,0:14:28.95,Default,,0000,0000,0000,,以为我不再这样了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I thought I was over that.
+Dialogue: 0,0:14:28.99,0:14:31.87,Default,,0000,0000,0000,,看样子我对克雷还是一样\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}And it looks like I'm just doing the same thing with Clay.
+Dialogue: 0,0:14:31.91,0:14:33.96,Default,,0000,0000,0000,,你是集中精力在眼前的任务上\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You were front-sight focused on deployment.
+Dialogue: 0,0:14:34.04,0:14:36.21,Default,,0000,0000,0000,,是 我花了更多时间担心奥马尔\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Yeah, I spent more time looking over my shoulder at Omar
+Dialogue: 0,0:14:36.25,0:14:39.04,Default,,0000,0000,0000,,而不是关心克雷\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}instead of checking in on Clay.
+Dialogue: 0,0:14:39.05,0:14:42.09,Default,,0000,0000,0000,,毕竟是我害他参与行动的 他应当得到更好的对待\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}He deserves better from the guy that put him inside the wire.
+Dialogue: 0,0:14:42.13,0:14:44.09,Default,,0000,0000,0000,,真的吗 又回到这了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Really? You're back here?
+Dialogue: 0,0:14:44.13,0:14:46.47,Default,,0000,0000,0000,,-就算克雷不怪你  -用不着他说\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- Even Clay doesn't blame you. - Well, he doesn't have to.
+Dialogue: 0,0:14:48.01,0:14:49.56,Default,,0000,0000,0000,,用不着他说\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}He doesn't have to, all right?
+Dialogue: 0,0:14:49.60,0:14:51.89,Default,,0000,0000,0000,,你知道 是我忽视了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You know, I'm...I'm the one who ignored
+Dialogue: 0,0:14:51.93,0:14:55.10,Default,,0000,0000,0000,,我脑袋表现出的预警信号\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}the warning signs of my head.
+Dialogue: 0,0:14:55.15,0:14:58.81,Default,,0000,0000,0000,,我害他被火箭弹炸伤\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I put him right on the path to get hit by those RPGs.
+Dialogue: 0,0:14:58.86,0:15:00.27,Default,,0000,0000,0000,,所以 你不再自责是因为\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}So, you only stopped beating yourself up
+Dialogue: 0,0:15:00.32,0:15:01.53,Default,,0000,0000,0000,,你觉得他没事了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}because you thought he was okay?
+Dialogue: 0,0:15:03.24,0:15:04.99,Default,,0000,0000,0000,,-是  -克雷的挣扎\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- Yeah. - Clay's struggling
+Dialogue: 0,0:15:05.03,0:15:06.45,Default,,0000,0000,0000,,让所有人都不好受\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}is hard on everyone.
+Dialogue: 0,0:15:08.03,0:15:11.12,Default,,0000,0000,0000,,如果你需要去看他 我能理解\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}If you need to check on him, I understand.
+Dialogue: 0,0:15:11.16,0:15:13.41,Default,,0000,0000,0000,,我要怎么做 我们正准备出发\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}How am I gonna do that? We're packing up right now.
+Dialogue: 0,0:15:13.46,0:15:15.41,Default,,0000,0000,0000,,-我们都要走了  -没错\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- We're on our way out. - We are.
+Dialogue: 0,0:15:15.46,0:15:19.88,Default,,0000,0000,0000,,但是听起来克雷需要他的队长\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}But it sounds like Clay needs his team leader.
+Dialogue: 0,0:15:19.92,0:15:23.80,Default,,0000,0000,0000,,我很确定 一个\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}And I'm pretty sure that a very wise
+Dialogue: 0,0:15:23.84,0:15:26.55,Default,,0000,0000,0000,,帅气的人告诉过我\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}and very handsome man once told me
+Dialogue: 0,0:15:26.59,0:15:28.05,Default,,0000,0000,0000,,面对责任一无旁贷\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}there's no choice in duty.
+Dialogue: 0,0:15:30.06,0:15:31.18,Default,,0000,0000,0000,,是\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Yeah.
+Dialogue: 0,0:15:34.39,0:15:37.56,Default,,0000,0000,0000,,用打火石和火药要简单得多\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}A lot easier if we just use flintlock and gunpowder.
+Dialogue: 0,0:15:37.60,0:15:40.19,Default,,0000,0000,0000,,那没有体育精神\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}It's not sportsmanlike,
+Dialogue: 0,0:15:40.23,0:15:43.98,Default,,0000,0000,0000,,但是隐秘要胜过火药\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}but we're opting for stealth over power.
+Dialogue: 0,0:15:45.11,0:15:46.78,Default,,0000,0000,0000,,我不确定我们能有多隐秘\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I'm not sure how stealthy we're gonna be,
+Dialogue: 0,0:15:46.82,0:15:48.57,Default,,0000,0000,0000,,照你这个大嘴巴\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}the way you run your mouth.
+Dialogue: 0,0:15:48.62,0:15:50.78,Default,,0000,0000,0000,,鹿在一英里之外就能听到我们\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}The deer are gonna hear us from a mile away.
+Dialogue: 0,0:15:50.83,0:15:52.87,Default,,0000,0000,0000,,哥们 我也许有权保持沉默\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Hey, man, I may have the right to remain silent.
+Dialogue: 0,0:15:52.91,0:15:53.95,Default,,0000,0000,0000,,我只是没那个本事\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I just don't have the ability to
+Dialogue: 0,0:15:57.71,0:15:59.42,Default,,0000,0000,0000,,我们可以留在这里\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You know, we could just hang here
+Dialogue: 0,0:15:59.46,0:16:01.04,Default,,0000,0000,0000,,喝点啤酒然后模仿反斗神鹰的剧情\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}and pound some beers and act out Hot Shots!
+Dialogue: 0,0:16:04.30,0:16:06.63,Default,,0000,0000,0000,,你认真的吗 来吧\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You serious? Come on, man,
+Dialogue: 0,0:16:06.68,0:16:09.51,Default,,0000,0000,0000,,我们计划弓箭狩猎那么久了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}we've been planning this bow-hunting trip forever,
+Dialogue: 0,0:16:09.55,0:16:11.14,Default,,0000,0000,0000,,恩内斯特·海明“克雷”\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Ernest Heming-Clay.
+Dialogue: 0,0:16:11.18,0:16:13.85,Default,,0000,0000,0000,,胆小怕事\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}And it ain't like you to hide in the shadows
+Dialogue: 0,0:16:13.93,0:16:15.31,Default,,0000,0000,0000,,可不是你的风格\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}of your mother's apron.
+Dialogue: 0,0:16:25.78,0:16:27.32,Default,,0000,0000,0000,,你要告诉你这种\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You gonna tell me the timing
+Dialogue: 0,0:16:27.36,0:16:28.95,Default,,0000,0000,0000,,什么都不做的态度\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}of this "can't do nothing" attitude
+Dialogue: 0,0:16:28.99,0:16:33.53,Default,,0000,0000,0000,,和吃止痛药一点关系都没有\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}and popping pills is just all a coincidence?
+Dialogue: 0,0:16:33.58,0:16:36.54,Default,,0000,0000,0000,,告诉你了 绿最近让我受不了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Told you, man, Green Team's been kicking my ass lately.
+Dialogue: 0,0:16:38.58,0:16:40.33,Default,,0000,0000,0000,,你觉得我很自豪吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You think I'm proud of that?
+Dialogue: 0,0:16:41.46,0:16:43.63,Default,,0000,0000,0000,,需要药物来麻痹疼痛\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Or needing pills to numb the pain?
+Dialogue: 0,0:16:43.67,0:16:46.30,Default,,0000,0000,0000,,你觉得还在麻痹什么\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}What else you think it's numbing?
+Dialogue: 0,0:16:46.34,0:16:48.72,Default,,0000,0000,0000,,我在海外的时候和我不联系\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Falling out of contact with me while I was overseas,
+Dialogue: 0,0:16:48.76,0:16:50.34,Default,,0000,0000,0000,,不和你的家人待在一起\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}not spending time with your family.
+Dialogue: 0,0:16:50.39,0:16:53.05,Default,,0000,0000,0000,,克雷 这些问题会越积越多\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Clay, these are all problems that are just gonna snowball.
+Dialogue: 0,0:16:58.39,0:17:01.19,Default,,0000,0000,0000,,我执行任务的时候 我喜欢危险的感觉\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}When I was kicking doors, I liked feeling dangerous.
+Dialogue: 0,0:17:02.27,0:17:05.19,Default,,0000,0000,0000,,现在斯黛拉觉得我会造成危险\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Now Stella looks at me like I am dangerous.
+Dialogue: 0,0:17:05.23,0:17:07.19,Default,,0000,0000,0000,,觉得我会对布莱恩造成伤害\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Thinking I'm a threat to Brian hurts worse than anything
+Dialogue: 0,0:17:07.24,0:17:08.78,Default,,0000,0000,0000,,比这次受伤造成的任何后果都要让人难受\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}that's come along with this injury,
+Dialogue: 0,0:17:08.82,0:17:10.65,Default,,0000,0000,0000,,所以我才离开家里\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}and that's why I removed myself from the situation.
+Dialogue: 0,0:17:12.07,0:17:13.99,Default,,0000,0000,0000,,瞧瞧看\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Wow. Look at that right there.
+Dialogue: 0,0:17:15.08,0:17:17.87,Default,,0000,0000,0000,,赫丘利终于体会到做凡人的滋味了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Herc-Clay-les finally feels what it's like to be human,
+Dialogue: 0,0:17:17.91,0:17:19.16,Default,,0000,0000,0000,,就和我们其他人一样\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}just like the rest of us.
+Dialogue: 0,0:17:22.08,0:17:24.63,Default,,0000,0000,0000,,让一辈子都在做错事的人\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Let me give you a piece of advice from a guy
+Dialogue: 0,0:17:24.67,0:17:26.96,Default,,0000,0000,0000,,来给你一条建议\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}that's been pissing in the wind his entire life.
+Dialogue: 0,0:17:28.09,0:17:32.26,Default,,0000,0000,0000,,你需要接受这种不舒服的情况\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You need to get comfortable with being uncomfortable.
+Dialogue: 0,0:17:33.30,0:17:35.18,Default,,0000,0000,0000,,我跟你讲\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}And I'll tell you what.
+Dialogue: 0,0:17:35.22,0:17:37.89,Default,,0000,0000,0000,,你和你老婆经历了这么多\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}For all that you and your wife have been through,
+Dialogue: 0,0:17:37.97,0:17:39.73,Default,,0000,0000,0000,,你有义务向她证明\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}you sure as shit owe it to her
+Dialogue: 0,0:17:39.81,0:17:42.81,Default,,0000,0000,0000,,你还是她当初爱上的那个顶天立地的男人\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}to prove that you are still the stand-up guy that she loves.
+Dialogue: 0,0:17:42.90,0:17:44.56,Default,,0000,0000,0000,,对不起\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I'm sorry.
+Dialogue: 0,0:17:44.61,0:17:46.69,Default,,0000,0000,0000,,这就是对了 看看你又笑了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}There it is right there, look, you're smiling again, man.
+Dialogue: 0,0:17:46.73,0:17:48.32,Default,,0000,0000,0000,,看看那一口白牙\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}See, look at them pearly whites.
+Dialogue: 0,0:17:49.49,0:17:51.82,Default,,0000,0000,0000,,我们去狩猎 兄弟 来\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Let's go hunting, man. Come on.
+Dialogue: 0,0:17:51.86,0:17:54.11,Default,,0000,0000,0000,,走吧 去杀点东西\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Let's do this. Let's kill some shit.
+Dialogue: 0,0:17:56.20,0:17:58.79,Default,,0000,0000,0000,,我最近受够了干啥啥不行\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I've had my fill of sucking at things of late.
+Dialogue: 0,0:18:00.96,0:18:03.42,Default,,0000,0000,0000,,但是如果你想要冒险\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}But if you're up for an adventure,
+Dialogue: 0,0:18:03.46,0:18:05.50,Default,,0000,0000,0000,,我们可以去看看全金属的藏宝图有什么名堂\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}we could go see where Metal's treasure map leads.
+Dialogue: 0,0:18:05.54,0:18:06.92,Default,,0000,0000,0000,,好吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Yeah?
+Dialogue: 0,0:18:06.96,0:18:09.05,Default,,0000,0000,0000,,是时候行动了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Well, it's time to fucking shine.
+Dialogue: 0,0:18:09.09,0:18:11.17,Default,,0000,0000,0000,,这就行了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Let's go.
+Dialogue: 0,0:18:11.22,0:18:12.93,Default,,0000,0000,0000,,好\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Yep.
+Dialogue: 0,0:18:12.97,0:18:14.34,Default,,0000,0000,0000,,拍下来是因为你老眼昏花\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Is that so you can zoom in on the stuff
+Dialogue: 0,0:18:14.39,0:18:15.55,Default,,0000,0000,0000,,要放大吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}that your old eyes can't see?
+Dialogue: 0,0:18:15.60,0:18:17.01,Default,,0000,0000,0000,,闭上你的臭嘴 假腿\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Shut your face, Pegleg
+Dialogue: 0,0:18:17.06,0:18:19.22,Default,,0000,0000,0000,,这是为了防止我们在外面遇上危险\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Just in case we have an emergency out there,
+Dialogue: 0,0:18:19.27,0:18:21.56,Default,,0000,0000,0000,,这张纸还能当厕纸\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}we got this map here for toilet paper.
+Dialogue: 0,0:18:23.27,0:18:25.44,Default,,0000,0000,0000,,-杰森来了  -喔\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- Here's Jason! Ha-ha! - Whoa!
+Dialogue: 0,0:18:26.94,0:18:28.86,Default,,0000,0000,0000,,你们学会射箭没有\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Boy Scouts earn your archery badge yet?
+Dialogue: 0,0:18:30.24,0:18:32.19,Default,,0000,0000,0000,,开什么玩笑\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Are you kidding me?
+Dialogue: 0,0:18:32.24,0:18:34.70,Default,,0000,0000,0000,,这组团埋伏是怎么回事\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}What is with the, uh, coordinated ambush here?
+Dialogue: 0,0:18:34.74,0:18:36.62,Default,,0000,0000,0000,,你知道 戴维斯告诉我们你们在这\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Well, you know, Davis told us you were here, right?
+Dialogue: 0,0:18:36.66,0:18:37.66,Default,,0000,0000,0000,,戴维斯\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Davis?
+Dialogue: 0,0:18:37.70,0:18:39.66,Default,,0000,0000,0000,,是 雷想要来\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Yeah, and, uh, Ray wanted to come,
+Dialogue: 0,0:18:39.70,0:18:43.00,Default,,0000,0000,0000,,但是老兵中心开业要赶工 所以\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}but a, uh, vet center opening has him in a time crunch, so...
+Dialogue: 0,0:18:43.04,0:18:45.21,Default,,0000,0000,0000,,没有理由不给B6趁机\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}No reason this can't be the bachelor party
+Dialogue: 0,0:18:45.29,0:18:47.04,Default,,0000,0000,0000,,办个单身派对\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}that Bravo 6 never had.
+Dialogue: 0,0:18:47.09,0:18:49.84,Default,,0000,0000,0000,,除非你准备了一个会表演脱衣舞的大脚野人\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Unless you got a sasquatch planning to strip for us,
+Dialogue: 0,0:18:49.88,0:18:51.67,Default,,0000,0000,0000,,这边真没什么活动\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}there's not a lot of group activities up here.
+Dialogue: 0,0:18:51.72,0:18:54.01,Default,,0000,0000,0000,,-呃  -那是\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Ugh. Ooh, what's, uh...
+Dialogue: 0,0:18:54.05,0:18:55.47,Default,,0000,0000,0000,,那是什么东西\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}what do you got there?
+Dialogue: 0,0:18:55.51,0:18:57.09,Default,,0000,0000,0000,,全金属是个有故事的人\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Metal was a man of mystery.
+Dialogue: 0,0:18:57.18,0:18:58.93,Default,,0000,0000,0000,,-藏宝图是吧  -嗯\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- Buried treasure, huh? - Mm-hmm.
+Dialogue: 0,0:18:59.01,0:19:01.27,华文中宋,,0,0,0,,{\fs11\pos(191.2,4.667)}汉莎航空劫案发生在1978年12月11日 纽约肯尼迪国际机场\N估计有587,5000价值的财物失窃 使其成为美国本土发生的金额最大的盗窃案
+Dialogue: 0,0:18:59.01,0:19:01.27,Default,,0000,0000,0000,,全金属是有能力实施汉莎航空劫案的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Wouldn't put it past Metal to pull off the Lufthansa heist.
+Dialogue: 0,0:19:01.31,0:19:03.23,Default,,0000,0000,0000,,或者是萨达姆的黄金\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Or it could be Saddam's gold.
+Dialogue: 0,0:19:03.27,0:19:05.35,Default,,0000,0000,0000,,或者是菲利普船长劫案里失窃的现金\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Or the missing money from the Captain Phillips raid.
+Dialogue: 0,0:19:05.40,0:19:07.23,Default,,0000,0000,0000,,布洛克 我跟你说过多少次\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Brock, how many times do I gotta tell you,
+Dialogue: 0,0:19:07.27,0:19:11.15,Default,,0000,0000,0000,,印度洋上发生的事情留在印度洋\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}what happens on the Indian Ocean stays on the Indian Ocean.
+Dialogue: 0,0:19:11.19,0:19:13.11,Default,,0000,0000,0000,,现在是我们的了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Well, it's ours now.
+Dialogue: 0,0:19:13.15,0:19:16.82,Default,,0000,0000,0000,,所以 你猜怎么着 我们去找\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}So, you know what? I say we go hunting.
+Dialogue: 0,0:19:35.34,0:19:39.80,Default,,0000,0000,0000,,布洛克 你差点带我们碰上了毒藤\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Jesus, Brock, you almost walked us into some poison ivy.
+Dialogue: 0,0:19:39.85,0:19:41.35,Default,,0000,0000,0000,,既然有可能起疹子\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Threat of a rash make you consider
+Dialogue: 0,0:19:41.39,0:19:43.31,Default,,0000,0000,0000,,你不考虑穿件带袖子的衣服\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}finding some shirts with sleeves?
+Dialogue: 0,0:19:43.35,0:19:46.44,Default,,0000,0000,0000,,克雷 我有个信条 天一亮 肌肉就得亮出来\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Clay, I live by a code-- "sun's out, guns out."
+Dialogue: 0,0:19:46.48,0:19:49.65,Default,,0000,0000,0000,,慢着 这个标志表示我们得往上爬\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Hold up, man, this symbol means we need to gain elevation.
+Dialogue: 0,0:19:53.11,0:19:54.24,Default,,0000,0000,0000,,那边\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Up that way.
+Dialogue: 0,0:19:54.28,0:19:55.53,Default,,0000,0000,0000,,六号 带我们过去 好吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Six, take us out, will you?
+Dialogue: 0,0:19:55.57,0:19:56.70,Default,,0000,0000,0000,,来\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Come on.
+Dialogue: 0,0:20:05.96,0:20:10.17,Default,,0000,0000,0000,,机器腿不适合这个地形\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}The, uh, robot foot's not built for this terrain.
+Dialogue: 0,0:20:10.21,0:20:12.29,Default,,0000,0000,0000,,我只能走到这了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}It's the end of the road for me, boys.
+Dialogue: 0,0:20:13.67,0:20:15.46,Default,,0000,0000,0000,,这样吧 我们换一条路\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You know what, look, we'll find a secondary infil.
+Dialogue: 0,0:20:15.51,0:20:16.92,Default,,0000,0000,0000,,这附近肯定有缓坡\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}There's gotta be a switchback around here somewhere.
+Dialogue: 0,0:20:16.97,0:20:18.30,Default,,0000,0000,0000,,桑尼 特伦特 去探路\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Sonny, Trent, recon, will you?
+Dialogue: 0,0:20:19.72,0:20:21.97,Default,,0000,0000,0000,,你们先走 别等我了 好吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You guys just go ahead, climb up without me, all right?
+Dialogue: 0,0:20:22.01,0:20:24.35,Default,,0000,0000,0000,,我可以把你抱上去\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Dude, I could fireman-carry you up there.
+Dialogue: 0,0:20:24.39,0:20:25.81,Default,,0000,0000,0000,,不 别碰我\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}No, hey, don't fucking touch me.
+Dialogue: 0,0:20:31.57,0:20:34.36,Default,,0000,0000,0000,,你们 别等我上去\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Look, y-you guys just...just go on ahead without me, man.
+Dialogue: 0,0:20:34.40,0:20:36.11,Default,,0000,0000,0000,,你们不需要被我拖慢脚步\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You don't need me slowing you guys down.
+Dialogue: 0,0:20:37.65,0:20:39.61,Default,,0000,0000,0000,,这样 这个远足活动\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You know what, this whole tree-hugging hiking thing's
+Dialogue: 0,0:20:39.66,0:20:40.99,Default,,0000,0000,0000,,没什么意思\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}a bunch of bullshit.
+Dialogue: 0,0:20:41.03,0:20:42.74,Default,,0000,0000,0000,,回基地 我们走\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Let's RTB. Come on. Let's roll.
+Dialogue: 0,0:20:42.78,0:20:44.03,Default,,0000,0000,0000,,出发\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Roll out.
+Dialogue: 0,0:21:05.47,0:21:07.22,Default,,0000,0000,0000,,你们来这之后可能怎么样\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}How's Clay been since you got here, man?
+Dialogue: 0,0:21:07.27,0:21:09.14,Default,,0000,0000,0000,,这么畏缩不是他的性格\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}It's not-- not like him to retreat like that.
+Dialogue: 0,0:21:09.19,0:21:10.85,Default,,0000,0000,0000,,他不是畏缩 他只是\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}He ain't retreating, man, he's just
+Dialogue: 0,0:21:10.90,0:21:12.44,Default,,0000,0000,0000,,在远足之后照顾假腿\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}taking care of his leg after that hike.
+Dialogue: 0,0:21:12.48,0:21:13.61,Default,,0000,0000,0000,,是\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Yeah.
+Dialogue: 0,0:21:13.65,0:21:16.11,Default,,0000,0000,0000,,各位 我们有问题了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Guys, uh, we have a problem.
+Dialogue: 0,0:21:16.15,0:21:18.03,Default,,0000,0000,0000,,什么意思 我们有问题了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}What do you mean, we got a problem?
+Dialogue: 0,0:21:18.07,0:21:20.07,Default,,0000,0000,0000,,布洛克\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Uh, Brock, uh...
+Dialogue: 0,0:21:20.11,0:21:22.11,Default,,0000,0000,0000,,布洛克只带了棉花糖和饼干\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Brock only brought enough food to make s'mores.
+Dialogue: 0,0:21:22.16,0:21:23.53,Default,,0000,0000,0000,,棉花糖饼干 你没想过带\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}S'mores. What, did you even think about
+Dialogue: 0,0:21:23.58,0:21:24.62,Default,,0000,0000,0000,,成人食物吗 布洛克\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}bringing adult food, Brock?
+Dialogue: 0,0:21:24.70,0:21:25.74,Default,,0000,0000,0000,,那是一个问题\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}That's, uh, one problem.
+Dialogue: 0,0:21:25.79,0:21:26.87,Default,,0000,0000,0000,,另一个是\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}The other problem is,
+Dialogue: 0,0:21:26.91,0:21:28.12,Default,,0000,0000,0000,,看起来老鼠把东西吃了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}looks like a rat got at it.
+Dialogue: 0,0:21:28.16,0:21:29.91,Default,,0000,0000,0000,,-哦  -该死\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- Oh. - Son of a bitch.
+Dialogue: 0,0:21:29.96,0:21:31.83,Default,,0000,0000,0000,,看来录影机的线是新啃的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Guess the VCR was a fresh job.
+Dialogue: 0,0:21:31.88,0:21:34.50,Default,,0000,0000,0000,,我跟你讲 我宁愿和自杀式炸弹客住一块\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I tell you what, man I would rather share this cabin
+Dialogue: 0,0:21:34.54,0:21:36.55,Default,,0000,0000,0000,,也不愿意和老鼠在一起\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}with a suicide bomber than a dirty-ass rat.
+Dialogue: 0,0:21:36.59,0:21:40.01,Default,,0000,0000,0000,,大萨赫勒圣伴团 沙姆人旅 现在又是老鼠\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}SGS, al-Sham brigade, now this rat
+Dialogue: 0,0:21:40.05,0:21:42.01,Default,,0000,0000,0000,,是个角色就给B队找茬\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Feels like open season on Bravo.
+Dialogue: 0,0:21:42.05,0:21:44.14,Default,,0000,0000,0000,,我生活中的老鼠（告密者）已经够多了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I got enough rats in my life right now.
+Dialogue: 0,0:21:44.18,0:21:46.14,Default,,0000,0000,0000,,那是什么意思\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}The hell's that mean?
+Dialogue: 0,0:21:49.52,0:21:51.27,Default,,0000,0000,0000,,意思就是\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}It means that...
+Dialogue: 0,0:21:52.90,0:21:54.69,Default,,0000,0000,0000,,指挥部知道了我有机会\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Command knows that I had a shot
+Dialogue: 0,0:21:54.73,0:21:57.44,Default,,0000,0000,0000,,抓住亚西里 我没把握机会\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}at, uh, Yasiri, and I didn't take it.
+Dialogue: 0,0:21:58.86,0:22:00.53,Default,,0000,0000,0000,,你觉得奥马尔告密了吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You think Omar dropped that dime?
+Dialogue: 0,0:22:00.57,0:22:02.40,Default,,0000,0000,0000,,在叙利亚 你说奥马尔靠得住\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}In Syria, you said Omar was solid.
+Dialogue: 0,0:22:02.45,0:22:04.37,Default,,0000,0000,0000,,他在战场上靠得住 那是我的原话\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}He's solid outside the wire, that's what I said.
+Dialogue: 0,0:22:04.41,0:22:05.87,Default,,0000,0000,0000,,你担心指挥部会问有关亚西里的事情\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You worried Command's gonna start asking questions
+Dialogue: 0,0:22:05.91,0:22:07.95,Default,,0000,0000,0000,,发现你的创伤性脑损伤\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}about Yasiri, uncover your TBI?
+Dialogue: 0,0:22:07.99,0:22:10.41,Default,,0000,0000,0000,,听着 没人比我当时更反对\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}SONNY: Look, nobody was more against Omar
+Dialogue: 0,0:22:10.46,0:22:12.04,Default,,0000,0000,0000,,奥马尔加入\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}coming on board than I was, okay?
+Dialogue: 0,0:22:12.08,0:22:13.42,Default,,0000,0000,0000,,但是杰斯 看着我\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}But Jace, look at me.
+Dialogue: 0,0:22:14.50,0:22:17.29,Default,,0000,0000,0000,,他现在是B队的人了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}He bleeds Bravo now, all right?
+Dialogue: 0,0:22:17.34,0:22:19.46,Default,,0000,0000,0000,,是 这样\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Yeah, you know what, this...
+Dialogue: 0,0:22:19.51,0:22:21.13,Default,,0000,0000,0000,,现在的主角是克雷\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}this is about Clay right now.
+Dialogue: 0,0:22:22.68,0:22:24.43,Default,,0000,0000,0000,,不是我的问题\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}It's not about my issues.
+Dialogue: 0,0:22:25.76,0:22:27.26,Default,,0000,0000,0000,,那么\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Well...
+Dialogue: 0,0:22:27.31,0:22:31.73,Default,,0000,0000,0000,,他不见人 我们又碰上了鼠害\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}...he is isolating, and we have a rodent problem.
+Dialogue: 0,0:22:31.77,0:22:34.35,Default,,0000,0000,0000,,所以 和我们计划的狂欢不太一样\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}So, not exactly the rager we had planned.
+Dialogue: 0,0:22:34.40,0:22:35.73,Default,,0000,0000,0000,,不 我们这么做\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Nah, here's what we're gonna do, all right?
+Dialogue: 0,0:22:35.77,0:22:36.94,Default,,0000,0000,0000,,你知道吗 我们\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You know what, we're gonna go, uh,
+Dialogue: 0,0:22:37.02,0:22:38.48,Default,,0000,0000,0000,,进行一次狩猎\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}on a little hunting expedition,
+Dialogue: 0,0:22:38.53,0:22:39.65,Default,,0000,0000,0000,,鼓舞士气\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}boost some morale.
+Dialogue: 0,0:22:39.69,0:22:40.94,Default,,0000,0000,0000,,是 你绝对没办法\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Yeah, there is no chance in hell
+Dialogue: 0,0:22:40.99,0:22:42.32,Default,,0000,0000,0000,,把小瘸子弄出来\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}you're gonna get Stumpy outside again.
+Dialogue: 0,0:22:42.36,0:22:44.32,Default,,0000,0000,0000,,我们不出去 就在屋里\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}We're not going outside, we're staying inside,
+Dialogue: 0,0:22:44.36,0:22:47.91,Default,,0000,0000,0000,,因为这老鼠对我们的周末造成了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}'cause this rat represents a clear and present danger
+Dialogue: 0,0:22:47.95,0:22:48.99,Default,,0000,0000,0000,,明确迫切的危害\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}to our weekend.
+Dialogue: 0,0:22:50.33,0:22:52.29,Default,,0000,0000,0000,,灭鼠行动\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Er-rat-icus.
+Dialogue: 0,0:22:52.33,0:22:53.83,Default,,0000,0000,0000,,-你上哪去  -拜托\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- Where you going? - Come on.
+Dialogue: 0,0:22:53.87,0:22:56.25,Default,,0000,0000,0000,,这种行动 我需要我最好的射手\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Fucking op like this? I need my best shooter.
+Dialogue: 0,0:22:56.29,0:22:57.71,Default,,0000,0000,0000,,我知道上哪去找他\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}And I know where to get him.
+Dialogue: 0,0:23:01.51,0:23:04.05,Default,,0000,0000,0000,,准备了个行动 需要我最好的射手\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Hey, got an op cooking. Need my best shooter.
+Dialogue: 0,0:23:04.09,0:23:05.34,Default,,0000,0000,0000,,你快好了吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You almost done?
+Dialogue: 0,0:23:08.18,0:23:10.93,Default,,0000,0000,0000,,是 怎么了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Yeah. What is it?
+Dialogue: 0,0:23:12.56,0:23:15.39,Default,,0000,0000,0000,,我跟你说\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I tell you, uh,
+Dialogue: 0,0:23:15.44,0:23:17.61,Default,,0000,0000,0000,,全金属的家居设计\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Metal sure did have a flair
+Dialogue: 0,0:23:17.65,0:23:19.44,Default,,0000,0000,0000,,都有一套 是不是\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}for interior design, didn't he?
+Dialogue: 0,0:23:22.82,0:23:25.82,Default,,0000,0000,0000,,是 实用美观 什么行动\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Yeah, form and function. What's the op?
+Dialogue: 0,0:23:25.86,0:23:27.45,Default,,0000,0000,0000,,杀掉那只洗劫了我们食物\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Kill the rat that's raided our food
+Dialogue: 0,0:23:27.49,0:23:29.83,Default,,0000,0000,0000,,让桑尼做噩梦的老鼠\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}and haunting Sonny in his dreams.
+Dialogue: 0,0:23:31.08,0:23:34.41,Default,,0000,0000,0000,,又是一个能告诉后代的光荣故事\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Another Bravo victory you can tell your grandkids about.
+Dialogue: 0,0:23:37.38,0:23:39.08,Default,,0000,0000,0000,,还有个办法\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Got another option:
+Dialogue: 0,0:23:39.13,0:23:42.63,Default,,0000,0000,0000,,我们离开这个鼠患成灾的小屋\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}we, uh, leave this rat-infested cabin,
+Dialogue: 0,0:23:42.67,0:23:45.01,Default,,0000,0000,0000,,找个地方喝酒吃东西\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}and go someplace and get us some drinks and food,
+Dialogue: 0,0:23:45.05,0:23:46.26,Default,,0000,0000,0000,,好让我们热络起来\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}so we can get froggy.
+Dialogue: 0,0:23:48.18,0:23:49.60,Default,,0000,0000,0000,,好\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Yeah.
+Dialogue: 0,0:23:49.64,0:23:51.60,Default,,0000,0000,0000,,这是你的派对\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Well, it's your party, right?
+Dialogue: 0,0:23:51.64,0:23:53.85,Default,,0000,0000,0000,,都随你\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Whatever you wanna do.
+Dialogue: 0,0:23:55.64,0:23:57.10,Default,,0000,0000,0000,,没错\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}That's right.
+Dialogue: 0,0:23:57.15,0:23:58.81,Default,,0000,0000,0000,,好了 伙计们 我们去喝两杯\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}All right, boys, we're getting froggy.
+Dialogue: 0,0:23:58.86,0:24:00.56,Default,,0000,0000,0000,,不是吧 被无人机袭击\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}No shit. Swarmed by drones?
+Dialogue: 0,0:24:00.61,0:24:01.61,Default,,0000,0000,0000,,大个的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Big drones.
+Dialogue: 0,0:24:01.65,0:24:02.94,Default,,0000,0000,0000,,-乖乖  -老大个\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- Man. - Fucking huge.
+Dialogue: 0,0:24:03.03,0:24:04.69,Default,,0000,0000,0000,,我确定你 我确定你\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I'm sure you, uh, I'm sure you really loved
+Dialogue: 0,0:24:04.74,0:24:06.53,Default,,0000,0000,0000,,喜欢和那些未成年的小姑娘一起打仗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}holding 'em down with those teenage girls, there, boy.
+Dialogue: 0,0:24:06.57,0:24:08.78,Default,,0000,0000,0000,,别让她们听见\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Oh, don't let them hear you talk about that, man.
+Dialogue: 0,0:24:08.82,0:24:10.66,Default,,0000,0000,0000,,我跟你说 有个女孩特别厉害\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I tell you what, one of them girls was a real hot-shot.
+Dialogue: 0,0:24:10.70,0:24:12.24,Default,,0000,0000,0000,,不过\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}A little too big for her britches
+Dialogue: 0,0:24:12.29,0:24:13.41,Default,,0000,0000,0000,,刚到的时候有点心高气傲\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}when we showed up, though.
+Dialogue: 0,0:24:13.45,0:24:15.08,Default,,0000,0000,0000,,我相信你的态度一定\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I'm sure that you handled it
+Dialogue: 0,0:24:15.12,0:24:16.58,Default,,0000,0000,0000,,很绅士\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- like a gentleman. -
+Dialogue: 0,0:24:16.62,0:24:19.33,Default,,0000,0000,0000,,-南方绅士  -她把他制得服气\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- A southern gentleman. - She ate his lunch.
+Dialogue: 0,0:24:19.38,0:24:21.38,Default,,0000,0000,0000,,-是  -服服帖帖\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Yeah. Breakfast and dinner, too.
+Dialogue: 0,0:24:21.42,0:24:22.88,Default,,0000,0000,0000,,还让桑尼给她起了个外号\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Earned herself a Sonny nickname.
+Dialogue: 0,0:24:22.92,0:24:24.92,Default,,0000,0000,0000,,是吗 那可是不小的荣誉 是什么\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Oh, yeah? That's a hell of an honor. What is it?
+Dialogue: 0,0:24:24.97,0:24:27.97,Default,,0000,0000,0000,,克雷娘子军\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Y. P. Clay.
+Dialogue: 0,0:24:31.64,0:24:33.68,Default,,0000,0000,0000,,听起来你们差点就成功了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Sounds like you guys were close to calling jackpot.
+Dialogue: 0,0:24:33.72,0:24:35.43,Default,,0000,0000,0000,,可惜你们在任务结束之前就被撤出来了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}It's too bad you got pulled out before the job was done.
+Dialogue: 0,0:24:35.48,0:24:37.02,Default,,0000,0000,0000,,你猜怎么着\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Well, you know what?
+Dialogue: 0,0:24:37.06,0:24:39.35,Default,,0000,0000,0000,,我们全员回来了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}We came back with a full head count.
+Dialogue: 0,0:24:39.40,0:24:40.77,Default,,0000,0000,0000,,这才是最终重要的 是不是\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}That's all that matters, right, boys?
+Dialogue: 0,0:24:42.02,0:24:43.82,Default,,0000,0000,0000,,那么 那个新人呢 奥马尔\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}How 'bout, uh, how 'bout the new guy, Omar?
+Dialogue: 0,0:24:43.86,0:24:45.57,Default,,0000,0000,0000,,他爱多管闲事\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}He's got issues staying in his lane,
+Dialogue: 0,0:24:45.61,0:24:46.78,Default,,0000,0000,0000,,但是我们在磨合了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}but we're working on it.
+Dialogue: 0,0:24:47.82,0:24:49.16,Default,,0000,0000,0000,,我相信\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I'm sure you, uh...
+Dialogue: 0,0:24:49.20,0:24:50.36,Default,,0000,0000,0000,,你当时也是这么想我的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}sure you thought the same thing about me, too.
+Dialogue: 0,0:24:51.74,0:24:54.12,Default,,0000,0000,0000,,是 但是\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Yeah, but, I mean...
+Dialogue: 0,0:24:54.16,0:24:55.41,Default,,0000,0000,0000,,听着\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I mean, look, look, look.
+Dialogue: 0,0:24:55.45,0:24:58.75,Default,,0000,0000,0000,,奥马尔 不错 很厉害\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Omar is...he's good. He's good.
+Dialogue: 0,0:24:58.79,0:25:01.08,Default,,0000,0000,0000,,你知道 但是他比不上\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You know, but he doesn't-- he doesn't hold a candlestick
+Dialogue: 0,0:25:01.13,0:25:03.75,Default,,0000,0000,0000,,你 特别是你这\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}to you there, brother, especially with that hair
+Dialogue: 0,0:25:03.80,0:25:05.75,Default,,0000,0000,0000,,发量 丽塔·黑沃斯\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}you got going on there, Rita Clayworth.
+Dialogue: 0,0:25:05.80,0:25:07.67,Default,,0000,0000,0000,,说得没错 她当然比不上\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You're damn right. You're damn right he doesn't.
+Dialogue: 0,0:25:07.72,0:25:09.18,Default,,0000,0000,0000,,所以绿队怎么样\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}So how's everything at Green Team, man?
+Dialogue: 0,0:25:09.22,0:25:11.84,Default,,0000,0000,0000,,从全明星到教练感觉怎么样\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Having trouble going from all-star to coach?
+Dialogue: 0,0:25:11.89,0:25:14.10,Default,,0000,0000,0000,,问题就是现在的年轻人不行了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Only trouble is they don't make team guys like they used to.
+Dialogue: 0,0:25:14.14,0:25:16.56,Default,,0000,0000,0000,,这些Z世代的光有空壳子行动不行\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You know, these Gen Z kids are all show and no go.
+Dialogue: 0,0:25:17.77,0:25:19.19,Default,,0000,0000,0000,,我们之前对你们\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Well, we used to say the same thing
+Dialogue: 0,0:25:19.23,0:25:21.94,Default,,0000,0000,0000,,千禧一代也是这么说的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}about you Millennials, man.
+Dialogue: 0,0:25:21.98,0:25:23.94,Default,,0000,0000,0000,,来箱啤酒配没有新意的想法\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Case of beer for an unoriginal thought.
+Dialogue: 0,0:25:23.98,0:25:25.73,Default,,0000,0000,0000,,这样 现在开始 布洛克\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You know what, starts right now. Brock?
+Dialogue: 0,0:25:25.78,0:25:27.49,Default,,0000,0000,0000,,-怎么了  -拿酒来 到你了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- Yeah? - Get the round, you're up.
+Dialogue: 0,0:25:28.90,0:25:31.66,Default,,0000,0000,0000,,所以 在行动地点的时候\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}So, fucking on target.
+Dialogue: 0,0:25:31.70,0:25:33.66,Default,,0000,0000,0000,,-嗯  -我们都染上了诺如病毒\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- Mm-hmm. - We all have norovirus,
+Dialogue: 0,0:25:33.70,0:25:34.95,Default,,0000,0000,0000,,折腾得人要死\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}struggling big-time,
+Dialogue: 0,0:25:34.99,0:25:36.20,Default,,0000,0000,0000,,快破门的时候 我听见\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}about to breach, and then I hear,
+Dialogue: 0,0:25:36.24,0:25:38.79,Default,,0000,0000,0000,,桑尼 你是不是拉裤子了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}"Sonny, did you just shit yourself?"
+Dialogue: 0,0:25:41.50,0:25:44.34,Default,,0000,0000,0000,,-他说 他说 没错  -没错\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- And he says-- he says, "Yep." - Yep
+Dialogue: 0,0:25:44.38,0:25:45.96,Default,,0000,0000,0000,,结果大家都憋不住了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Ended up opening up the floodgates for everybody.
+Dialogue: 0,0:25:46.00,0:25:47.21,Default,,0000,0000,0000,,所有人都学我\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Everyone followed my lead.
+Dialogue: 0,0:25:47.26,0:25:48.67,Default,,0000,0000,0000,,没让他们闻见真是奇迹\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I'm surprised they didn't smell us coming.
+Dialogue: 0,0:25:49.84,0:25:51.22,Default,,0000,0000,0000,,你们还记得\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Hey, uh, you guys remember
+Dialogue: 0,0:25:51.26,0:25:52.68,Default,,0000,0000,0000,,那个在我们破门的时候\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}the HVT who was watching porn
+Dialogue: 0,0:25:52.72,0:25:54.01,Default,,0000,0000,0000,,在看黄片的高价值目标吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}when we kicked in his door?
+Dialogue: 0,0:25:54.05,0:25:56.31,Default,,0000,0000,0000,,见鬼\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Oh, fuck, dude!
+Dialogue: 0,0:25:56.35,0:25:57.77,Default,,0000,0000,0000,,他说想让我们等等\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}He told us he actually wanted us to wait.
+Dialogue: 0,0:25:57.81,0:25:59.48,Default,,0000,0000,0000,,-是  -他当时就\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- Yeah. - He was like,
+Dialogue: 0,0:25:59.52,0:26:01.35,Default,,0000,0000,0000,,喔 等一等\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}"Whoa, whoa, whoa, whoa, wait, wait, wait."
+Dialogue: 0,0:26:01.44,0:26:02.94,Default,,0000,0000,0000,,我心想 不 不 我再也不想看到\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I'm like, no, no, that is the last tango
+Dialogue: 0,0:26:02.98,0:26:04.81,Default,,0000,0000,0000,,目标任务撸管了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}that I would want to see clacking off.
+Dialogue: 0,0:26:04.86,0:26:06.77,Default,,0000,0000,0000,,剧情不错\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}It had a good storyline.
+Dialogue: 0,0:26:11.03,0:26:13.41,Default,,0000,0000,0000,,我看到你在吧台和我女朋友说话\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I saw you talking to my girlfriend at the bar.
+Dialogue: 0,0:26:13.45,0:26:15.03,Default,,0000,0000,0000,,我问她喜不喜欢皮尔森啤酒\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I was asking her if she liked the pilsner.
+Dialogue: 0,0:26:15.12,0:26:16.83,Default,,0000,0000,0000,,是 拜托\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Yeah. Come on, man.
+Dialogue: 0,0:26:17.95,0:26:19.33,Default,,0000,0000,0000,,看起来没那么简单\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Sure looked like a lot more than that.
+Dialogue: 0,0:26:19.37,0:26:21.21,Default,,0000,0000,0000,,他没带狗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Well, he didn't have his dog with him,
+Dialogue: 0,0:26:21.25,0:26:23.79,Default,,0000,0000,0000,,所以我很确定他不是在和你的女友搭讪\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}so I'm pretty sure he wasn't hitting on your girl.
+Dialogue: 0,0:26:26.21,0:26:29.05,Default,,0000,0000,0000,,我们不想惹麻烦\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}We don't want any problems, man.
+Dialogue: 0,0:26:29.09,0:26:31.01,Default,,0000,0000,0000,,我们就是找点乐子\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}We're just here enjoying ourselves,
+Dialogue: 0,0:26:31.05,0:26:34.39,Default,,0000,0000,0000,,不管闲事 喝点自由颂歌啤酒\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}minding our own business, drinking some Liberty Anthems.
+Dialogue: 0,0:26:34.43,0:26:35.97,Default,,0000,0000,0000,,好吧\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Fine.
+Dialogue: 0,0:26:36.01,0:26:37.85,Default,,0000,0000,0000,,但是让你的杂种狗离我女友远一点\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}But keep your muppet away from my girl.
+Dialogue: 0,0:26:39.27,0:26:41.35,Default,,0000,0000,0000,,-混蛋  -你才是杂种狗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- Hey, dickhead, hey. - You're the muppet.
+Dialogue: 0,0:26:41.39,0:26:43.06,Default,,0000,0000,0000,,放尊重点\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Show some fucking respect.
+Dialogue: 0,0:26:43.10,0:26:44.35,Default,,0000,0000,0000,,克雷 嘿\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Oh, Clay, hey.
+Dialogue: 0,0:26:44.44,0:26:45.73,Default,,0000,0000,0000,,你的自由都要多亏了杂种狗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You owe your freedom to that muppet.
+Dialogue: 0,0:26:45.77,0:26:46.86,Default,,0000,0000,0000,,-克雷 拜托  -你说什么\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- Clay, come on. - The hell you say to me?
+Dialogue: 0,0:26:46.90,0:26:48.57,Default,,0000,0000,0000,,我说嘴巴放干净\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I said watch your fucking mouth!
+Dialogue: 0,0:27:08.46,0:27:10.55,Default,,0000,0000,0000,,放开他 我们走 走\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Hey! Get the fuck off him. Let's go. Move.
+Dialogue: 0,0:27:10.59,0:27:12.97,Default,,0000,0000,0000,,离开这 来\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Get the fuck out of here. Come on.
+Dialogue: 0,0:27:18.68,0:27:20.56,华文中宋,,0,0,0,,{\fs12\pos(191.2,4.667)}动作片 帕特里克·斯维希（Patrick Swayze）是主角
+Dialogue: 0,0:27:18.68,0:27:20.56,Default,,0000,0000,0000,,你刚才那出《威龙杀阵》是怎么回事 帕特里克·斯维希\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Hey, what was with Road House back there, Patrick Clay-ze?
+Dialogue: 0,0:27:20.56,0:27:22.31,Default,,0000,0000,0000,,帮布洛克出头\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Just having Brock's back.
+Dialogue: 0,0:27:22.35,0:27:24.77,Default,,0000,0000,0000,,不 我都控制住局面了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}No, I had the situation under control.
+Dialogue: 0,0:27:24.81,0:27:26.48,Default,,0000,0000,0000,,但是那些混蛋想找事\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}But those dickbags were looking for a fight, man.
+Dialogue: 0,0:27:26.52,0:27:27.69,Default,,0000,0000,0000,,我只是做一个好队员\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I was just being a good teammate.
+Dialogue: 0,0:27:27.73,0:27:28.77,Default,,0000,0000,0000,,不 是你找事\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}No, you were looking for trouble.
+Dialogue: 0,0:27:28.82,0:27:29.94,Default,,0000,0000,0000,,这会让我们都被\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}That would have rung us all up
+Dialogue: 0,0:27:29.98,0:27:31.36,Default,,0000,0000,0000,,举报到指挥部去 包括你\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}to Command, including you.
+Dialogue: 0,0:27:31.40,0:27:33.03,Default,,0000,0000,0000,,桑尼干得出这种事 没想到你也是\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I expect that shit from Sonny, not you.
+Dialogue: 0,0:27:34.20,0:27:36.70,Default,,0000,0000,0000,,是 容易上头 那是我的性子\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Yeah, zero to 60, that's-- that's kinda my move.
+Dialogue: 0,0:27:38.03,0:27:41.29,Default,,0000,0000,0000,,你的冲动控制都被截掉了吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Was all your impulse control in your right leg?
+Dialogue: 0,0:27:43.71,0:27:46.12,Default,,0000,0000,0000,,不打架算得上是单身汉派对吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Not a bachelor party if punches don't get thrown.
+Dialogue: 0,0:27:46.17,0:27:47.50,Default,,0000,0000,0000,,拜托\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I mean, come on.
+Dialogue: 0,0:27:47.54,0:27:49.42,Default,,0000,0000,0000,,这不是我们来这要找的乐子吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Isn't this the fun that we all came up here for?
+Dialogue: 0,0:27:52.80,0:27:54.13,Default,,0000,0000,0000,,随便你\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Whatever.
+Dialogue: 0,0:27:55.34,0:27:56.84,Default,,0000,0000,0000,,你知道 虽然我离开了B队 但是你们才是\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You know, I might be off Bravo, but you all are the ones
+Dialogue: 0,0:27:56.89,0:27:58.30,Default,,0000,0000,0000,,忘记了作为团队一员意味着什么的人\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}who forgot what being a team guy's about.
+Dialogue: 0,0:28:02.56,0:28:04.43,Default,,0000,0000,0000,,让他冷静一下\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Let him cool off.
+Dialogue: 0,0:28:22.16,0:28:24.66,黑体,,0,0,0,,{\bord0.3\fs10\pos(320,16.933)\b1}击毙高价值目标\N批准99598-8300\N依照大萨赫勒圣伴团情报任务成功\N来源 雅各·坦迪达\N主题 大萨赫勒圣伴团动向\N地面分遣队向西南偏南行进\N两条武装皮卡车辙\N手机通讯连接传递\N可能人员情报通讯\N依据大萨赫勒圣伴团情报追踪线索\N批准99598-8301\N追踪手机通讯连接\N估计动向与预测相同\N向目标行进\NC队方位以西十二度
+Dialogue: 0,0:28:35.22,0:28:37.30,Default,,0000,0000,0000,,-你有时间吗 长官  -有\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- You have a moment, sir? - I do.
+Dialogue: 0,0:28:37.34,0:28:39.89,Default,,0000,0000,0000,,-找到幕后国家了吗  -不 是别的事情\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- You find your state actor? - No, something else.
+Dialogue: 0,0:28:39.93,0:28:41.89,Default,,0000,0000,0000,,我在审阅C队\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I was reviewing intel from Charlie Team
+Dialogue: 0,0:28:41.93,0:28:43.43,Default,,0000,0000,0000,,从西非发来的报告\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}in West Africa.
+Dialogue: 0,0:28:43.47,0:28:45.89,Default,,0000,0000,0000,,你对雅各·坦迪达这个名字有印象吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Does the name Jacques Tandina mean anything to you?
+Dialogue: 0,0:28:45.93,0:28:47.85,Default,,0000,0000,0000,,-应该有吗  -他就是那个大萨赫勒圣伴团的线人\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Should it? - He's the SGS source
+Dialogue: 0,0:28:47.89,0:28:49.77,Default,,0000,0000,0000,,在马里两面卖命的那个人\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}that was playing both sides in Mali.
+Dialogue: 0,0:28:49.81,0:28:51.23,Default,,0000,0000,0000,,把B队领进了埋伏\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Sent Bravo into the ambush.
+Dialogue: 0,0:28:51.27,0:28:53.57,Default,,0000,0000,0000,,C队把他解决了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Charlie clean him up?
+Dialogue: 0,0:28:53.61,0:28:55.15,Default,,0000,0000,0000,,没有\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Not quite.
+Dialogue: 0,0:28:55.19,0:28:58.82,Default,,0000,0000,0000,,根据报告 中情局还在用他\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}According to this, the Agency is still using him.
+Dialogue: 0,0:28:58.86,0:29:01.28,Default,,0000,0000,0000,,依照他的信息打包目标包裹\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Target packages are being built off his information,
+Dialogue: 0,0:29:01.32,0:29:02.37,Default,,0000,0000,0000,,还进行了成功的行动\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}successful ones.
+Dialogue: 0,0:29:02.41,0:29:04.08,Default,,0000,0000,0000,,这没道理\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Well, that doesn't make any sense.
+Dialogue: 0,0:29:04.16,0:29:05.66,Default,,0000,0000,0000,,很高兴你也这么想\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I'm glad you think so, too.
+Dialogue: 0,0:29:06.96,0:29:08.54,Default,,0000,0000,0000,,和中情局跟进\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Follow up with the Agency.
+Dialogue: 0,0:29:08.58,0:29:11.04,Default,,0000,0000,0000,,-看看是怎么回事  -是 长官\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}See what's going on. Yes, sir.
+Dialogue: 0,0:29:13.80,0:29:15.05,Default,,0000,0000,0000,,还有什么事吗 上尉\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Something else, Lieutenant?
+Dialogue: 0,0:29:16.21,0:29:17.67,Default,,0000,0000,0000,,我在想克雷的事情\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I'm thinking about Clay.
+Dialogue: 0,0:29:17.72,0:29:19.18,Default,,0000,0000,0000,,你知道 他经历这些\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You know, all that he's been through,
+Dialogue: 0,0:29:19.22,0:29:20.89,Default,,0000,0000,0000,,都是因为那次行动\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}thanks to that op.
+Dialogue: 0,0:29:20.93,0:29:22.93,Default,,0000,0000,0000,,战争难免有意外 戴维斯\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}War happened, Davis.
+Dialogue: 0,0:29:23.97,0:29:25.85,Default,,0000,0000,0000,,虽然我希望不是这样\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Much as I'd like to think different,
+Dialogue: 0,0:29:25.89,0:29:27.68,Default,,0000,0000,0000,,这也不会是最后一次\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}it's not the last time it'll happen, either.
+Dialogue: 0,0:29:27.73,0:29:29.81,Default,,0000,0000,0000,,我知道\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I know.
+Dialogue: 0,0:29:29.85,0:29:31.69,Default,,0000,0000,0000,,只是 B队指望我们掩护他们\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Just-- Bravo trusted us to have their back,
+Dialogue: 0,0:29:31.73,0:29:32.90,Default,,0000,0000,0000,,我们没做到\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}and we didn't.
+Dialogue: 0,0:29:34.82,0:29:36.15,Default,,0000,0000,0000,,我会调查这件事\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I'll look into this.
+Dialogue: 0,0:29:42.53,0:29:44.33,Default,,0000,0000,0000,,该死的老鼠\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Ah, fucking rat.
+Dialogue: 0,0:29:44.37,0:29:47.50,Default,,0000,0000,0000,,杀掉老鼠没准能找回B队的状态\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Killing this rat might turn around Bravo's mojo.
+Dialogue: 0,0:30:02.55,0:30:04.64,Default,,0000,0000,0000,,现在是谁在担心他不见人了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Now who's worried about him retreating, huh?
+Dialogue: 0,0:30:04.68,0:30:06.97,Default,,0000,0000,0000,,听着 我在你们出现之前都控制住情况了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Look, man, I had it under control before you showed up.
+Dialogue: 0,0:30:07.02,0:30:09.56,Default,,0000,0000,0000,,所以你才没告诉我们克雷\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Is that why you didn't tell me that someone told Clay
+Dialogue: 0,0:30:09.60,0:30:11.19,Default,,0000,0000,0000,,休病假了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}to take some SGO days?
+Dialogue: 0,0:30:11.23,0:30:12.60,Default,,0000,0000,0000,,我以为是单纯病假\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Well, I thought it was for a medical break,
+Dialogue: 0,0:30:12.69,0:30:14.02,Default,,0000,0000,0000,,不是出了什么问题\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}not shit going on, all right?
+Dialogue: 0,0:30:14.06,0:30:15.36,Default,,0000,0000,0000,,如果你不知道问题是什么\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}If you don't know what the problem is,
+Dialogue: 0,0:30:15.40,0:30:16.48,Default,,0000,0000,0000,,你就没办法解决问题\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}you cannot work the problem.
+Dialogue: 0,0:30:16.53,0:30:17.82,Default,,0000,0000,0000,,他在吃止痛药 桑尼\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}He's taking pills, Sonny.
+Dialogue: 0,0:30:17.86,0:30:20.40,Default,,0000,0000,0000,,是 杰斯 我知道 好吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Yeah, Jace, I know he's taking pills, okay?
+Dialogue: 0,0:30:20.45,0:30:22.49,Default,,0000,0000,0000,,但是你不知道他离开家\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}But what you don't know is that he's left his home
+Dialogue: 0,0:30:22.53,0:30:23.86,Default,,0000,0000,0000,,睡在我家\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}and he's crashing at my place.
+Dialogue: 0,0:30:23.91,0:30:25.87,Default,,0000,0000,0000,,你知道吗 他弄得我们疑神疑鬼的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You know what? He's gaslighting all of us.
+Dialogue: 0,0:30:25.91,0:30:27.24,Default,,0000,0000,0000,,我有进展了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I was making progress, okay?
+Dialogue: 0,0:30:27.29,0:30:28.91,Default,,0000,0000,0000,,我们让他在队友面前做不好事\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}It fucked up his head even more,
+Dialogue: 0,0:30:28.95,0:30:31.21,Default,,0000,0000,0000,,只会让他更难受\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}the fact that we made him fail in front of his teammates.
+Dialogue: 0,0:30:31.25,0:30:33.79,Default,,0000,0000,0000,,-我  -伙计们 他就在隔壁\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- I did... - Guys, he's right there.
+Dialogue: 0,0:30:33.83,0:30:35.25,Default,,0000,0000,0000,,听着 我很遗憾\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}All right, look, I feel bad
+Dialogue: 0,0:30:35.29,0:30:36.59,Default,,0000,0000,0000,,他受伤时候我不在\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}that I wasn't there when he got hurt.
+Dialogue: 0,0:30:36.63,0:30:38.17,Default,,0000,0000,0000,,你们在战场上少了一个医疗兵\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You guys were down a medic in the field.
+Dialogue: 0,0:30:38.21,0:30:39.26,Default,,0000,0000,0000,,该死\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Ah, fuck.
+Dialogue: 0,0:30:40.34,0:30:42.93,Default,,0000,0000,0000,,只是\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}It's just--
+Dialogue: 0,0:30:42.97,0:30:45.72,Default,,0000,0000,0000,,很难\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}it's just hard not to...
+Dialogue: 0,0:30:45.80,0:30:47.56,Default,,0000,0000,0000,,不为他难过\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}It's hard not to feel like we failed him.
+Dialogue: 0,0:30:48.64,0:30:50.77,Default,,0000,0000,0000,,看到他这个样子\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Just seeing him down like this...
+Dialogue: 0,0:30:50.81,0:30:52.98,Default,,0000,0000,0000,,也不意外\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Guess we shouldn't be surprised.
+Dialogue: 0,0:30:53.02,0:30:54.48,Default,,0000,0000,0000,,他失去的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}It's not just...
+Dialogue: 0,0:30:54.56,0:30:56.27,Default,,0000,0000,0000,,不只是腿\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}He's lost more than a leg.
+Dialogue: 0,0:30:57.32,0:31:00.11,Default,,0000,0000,0000,,是 兄弟情谊\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Yeah. The brotherhood.
+Dialogue: 0,0:31:00.15,0:31:01.94,Default,,0000,0000,0000,,使命感\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}His sense of purpose.
+Dialogue: 0,0:31:01.99,0:31:04.95,Default,,0000,0000,0000,,我知道我在离开的时候就失去了这些\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I know I lost that when I walked away.
+Dialogue: 0,0:31:06.99,0:31:09.29,Default,,0000,0000,0000,,我很高兴他活下来了 我们都一样\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You know, I'm happy he survived. We all are.
+Dialogue: 0,0:31:09.37,0:31:10.83,Default,,0000,0000,0000,,但是 看他这个样了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}But, I mean, seeing him like this...
+Dialogue: 0,0:31:10.87,0:31:13.96,Default,,0000,0000,0000,,我能理解为什么有的作战人员\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I get why some operators feel warriors
+Dialogue: 0,0:31:14.00,0:31:15.50,Default,,0000,0000,0000,,觉得战士注定战死沙场\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}are meant to die on the battlefield.
+Dialogue: 0,0:31:17.59,0:31:20.25,Default,,0000,0000,0000,,有动静了 不是吧\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Oh, we got some action. No way.
+Dialogue: 0,0:31:20.30,0:31:22.42,Default,,0000,0000,0000,,你觉得那些混蛋酒吧跟来了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You think these ass-clowns followed us home from the bar?
+Dialogue: 0,0:31:22.47,0:31:24.84,Default,,0000,0000,0000,,跑这么远来挨打也是厉害\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}It's a long way to drive for another beatdown.
+Dialogue: 0,0:31:26.30,0:31:28.01,Default,,0000,0000,0000,,慢着 慢着 慢着 慢着 慢着\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Hold, hold, hold, hold, hold.
+Dialogue: 0,0:31:30.35,0:31:32.98,Default,,0000,0000,0000,,-第十轮  -哈\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- Round ten! - Hah!
+Dialogue: 0,0:31:35.77,0:31:38.02,华文中宋,,0,0,0,,{\fs12\pos(191.2,4.667)}《忍者黑帮》一位退休的功夫冠军东山再起，挺身而出对抗一群东方杀手的杀人密令。
+Dialogue: 0,0:31:35.77,0:31:38.02,Default,,0000,0000,0000,,我没想到我到了《忍者黑帮》的片场\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I didn't realize I was stepping into the Octagon.
+Dialogue: 0,0:31:39.36,0:31:41.28,Default,,0000,0000,0000,,-你到了  -是\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- You made it. - Yeah.
+Dialogue: 0,0:31:41.32,0:31:42.69,Default,,0000,0000,0000,,我和奈玛进展不错\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Me and Naima made good progress,
+Dialogue: 0,0:31:42.74,0:31:44.61,Default,,0000,0000,0000,,但是没想到这这么冷清\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}but this isn't the fun I was expecting.
+Dialogue: 0,0:31:44.65,0:31:45.99,Default,,0000,0000,0000,,怎么回事\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}The hell's going on?
+Dialogue: 0,0:31:46.03,0:31:48.28,Default,,0000,0000,0000,,说来话长 雷 说来话长\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Ah, it's a fucking long story, Ray, long story.
+Dialogue: 0,0:31:48.33,0:31:52.29,Default,,0000,0000,0000,,有只老鼠 吃了我们的食物\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}There's a rat. And it ate all our food.
+Dialogue: 0,0:32:03.13,0:32:04.47,Default,,0000,0000,0000,,贾米拉给你们做了饼干\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Jameelah made you cookies.
+Dialogue: 0,0:32:04.51,0:32:07.09,Default,,0000,0000,0000,,别打开 这地方有老鼠\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Don't open 'em, man. This place has rats.
+Dialogue: 0,0:32:07.14,0:32:08.76,Default,,0000,0000,0000,,双倍巧克力饼干都不吃\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Passing on double-chocolate chunk.
+Dialogue: 0,0:32:08.80,0:32:10.18,Default,,0000,0000,0000,,看来真有他们说得那么严重\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}It's as bad as the guys said.
+Dialogue: 0,0:32:10.22,0:32:11.64,Default,,0000,0000,0000,,我不需要你打气 雷\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I don't need your pep talk, Ray.
+Dialogue: 0,0:32:11.68,0:32:14.06,Default,,0000,0000,0000,,我不是你孩子\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I'm not your kid.
+Dialogue: 0,0:32:14.10,0:32:16.14,Default,,0000,0000,0000,,是 的确不是\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}No, you're not.
+Dialogue: 0,0:32:17.35,0:32:18.56,Default,,0000,0000,0000,,你是我兄弟\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You're my brother.
+Dialogue: 0,0:32:20.23,0:32:24.32,Default,,0000,0000,0000,,我很抱歉没和你常联系\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}And I am sorry that I haven't been in touch more.
+Dialogue: 0,0:32:24.36,0:32:26.07,Default,,0000,0000,0000,,我想象不到你经受的事情\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I can't imagine what you're going through.
+Dialogue: 0,0:32:26.11,0:32:28.45,Default,,0000,0000,0000,,你经历过更可怕的事情 你不是好好的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You've been through worse, a lot worse, and you're fine.
+Dialogue: 0,0:32:30.78,0:32:33.87,Default,,0000,0000,0000,,我取得的进展\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I did not get anywhere close to being fine...
+Dialogue: 0,0:32:35.66,0:32:37.12,Default,,0000,0000,0000,,是在我承认我有问题之后\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}...until I admitted that I wasn't.
+Dialogue: 0,0:32:39.88,0:32:41.79,Default,,0000,0000,0000,,和我的兄弟们在一起有帮助\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}And being with my brothers helps.
+Dialogue: 0,0:32:41.84,0:32:43.50,Default,,0000,0000,0000,,能减轻负担\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Lightens the load.
+Dialogue: 0,0:32:43.55,0:32:45.17,Default,,0000,0000,0000,,你只有一个人\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You're on your own.
+Dialogue: 0,0:32:45.22,0:32:47.34,Default,,0000,0000,0000,,我能照顾好自己\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I can handle my shit.
+Dialogue: 0,0:32:47.38,0:32:50.14,Default,,0000,0000,0000,,看来你的自尊心没事\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Well, your ego's healthy, anyway.
+Dialogue: 0,0:32:52.56,0:32:54.43,Default,,0000,0000,0000,,但是我要告诉你你做不到\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}But I'm here to tell you you cannot.
+Dialogue: 0,0:32:58.60,0:33:00.73,Default,,0000,0000,0000,,你知道 在我执教绿队的时候\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You know, when I was instructing the Green Team,
+Dialogue: 0,0:33:00.77,0:33:02.40,Default,,0000,0000,0000,,杰森把我打发过去作为惩罚\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Jace sent me there as punishment.
+Dialogue: 0,0:33:03.98,0:33:06.65,Default,,0000,0000,0000,,在你宁愿自己去做的时候\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}And it is hard telling kids how to do stuff
+Dialogue: 0,0:33:06.70,0:33:08.53,Default,,0000,0000,0000,,教学生的过程就会很痛苦\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}when you'd rather be doing the stuff.
+Dialogue: 0,0:33:08.61,0:33:10.28,Default,,0000,0000,0000,,绿队是我的选择\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Green Team was my choice.
+Dialogue: 0,0:33:10.32,0:33:13.83,Default,,0000,0000,0000,,做出选择的情况改变了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}The circumstances around that choice have changed.
+Dialogue: 0,0:33:15.12,0:33:17.00,Default,,0000,0000,0000,,你可以重新评估\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You can reevaluate.
+Dialogue: 0,0:33:18.29,0:33:20.04,Default,,0000,0000,0000,,如果不能缓解你想要服役的痒\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}If it's not scratching the itch to serve,
+Dialogue: 0,0:33:20.08,0:33:22.38,Default,,0000,0000,0000,,你知道 还有 其它的办法\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}you know, there...there are other ways.
+Dialogue: 0,0:33:22.42,0:33:24.21,Default,,0000,0000,0000,,老兵中心对你来说就是这样的吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Is that what your vet center is for you?
+Dialogue: 0,0:33:25.51,0:33:26.92,Default,,0000,0000,0000,,服役的另一种方式\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}It's another way to serve?
+Dialogue: 0,0:33:26.97,0:33:28.59,Default,,0000,0000,0000,,如果回家之后像\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Guys lucky enough to come home
+Dialogue: 0,0:33:28.63,0:33:31.05,Default,,0000,0000,0000,,布雷特 斯旺 山姆那样回来不一定就是一件幸运的事情\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}aren't lucky if they end up like Brett, Swann, or Sam.
+Dialogue: 0,0:33:33.18,0:33:35.43,Default,,0000,0000,0000,,想办法填补一种需求\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Just trying to fill a need.
+Dialogue: 0,0:33:36.64,0:33:39.35,Default,,0000,0000,0000,,你觉得我在朝着他们的方向发展\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You think I'm headed where they ended up?
+Dialogue: 0,0:33:40.77,0:33:43.23,Default,,0000,0000,0000,,他们说你似乎在接近那条滑坡\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Boys make it sound like you're nearing a slippery slope.
+Dialogue: 0,0:33:45.11,0:33:46.94,Default,,0000,0000,0000,,你觉得呢\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}What do you think?
+Dialogue: 0,0:33:51.07,0:33:53.49,Default,,0000,0000,0000,,我曾经\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I used to look at the future
+Dialogue: 0,0:33:53.53,0:33:55.58,Default,,0000,0000,0000,,看到未来的各种可能性\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}and all I saw was possibilities.
+Dialogue: 0,0:34:00.33,0:34:02.58,Default,,0000,0000,0000,,现在我为接下来会遭遇的事情感到担心\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}And now I'm scared of what's around the next corner.
+Dialogue: 0,0:34:08.67,0:34:12.80,Default,,0000,0000,0000,,你知道我为什么当初力劝杰斯把你招进来吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Do you know why I pushed Jace so hard to draft you to Bravo?
+Dialogue: 0,0:34:12.84,0:34:14.76,Default,,0000,0000,0000,,因为我是个忍者级别的作战人员\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}'Cause my raw talent made me a ninja operator?
+Dialogue: 0,0:34:14.81,0:34:16.47,Default,,0000,0000,0000,,见鬼\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Shit.
+Dialogue: 0,0:34:17.56,0:34:19.93,Default,,0000,0000,0000,,抛开精湛的作战本领不说\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Brilliant tactical skills aside,
+Dialogue: 0,0:34:19.98,0:34:22.02,Default,,0000,0000,0000,,你是那种看到需要完成的事情\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}you were the guy who saw what needed to be done,
+Dialogue: 0,0:34:22.06,0:34:23.15,Default,,0000,0000,0000,,然后挺身而出的人\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}and you did it.
+Dialogue: 0,0:34:24.77,0:34:28.28,Default,,0000,0000,0000,,腿改变不了那件事\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}The leg does not change that. Hmm?
+Dialogue: 0,0:34:29.86,0:34:31.36,Default,,0000,0000,0000,,为斯旺尼抗争 替我扛下\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Fighting for Swanny, taking the heat for me
+Dialogue: 0,0:34:31.40,0:34:32.74,Default,,0000,0000,0000,,马尔斯登信函的责任\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}on the Marsden letter, stepping up
+Dialogue: 0,0:34:32.78,0:34:35.37,Default,,0000,0000,0000,,站出来保证杰斯和B队不会被他的创伤脑损伤所连累\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}to protect Jason and-and Bravo over his TBI?
+Dialogue: 0,0:34:35.41,0:34:37.74,Default,,0000,0000,0000,,即便处在低处\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I mean, even as the low man,
+Dialogue: 0,0:34:37.79,0:34:39.79,Default,,0000,0000,0000,,你也总能找到办法做出巨大影响\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}you always found a way to make an impact.
+Dialogue: 0,0:34:39.83,0:34:42.75,Default,,0000,0000,0000,,让你发光的不是步枪\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}It was not the rifle that made you shine, man.
+Dialogue: 0,0:34:42.79,0:34:44.96,Default,,0000,0000,0000,,你还是那个人 克雷\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You are still that guy, Clay.
+Dialogue: 0,0:34:45.00,0:34:47.88,Default,,0000,0000,0000,,你只需要 找到新的办法\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You just-- you gotta find a new way
+Dialogue: 0,0:34:47.92,0:34:49.92,Default,,0000,0000,0000,,来利用上帝赐予你的才能\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}to use all of that God-given raw talent.
+Dialogue: 0,0:35:02.60,0:35:05.19,Default,,0000,0000,0000,,我们的伙计现在很失落 但是我让他振作起来了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Our boy's down right now, but we can pick him up.
+Dialogue: 0,0:35:06.52,0:35:09.48,Default,,0000,0000,0000,,提醒他 我们每人能独自承担\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Reminded him that, uh, none of us carry this alone.
+Dialogue: 0,0:35:10.53,0:35:13.03,Default,,0000,0000,0000,,就像你告诉我的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Just like you told me.
+Dialogue: 0,0:35:14.99,0:35:18.08,Default,,0000,0000,0000,,你知道戴维斯是怎么知道\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You got any idea how Davis found out
+Dialogue: 0,0:35:18.12,0:35:20.62,Default,,0000,0000,0000,,我放走了抓捕亚西里的机会的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}that I lost Yasiri in my crosshairs?
+Dialogue: 0,0:35:22.08,0:35:24.17,Default,,0000,0000,0000,,你听说过战后报告这种东西吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You ever hear of something called AAR?
+Dialogue: 0,0:35:26.67,0:35:28.88,Default,,0000,0000,0000,,作为任务主管我必须填报\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- I had to fill it out as OIC. - Mm.
+Dialogue: 0,0:35:28.92,0:35:30.30,Default,,0000,0000,0000,,我尽量在记录过程中\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I documented everything in a way
+Dialogue: 0,0:35:30.38,0:35:32.09,Default,,0000,0000,0000,,不牵扯到你\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}that wouldn't bring any blowback to you.
+Dialogue: 0,0:35:37.97,0:35:39.35,Default,,0000,0000,0000,,我明白了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I see.
+Dialogue: 0,0:35:41.27,0:35:43.48,Default,,0000,0000,0000,,你的疑心病让你以为是奥马尔 是不是\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Your paranoia had you thinking it was Omar, huh?
+Dialogue: 0,0:35:46.81,0:35:48.40,Default,,0000,0000,0000,,你在创伤性脑损伤发作之后\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You been handling your business
+Dialogue: 0,0:35:48.44,0:35:50.23,Default,,0000,0000,0000,,做了处理吧\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}after those TBI symptoms flared up?
+Dialogue: 0,0:35:50.28,0:35:51.86,Default,,0000,0000,0000,,是 我没事 我上周\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Yeah, I'm good. I had another round
+Dialogue: 0,0:35:51.90,0:35:53.78,Default,,0000,0000,0000,,又做了干细胞治疗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}of stem cells last week.
+Dialogue: 0,0:35:53.82,0:35:56.53,Default,,0000,0000,0000,,解决了需要解决的问题\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Take care of the problems that need to be worked on.
+Dialogue: 0,0:35:56.57,0:35:59.03,Default,,0000,0000,0000,,奥马尔不是其中之一 那是肯定的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}And Omar's not one of them, that's for sure.
+Dialogue: 0,0:35:59.08,0:36:00.58,Default,,0000,0000,0000,,杰斯 你得相信奥马尔\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Jace, you gotta learn to trust Omar,
+Dialogue: 0,0:36:00.66,0:36:01.95,Default,,0000,0000,0000,,为了你还有B队\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}for your sake and for Bravo's.
+Dialogue: 0,0:36:02.00,0:36:05.08,Default,,0000,0000,0000,,为什么 为什么我必须这么做\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Why? Why do I gotta do that?
+Dialogue: 0,0:36:08.29,0:36:10.04,Default,,0000,0000,0000,,因为我准备20年服役期一到就退役\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Because I'm retiring after I hit my 20.
+Dialogue: 0,0:36:14.13,0:36:17.05,Default,,0000,0000,0000,,那是四个月之后了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Well, that's four months from now.
+Dialogue: 0,0:36:17.09,0:36:19.47,Default,,0000,0000,0000,,我不想要破坏这次旅行的情绪\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I don't want it to overshadow this trip.
+Dialogue: 0,0:36:21.06,0:36:22.77,Default,,0000,0000,0000,,但是我想要让你尽快知道\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}But I wanted you to know sooner than later.
+Dialogue: 0,0:36:22.81,0:36:24.27,Default,,0000,0000,0000,,什么 你就这么决定了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}What, you just decide this?
+Dialogue: 0,0:36:24.31,0:36:26.27,Default,,0000,0000,0000,,奈玛和我就这个问题谈过几次\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Naima and I paused the conversation
+Dialogue: 0,0:36:26.31,0:36:27.44,Default,,0000,0000,0000,,最近才谈出结果\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}a couple times, but finally finished it.
+Dialogue: 0,0:36:27.48,0:36:29.56,Default,,0000,0000,0000,,打算全心投入老兵中心\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Going all in on the vet center, huh?
+Dialogue: 0,0:36:29.61,0:36:31.23,Default,,0000,0000,0000,,如果叙利亚的事情是个征兆的话\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Could be a chance to have more of an impact
+Dialogue: 0,0:36:31.27,0:36:32.57,Default,,0000,0000,0000,,这可能是除了用枪之外\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}than I've been having with my rifle,
+Dialogue: 0,0:36:32.61,0:36:34.24,Default,,0000,0000,0000,,另外一种做出贡献的方式\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}if Syria's any indication.
+Dialogue: 0,0:36:34.28,0:36:36.20,Default,,0000,0000,0000,,叙利亚不是你的错\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Syria's not on you.
+Dialogue: 0,0:36:36.24,0:36:37.86,Default,,0000,0000,0000,,我知道 但是\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I know, but...
+Dialogue: 0,0:36:39.20,0:36:40.49,Default,,0000,0000,0000,,-嘿  -是\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- Hey. - Yeah.
+Dialogue: 0,0:36:40.53,0:36:42.54,Default,,0000,0000,0000,,我知道你对我成为准尉\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I also know that you weren't a big fan
+Dialogue: 0,0:36:42.54,0:36:43.99,Default,,0000,0000,0000,,当初也不是很认可\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}when I became warrant officer.
+Dialogue: 0,0:36:44.04,0:36:47.12,Default,,0000,0000,0000,,-嗯  -奥马尔是货真价实的 杰\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- Mm-hmm. - Omar's the real deal, Jay.
+Dialogue: 0,0:36:47.17,0:36:49.29,Default,,0000,0000,0000,,我不 我不是说他能弥补我和克雷\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}And I'm not-- I'm not saying he totally makes up
+Dialogue: 0,0:36:49.33,0:36:52.88,Default,,0000,0000,0000,,的空缺 但是你会得到支持\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}for me and Clay, but you will be supported...
+Dialogue: 0,0:36:53.92,0:36:55.97,Default,,0000,0000,0000,,前提是你决定告诉他你脑袋的事情\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}...assuming you ever decide to read him in on your head.
+Dialogue: 0,0:36:59.93,0:37:01.51,Default,,0000,0000,0000,,说点什么呀 兄弟\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Say something, brother.
+Dialogue: 0,0:37:01.56,0:37:03.97,Default,,0000,0000,0000,,雷 你对克雷说了什么\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Ray, what the hell did you say to Clay?
+Dialogue: 0,0:37:04.06,0:37:06.77,Default,,0000,0000,0000,,-他走了  -什么意思 他走了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- He took off. - What do you mean, he took off?
+Dialogue: 0,0:37:06.81,0:37:09.27,Default,,0000,0000,0000,,意思就是 他抛掉了 还带了把上膛的枪\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I mean, he's gone, along with a loaded rifle.
+Dialogue: 0,0:37:18.74,0:37:20.16,Default,,0000,0000,0000,,好了 你上次看到他\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Okay, look, when was the last time
+Dialogue: 0,0:37:20.20,0:37:22.45,Default,,0000,0000,0000,,-是什么时候  -半小时前\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- you had eyes on him? - About a half hour ago.
+Dialogue: 0,0:37:22.49,0:37:24.95,Default,,0000,0000,0000,,所有的车都还在所 以他一定是步行\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}All the cars are still here, so he's gotta be on foot.
+Dialogue: 0,0:37:25.00,0:37:26.70,Default,,0000,0000,0000,,他的腿疼很严重\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}His leg's really bothering him,
+Dialogue: 0,0:37:26.75,0:37:29.50,Default,,0000,0000,0000,,所以我猜他走不出一英里\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}so I'm guessing he couldn't get more than a mile.
+Dialogue: 0,0:37:29.54,0:37:31.04,Default,,0000,0000,0000,,你 你知道吗 他喝醉酒\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}No, you know what, he's drunk,
+Dialogue: 0,0:37:31.08,0:37:32.84,Default,,0000,0000,0000,,还吃了止痛药\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}he's hopped up on pills.
+Dialogue: 0,0:37:32.88,0:37:34.96,Default,,0000,0000,0000,,脑袋不清楚\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}He's not thinking clear.
+Dialogue: 0,0:37:35.01,0:37:36.59,Default,,0000,0000,0000,,我知道我在离开B队的时候\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I know when I was away from Bravo,
+Dialogue: 0,0:37:36.63,0:37:37.88,Default,,0000,0000,0000,,我有几次进了林子\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I took a few walks in the woods
+Dialogue: 0,0:37:37.92,0:37:39.47,Default,,0000,0000,0000,,是不想回来的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I didn't intend to come back from.
+Dialogue: 0,0:37:46.39,0:37:48.27,Default,,0000,0000,0000,,好了 布洛克 我们得分头行动\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}All right, Brock, we gotta split the train.
+Dialogue: 0,0:37:48.31,0:37:50.39,Default,,0000,0000,0000,,我想让你开车沿着回酒吧的路\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I want you to drive the route back to the bar,
+Dialogue: 0,0:37:50.44,0:37:52.27,Default,,0000,0000,0000,,看看他是不是又去找麻烦了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}see if he's there causing any more trouble.
+Dialogue: 0,0:37:52.31,0:37:54.98,Default,,0000,0000,0000,,雷 桑尼 我分头在林子里步行\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Ray, Sonny, and I will split up and cover the woods on foot.
+Dialogue: 0,0:37:55.03,0:37:56.40,Default,,0000,0000,0000,,你留在这 防止他回来\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You stay here, just in case he comes back.
+Dialogue: 0,0:37:56.44,0:37:57.57,Default,,0000,0000,0000,,我们走\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}All right, let's move.
+Dialogue: 0,0:37:57.61,0:37:58.90,Default,,0000,0000,0000,,收到\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You got it.
+Dialogue: 0,0:37:58.95,0:38:01.57,Default,,0000,0000,0000,,杰斯 听着 我之前说你\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Hey, Jace, look. I was, uh, out of line
+Dialogue: 0,0:38:01.62,0:38:04.41,Default,,0000,0000,0000,,让克雷更严重是我过分了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}by saying, uh...you made it worse for Clay.
+Dialogue: 0,0:38:04.45,0:38:06.62,Default,,0000,0000,0000,,听着 我们看到他这个样子都不舒服\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Look, man, we're all on tilt after seeing him like this.
+Dialogue: 0,0:38:06.70,0:38:09.00,Default,,0000,0000,0000,,我知道 但是事实是 我也许是那个\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I know, but the truth is, I probably was the one
+Dialogue: 0,0:38:09.04,0:38:10.37,Default,,0000,0000,0000,,把他带到这里来让情况更糟糕的人\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}that made it worse by bringing him up here.
+Dialogue: 0,0:38:10.42,0:38:11.71,Default,,0000,0000,0000,,我们可以待在公寓\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}We could have stayed at my apartment,
+Dialogue: 0,0:38:11.75,0:38:13.04,Default,,0000,0000,0000,,打游戏 那样他被远足走不动\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}played video games, and there's less a chance
+Dialogue: 0,0:38:13.08,0:38:14.50,Default,,0000,0000,0000,,触发心理创伤的几率\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}of him getting triggered on a hike
+Dialogue: 0,0:38:14.54,0:38:16.05,Default,,0000,0000,0000,,还小一点\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}that he couldn't complete.
+Dialogue: 0,0:38:16.09,0:38:18.34,Default,,0000,0000,0000,,现在最重要的就是我们找到我们的兄弟\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}What's important right now is we find our brother, right?
+Dialogue: 0,0:38:18.38,0:38:20.42,Default,,0000,0000,0000,,-收到  -我们走\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- Roger that. - Let's go.
+Dialogue: 0,0:38:52.33,0:38:53.87,华文中宋,,0,0,0,,{\fs12\pos(191.2,4.667)}一种饮酒游戏 在木桩上扎钉子然后尝试用榔头的木柄把钉子敲进去\Nstump也有假腿的意思
+Dialogue: 0,0:38:52.33,0:38:53.87,Default,,0000,0000,0000,,想玩敲钉子吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Wanna play stump?
+Dialogue: 0,0:38:55.75,0:38:56.96,Default,,0000,0000,0000,,你赢不了的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I win.
+Dialogue: 0,0:38:58.55,0:38:59.80,Default,,0000,0000,0000,,是 我大概应该想清楚\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Yeah. I, uh, probably should have
+Dialogue: 0,0:38:59.84,0:39:01.92,Default,,0000,0000,0000,,再说\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}thought that one through, huh?
+Dialogue: 0,0:39:06.81,0:39:08.56,Default,,0000,0000,0000,,突击队员和竞争精神\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Team guys and competition.
+Dialogue: 0,0:39:10.39,0:39:12.64,Default,,0000,0000,0000,,就像豹子和花斑\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}It's like leopards and spots.
+Dialogue: 0,0:39:14.56,0:39:16.11,Default,,0000,0000,0000,,你是怎么找到我的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}How'd you find me?
+Dialogue: 0,0:39:16.19,0:39:19.28,Default,,0000,0000,0000,,你知道 我就想我会怎么做\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Oh, you know, I just thought about what I would do, right?
+Dialogue: 0,0:39:22.15,0:39:25.03,Default,,0000,0000,0000,,适应克服\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Just fucking adapt and overcome.
+Dialogue: 0,0:39:25.07,0:39:27.12,Default,,0000,0000,0000,,直到入土\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Or die trying.
+Dialogue: 0,0:39:29.41,0:39:31.70,Default,,0000,0000,0000,,雷觉得我加入海豹突击队是为了服役\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Ray thinks I became a SEAL to serve.
+Dialogue: 0,0:39:34.00,0:39:37.04,Default,,0000,0000,0000,,我这么做是为了证明我比我爸强\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I did it to prove that I'm better than my dad.
+Dialogue: 0,0:39:37.09,0:39:38.42,Default,,0000,0000,0000,,我是最厉害的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}That I'm the best.
+Dialogue: 0,0:39:40.63,0:39:42.88,Default,,0000,0000,0000,,所以这些年我才追随你的脚步\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}That's why I was chasing your footsteps all those years.
+Dialogue: 0,0:39:42.92,0:39:44.30,Default,,0000,0000,0000,,是 你猜怎么着 你在我心目中\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Yeah, well, you know what, you're definitely in
+Dialogue: 0,0:39:44.34,0:39:46.84,Default,,0000,0000,0000,,绝对是蛙人名人堂的成员\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}the Frogman Hall of Fame for me, that's for sure.
+Dialogue: 0,0:39:46.89,0:39:50.51,Default,,0000,0000,0000,,我是靠同情票进去的吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I get in on a sympathy vote?
+Dialogue: 0,0:39:50.56,0:39:52.68,Default,,0000,0000,0000,,你算不上像我一样的头一批名人堂\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Well, you're definitely not a first-ballot hall-of-famer
+Dialogue: 0,0:39:52.73,0:39:55.52,Default,,0000,0000,0000,,但是你是凭本事赢来的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}like me, but you earned it.
+Dialogue: 0,0:39:55.56,0:39:57.61,Default,,0000,0000,0000,,你赢来的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You fucking earned it, man.
+Dialogue: 0,0:39:57.65,0:39:58.98,Default,,0000,0000,0000,,听着\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Look...
+Dialogue: 0,0:40:00.65,0:40:02.36,Default,,0000,0000,0000,,但是我想让你记住你在隔板酒吧\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}But I want you to remember what you told me
+Dialogue: 0,0:40:02.40,0:40:05.61,Default,,0000,0000,0000,,告诉我的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}back at the-- at the Bulkhead, right?
+Dialogue: 0,0:40:05.66,0:40:07.32,Default,,0000,0000,0000,,生活不止有作战\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}There's more to life than operating.
+Dialogue: 0,0:40:07.37,0:40:09.53,Default,,0000,0000,0000,,说这话的人不对自己的队友\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Says the guy who kept his teammates in the dark
+Dialogue: 0,0:40:09.58,0:40:10.83,Default,,0000,0000,0000,,透露脑损伤的事\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}about his TBI.
+Dialogue: 0,0:40:12.00,0:40:13.45,Default,,0000,0000,0000,,你还在瞒着指挥部\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You're still hiding it from Command.
+Dialogue: 0,0:40:13.50,0:40:16.00,Default,,0000,0000,0000,,对 就是我 我就是那个人\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Yep. That's me, I'm that guy.
+Dialogue: 0,0:40:16.04,0:40:19.08,Default,,0000,0000,0000,,竖起心墙把别人推开\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Puts up walls all around him just so he can push people away,
+Dialogue: 0,0:40:19.13,0:40:21.38,Default,,0000,0000,0000,,那些关心他的人\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}the people that care about him.
+Dialogue: 0,0:40:21.42,0:40:22.92,Default,,0000,0000,0000,,那就是你现在在做的事情\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}That's what you're doing right now.
+Dialogue: 0,0:40:24.55,0:40:29.39,Default,,0000,0000,0000,,那些年你想要成为像B1一样的人\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}All those years you wanted to be like Bravo 1,
+Dialogue: 0,0:40:29.47,0:40:31.93,Default,,0000,0000,0000,,失去一条腿让你成了和他一样的人\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}it took losing your leg to get there.
+Dialogue: 0,0:40:35.85,0:40:38.56,Default,,0000,0000,0000,,所以 这张地图把你带到了什么地方\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}So, what'd this map lead you to, anyway?
+Dialogue: 0,0:40:40.61,0:40:42.23,Default,,0000,0000,0000,,没让我找到解决办法\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Not any solutions.
+Dialogue: 0,0:40:42.28,0:40:45.03,Default,,0000,0000,0000,,这都要取决你在解决什么问题\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}It all depends on what kind of problem you're working.
+Dialogue: 0,0:40:46.99,0:40:49.57,Default,,0000,0000,0000,,-在绿队执教  -嗯\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- Teaching at Green Team... - Mm-hmm.
+Dialogue: 0,0:40:50.62,0:40:53.95,Default,,0000,0000,0000,,和兄弟一起玩乐\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}...hanging with my brothers.
+Dialogue: 0,0:40:55.25,0:40:56.54,Default,,0000,0000,0000,,我融入不进去\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I don't fit in.
+Dialogue: 0,0:40:58.79,0:41:01.29,Default,,0000,0000,0000,,我也许是海豹突击队的 但是我不再是作战人员了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I might be a team guy, but I'm not an operator anymore.
+Dialogue: 0,0:41:01.34,0:41:02.88,Default,,0000,0000,0000,,拜托\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Come on, man.
+Dialogue: 0,0:41:02.92,0:41:04.46,Default,,0000,0000,0000,,我们都认识那些从伤病中康复的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}We know brothers who have come back
+Dialogue: 0,0:41:04.55,0:41:07.01,Default,,0000,0000,0000,,兄弟 不是吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}from this injury, right?
+Dialogue: 0,0:41:07.05,0:41:08.80,Default,,0000,0000,0000,,涡轮 陶什\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Turbo, Tosh.
+Dialogue: 0,0:41:08.84,0:41:11.60,Default,,0000,0000,0000,,见鬼 陶什 快得跟什么一样 不是吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Fuck, Tosh, he's fast as fuck, isn't he?
+Dialogue: 0,0:41:11.64,0:41:13.14,Default,,0000,0000,0000,,你见过他\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You've seen him.
+Dialogue: 0,0:41:13.18,0:41:15.02,Default,,0000,0000,0000,,我可不会打赌说你\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I'm sure as hell not gonna be betting against you
+Dialogue: 0,0:41:15.06,0:41:17.89,Default,,0000,0000,0000,,没办法再上战场\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}to work outside the wire one day, that's for sure.
+Dialogue: 0,0:41:19.31,0:41:21.40,Default,,0000,0000,0000,,我知道我戴着假腿的极限\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I know what I can and can't do with this thing.
+Dialogue: 0,0:41:21.44,0:41:23.77,Default,,0000,0000,0000,,我不会罔顾事实让队友处于危险之中\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Won't put my teammates in danger ignoring facts.
+Dialogue: 0,0:41:25.94,0:41:27.99,Default,,0000,0000,0000,,我已经辜负了所有人了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I've failed everyone enough.
+Dialogue: 0,0:41:31.41,0:41:33.41,Default,,0000,0000,0000,,你知道 我希望我能告诉你\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You know, I wish I could tell you
+Dialogue: 0,0:41:33.45,0:41:36.16,Default,,0000,0000,0000,,在你脱离军旅生涯之后会怎么样 克雷\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}what happens when you jump off this crazy train, Clay.
+Dialogue: 0,0:41:36.20,0:41:38.50,Default,,0000,0000,0000,,但是\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}But...
+Dialogue: 0,0:41:38.54,0:41:40.46,Default,,0000,0000,0000,,我试过一次但是失败了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I tried that once and I failed.
+Dialogue: 0,0:41:40.50,0:41:42.63,Default,,0000,0000,0000,,战士就该死在战场上\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Warriors are meant to die on the battlefield.
+Dialogue: 0,0:41:42.71,0:41:45.21,Default,,0000,0000,0000,,是 有些人是 但是你不是\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Yeah, some are, but not you.
+Dialogue: 0,0:41:45.26,0:41:47.55,Default,,0000,0000,0000,,你选择离开我走的这条道路\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You chose to get off the path I was on--
+Dialogue: 0,0:41:47.59,0:41:49.88,Default,,0000,0000,0000,,把你爱的人放在第一位\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}to put the people you love first.
+Dialogue: 0,0:41:49.93,0:41:52.05,Default,,0000,0000,0000,,你父亲没做到\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Your dad didn't do that.
+Dialogue: 0,0:41:52.10,0:41:55.97,Default,,0000,0000,0000,,雷花了20年时间才做出选择\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}And hell, it took Ray, what, 20 years to make that choice?
+Dialogue: 0,0:41:57.73,0:41:59.10,Default,,0000,0000,0000,,我可能搞砸了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I might have fucked that up.
+Dialogue: 0,0:41:59.14,0:42:01.19,Default,,0000,0000,0000,,那就想办法解决了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Well, then figure out a way to un-fuck it,
+Dialogue: 0,0:42:01.27,0:42:04.11,Default,,0000,0000,0000,,就像我在听取你建议之后做的那样\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}like I did after you told me to deal with my head.
+Dialogue: 0,0:42:04.15,0:42:08.03,Default,,0000,0000,0000,,你专注眼前 你会想到办法的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You stay front-sight focused, you're gonna figure it out.
+Dialogue: 0,0:42:08.03,0:42:10.20,Default,,0000,0000,0000,,等你找到了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}And when you do,
+Dialogue: 0,0:42:10.24,0:42:11.99,Default,,0000,0000,0000,,也许我也会追随你\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}maybe I'll follow that same path.
+Dialogue: 0,0:42:30.93,0:42:33.09,Default,,0000,0000,0000,,你觉得那算得上大角鹿吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You think that's what "Big Bucks" means?
+Dialogue: 0,0:42:33.14,0:42:35.81,Default,,0000,0000,0000,,我跟你说 如果你要向\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I'll tell you what, if you got something
+Dialogue: 0,0:42:35.85,0:42:38.31,Default,,0000,0000,0000,,自己证明什么\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}you need to prove to yourself right now,
+Dialogue: 0,0:42:38.35,0:42:40.31,Default,,0000,0000,0000,,那就是你的下一个战利品\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}there's your next trophy.
+Dialogue: 0,0:43:19.93,0:43:21.48,Default,,0000,0000,0000,,我不是战士了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I'm not a shooter anymore.
+Dialogue: 0,0:43:28.73,0:43:30.11,Default,,0000,0000,0000,,那好\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Well...
+Dialogue: 0,0:43:39.79,0:43:41.70,Default,,0000,0000,0000,,谢谢你给我带饼干\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Thanks for saving me a cookie.
+Dialogue: 0,0:43:41.75,0:43:43.21,Default,,0000,0000,0000,,应该的 兄弟\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Least I could do, brother.
+Dialogue: 0,0:43:44.83,0:43:47.38,Default,,0000,0000,0000,,别再跟你配不上的女孩搭讪\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Hey, stop hitting on girls that are out of your league, man.
+Dialogue: 0,0:43:47.42,0:43:49.63,Default,,0000,0000,0000,,这个队伍就能少打几架\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}This team gets into fewer bar fights.
+Dialogue: 0,0:43:51.01,0:43:52.26,Default,,0000,0000,0000,,没有他能配得上的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}They're, uh, they're all out of his league.
+Dialogue: 0,0:43:52.30,0:43:54.76,Default,,0000,0000,0000,,我们完蛋了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}We're screwed.
+Dialogue: 0,0:43:54.80,0:43:55.93,Default,,0000,0000,0000,,-嘿  -怎么\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- Hey. - Yeah.
+Dialogue: 0,0:43:55.97,0:43:57.05,Default,,0000,0000,0000,,谢谢你做的一切 头儿\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Thanks for everything, boss.
+Dialogue: 0,0:43:57.10,0:43:59.56,Default,,0000,0000,0000,,是 你从来不脱离战斗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Right. You're never out of the fight.
+Dialogue: 0,0:43:59.60,0:44:01.10,Default,,0000,0000,0000,,-一直支持你 兄弟  -是 好\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- Always here for you, brother. - Yeah, okay.
+Dialogue: 0,0:44:01.14,0:44:03.10,Default,,0000,0000,0000,,-好吗  -我知道\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- Okay? - I know.
+Dialogue: 0,0:44:03.14,0:44:04.31,Default,,0000,0000,0000,,你能行的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You got this.
+Dialogue: 0,0:44:09.32,0:44:10.73,Default,,0000,0000,0000,,好样的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Way to go.
+Dialogue: 0,0:44:10.78,0:44:13.40,Default,,0000,0000,0000,,那\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}All right, well, that's, uh...
+Dialogue: 0,0:44:13.45,0:44:15.82,Default,,0000,0000,0000,,那绝对要让不少松鼠便秘了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}that's definitely gonna constipate a few squirrels.
+Dialogue: 0,0:44:15.86,0:44:18.49,Default,,0000,0000,0000,,我们在哥伦比亚的事情算是扯平了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Guess we're even for Colombia.
+Dialogue: 0,0:44:18.53,0:44:20.49,Default,,0000,0000,0000,,一辈子都是战友\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Battle-boos for life, brother.
+Dialogue: 0,0:44:23.75,0:44:24.91,Default,,0000,0000,0000,,我爱你们\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I love you guys.
+Dialogue: 0,0:44:37.14,0:44:38.80,Default,,0000,0000,0000,,我想我们帮到他了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I think we helped him.
+Dialogue: 0,0:44:39.85,0:44:41.22,Default,,0000,0000,0000,,会好起来的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}It's gonna be okay.
+Dialogue: 0,0:44:41.26,0:44:43.22,Default,,0000,0000,0000,,是\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Yeah.
+Dialogue: 0,0:44:43.27,0:44:45.06,Default,,0000,0000,0000,,-但愿如此  -是啊\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- I hope so, man. - Yeah.
+

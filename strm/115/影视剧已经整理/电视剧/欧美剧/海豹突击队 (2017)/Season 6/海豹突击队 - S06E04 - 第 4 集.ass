@@ -1,0 +1,883 @@
+[Script Info]
+Title:擦枪字幕组
+Original Script:擦枪字幕组
+Synch Point:0
+ScriptType:v4.00+
+Collisions:Normal
+PlayResX:640
+PlayResY:360
+Timer:100.0000
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,黑体,20,&H00FFFFFF,&HF0000000,&H00000000,&HF0000000,-1,0,0,0,100,100,0,0.00,1,1,0,2,30,30,10,134
+
+[Events]
+Format: Layer, Start, End, Style, Actor, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:04.00,0:00:08.00,*Default,NTP,0000,0000,0000,,{\fn华文新魏\pos(290,30)\fad(500,500)\c&H0091EC&\fs23\b1}本集字幕{\c&HFFFFFF&\fs23}由擦枪字幕组原创译制
+Dialogue: 0,0:00:08.00,0:00:11.00,*Default,NTP,0000,0000,0000,,{\fn华文新魏\pos(300,30)\fad(500,500)\c&H0091EC&\fs23\b1}翻译：{\c&HFFFFFF&\fs23}甘八 
+Dialogue: 0,0:00:11.00,0:00:14.00,*Default,NTP,0000,0000,0000,,{\fn华文新魏\pos(300,30)\fad(500,500)\c&H0091EC&\fs23\b1}翻译：{\c&HFFFFFF&\fs23}pretender 
+Dialogue: 0,0:00:14.00,0:00:17.00,*Default,NTP,0000,0000,0000,,{\fn华文新魏\pos(300,30)\fad(500,500)\c&H0091EC&\fs23\b1}翻译：{\c&HFFFFFF&\fs23}柠檬
+Dialogue: 0,0:00:17.00,0:00:20.00,*Default,NTP,0000,0000,0000,,{\fn华文新魏\pos(300,30)\fad(500,500)\c&H0091EC&\fs23\b1}校对：{\c&HFFFFFF&\fs23}甘八
+Dialogue: 0,0:00:04.67,0:00:06.67,*Default,NTP,0000,0000,0000,,-海豹突击队前情提要 -是我们\N{\fn微软雅黑\fs14}<i> -Previously on</i> SEAL Team... -We're the ones who recovered
+Dialogue: 0,0:00:06.70,0:00:08.18,*Default,NTP,0000,0000,0000,,取回的有关科兰普敦号袭击案的线索 应该\N{\fn微软雅黑\fs14}the intel from the<i> Crampton</i> bombing. Bravo should
+Dialogue: 0,0:00:08.21,0:00:09.28,*Default,NTP,0000,0000,0000,,是B队拿到情报包裹 你知道的\N{\fn微软雅黑\fs14}have the target package. You know that.
+Dialogue: 0,0:00:09.31,0:00:10.74,*Default,NTP,0000,0000,0000,,你们会被部署到科巴尼\N{\fn微软雅黑\fs14}You'll be deploying to the city
+Dialogue: 0,0:00:10.77,0:00:12.58,*Default,NTP,0000,0000,0000,,目标是确认需要为\N{\fn微软雅黑\fs14}of Kobani, with the objective of identifying the group
+Dialogue: 0,0:00:12.61,0:00:15.12,*Default,NTP,0000,0000,0000,,袭击科兰普敦号军舰遇袭负责的组织\N{\fn微软雅黑\fs14}responsible for the attack on the USS<i> Crampton.</i>
+Dialogue: 0,0:00:15.15,0:00:16.51,*Default,NTP,0000,0000,0000,,二级军士长哈姆扎将成为\N{\fn微软雅黑\fs14}Senior Chief Hamza will be a new,
+Dialogue: 0,0:00:16.55,0:00:18.55,*Default,NTP,0000,0000,0000,,B队全新的常驻成员\N{\fn微软雅黑\fs14}<i> permanent addition</i> <i> to Bravo Team.</i>
+Dialogue: 0,0:00:18.58,0:00:20.68,*Default,NTP,0000,0000,0000,,要是你的创伤后遗症发作怎么办\N{\fn微软雅黑\fs14}<i> JASON: What if your PTS flares</i> <i> up in front of Omar? Then what?</i>
+Dialogue: 0,0:00:20.72,0:00:23.22,*Default,NTP,0000,0000,0000,,现在我在领队的同时\N{\fn微软雅黑\fs14}Now I got to lead Bravo into hell while constantly
+Dialogue: 0,0:00:23.26,0:00:24.49,*Default,NTP,0000,0000,0000,,还得当心身后\N{\fn微软雅黑\fs14}looking over my shoulder?
+Dialogue: 0,0:00:24.52,0:00:26.29,*Default,NTP,0000,0000,0000,,记住我告诉你的 设立个小目标\N{\fn微软雅黑\fs14}Remember what I keep telling you. Small goals.
+Dialogue: 0,0:00:26.33,0:00:27.79,*Default,NTP,0000,0000,0000,,我不想要三个月之后执教\N{\fn微软雅黑\fs14}I don't want to teach Green Team in three months.
+Dialogue: 0,0:00:27.82,0:00:29.40,*Default,NTP,0000,0000,0000,,我想要现在就做\N{\fn微软雅黑\fs14}I want to do it now.
+Dialogue: 0,0:00:29.43,0:00:30.73,*Default,NTP,0000,0000,0000,,和购买武器袭击科兰普敦号\N{\fn微软雅黑\fs14}<i> RAY: The IP address</i> <i> linked to the group</i>
+Dialogue: 0,0:00:30.76,0:00:31.73,*Default,NTP,0000,0000,0000,,有关的IP地址\N{\fn微软雅黑\fs14}that bought the weapons used against the<i> Crampton</i>
+Dialogue: 0,0:00:31.76,0:00:33.10,*Default,NTP,0000,0000,0000,,下线了\N{\fn微软雅黑\fs14}has gone dark.
+Dialogue: 0,0:00:33.14,0:00:34.40,*Default,NTP,0000,0000,0000,,附近的女子自卫军小队\N{\fn微软雅黑\fs14}OMAR: Unit of YPJ just down the road--
+Dialogue: 0,0:00:34.44,0:00:35.60,*Default,NTP,0000,0000,0000,,可能能够告诉我们附近的团伙\N{\fn微软雅黑\fs14}they could tell us who's who in the zoo.
+Dialogue: 0,0:00:35.63,0:00:37.44,*Default,NTP,0000,0000,0000,,-诺丽指挥官 -你们是美国人\N{\fn微软雅黑\fs14}-Commander Nouri. -NOURI: You're American.
+Dialogue: 0,0:00:37.47,0:00:39.24,*Default,NTP,0000,0000,0000,,装得像是盟友 然后半夜跑路\N{\fn微软雅黑\fs14}Acting like allies, then leaving in the middle of the night.
+Dialogue: 0,0:00:39.28,0:00:41.44,*Default,NTP,0000,0000,0000,,你论点的可靠性就取决于这个问题的回答\N{\fn微软雅黑\fs14}Your argument's validity hinges on the answer to that question.
+Dialogue: 0,0:00:41.48,0:00:43.51,*Default,NTP,0000,0000,0000,,我不需要向你为我辩护 少校\N{\fn微软雅黑\fs14}I'm not here to justify myself to you, Major.
+Dialogue: 0,0:00:43.54,0:00:45.11,*Default,NTP,0000,0000,0000,,没想到美国队长\N{\fn微软雅黑\fs14}<i> OMAR: Surprised to see</i> <i> that Captain America</i>
+Dialogue: 0,0:00:45.15,0:00:46.45,*Default,NTP,0000,0000,0000,,这么依靠其他复仇者\N{\fn微软雅黑\fs14}leans on the rest of the Avengers.
+Dialogue: 0,0:00:46.48,0:00:48.15,*Default,NTP,0000,0000,0000,,他们知道这是谁的队伍\N{\fn微软雅黑\fs14}They know whose team it is.
+Dialogue: 0,0:00:48.19,0:00:50.38,*Default,NTP,0000,0000,0000,,那些我们今天关起来的敌人只是沧海一粟\N{\fn微软雅黑\fs14}Those enemy we locked up today were a drop in the ocean.
+Dialogue: 0,0:00:51.39,0:00:52.72,*Default,NTP,0000,0000,0000,,现在看起来他们也在向你们开枪\N{\fn微软雅黑\fs14}Now, it seems, they also take shots at you.
+Dialogue: 0,0:00:52.75,0:00:56.29,*Default,NTP,0000,0000,0000,,奥马尔给B队惹了个大靶子\N{\fn微软雅黑\fs14}Omar just put a big fucking target on Bravo.
+Dialogue: 0,0:01:00.63,0:01:03.26,*Default,NTP,0000,0000,0000,,新的一天 新的死胡同\N{\fn微软雅黑\fs14}Another day, another dry hole.
+Dialogue: 0,0:01:03.29,0:01:05.77,*Default,NTP,0000,0000,0000,,两周以来追踪IP地址却没有成果\N{\fn微软雅黑\fs14}Two weeks chasing IP pings with nothing to show for it.
+Dialogue: 0,0:01:05.80,0:01:07.00,*Default,NTP,0000,0000,0000,,就只有屁股疼\N{\fn微软雅黑\fs14}Except saddle sores.
+Dialogue: 0,0:01:07.03,0:01:09.80,*Default,NTP,0000,0000,0000,,不确定我的屁股能不能承受得了再追下去\N{\fn微软雅黑\fs14}Not sure my ass can take another dusty trail.
+Dialogue: 0,0:01:09.84,0:01:11.94,*Default,NTP,0000,0000,0000,,你那个坐个地形车的屁股肯定能行\N{\fn微软雅黑\fs14}Oh, sure that quad-pocket keister of yours can.
+Dialogue: 0,0:01:11.97,0:01:13.54,*Default,NTP,0000,0000,0000,,我知道德州什么都大\N{\fn微软雅黑\fs14}I know everything's bigger in Texas,
+Dialogue: 0,0:01:13.58,0:01:15.61,*Default,NTP,0000,0000,0000,,但是 见鬼 你的屁股是真大 桑尼\N{\fn微软雅黑\fs14}but, damn, you got a big bank, Sonny.
+Dialogue: 0,0:01:15.65,0:01:17.88,*Default,NTP,0000,0000,0000,,你给我冷静一点 奥马尔·沙里克\N{\fn微软雅黑\fs14}You need to hose yourself off there, Omar Sha-reek?
+Dialogue: 0,0:01:17.91,0:01:20.85,*Default,NTP,0000,0000,0000,,听着不管是谁袭击了科兰普敦号军舰\N{\fn微软雅黑\fs14}Look, whoever attacked the USS<i> Crampton</i> controls the IP.
+Dialogue: 0,0:01:20.88,0:01:24.62,*Default,NTP,0000,0000,0000,,我们找到了IP地址 就找到了目标\N{\fn微软雅黑\fs14}We find the IP source, we find the target.
+Dialogue: 0,0:01:24.65,0:01:27.08,*Default,NTP,0000,0000,0000,,把它加到地理标签上\N{\fn微软雅黑\fs14}Let's add it to the geotags.
+Dialogue: 0,0:01:28.15,0:01:30.86,*Default,NTP,0000,0000,0000,,疯狂围墙变得越发疯狂了\N{\fn微软雅黑\fs14}JASON: Wall of crazy just got crazier, huh?
+Dialogue: 0,0:01:30.89,0:01:33.63,*Default,NTP,0000,0000,0000,,杰斯 那是第19个由\N{\fn微软雅黑\fs14}Jace, that is the 19th distinct ping location
+Dialogue: 0,0:01:33.66,0:01:35.89,*Default,NTP,0000,0000,0000,,库尔德女子自卫军帮我们\N{\fn微软雅黑\fs14}detected by those KingFish devices
+Dialogue: 0,0:01:35.93,0:01:37.86,*Default,NTP,0000,0000,0000,,在地区四处安放的石首鱼设备检测到的信号\N{\fn微软雅黑\fs14}that the YPJ helped us install across the region.
+Dialogue: 0,0:01:37.90,0:01:39.77,*Default,NTP,0000,0000,0000,,是“四处”\N{\fn微软雅黑\fs14}OMAR: Yeah, "across the region" is right.
+Dialogue: 0,0:01:39.80,0:01:40.83,*Default,NTP,0000,0000,0000,,按照信号散布的方位\N{\fn微软雅黑\fs14}Way those are scattered,
+Dialogue: 0,0:01:40.87,0:01:42.07,*Default,NTP,0000,0000,0000,,没办法确定\N{\fn微软雅黑\fs14}impossible to point to just one
+Dialogue: 0,0:01:42.10,0:01:43.67,*Default,NTP,0000,0000,0000,,到底是哪一个极端组织\N{\fn微软雅黑\fs14}of the extremist terror groups here.
+Dialogue: 0,0:01:43.71,0:01:45.04,*Default,NTP,0000,0000,0000,,不 要是我们没有每次在信号出现之后\N{\fn微软雅黑\fs14}SONNY: No, it might help if we didn't
+Dialogue: 0,0:01:45.07,0:01:46.74,*Default,NTP,0000,0000,0000,,就丢掉就好了\N{\fn微软雅黑\fs14}lose the signal so fast every time it pings.
+Dialogue: 0,0:01:46.78,0:01:48.04,*Default,NTP,0000,0000,0000,,等我们出现的时候\N{\fn微软雅黑\fs14}By the time we show up,
+Dialogue: 0,0:01:48.07,0:01:49.91,*Default,NTP,0000,0000,0000,,土拨鼠就已经回洞里去了\N{\fn微软雅黑\fs14}the gopher's gone back in its hole already.
+Dialogue: 0,0:01:49.94,0:01:51.94,*Default,NTP,0000,0000,0000,,指挥部在催我们赶紧取得进展了\N{\fn微软雅黑\fs14}Well, Command's up our ass for progress,
+Dialogue: 0,0:01:51.98,0:01:53.78,*Default,NTP,0000,0000,0000,,所以我们最好尽快拿出点什么\N{\fn微软雅黑\fs14}so we got to come up with something soon.
+Dialogue: 0,0:01:53.82,0:01:55.31,*Default,NTP,0000,0000,0000,,所以我们继续进行敏感地点搜查\N{\fn微软雅黑\fs14}So we keep processing the SSE.
+Dialogue: 0,0:01:55.34,0:01:58.25,*Default,NTP,0000,0000,0000,,进行搜查只能进一步扩大嫌犯名单\N{\fn微软雅黑\fs14}Though all we've managed do is expand our list of suspects
+Dialogue: 0,0:01:58.28,0:01:59.28,*Default,NTP,0000,0000,0000,,而不是缩小范围\N{\fn微软雅黑\fs14}rather than narrow it.
+Dialogue: 0,0:01:59.32,0:02:00.85,*Default,NTP,0000,0000,0000,,而自每次我们和女子自卫军行动\N{\fn微软雅黑\fs14}And make a big-ass footprint
+Dialogue: 0,0:02:00.89,0:02:02.32,*Default,NTP,0000,0000,0000,,都会引人耳目\N{\fn微软雅黑\fs14}cause every time we go out with the YPJ,
+Dialogue: 0,0:02:02.35,0:02:03.99,*Default,NTP,0000,0000,0000,,我们有被伏击的可能\N{\fn微软雅黑\fs14}we risk getting ambushed.
+Dialogue: 0,0:02:04.02,0:02:06.02,*Default,NTP,0000,0000,0000,,女子自卫军值得冒这个险\N{\fn微软雅黑\fs14}RAY: Well, the YPJ is worth the risk.
+Dialogue: 0,0:02:06.06,0:02:07.66,*Default,NTP,0000,0000,0000,,我是说 他们在战区内\N{\fn微软雅黑\fs14}I mean, their knowledge of the terrain
+Dialogue: 0,0:02:07.70,0:02:09.16,*Default,NTP,0000,0000,0000,,对地形的了解是无价之宝\N{\fn微软雅黑\fs14}outside the wire is invaluable.
+Dialogue: 0,0:02:09.19,0:02:10.96,*Default,NTP,0000,0000,0000,,是 那么多扑空的地点让她们觉得\N{\fn微软雅黑\fs14}Yeah, all the dry holes have them thinking
+Dialogue: 0,0:02:11.00,0:02:12.67,*Default,NTP,0000,0000,0000,,最好把时间放在别的事情上\N{\fn微软雅黑\fs14}their time may be better spent elsewhere.
+Dialogue: 0,0:02:12.70,0:02:14.87,*Default,NTP,0000,0000,0000,,让女子自卫军开心和任务无关\N{\fn微软雅黑\fs14}Making YPJ happy is not mission-critical.
+Dialogue: 0,0:02:14.90,0:02:17.20,*Default,NTP,0000,0000,0000,,我们来这是找到并瓦解\N{\fn微软雅黑\fs14}We came here to find and dismantle the group
+Dialogue: 0,0:02:17.23,0:02:20.14,*Default,NTP,0000,0000,0000,,杀害了20名美国水手的组织 好吗\N{\fn微软雅黑\fs14}that took out 20 American sailors, all right?
+Dialogue: 0,0:02:21.68,0:02:22.91,*Default,NTP,0000,0000,0000,,所以\N{\fn微软雅黑\fs14}So...
+Dialogue: 0,0:02:22.94,0:02:24.98,*Default,NTP,0000,0000,0000,,我们要去每个兔子洞里探个底\N{\fn微软雅黑\fs14}we're gonna go down every rabbit hole
+Dialogue: 0,0:02:25.01,0:02:28.62,*Default,NTP,0000,0000,0000,,知道我们完成任务\N{\fn微软雅黑\fs14}until we get the job done, got it?
+Dialogue: 0,0:02:46.00,0:02:48.30,*Default,NTP,0000,0000,0000,,上头的人絮叨你了\N{\fn微软雅黑\fs14}The cake-eaters getting squirrelly on you?
+Dialogue: 0,0:02:48.33,0:02:50.36,*Default,NTP,0000,0000,0000,,是 美国军队出现在叙利亚\N{\fn微软雅黑\fs14}Yeah, American boots in Syria
+Dialogue: 0,0:02:50.40,0:02:52.23,*Default,NTP,0000,0000,0000,,-让所有人都很紧张 -是\N{\fn微软雅黑\fs14}-puts everybody on edge. -SONNY: Yeah.
+Dialogue: 0,0:02:52.27,0:02:56.98,*Default,NTP,0000,0000,0000,,在阿富汗也是一样\N{\fn微软雅黑\fs14}Just goes for the same for American boots in Afghanistan.
+Dialogue: 0,0:02:57.01,0:02:58.65,*Default,NTP,0000,0000,0000,,曼蒂怎么样了\N{\fn微软雅黑\fs14}How's Mandy?
+Dialogue: 0,0:02:58.68,0:03:01.38,*Default,NTP,0000,0000,0000,,显然是找不到无线网\N{\fn微软雅黑\fs14}JASON: Finding it hard to get Wi-Fi, apparently.
+Dialogue: 0,0:03:01.41,0:03:02.85,*Default,NTP,0000,0000,0000,,我猜\N{\fn微软雅黑\fs14}SONNY: I guess
+Dialogue: 0,0:03:02.88,0:03:04.79,*Default,NTP,0000,0000,0000,,高速网络和塔利班\N{\fn微软雅黑\fs14}high-speed Internet and Talimonsters--
+Dialogue: 0,0:03:04.82,0:03:06.66,*Default,NTP,0000,0000,0000,,八字不合\N{\fn微软雅黑\fs14}they, they don't really mix well.
+Dialogue: 0,0:03:08.02,0:03:10.38,*Default,NTP,0000,0000,0000,,我很遗憾你要经历这些\N{\fn微软雅黑\fs14}I'm sorry it's been tough on you.
+Dialogue: 0,0:03:10.42,0:03:12.96,*Default,NTP,0000,0000,0000,,不 她在帮助他人\N{\fn微软雅黑\fs14}No, she's helping people.
+Dialogue: 0,0:03:12.99,0:03:15.42,*Default,NTP,0000,0000,0000,,没有什么比这是失联更好的借口了 不是吗\N{\fn微软雅黑\fs14}No better excuse for being off-the-grid, right?
+Dialogue: 0,0:03:15.46,0:03:17.77,*Default,NTP,0000,0000,0000,,说到失联\N{\fn微软雅黑\fs14}Speaking of being off-the-grid, uh...
+Dialogue: 0,0:03:19.33,0:03:22.00,*Default,NTP,0000,0000,0000,,到这边来打乱了你的干细胞疗程了吗\N{\fn微软雅黑\fs14}...is over here, uh, messing with your stem cell schedule?
+Dialogue: 0,0:03:23.81,0:03:25.87,*Default,NTP,0000,0000,0000,,抱歉 你是\N{\fn微软雅黑\fs14}I'm sorry, are you, uh...
+Dialogue: 0,0:03:25.91,0:03:27.14,*Default,NTP,0000,0000,0000,,把我当成莉安了吗\N{\fn微软雅黑\fs14}are you mistaking me for Leanne?
+Dialogue: 0,0:03:27.17,0:03:28.84,*Default,NTP,0000,0000,0000,,你怎么这么操心\N{\fn微软雅黑\fs14}What's with the helicopter parenting?
+Dialogue: 0,0:03:28.88,0:03:31.88,*Default,NTP,0000,0000,0000,,有我盯着你呢 哥们\N{\fn微软雅黑\fs14}-I got your six, man.
+Dialogue: 0,0:03:32.95,0:03:34.85,*Default,NTP,0000,0000,0000,,我知道\N{\fn微软雅黑\fs14}I realize that, uh...
+Dialogue: 0,0:03:34.88,0:03:36.21,*Default,NTP,0000,0000,0000,,克雷更擅长\N{\fn微软雅黑\fs14}Inspector Clay-seau
+Dialogue: 0,0:03:36.25,0:03:39.82,*Default,NTP,0000,0000,0000,,刺探你的私事\N{\fn微软雅黑\fs14}was better at prying into your shit.
+Dialogue: 0,0:03:42.32,0:03:43.96,*Default,NTP,0000,0000,0000,,我\N{\fn微软雅黑\fs14}I, uh...
+Dialogue: 0,0:03:43.99,0:03:45.93,*Default,NTP,0000,0000,0000,,对 我已经错过了一次聊城\N{\fn微软雅黑\fs14}Yeah, I missed one treatment already.
+Dialogue: 0,0:03:45.96,0:03:50.46,*Default,NTP,0000,0000,0000,,所以 这样下去 我可能还会错过更多聊城\N{\fn微软雅黑\fs14}So, at... at this rate, I'm probably gonna miss more.
+Dialogue: 0,0:03:50.49,0:03:53.70,*Default,NTP,0000,0000,0000,,但是 你知道 我没问题\N{\fn微软雅黑\fs14}But, you know, look, I'm good.
+Dialogue: 0,0:03:53.74,0:03:56.71,*Default,NTP,0000,0000,0000,,我的症状得到控制\N{\fn微软雅黑\fs14}My symptoms are under control,
+Dialogue: 0,0:03:56.74,0:03:58.87,*Default,NTP,0000,0000,0000,,我一直有做大脑练习\N{\fn微软雅黑\fs14}and I've been doing my brain exercises.
+Dialogue: 0,0:03:58.91,0:04:00.81,*Default,NTP,0000,0000,0000,,大脑练习 听起来真高级\N{\fn微软雅黑\fs14}Brain exercises? That sounds fancy.
+Dialogue: 0,0:04:00.84,0:04:02.30,*Default,NTP,0000,0000,0000,,做我能记起来的那些\N{\fn微软雅黑\fs14}From what I remember.
+Dialogue: 0,0:04:04.28,0:04:05.85,*Default,NTP,0000,0000,0000,,有克雷的消息了吗\N{\fn微软雅黑\fs14}You hear from Clay?
+Dialogue: 0,0:04:05.88,0:04:07.31,*Default,NTP,0000,0000,0000,,有 有 我昨天和他通过电话\N{\fn微软雅黑\fs14}Yeah, yeah, I talked to him yesterday.
+Dialogue: 0,0:04:07.34,0:04:09.85,*Default,NTP,0000,0000,0000,,和预想的一样 在绿队教得很好\N{\fn微软雅黑\fs14}He's-he's crushing it over at Green Team, as expected,
+Dialogue: 0,0:04:09.89,0:04:11.31,*Default,NTP,0000,0000,0000,,你知道 他越早训练出\N{\fn微软雅黑\fs14}and, you know, the sooner he trains up
+Dialogue: 0,0:04:11.35,0:04:13.92,*Default,NTP,0000,0000,0000,,和他一样的作战人员越好\N{\fn微软雅黑\fs14}one of them tadpoles to operate like him, the better.
+Dialogue: 0,0:04:13.96,0:04:15.12,*Default,NTP,0000,0000,0000,,不好意思打断你们的枕边话\N{\fn微软雅黑\fs14}Sorry to break up pillow talk,
+Dialogue: 0,0:04:15.15,0:04:16.96,*Default,NTP,0000,0000,0000,,但是IP地址刚刚上线了\N{\fn微软雅黑\fs14}but the IP just came back online.
+Dialogue: 0,0:04:19.49,0:04:21.42,*Default,NTP,0000,0000,0000,,该穿装备了 伙计们\N{\fn微软雅黑\fs14}Time to jock up, boys.
+Dialogue: 0,0:04:21.46,0:04:24.06,*Default,NTP,0000,0000,0000,,我们走 走 快走\N{\fn微软雅黑\fs14}Let's move. Go. Come on.
+Dialogue: 0,0:05:01.27,0:05:02.84,*Default,NTP,0000,0000,0000,,你没事 对吧\N{\fn微软雅黑\fs14}You're good, right?
+Dialogue: 0,0:05:02.87,0:05:04.17,*Default,NTP,0000,0000,0000,,等等 你没事\N{\fn微软雅黑\fs14}Hold on. You're good.
+Dialogue: 0,0:05:04.20,0:05:06.10,*Default,NTP,0000,0000,0000,,这就对了 再等一会儿 小家伙 好吗\N{\fn微软雅黑\fs14}Here you go. Just one more mike, little buddy, okay?
+Dialogue: 0,0:05:06.14,0:05:07.88,*Default,NTP,0000,0000,0000,,他在这 这是鸭鸭 好吗\N{\fn微软雅黑\fs14}Here he is. Here's Ducky, right?
+Dialogue: 0,0:05:07.91,0:05:09.84,*Default,NTP,0000,0000,0000,,天呐 别告诉我过去两周\N{\fn微软雅黑\fs14}Oh, God, please tell me that's exactly how you've been talking
+Dialogue: 0,0:05:09.88,0:05:11.51,*Default,NTP,0000,0000,0000,,你就是这么和绿队的人说话的\N{\fn微软雅黑\fs14}to the Green Teamers for the past two weeks.
+Dialogue: 0,0:05:11.54,0:05:13.18,*Default,NTP,0000,0000,0000,,他们想得美\N{\fn微软雅黑\fs14}They wish.
+Dialogue: 0,0:05:13.21,0:05:15.15,*Default,NTP,0000,0000,0000,,他们的毛病可比我们的孩子多多了\N{\fn微软雅黑\fs14}They got a lot more flaws than our little man.
+Dialogue: 0,0:05:15.18,0:05:16.41,*Default,NTP,0000,0000,0000,,说到这\N{\fn微软雅黑\fs14}-Speaking of,
+Dialogue: 0,0:05:16.45,0:05:17.54,*Default,NTP,0000,0000,0000,,我得送他去日托\N{\fn微软雅黑\fs14}I need to get him off to day care.
+Dialogue: 0,0:05:17.58,0:05:20.12,*Default,NTP,0000,0000,0000,,好的\N{\fn微软雅黑\fs14}-Okay.
+Dialogue: 0,0:05:21.52,0:05:25.39,*Default,NTP,0000,0000,0000,,我父母想要带我们做游轮去阿拉斯加\N{\fn微软雅黑\fs14}My parents want to take us on a cruise to Alaska.
+Dialogue: 0,0:05:25.42,0:05:27.09,*Default,NTP,0000,0000,0000,,去度假\N{\fn微软雅黑\fs14}It's for-for vacation.
+Dialogue: 0,0:05:27.13,0:05:29.13,*Default,NTP,0000,0000,0000,,让水手去坐船可不是去度假\N{\fn微软雅黑\fs14}Putting a sailor on a boat is not a vacation.
+Dialogue: 0,0:05:29.16,0:05:31.39,*Default,NTP,0000,0000,0000,,但是这是他们35年结婚纪念的安排\N{\fn微软雅黑\fs14}But it's for their 35th anniversary.
+Dialogue: 0,0:05:31.43,0:05:33.03,*Default,NTP,0000,0000,0000,,为期三个月\N{\fn微软雅黑\fs14}It's in three months.
+Dialogue: 0,0:05:33.87,0:05:35.40,*Default,NTP,0000,0000,0000,,好吧\N{\fn微软雅黑\fs14}All right, well, just...
+Dialogue: 0,0:05:35.43,0:05:37.20,*Default,NTP,0000,0000,0000,,把我日期告诉我 我好请假\N{\fn微软雅黑\fs14}let me know what the dates are and I'll put in for time off.
+Dialogue: 0,0:05:37.24,0:05:39.04,*Default,NTP,0000,0000,0000,,好吗\N{\fn微软雅黑\fs14}-Yeah?
+Dialogue: 0,0:05:39.07,0:05:40.37,*Default,NTP,0000,0000,0000,,做计划不用担心你\N{\fn微软雅黑\fs14}It's nice making plans
+Dialogue: 0,0:05:40.40,0:05:42.84,*Default,NTP,0000,0000,0000,,出任务真不错\N{\fn微软雅黑\fs14}without worrying about you getting spun up.
+Dialogue: 0,0:05:42.88,0:05:45.04,*Default,NTP,0000,0000,0000,,我在做我想做的事情\N{\fn微软雅黑\fs14}And I'm doing exactly what I want.
+Dialogue: 0,0:05:45.08,0:05:45.98,*Default,NTP,0000,0000,0000,,\N{\fn微软雅黑\fs14}Hmm?
+Dialogue: 0,0:05:46.01,0:05:48.41,*Default,NTP,0000,0000,0000,,回归工作 把家庭放在第一位\N{\fn微软雅黑\fs14}Back to work, putting this family first.
+Dialogue: 0,0:05:48.45,0:05:50.31,*Default,NTP,0000,0000,0000,,把我的伤情放在脑后\N{\fn微软雅黑\fs14}My injury's in the rearview.
+Dialogue: 0,0:05:50.35,0:05:53.12,*Default,NTP,0000,0000,0000,,很好 很好\N{\fn微软雅黑\fs14}Good. Good.
+Dialogue: 0,0:05:53.15,0:05:56.55,*Default,NTP,0000,0000,0000,,好了 我们走\N{\fn微软雅黑\fs14}-All right, let's go.
+Dialogue: 0,0:06:03.49,0:06:05.03,*Default,NTP,0000,0000,0000,,塞方提斯准尉\N{\fn微软雅黑\fs14}Ensign Cervantes.
+Dialogue: 0,0:06:05.07,0:06:06.36,*Default,NTP,0000,0000,0000,,B队上次行动的敏感地点搜查的\N{\fn微软雅黑\fs14}Do we have the facial recognition results
+Dialogue: 0,0:06:06.40,0:06:08.30,*Default,NTP,0000,0000,0000,,面部识别有结果了吗\N{\fn微软雅黑\fs14}for the SSE collected on Bravo's last op?
+Dialogue: 0,0:06:08.33,0:06:10.10,*Default,NTP,0000,0000,0000,,有了女士 还没有匹配\N{\fn微软雅黑\fs14}Yes, ma'am. No positive IDs yet.
+Dialogue: 0,0:06:10.14,0:06:11.37,*Default,NTP,0000,0000,0000,,与此同时 他们\N{\fn微软雅黑\fs14}Meanwhile, they're sitting ducks
+Dialogue: 0,0:06:11.40,0:06:13.30,*Default,NTP,0000,0000,0000,,被敌人包围还没有支援\N{\fn微软雅黑\fs14}surrounded by enemies with no support.
+Dialogue: 0,0:06:13.34,0:06:14.91,*Default,NTP,0000,0000,0000,,一定有更好的办法来确认\N{\fn微软雅黑\fs14}There has to be a better way to determine
+Dialogue: 0,0:06:14.94,0:06:16.50,*Default,NTP,0000,0000,0000,,科兰普敦号袭击案的真凶\N{\fn微软雅黑\fs14}who hit the<i> Crampton.</i>
+Dialogue: 0,0:06:16.54,0:06:19.14,*Default,NTP,0000,0000,0000,,如果D队分享新情报 专门来告诉我\N{\fn微软雅黑\fs14}If Bravo shares any new intel, bring it to me front and center.
+Dialogue: 0,0:06:19.18,0:06:21.15,*Default,NTP,0000,0000,0000,,好的 长官 戴维斯上尉\N{\fn微软雅黑\fs14}Yes, ma'am. Lieutenant Davis?
+Dialogue: 0,0:06:21.18,0:06:22.95,*Default,NTP,0000,0000,0000,,C队和E队在他们的行动地点有更好的成果\N{\fn微软雅黑\fs14}Charlie and Echo are having more success in their AOs.
+Dialogue: 0,0:06:22.99,0:06:24.31,*Default,NTP,0000,0000,0000,,你想要他们的报告吗\N{\fn微软雅黑\fs14}Would you like their reports?
+Dialogue: 0,0:06:25.48,0:06:27.15,*Default,NTP,0000,0000,0000,,好的\N{\fn微软雅黑\fs14}Right.
+Dialogue: 0,0:06:28.93,0:06:30.39,*Default,NTP,0000,0000,0000,,多谢\N{\fn微软雅黑\fs14}Thanks.
+Dialogue: 0,0:06:51.28,0:06:53.88,*Default,NTP,0000,0000,0000,,信号还在线上 杰斯\N{\fn微软雅黑\fs14}Signal's still pinging, Jace.
+Dialogue: 0,0:06:53.92,0:06:55.21,*Default,NTP,0000,0000,0000,,已经一个小时了\N{\fn微软雅黑\fs14}Over an hour now.
+Dialogue: 0,0:06:55.25,0:06:57.12,*Default,NTP,0000,0000,0000,,我还以为不和布洛克和奥马尔坐一辆车\N{\fn微软雅黑\fs14}And I thought not being in Brock and Omar's truck
+Dialogue: 0,0:06:57.15,0:06:58.38,*Default,NTP,0000,0000,0000,,是我今天的大突破\N{\fn微软雅黑\fs14}was my big break for the day.
+Dialogue: 0,0:06:58.42,0:07:01.89,*Default,NTP,0000,0000,0000,,听着 我们还有十分钟的路程\N{\fn微软雅黑\fs14}Hey, look. We're ten mikes out, boys.
+Dialogue: 0,0:07:01.93,0:07:04.02,*Default,NTP,0000,0000,0000,,领队 这里是队尾\N{\fn微软雅黑\fs14}Lead, this is Trail.
+Dialogue: 0,0:07:04.06,0:07:05.36,*Default,NTP,0000,0000,0000,,对讲机上接收到讯息\N{\fn微软雅黑\fs14}We're picking up chatter on ICOM.
+Dialogue: 0,0:07:05.39,0:07:06.99,*Default,NTP,0000,0000,0000,,听起来前面发生了冲突\N{\fn微软雅黑\fs14}Sounds like there's a skirmish up ahead.
+Dialogue: 0,0:07:07.03,0:07:10.13,*Default,NTP,0000,0000,0000,,这可能解释为什么IP地址还在线上\N{\fn微软雅黑\fs14}That could explain why the IP's still live.
+Dialogue: 0,0:07:10.16,0:07:12.03,*Default,NTP,0000,0000,0000,,使用地址的团伙 目前有\N{\fn微软雅黑\fs14}Group controlling it-- they got bigger problems
+Dialogue: 0,0:07:12.07,0:07:13.23,*Default,NTP,0000,0000,0000,,-更大的麻烦 -没错\N{\fn微软雅黑\fs14}-at the moment, right? -JASON: That's right.
+Dialogue: 0,0:07:13.27,0:07:14.60,*Default,NTP,0000,0000,0000,,终于有机会确认\N{\fn微软雅黑\fs14}Finally a chance to identify the shitbirds
+Dialogue: 0,0:07:14.63,0:07:16.20,*Default,NTP,0000,0000,0000,,袭击科兰普敦号的混球了\N{\fn微软雅黑\fs14}who hit the<i> Crampton,</i> right?
+Dialogue: 0,0:07:16.24,0:07:17.97,*Default,NTP,0000,0000,0000,,对 只要我们冲进火场的时候袭击科兰普敦号的混球\N{\fn微软雅黑\fs14}Yeah, as long as we don't get our bits blown off
+Dialogue: 0,0:07:18.01,0:07:20.30,*Default,NTP,0000,0000,0000,,别被炸飞就行\N{\fn微软雅黑\fs14}going into the firefight.
+Dialogue: 0,0:07:20.34,0:07:22.21,*Default,NTP,0000,0000,0000,,你知道吗 战斗能在我们寻找使用IP地址的设备时\N{\fn微软雅黑\fs14}You know what? Battle can give us a cover
+Dialogue: 0,0:07:22.24,0:07:24.11,*Default,NTP,0000,0000,0000,,提供掩护\N{\fn微软雅黑\fs14}while we find the device linked to the IP.
+Dialogue: 0,0:07:24.15,0:07:26.44,*Default,NTP,0000,0000,0000,,利用团伙之间的混乱作为掩护\N{\fn微软雅黑\fs14}Use the chaos between the groups for cover.
+Dialogue: 0,0:07:26.48,0:07:28.08,*Default,NTP,0000,0000,0000,,我喜欢 很聪明\N{\fn微软雅黑\fs14}I like it, smart man.
+Dialogue: 0,0:07:28.12,0:07:31.05,*Default,NTP,0000,0000,0000,,所有人员注意我们临时改变计划\N{\fn微软雅黑\fs14}All stations be advised. We're calling an audible.
+Dialogue: 0,0:07:51.63,0:07:53.27,*Default,NTP,0000,0000,0000,,好的\N{\fn微软雅黑\fs14}All right,
+Dialogue: 0,0:07:53.31,0:07:56.34,*Default,NTP,0000,0000,0000,,布置警戒 特伦特 放无人机\N{\fn微软雅黑\fs14}gonna set security. Trent, set the drone.
+Dialogue: 0,0:08:16.76,0:08:18.53,*Default,NTP,0000,0000,0000,,IP还在定位\N{\fn微软雅黑\fs14}RAY: IP still pinging.
+Dialogue: 0,0:08:18.56,0:08:21.00,*Default,NTP,0000,0000,0000,,科兰普敦号的袭击者就在这\N{\fn微软雅黑\fs14}<i> Crampton</i> bombers are here.
+Dialogue: 0,0:08:22.17,0:08:23.27,*Default,NTP,0000,0000,0000,,-雷 -怎么了\N{\fn微软雅黑\fs14}-Ray. -Yep?
+Dialogue: 0,0:08:23.30,0:08:25.24,*Default,NTP,0000,0000,0000,,-你还好吗 -没问题\N{\fn微软雅黑\fs14}-You up? -RAY: All good.
+Dialogue: 0,0:08:25.27,0:08:26.47,*Default,NTP,0000,0000,0000,,-说说情况 -好\N{\fn微软雅黑\fs14}-Talk to me. -All right.
+Dialogue: 0,0:08:26.50,0:08:28.98,*Default,NTP,0000,0000,0000,,他们的交火很激烈\N{\fn微软雅黑\fs14}It's a hell of a gunfight they got going on.
+Dialogue: 0,0:08:29.01,0:08:30.44,*Default,NTP,0000,0000,0000,,在马蜂窝里\N{\fn微软雅黑\fs14}It's gonna be hard to find a needle
+Dialogue: 0,0:08:30.48,0:08:32.15,*Default,NTP,0000,0000,0000,,捞针可不容易 我告诉你\N{\fn微软雅黑\fs14}in a haystack full of hornets, I'll tell you that.
+Dialogue: 0,0:08:32.18,0:08:33.48,*Default,NTP,0000,0000,0000,,瞧瞧看\N{\fn微软雅黑\fs14}Take a look at that.
+Dialogue: 0,0:08:35.08,0:08:37.02,*Default,NTP,0000,0000,0000,,看起来有三条射击线\N{\fn微软雅黑\fs14}Looks like three different lines,
+Dialogue: 0,0:08:37.05,0:08:39.19,*Default,NTP,0000,0000,0000,,三组不同的人\N{\fn微软雅黑\fs14}three different groups of fighters.
+Dialogue: 0,0:08:39.22,0:08:40.48,*Default,NTP,0000,0000,0000,,你确定不是两伙人在三个不同的地点吗\N{\fn微软雅黑\fs14}Are you sure it's not two groups in three different positions?
+Dialogue: 0,0:08:40.52,0:08:43.06,*Default,NTP,0000,0000,0000,,除非其中一个团伙在朝白己人开枪\N{\fn微软雅黑\fs14}Only if it's one group firing on itself.
+Dialogue: 0,0:08:43.09,0:08:44.39,*Default,NTP,0000,0000,0000,,也许他们是对新成员不满意\N{\fn微软雅黑\fs14}Maybe they got an annoying new guy.
+Dialogue: 0,0:08:44.42,0:08:46.16,*Default,NTP,0000,0000,0000,,我们这么做\N{\fn微软雅黑\fs14}JASON: Here's what we're gonna do.
+Dialogue: 0,0:08:46.19,0:08:47.33,*Default,NTP,0000,0000,0000,,不加入战斗搜集情报\N{\fn微软雅黑\fs14}We'll stay outside the fight and we'll gather the intel.
+Dialogue: 0,0:08:47.36,0:08:48.72,*Default,NTP,0000,0000,0000,,我们从来没有这么度接近过\N{\fn微软雅黑\fs14}We've never been this close.
+Dialogue: 0,0:08:48.76,0:08:50.36,*Default,NTP,0000,0000,0000,,你确定你想要等在场边吗\N{\fn微软雅黑\fs14}You sure you want to stay on the sidelines?
+Dialogue: 0,0:08:50.40,0:08:52.07,*Default,NTP,0000,0000,0000,,我们没有足够的火力来追查信号\N{\fn微软雅黑\fs14}We don't have enough rifles to chase that signal.
+Dialogue: 0,0:08:52.10,0:08:53.76,*Default,NTP,0000,0000,0000,,其中一组人袭击了科兰普敦号\N{\fn微软雅黑\fs14}One of these three groups bombed the<i> Crampton.</i>
+Dialogue: 0,0:08:53.80,0:08:55.33,*Default,NTP,0000,0000,0000,,我们确认交火组织的身份\N{\fn微软雅黑\fs14}RAY: So we ID who's fighting,
+Dialogue: 0,0:08:55.37,0:08:57.30,*Default,NTP,0000,0000,0000,,然后带着缩短的名单回到基地\N{\fn微软雅黑\fs14}then RTB with a short list to focus on. Yeah.
+Dialogue: 0,0:08:57.34,0:08:59.07,*Default,NTP,0000,0000,0000,,这能让我们比起今天早晨\N{\fn微软雅黑\fs14}SONNY: That puts us miles ahead of where we were
+Dialogue: 0,0:08:59.11,0:09:00.44,*Default,NTP,0000,0000,0000,,-大有进展 -没错\N{\fn微软雅黑\fs14}-this morning. -JASON: That's right.
+Dialogue: 0,0:09:00.47,0:09:03.31,*Default,NTP,0000,0000,0000,,指挥官 知道这些是什么人吗\N{\fn微软雅黑\fs14}Commander, any idea on any of these groups?
+Dialogue: 0,0:09:03.34,0:09:06.05,*Default,NTP,0000,0000,0000,,亚兹达 把你听说的告诉他们\N{\fn微软雅黑\fs14}Yezda, tell them what you're hearing.
+Dialogue: 0,0:09:08.22,0:09:10.32,*Default,NTP,0000,0000,0000,,我只能听到伊斯兰国的通讯信息\N{\fn微软雅黑\fs14}I can only hear ISIS communications.
+Dialogue: 0,0:09:10.35,0:09:12.05,*Default,NTP,0000,0000,0000,,另外两组一定是在加密的频道\N{\fn微软雅黑\fs14}The other two groups must be on encrypted channels.
+Dialogue: 0,0:09:12.09,0:09:14.48,*Default,NTP,0000,0000,0000,,伊斯兰国一直是首要嫌犯 杰斯\N{\fn微软雅黑\fs14}ISIS has always been the prime suspect, Jace.
+Dialogue: 0,0:09:14.52,0:09:16.49,*Default,NTP,0000,0000,0000,,如果叫起来像是圣战分子\N{\fn微软雅黑\fs14}If it quacks like a jihadi duck...
+Dialogue: 0,0:09:20.36,0:09:22.39,*Default,NTP,0000,0000,0000,,两名伊斯兰国作战人员 45米开外\N{\fn微软雅黑\fs14}Two ISIS fighters, 50 yards out.
+Dialogue: 0,0:09:22.43,0:09:23.76,*Default,NTP,0000,0000,0000,,流弹 不是朝我们来的\N{\fn微软雅黑\fs14}Stray rounds. Not meant for us.
+Dialogue: 0,0:09:23.79,0:09:26.10,*Default,NTP,0000,0000,0000,,-雷 靠过来 -收到\N{\fn微软雅黑\fs14}-Ray, on me. -RAY: Got it.
+Dialogue: 0,0:09:30.54,0:09:32.63,*Default,NTP,0000,0000,0000,,杰斯 没人发现他们\N{\fn微软雅黑\fs14}Jace, no one's found 'em.
+Dialogue: 0,0:09:32.67,0:09:34.31,*Default,NTP,0000,0000,0000,,你没暴露\N{\fn微软雅黑\fs14}You're clear.
+Dialogue: 0,0:09:34.34,0:09:35.77,*Default,NTP,0000,0000,0000,,那就是现成的线人\N{\fn微软雅黑\fs14}That's HUMINT right there.
+Dialogue: 0,0:09:35.80,0:09:37.51,*Default,NTP,0000,0000,0000,,那些平民也许知道另外两组人是谁\N{\fn微软雅黑\fs14}Those civilians may know who the other two groups are.
+Dialogue: 0,0:09:37.54,0:09:38.48,*Default,NTP,0000,0000,0000,,好的 收到 听着\N{\fn微软雅黑\fs14}All right, copy. Listen.
+Dialogue: 0,0:09:38.51,0:09:40.11,*Default,NTP,0000,0000,0000,,你们留两个人 守在外围\N{\fn微软雅黑\fs14}Want you to leave two of the fighters outside.
+Dialogue: 0,0:09:40.15,0:09:41.41,*Default,NTP,0000,0000,0000,,剩下的人 跟我来\N{\fn微软雅黑\fs14}The rest of you, come with me.
+Dialogue: 0,0:09:41.45,0:09:42.74,*Default,NTP,0000,0000,0000,,布洛克 特伦特 起来\N{\fn微软雅黑\fs14}-Brock, Trent, get up.
+Dialogue: 0,0:09:42.78,0:09:43.78,*Default,NTP,0000,0000,0000,,布置警戒哨\N{\fn微软雅黑\fs14}Set an overwatch, right?
+Dialogue: 0,0:09:43.81,0:09:44.81,*Default,NTP,0000,0000,0000,,拿上无人机 保持运转\N{\fn微软雅黑\fs14}Take the drone, keep it up.
+Dialogue: 0,0:09:44.85,0:09:46.35,*Default,NTP,0000,0000,0000,,剩下的人 跟我来\N{\fn微软雅黑\fs14}The rest, you're on me.
+Dialogue: 0,0:09:46.39,0:09:48.62,*Default,NTP,0000,0000,0000,,我们要进行清查 和那家人谈谈\N{\fn微软雅黑\fs14}We're gonna clear in, talk to that family.
+Dialogue: 0,0:10:47.48,0:10:49.71,*Default,NTP,0000,0000,0000,,伙计 怎么回事\N{\fn微软雅黑\fs14}Hey, buddy. What's going on?
+Dialogue: 0,0:10:49.75,0:10:51.28,*Default,NTP,0000,0000,0000,,你拿的什么\N{\fn微软雅黑\fs14}What you got there?
+Dialogue: 0,0:10:51.32,0:10:52.85,*Default,NTP,0000,0000,0000,,这车跑得很快 是不是\N{\fn微软雅黑\fs14}Hey, this thing is fast, right?
+Dialogue: 0,0:11:00.43,0:11:02.23,*Default,NTP,0000,0000,0000,,你妈妈会没事的\N{\fn微软雅黑\fs14}Your mom's gonna be okay.
+Dialogue: 0,0:11:02.26,0:11:04.10,*Default,NTP,0000,0000,0000,,好吗\N{\fn微软雅黑\fs14}All right?
+Dialogue: 0,0:11:09.30,0:11:11.27,*Default,NTP,0000,0000,0000,,B4 这里是一号 建筑清查完毕\N{\fn微软雅黑\fs14}JASON: Bravo 4, this is 1. Building is secure.
+Dialogue: 0,0:11:11.31,0:11:12.67,*Default,NTP,0000,0000,0000,,收到 一号\N{\fn微软雅黑\fs14}<i> TRENT:</i> <i> Good copy, 1.</i>
+Dialogue: 0,0:11:12.70,0:11:14.34,*Default,NTP,0000,0000,0000,,-你问到了什么 -交火是从昨天开始的\N{\fn微软雅黑\fs14}-What do you got? -Fighting broke out yesterday.
+Dialogue: 0,0:11:14.38,0:11:15.64,*Default,NTP,0000,0000,0000,,许多居民撤离了\N{\fn微软雅黑\fs14}Most residents evacuated,
+Dialogue: 0,0:11:15.67,0:11:17.44,*Default,NTP,0000,0000,0000,,但是撤不走的就来了这里\N{\fn微软雅黑\fs14}but those who couldn't made their way here.
+Dialogue: 0,0:11:17.48,0:11:19.31,*Default,NTP,0000,0000,0000,,除了我们刚才击毙的两名伊斯兰国成员\N{\fn微软雅黑\fs14}With the exception of the ISIS fighters we smoked outside,
+Dialogue: 0,0:11:19.35,0:11:21.15,*Default,NTP,0000,0000,0000,,这里的人没有被发现\N{\fn微软雅黑\fs14}folks here have remained undetected.
+Dialogue: 0,0:11:21.18,0:11:22.48,*Default,NTP,0000,0000,0000,,这里有二十四名平民\N{\fn微软雅黑\fs14}24 civilians are here.
+Dialogue: 0,0:11:22.52,0:11:24.68,*Default,NTP,0000,0000,0000,,12名受了伤 九名有枪伤\N{\fn微软雅黑\fs14}12 injured. Nine with gunshot wounds.
+Dialogue: 0,0:11:24.72,0:11:26.42,*Default,NTP,0000,0000,0000,,我们确认了团伙身份了吗\N{\fn微软雅黑\fs14}We ID the groups?
+Dialogue: 0,0:11:26.45,0:11:29.22,*Default,NTP,0000,0000,0000,,伊斯兰国和沙姆人旅的民兵挑起了战争\N{\fn微软雅黑\fs14}ISIS and a militia that goes by al-Sham Brigade started it.
+Dialogue: 0,0:11:29.26,0:11:30.32,*Default,NTP,0000,0000,0000,,使得 第三个组织还是没有线索\N{\fn微软雅黑\fs14}Yeah, no dice IDing the third group.
+Dialogue: 0,0:11:30.36,0:11:31.89,*Default,NTP,0000,0000,0000,,当地人说他们今天出现\N{\fn微软雅黑\fs14}Locals say they showed up today.
+Dialogue: 0,0:11:31.92,0:11:34.29,*Default,NTP,0000,0000,0000,,已经比两周以来的进展要多多了\N{\fn微软雅黑\fs14}Already accomplished more today than two weeks of dry holes.
+Dialogue: 0,0:11:34.33,0:11:35.92,*Default,NTP,0000,0000,0000,,我的战友和我需要去\N{\fn微软雅黑\fs14}My comrades and I need to treat
+Dialogue: 0,0:11:35.96,0:11:37.17,*Default,NTP,0000,0000,0000,,救治那些伤势严重的平民\N{\fn微软雅黑\fs14}the civilians with critical injuries.
+Dialogue: 0,0:11:37.20,0:11:38.20,*Default,NTP,0000,0000,0000,,好 去吧\N{\fn微软雅黑\fs14}All right, go ahead.
+Dialogue: 0,0:11:38.23,0:11:41.27,*Default,NTP,0000,0000,0000,,奥马尔 帮她一把\N{\fn微软雅黑\fs14}Omar, help her out.
+Dialogue: 0,0:11:41.90,0:11:43.27,*Default,NTP,0000,0000,0000,,是 长官\N{\fn微软雅黑\fs14}Yes, sir.
+Dialogue: 0,0:11:43.31,0:11:45.37,*Default,NTP,0000,0000,0000,,-杰森 -怎么了\N{\fn微软雅黑\fs14}-Jason. -Yeah.
+Dialogue: 0,0:11:45.41,0:11:47.64,*Default,NTP,0000,0000,0000,,IP信号到处闪烁\N{\fn微软雅黑\fs14}This IP signal is bouncing all over.
+Dialogue: 0,0:11:47.67,0:11:50.84,*Default,NTP,0000,0000,0000,,伊斯兰国的枪焰 沙姆人\N{\fn微软雅黑\fs14}All right, we got flashes near ISIS, al-Sham,
+Dialogue: 0,0:11:50.87,0:11:52.77,*Default,NTP,0000,0000,0000,,还有神秘组织的有\N{\fn微软雅黑\fs14}and our mystery group.
+Dialogue: 0,0:11:52.81,0:11:54.74,*Default,NTP,0000,0000,0000,,那好 我们都知道\N{\fn微软雅黑\fs14}Okay, well, we do know that al-Sham and ISIS
+Dialogue: 0,0:11:54.78,0:11:56.45,*Default,NTP,0000,0000,0000,,信号上线的时候沙姆人和伊斯兰国在交战\N{\fn微软雅黑\fs14}were fighting when it went live.
+Dialogue: 0,0:11:56.48,0:11:58.88,*Default,NTP,0000,0000,0000,,虽然失去了头目 伊斯兰国还是能够作为地下组织进行\N{\fn微软雅黑\fs14}Despite losing the caliphate, ISIS can still coordinate
+Dialogue: 0,0:11:58.91,0:12:01.55,*Default,NTP,0000,0000,0000,,大规模袭击 就像\N{\fn微软雅黑\fs14}large-scale attacks, like the one on the<i> Crampton,</i>
+Dialogue: 0,0:12:01.59,0:12:03.22,*Default,NTP,0000,0000,0000,,-科兰普敦袭击案 -没错\N{\fn微软雅黑\fs14}-as a covert network. -Right.
+Dialogue: 0,0:12:03.26,0:12:04.42,*Default,NTP,0000,0000,0000,,尽管如此\N{\fn微软雅黑\fs14}That being said,
+Dialogue: 0,0:12:04.46,0:12:05.85,*Default,NTP,0000,0000,0000,,-我们拿到的信号情报 -嗯\N{\fn微软雅黑\fs14}-the SIGINT report we got? -Mm-hmm.
+Dialogue: 0,0:12:05.89,0:12:08.46,*Default,NTP,0000,0000,0000,,声称沙姆人野心勃勃\N{\fn微软雅黑\fs14}Said that al-Sham is ambitious.
+Dialogue: 0,0:12:08.50,0:12:10.23,*Default,NTP,0000,0000,0000,,-所以二者都是候选者 -嗯\N{\fn微软雅黑\fs14}-So both are contenders. -Mm-hmm.
+Dialogue: 0,0:12:10.27,0:12:11.76,*Default,NTP,0000,0000,0000,,而且还有一个组织\N{\fn微软雅黑\fs14}And there's still another one in the mix.
+Dialogue: 0,0:12:11.80,0:12:13.83,*Default,NTP,0000,0000,0000,,好的 我们不如就留在这里 确认他们的身份\N{\fn微软雅黑\fs14}Okay, why don't we just stay here until we ID 'em?
+Dialogue: 0,0:12:13.86,0:12:15.80,*Default,NTP,0000,0000,0000,,-你知道了吗 -额嗯\N{\fn微软雅黑\fs14}-You got it? -Mm-hmm.
+Dialogue: 0,0:12:15.83,0:12:18.21,*Default,NTP,0000,0000,0000,,-杰斯 -怎么了\N{\fn微软雅黑\fs14}-Jace. -Yeah.
+Dialogue: 0,0:12:22.28,0:12:24.31,*Default,NTP,0000,0000,0000,,你不应该把奥马尔支走 兄弟\N{\fn微软雅黑\fs14}You should not have sent Omar away, brother.
+Dialogue: 0,0:12:24.35,0:12:26.94,*Default,NTP,0000,0000,0000,,他不是随便的新人或者随行人员\N{\fn微软雅黑\fs14}-He is not some FNG or strap.
+Dialogue: 0,0:12:26.98,0:12:28.65,*Default,NTP,0000,0000,0000,,他是你的B2\N{\fn微软雅黑\fs14}He is your Bravo 2.
+Dialogue: 0,0:12:28.68,0:12:30.55,*Default,NTP,0000,0000,0000,,不 兄弟 你永远是我的B2 雷 好吗\N{\fn微软雅黑\fs14}No, man, you're always gonna be my Bravo 2, Ray, okay?
+Dialogue: 0,0:12:30.58,0:12:32.25,*Default,NTP,0000,0000,0000,,随便你怎么开玩笑\N{\fn微软雅黑\fs14}RAY: Now, joke all you want,
+Dialogue: 0,0:12:32.29,0:12:33.49,*Default,NTP,0000,0000,0000,,但是他很快会纳闷\N{\fn微软雅黑\fs14}but pretty soon he's gonna wonder
+Dialogue: 0,0:12:33.52,0:12:34.98,*Default,NTP,0000,0000,0000,,B1为什么戒心这么强\N{\fn微软雅黑\fs14}what Bravo 1 is so threatened by.
+Dialogue: 0,0:12:35.02,0:12:36.92,*Default,NTP,0000,0000,0000,,让他纳闷去\N{\fn微软雅黑\fs14}Let him wonder.
+Dialogue: 0,0:12:36.95,0:12:38.56,*Default,NTP,0000,0000,0000,,杰斯\N{\fn微软雅黑\fs14}Jace...
+Dialogue: 0,0:12:38.59,0:12:41.82,*Default,NTP,0000,0000,0000,,那小子很机灵\N{\fn微软雅黑\fs14}That kid is sharp, man. Okay?
+Dialogue: 0,0:12:41.86,0:12:44.27,*Default,NTP,0000,0000,0000,,要是他弄清楚你的问题怎么办\N{\fn微软雅黑\fs14}Now, what if he does figure out what's wrong with you?
+Dialogue: 0,0:12:45.33,0:12:46.50,*Default,NTP,0000,0000,0000,,把他作为朋友好\N{\fn微软雅黑\fs14}Better he a friend
+Dialogue: 0,0:12:46.53,0:12:48.60,*Default,NTP,0000,0000,0000,,还是让他心怀不满好\N{\fn微软雅黑\fs14}or a disgruntled employee?
+Dialogue: 0,0:13:05.35,0:13:06.65,*Default,NTP,0000,0000,0000,,好了\N{\fn微软雅黑\fs14}There.
+Dialogue: 0,0:13:07.62,0:13:09.26,*Default,NTP,0000,0000,0000,,谢谢你\N{\fn微软雅黑\fs14}Thank you.
+Dialogue: 0,0:13:16.40,0:13:18.43,*Default,NTP,0000,0000,0000,,大家情况怎么样\N{\fn微软雅黑\fs14}How's everybody holding up?
+Dialogue: 0,0:13:18.47,0:13:21.76,*Default,NTP,0000,0000,0000,,很遗憾 他们司空见惯了\N{\fn微软雅黑\fs14}Sadly, they are used to this.
+Dialogue: 0,0:13:21.80,0:13:24.44,*Default,NTP,0000,0000,0000,,但是他们担心要是冲突持续下去\N{\fn微软雅黑\fs14}But they worry how long they'll be safe here
+Dialogue: 0,0:13:24.47,0:13:25.87,*Default,NTP,0000,0000,0000,,他们在这里还能安全多久\N{\fn微软雅黑\fs14}while the fighting continues.
+Dialogue: 0,0:13:25.90,0:13:27.61,*Default,NTP,0000,0000,0000,,嗯\N{\fn微软雅黑\fs14}Hmm.
+Dialogue: 0,0:13:27.64,0:13:30.64,*Default,NTP,0000,0000,0000,,我们在保护他们\N{\fn微软雅黑\fs14}Well, we're protecting them.
+Dialogue: 0,0:13:31.91,0:13:33.58,*Default,NTP,0000,0000,0000,,我们走了之后呢\N{\fn微软雅黑\fs14}And when we leave?
+Dialogue: 0,0:13:35.75,0:13:38.98,*Default,NTP,0000,0000,0000,,这场战争让我们所有的医疗不禁捉襟见肘\N{\fn微软雅黑\fs14}This war has rationed all of our medical supplies.
+Dialogue: 0,0:13:39.01,0:13:41.75,*Default,NTP,0000,0000,0000,,像这样的应急处置措施\N{\fn微软雅黑\fs14}Simple emergency measures like this
+Dialogue: 0,0:13:41.79,0:13:45.79,*Default,NTP,0000,0000,0000,,或者抗生素不是稀缺\N{\fn微软雅黑\fs14}or antibiotics are sparse
+Dialogue: 0,0:13:45.82,0:13:47.53,*Default,NTP,0000,0000,0000,,就是根本没有\N{\fn微软雅黑\fs14}or nonexistent.
+Dialogue: 0,0:13:47.56,0:13:49.02,*Default,NTP,0000,0000,0000,,是啊\N{\fn微软雅黑\fs14}Yeah.
+Dialogue: 0,0:13:49.06,0:13:52.53,*Default,NTP,0000,0000,0000,,我是说即便有我们的先进科技\N{\fn微软雅黑\fs14}I mean, even with our, uh, our fancy-pants technology,
+Dialogue: 0,0:13:52.57,0:13:57.90,*Default,NTP,0000,0000,0000,,我们在治疗归国士兵方面也有难题\N{\fn微软雅黑\fs14}we got issues with treating our soldiers who make it home.
+Dialogue: 0,0:13:57.93,0:14:01.57,*Default,NTP,0000,0000,0000,,在这里 战争就是我们的家常便饭\N{\fn微软雅黑\fs14}Here, war is our home.
+Dialogue: 0,0:14:01.61,0:14:03.54,*Default,NTP,0000,0000,0000,,我们尚且没有那种奢望去\N{\fn微软雅黑\fs14}The aftermath is a thing my country has not had
+Dialogue: 0,0:14:03.58,0:14:06.45,*Default,NTP,0000,0000,0000,,经受战后的问题\N{\fn微软雅黑\fs14}the luxury and pain of yet.
+Dialogue: 0,0:14:13.52,0:14:15.72,*Default,NTP,0000,0000,0000,,这个 这边的止血带\N{\fn微软雅黑\fs14}this-this, um... this tourniquet here,
+Dialogue: 0,0:14:15.75,0:14:18.95,*Default,NTP,0000,0000,0000,,你得每过一个小时松开一点\N{\fn微软雅黑\fs14}you got to loosen it up every hour or so,
+Dialogue: 0,0:14:18.99,0:14:20.05,*Default,NTP,0000,0000,0000,,让血流通顺畅 不然的话\N{\fn微软雅黑\fs14}let the blood flow, otherwise
+Dialogue: 0,0:14:20.09,0:14:22.69,*Default,NTP,0000,0000,0000,,细菌就会滋生\N{\fn微软雅黑\fs14}bacteria is gonna build up and...
+Dialogue: 0,0:14:24.57,0:14:27.43,*Default,NTP,0000,0000,0000,,我们可不希望这些乡亲们丢条胳膊\N{\fn微软雅黑\fs14}We don't want these folks to lose a limb.
+Dialogue: 0,0:14:28.57,0:14:31.80,*Default,NTP,0000,0000,0000,,也许你更适合当护士 桑尼\N{\fn微软雅黑\fs14}Perhaps you're better suited as a nurse, Sonny.
+Dialogue: 0,0:14:31.84,0:14:33.44,*Default,NTP,0000,0000,0000,,把打仗交给我们女孩子\N{\fn微软雅黑\fs14}Leave the fighting to us girls.
+Dialogue: 0,0:14:35.68,0:14:37.58,*Default,NTP,0000,0000,0000,,在我的调教之下\N{\fn微软雅黑\fs14}You're gonna have your PhD
+Dialogue: 0,0:14:37.61,0:14:40.55,*Default,NTP,0000,0000,0000,,准保让你尽快拿到调侃人的博士学位 亚兹达\N{\fn微软雅黑\fs14}in smack talk by the time I'm done with you, Yezda.
+Dialogue: 0,0:14:42.01,0:14:44.32,*Default,NTP,0000,0000,0000,,其实\N{\fn微软雅黑\fs14}Truth is, uh...
+Dialogue: 0,0:14:46.52,0:14:49.46,*Default,NTP,0000,0000,0000,,我兄弟丢掉一条腿的时候\N{\fn微软雅黑\fs14}...when my brother lost his leg, uh...
+Dialogue: 0,0:14:50.39,0:14:52.09,*Default,NTP,0000,0000,0000,,我不禁自问\N{\fn微软雅黑\fs14}...I just can't help but think,
+Dialogue: 0,0:14:52.12,0:14:54.46,*Default,NTP,0000,0000,0000,,如果\N{\fn微软雅黑\fs14}you know, if there was a...
+Dialogue: 0,0:14:57.73,0:15:01.37,*Default,NTP,0000,0000,0000,,当时采用不同的体系\N{\fn微软雅黑\fs14}...if there was a different system in place...
+Dialogue: 0,0:15:02.60,0:15:04.93,*Default,NTP,0000,0000,0000,,他可能还可以作战\N{\fn微软雅黑\fs14}...he'd still be able to operate.
+Dialogue: 0,0:15:13.85,0:15:15.75,*Default,NTP,0000,0000,0000,,我们走 我们走\N{\fn微软雅黑\fs14}CLAY: Let's go, come on. Let's go. Pick it up.
+Dialogue: 0,0:15:15.78,0:15:17.58,*Default,NTP,0000,0000,0000,,-快点 -你在开玩笑吗\N{\fn微软雅黑\fs14}-MARTIN: Move! -Are you kidding?
+Dialogue: 0,0:15:17.62,0:15:18.98,*Default,NTP,0000,0000,0000,,你是在节省精力来灰溜溜地\N{\fn微软雅黑\fs14}Are you saving your energy for your walk of shame
+Dialogue: 0,0:15:19.02,0:15:20.69,*Default,NTP,0000,0000,0000,,回老家吗\N{\fn微软雅黑\fs14}back to Coronado?
+Dialogue: 0,0:15:21.62,0:15:23.56,*Default,NTP,0000,0000,0000,,别在意斯宾塞教官\N{\fn微软雅黑\fs14}MARTIN: Don't mind Instructor Spenser.
+Dialogue: 0,0:15:23.59,0:15:25.62,*Default,NTP,0000,0000,0000,,你们都做得很棒\N{\fn微软雅黑\fs14}Y'all are doing super.
+Dialogue: 0,0:15:25.66,0:15:27.15,*Default,NTP,0000,0000,0000,,没人给你们的表现打分\N{\fn微软雅黑\fs14}No one's grading you on effort.
+Dialogue: 0,0:15:27.19,0:15:28.73,*Default,NTP,0000,0000,0000,,你打算靠钻营获胜吗\N{\fn微软雅黑\fs14}You gaming this evolution?
+Dialogue: 0,0:15:28.76,0:15:31.16,*Default,NTP,0000,0000,0000,,-快点 -卡尔森 是吗\N{\fn微软雅黑\fs14}-MARTIN: Let's go! -CLAY: Karlson, huh?
+Dialogue: 0,0:15:31.19,0:15:33.16,*Default,NTP,0000,0000,0000,,天呐 你们真烂\N{\fn微软雅黑\fs14}Oh, my God! You guys suck.
+Dialogue: 0,0:15:33.19,0:15:35.87,*Default,NTP,0000,0000,0000,,你觉得自己挺厉害 是不是 明星卡尔\N{\fn微软雅黑\fs14}You think you're pretty slick there, don't you, Hot Karl?
+Dialogue: 0,0:15:36.77,0:15:39.13,*Default,NTP,0000,0000,0000,,你怎么这么慢\N{\fn微软雅黑\fs14}MARTIN: Why are you so slow?
+Dialogue: 0,0:15:39.94,0:15:42.87,*Default,NTP,0000,0000,0000,,别着急 各位 你们打不破什么记录\N{\fn微软雅黑\fs14}CLAY: Relax, fellas, you ain't breaking any records.
+Dialogue: 0,0:15:42.91,0:15:44.10,*Default,NTP,0000,0000,0000,,特别是我的\N{\fn微软雅黑\fs14}Especially mine.
+Dialogue: 0,0:15:44.14,0:15:45.88,*Default,NTP,0000,0000,0000,,但是我知道你们这一代人就是\N{\fn微软雅黑\fs14}But I know that your generation's
+Dialogue: 0,0:15:45.91,0:15:48.45,*Default,NTP,0000,0000,0000,,来这拿个参与奖的\N{\fn微软雅黑\fs14}just here for the participation trophies.
+Dialogue: 0,0:15:48.48,0:15:51.75,*Default,NTP,0000,0000,0000,,天呐 卡尔森 你做得真棒\N{\fn微软雅黑\fs14}MARTIN: Jesus, Karlson, you are such an all-star.
+Dialogue: 0,0:15:51.78,0:15:54.75,*Default,NTP,0000,0000,0000,,烂队里的最佳选手\N{\fn微软雅黑\fs14}Best player on the shittiest team.
+Dialogue: 0,0:15:54.79,0:15:56.89,*Default,NTP,0000,0000,0000,,你知道 过去可没人表现得这么糟糕\N{\fn微软雅黑\fs14}You know, in my day no one had times this bad.
+Dialogue: 0,0:15:56.92,0:15:57.92,*Default,NTP,0000,0000,0000,,对吧\N{\fn微软雅黑\fs14}Right?
+Dialogue: 0,0:15:57.96,0:16:01.69,*Default,NTP,0000,0000,0000,,我打赌你们那一届是最艰苦的水下爆破训练\N{\fn微软雅黑\fs14}I bet yours was the last hardest BUD/S class, too.
+Dialogue: 0,0:16:01.73,0:16:03.19,*Default,NTP,0000,0000,0000,,你从我的障碍赛时间可看不出来\N{\fn微软雅黑\fs14}Ah, you wouldn't know it from my O-course time.
+Dialogue: 0,0:16:03.22,0:16:04.89,*Default,NTP,0000,0000,0000,,把你甩在后面\N{\fn微软雅黑\fs14}Leaves yours in the dust.
+Dialogue: 0,0:16:04.93,0:16:06.76,*Default,NTP,0000,0000,0000,,是吗\N{\fn微软雅黑\fs14}Oh, yeah?
+Dialogue: 0,0:16:06.80,0:16:08.03,*Default,NTP,0000,0000,0000,,证明给我看\N{\fn微软雅黑\fs14}Prove it.
+Dialogue: 0,0:16:08.06,0:16:09.70,*Default,NTP,0000,0000,0000,,好了\N{\fn微软雅黑\fs14}MARTIN: Oh, oh, okay.
+Dialogue: 0,0:16:09.74,0:16:13.44,*Default,NTP,0000,0000,0000,,给我一个月我把你打个落花流水\N{\fn微软雅黑\fs14}Give me a month and I'll smoke your ass, all right?
+Dialogue: 0,0:16:13.48,0:16:15.07,*Default,NTP,0000,0000,0000,,快走吧 你们臭死了\N{\fn微软雅黑\fs14}Get the fuck out here, man. Y'all stink.
+Dialogue: 0,0:16:15.10,0:16:16.07,*Default,NTP,0000,0000,0000,,快走 我们走\N{\fn微软雅黑\fs14}Get out of here. Let's go.
+Dialogue: 0,0:16:16.11,0:16:19.65,*Default,NTP,0000,0000,0000,,是我过分了\N{\fn微软雅黑\fs14}I was out of line.
+Dialogue: 0,0:16:19.68,0:16:21.04,*Default,NTP,0000,0000,0000,,如果我要挑战教官\N{\fn微软雅黑\fs14}If I'm gonna challenge an instructor,
+Dialogue: 0,0:16:21.08,0:16:23.42,*Default,NTP,0000,0000,0000,,我应该挑一个能和我公平竞争的\N{\fn微软雅黑\fs14}I should pick one who can give me a fair fight.
+Dialogue: 0,0:16:30.63,0:16:31.66,*Default,NTP,0000,0000,0000,,B1 这里是四号\N{\fn微软雅黑\fs14}Bravo 1, this is 4.
+Dialogue: 0,0:16:31.69,0:16:33.79,*Default,NTP,0000,0000,0000,,注意我们刚刚击毙两名\N{\fn微软雅黑\fs14}Be advised, we just put down
+Dialogue: 0,0:16:33.83,0:16:35.86,*Default,NTP,0000,0000,0000,,-作战人员 -收到 是伊斯兰国吗\N{\fn微软雅黑\fs14}<i> -two additional fighters.</i> -Copy, 4. ISIS?
+Dialogue: 0,0:16:35.89,0:16:37.96,*Default,NTP,0000,0000,0000,,不是 至少和前面两个制服\N{\fn微软雅黑\fs14}Negative, at least not in the same uniform
+Dialogue: 0,0:16:38.00,0:16:39.19,*Default,NTP,0000,0000,0000,,不一样\N{\fn微软雅黑\fs14}as the last two.
+Dialogue: 0,0:16:39.23,0:16:40.93,*Default,NTP,0000,0000,0000,,-会尝试进行图片识别 -收到\N{\fn微软雅黑\fs14}-Uh, will try and PID. -Copy that.
+Dialogue: 0,0:16:40.97,0:16:43.50,*Default,NTP,0000,0000,0000,,-B1完毕 -这边信号还在线上\N{\fn微软雅黑\fs14}-Bravo 1, out. -You're looking at dry holes
+Dialogue: 0,0:16:43.54,0:16:44.74,*Default,NTP,0000,0000,0000,,你却在看之前的线索\N{\fn微软雅黑\fs14}while the signal is still live here?
+Dialogue: 0,0:16:44.77,0:16:46.17,*Default,NTP,0000,0000,0000,,在和我们的新线索进行比对\N{\fn微软雅黑\fs14}Squaring them against our new intel.
+Dialogue: 0,0:16:46.20,0:16:48.97,*Default,NTP,0000,0000,0000,,这些地点和女子自卫军已知的沙姆人旅还有\N{\fn微软雅黑\fs14}Are any of these locations close to al-Sham Brigade
+Dialogue: 0,0:16:49.01,0:16:51.94,*Default,NTP,0000,0000,0000,,伊斯兰国控制的地点接近吗\N{\fn微软雅黑\fs14}or any ISIS-controlled sites known to YPJ?
+Dialogue: 0,0:16:51.98,0:16:54.88,*Default,NTP,0000,0000,0000,,这个是在沙姆人哨站附近\N{\fn微软雅黑\fs14}This one is near an al-Sham outpost.
+Dialogue: 0,0:16:54.91,0:16:57.24,*Default,NTP,0000,0000,0000,,这个在他们的训练场附近\N{\fn微软雅黑\fs14}And this one is near their training ground.
+Dialogue: 0,0:16:57.28,0:16:58.88,*Default,NTP,0000,0000,0000,,那好 那这个区域呢\N{\fn微软雅黑\fs14}Okay, what about this area?
+Dialogue: 0,0:16:58.92,0:17:01.69,*Default,NTP,0000,0000,0000,,-被其他组织控制 -包括伊斯兰国\N{\fn微软雅黑\fs14}-Controlled by other groups. -Including ISIS?
+Dialogue: 0,0:17:01.72,0:17:03.72,*Default,NTP,0000,0000,0000,,伊斯兰国到处都是 就像癌症―样\N{\fn微软雅黑\fs14}ISIS is all over, they're like a cancer.
+Dialogue: 0,0:17:03.76,0:17:05.59,*Default,NTP,0000,0000,0000,,他们失势之后转入地下\N{\fn微软雅黑\fs14}As they've lost power they've gone covert,
+Dialogue: 0,0:17:05.63,0:17:07.09,*Default,NTP,0000,0000,0000,,把策略重心放在叛乱活动\N{\fn微软雅黑\fs14}focusing their strategy on insurgencies
+Dialogue: 0,0:17:07.12,0:17:08.89,*Default,NTP,0000,0000,0000,,而不是依托于区域控制\N{\fn微软雅黑\fs14}that are not contingent on territorial control.
+Dialogue: 0,0:17:08.93,0:17:10.70,*Default,NTP,0000,0000,0000,,一号 这里是四号\N{\fn微软雅黑\fs14}<i> TRENT:</i> <i> 1, this is 4.</i>
+Dialogue: 0,0:17:10.73,0:17:12.76,*Default,NTP,0000,0000,0000,,即将有四名平民\N{\fn微软雅黑\fs14}<i> Stand by for another</i> <i> four injured civilians</i>
+Dialogue: 0,0:17:12.80,0:17:14.80,*Default,NTP,0000,0000,0000,,-前往你的方向 完毕 -好 收讯清楚\N{\fn微软雅黑\fs14}<i> -heading your way. Over.</i> -Yeah, that's good copy.
+Dialogue: 0,0:17:14.83,0:17:17.84,*Default,NTP,0000,0000,0000,,所以两组人都有可能接近其中一部分地点\N{\fn微软雅黑\fs14}So both groups are likely to have been near some locations
+Dialogue: 0,0:17:17.87,0:17:19.57,*Default,NTP,0000,0000,0000,,但是没有一个接近所有地方\N{\fn微软雅黑\fs14}but neither near all of them.
+Dialogue: 0,0:17:19.61,0:17:21.23,*Default,NTP,0000,0000,0000,,你开什么玩笑 见鬼\N{\fn微软雅黑\fs14}You got to be kidding me. Shit.
+Dialogue: 0,0:17:21.27,0:17:22.84,*Default,NTP,0000,0000,0000,,杰森\N{\fn微软雅黑\fs14}-Jason.
+Dialogue: 0,0:17:22.88,0:17:24.11,*Default,NTP,0000,0000,0000,,怎么了\N{\fn微软雅黑\fs14}Yeah.
+Dialogue: 0,0:17:24.14,0:17:25.94,*Default,NTP,0000,0000,0000,,奥马尔 桑尼 伤员要进来了\N{\fn微软雅黑\fs14}Omar, Sonny, injured coming in.
+Dialogue: 0,0:17:25.98,0:17:28.62,*Default,NTP,0000,0000,0000,,帮他们一把\N{\fn微软雅黑\fs14}-Help 'em out.
+Dialogue: 0,0:17:29.21,0:17:31.11,*Default,NTP,0000,0000,0000,,退后\N{\fn微软雅黑\fs14}Whoa, get back.
+Dialogue: 0,0:17:31.15,0:17:32.78,*Default,NTP,0000,0000,0000,,怎么回事\N{\fn微软雅黑\fs14}What the hell's going on?
+Dialogue: 0,0:17:32.82,0:17:35.28,*Default,NTP,0000,0000,0000,,这个渣人是沙姆人旅的\N{\fn微软雅黑\fs14}This piece of trash is with al-Sham Brigade.
+Dialogue: 0,0:17:35.32,0:17:37.99,*Default,NTP,0000,0000,0000,,看样子我们的敌人到了\N{\fn微软雅黑\fs14}It appears our enemy has arrived.
+Dialogue: 0,0:17:49.67,0:17:51.61,*Default,NTP,0000,0000,0000,,-绑起来 -嘿\N{\fn微软雅黑\fs14}-JASON: Zip him. -SONNY: Hey...
+Dialogue: 0,0:17:52.84,0:17:54.87,*Default,NTP,0000,0000,0000,,他是你的敌人 下令吧\N{\fn微软雅黑\fs14}He's our enemy. Give the order.
+Dialogue: 0,0:18:01.85,0:18:03.05,*Default,NTP,0000,0000,0000,,他们说什么\N{\fn微软雅黑\fs14}What are they saying?
+Dialogue: 0,0:18:03.08,0:18:04.85,*Default,NTP,0000,0000,0000,,他说他叫哈马尔\N{\fn微软雅黑\fs14}He says his name is Hamal.
+Dialogue: 0,0:18:04.88,0:18:07.02,*Default,NTP,0000,0000,0000,,声称把他们从沙姆人的狙击手手下救出来\N{\fn微软雅黑\fs14}Claims he saved them from al-Sham snipers.
+Dialogue: 0,0:18:07.05,0:18:08.59,*Default,NTP,0000,0000,0000,,从自己的民兵手底下保护平民\N{\fn微软雅黑\fs14}Protecting civilians from your own militia?
+Dialogue: 0,0:18:08.62,0:18:10.05,*Default,NTP,0000,0000,0000,,这还是头一回\N{\fn微软雅黑\fs14}That's a first.
+Dialogue: 0,0:18:13.06,0:18:14.73,*Default,NTP,0000,0000,0000,,慢点\N{\fn微软雅黑\fs14}Hey, easy.
+Dialogue: 0,0:18:14.76,0:18:17.26,*Default,NTP,0000,0000,0000,,把他拉起来 雷\N{\fn微软雅黑\fs14}Get him up. Ray.
+Dialogue: 0,0:18:17.29,0:18:19.23,*Default,NTP,0000,0000,0000,,让他跪下\N{\fn微软雅黑\fs14}On his knees.
+Dialogue: 0,0:18:19.26,0:18:20.90,*Default,NTP,0000,0000,0000,,快点\N{\fn微软雅黑\fs14}-Come on.
+Dialogue: 0,0:18:20.93,0:18:22.64,*Default,NTP,0000,0000,0000,,问问他是不是隶属于沙姆人\N{\fn微软雅黑\fs14}Ask him if he works for al-Sham.
+Dialogue: 0,0:18:22.67,0:18:24.13,*Default,NTP,0000,0000,0000,,长官 我说 我会说英语\N{\fn微软雅黑\fs14}Sir, I speak, I speak English.
+Dialogue: 0,0:18:24.17,0:18:26.20,*Default,NTP,0000,0000,0000,,我 我先前隶属于沙姆人旅 但是我逃出来了\N{\fn微软雅黑\fs14}I, I was with al-Sham Brigade, but I escaped.
+Dialogue: 0,0:18:26.24,0:18:27.30,*Default,NTP,0000,0000,0000,,所以你既是杀人犯\N{\fn微软雅黑\fs14}So you're a murderer
+Dialogue: 0,0:18:27.34,0:18:28.68,*Default,NTP,0000,0000,0000,,-又是逃兵 -不 不 不 不\N{\fn微软雅黑\fs14}-and a deserter. -No, no, no, no.
+Dialogue: 0,0:18:28.71,0:18:29.87,*Default,NTP,0000,0000,0000,,我没杀过任何人 我发誓\N{\fn微软雅黑\fs14}I never killed anybody. I swear.
+Dialogue: 0,0:18:29.91,0:18:32.31,*Default,NTP,0000,0000,0000,,别听他的 他在撒谎\N{\fn微软雅黑\fs14}Don't listen to him. He's lying.
+Dialogue: 0,0:18:32.34,0:18:34.81,*Default,NTP,0000,0000,0000,,你们的人已经杀了\N{\fn微软雅黑\fs14}Your men already eliminated
+Dialogue: 0,0:18:34.85,0:18:36.34,*Default,NTP,0000,0000,0000,,两个试图接近这座建筑的人\N{\fn微软雅黑\fs14}two enemy trying to infiltrate this building.
+Dialogue: 0,0:18:36.38,0:18:39.11,*Default,NTP,0000,0000,0000,,我知道沙姆人旅的暂住 这可能是陷阱\N{\fn微软雅黑\fs14}I know al-Sham Brigade tactics. This could be a trap.
+Dialogue: 0,0:18:39.15,0:18:41.15,*Default,NTP,0000,0000,0000,,你们没听说过特洛伊木马吗\N{\fn微软雅黑\fs14}Have you not heard the Trojan Horse?
+Dialogue: 0,0:18:42.15,0:18:43.69,*Default,NTP,0000,0000,0000,,B4 这里是一号\N{\fn微软雅黑\fs14}Bravo 4, it's 1.
+Dialogue: 0,0:18:43.73,0:18:45.32,*Default,NTP,0000,0000,0000,,你确认你击毙的两人身份了吗\N{\fn微软雅黑\fs14}Have you ID'd the last two tangos you engaged?
+Dialogue: 0,0:18:45.35,0:18:48.79,*Default,NTP,0000,0000,0000,,没有 但是既不是伊斯兰国也不是沙姆人\N{\fn微软雅黑\fs14}<i> TRENT: Negative. But it's not</i> <i> ISIS and it's not al-Sham.</i>
+Dialogue: 0,0:18:48.83,0:18:51.16,*Default,NTP,0000,0000,0000,,哈马尔 看着我\N{\fn微软雅黑\fs14}Hamal, look at me.
+Dialogue: 0,0:18:51.19,0:18:52.90,*Default,NTP,0000,0000,0000,,哈马尔 看着我\N{\fn微软雅黑\fs14}Hamal, look at me.
+Dialogue: 0,0:18:53.83,0:18:55.80,*Default,NTP,0000,0000,0000,,你在和谁作战\N{\fn微软雅黑\fs14}Who are you fighting?
+Dialogue: 0,0:18:55.84,0:18:57.74,*Default,NTP,0000,0000,0000,,我们在这片地区阳狙击伊斯兰国长官\N{\fn微软雅黑\fs14}We were protecting this area from ISIS, sir.
+Dialogue: 0,0:18:57.77,0:18:59.04,*Default,NTP,0000,0000,0000,,参与交火的第三个团体\N{\fn微软雅黑\fs14}JASON: The third group in the fight.
+Dialogue: 0,0:18:59.07,0:19:00.61,*Default,NTP,0000,0000,0000,,他们是什么人\N{\fn微软雅黑\fs14}Who are they?
+Dialogue: 0,0:19:00.64,0:19:02.14,*Default,NTP,0000,0000,0000,,卡德罗夫军\N{\fn微软雅黑\fs14}Kadyrovites.
+Dialogue: 0,0:19:02.98,0:19:04.37,*Default,NTP,0000,0000,0000,,车臣民兵\N{\fn微软雅黑\fs14}Chechen militia.
+Dialogue: 0,0:19:04.41,0:19:06.61,*Default,NTP,0000,0000,0000,,你找到缺失的线索了\N{\fn微软雅黑\fs14}You have your missing piece.
+Dialogue: 0,0:19:06.65,0:19:08.08,*Default,NTP,0000,0000,0000,,让我解决这个杀人犯\N{\fn微软雅黑\fs14}Now let me deal with this murderer.
+Dialogue: 0,0:19:08.11,0:19:10.11,*Default,NTP,0000,0000,0000,,我们应该从这个孩子身上提取情报\N{\fn微软雅黑\fs14}We should pump this kid for intel.
+Dialogue: 0,0:19:10.15,0:19:12.18,*Default,NTP,0000,0000,0000,,他不是孩子 比他还年轻的女子自卫军\N{\fn微软雅黑\fs14}NOURI: He is not a kid. YPJ younger than he
+Dialogue: 0,0:19:12.22,0:19:14.72,*Default,NTP,0000,0000,0000,,都被沙姆人旅的人折磨杀害了\N{\fn微软雅黑\fs14}have been tortured and killed by al-Sham Brigade.
+Dialogue: 0,0:19:14.76,0:19:16.05,*Default,NTP,0000,0000,0000,,他应该交给我们\N{\fn微软雅黑\fs14}He belongs to us.
+Dialogue: 0,0:19:16.09,0:19:18.12,*Default,NTP,0000,0000,0000,,听着 听着 有三分之一的机会\N{\fn微软雅黑\fs14}Look, look, there's a one-in-three chance
+Dialogue: 0,0:19:18.16,0:19:19.35,*Default,NTP,0000,0000,0000,,这个人隶属于\N{\fn微软雅黑\fs14}this dude's a member
+Dialogue: 0,0:19:19.39,0:19:20.69,*Default,NTP,0000,0000,0000,,袭击科兰普敦号的组织\N{\fn微软雅黑\fs14}of the group that blew up the<i> Crampton.</i>
+Dialogue: 0,0:19:20.73,0:19:22.12,*Default,NTP,0000,0000,0000,,奥马尔说得对\N{\fn微软雅黑\fs14}RAY: Omar's right.
+Dialogue: 0,0:19:22.16,0:19:23.66,*Default,NTP,0000,0000,0000,,哈马尔可能知道\N{\fn微软雅黑\fs14}Hamal could know things
+Dialogue: 0,0:19:23.70,0:19:24.73,*Default,NTP,0000,0000,0000,,能够让我们茅塞顿开的线索\N{\fn微软雅黑\fs14}that'd blow this whole mystery open for us.
+Dialogue: 0,0:19:27.16,0:19:28.83,*Default,NTP,0000,0000,0000,,我们从他口中得到越多信息\N{\fn微软雅黑\fs14}The more information we get from him,
+Dialogue: 0,0:19:28.87,0:19:31.07,*Default,NTP,0000,0000,0000,,我们就能少在战区逗留\N{\fn微软雅黑\fs14}the less time we spend downrange.
+Dialogue: 0,0:19:31.87,0:19:36.61,*Default,NTP,0000,0000,0000,,尽量让你的战士们多活一段时间 是吗\N{\fn微软雅黑\fs14}Try and give your, your warriors as many days as possible, right?
+Dialogue: 0,0:19:38.14,0:19:40.14,*Default,NTP,0000,0000,0000,,哈马尔能帮上忙\N{\fn微软雅黑\fs14}Hamal could help.
+Dialogue: 0,0:19:44.28,0:19:45.31,*Default,NTP,0000,0000,0000,,等你问完了\N{\fn微软雅黑\fs14}I get him back
+Dialogue: 0,0:19:45.35,0:19:46.72,*Default,NTP,0000,0000,0000,,-把他交绐我 -好\N{\fn微软雅黑\fs14}-when you're done. -Good.
+Dialogue: 0,0:19:46.76,0:19:47.79,*Default,NTP,0000,0000,0000,,我们走 把他放在后面\N{\fn微软雅黑\fs14}Let's go. Move him in the back.
+Dialogue: 0,0:19:47.82,0:19:49.76,*Default,NTP,0000,0000,0000,,-上 上 -走\N{\fn微软雅黑\fs14}-Up, up. -Roll.
+Dialogue: 0,0:19:53.03,0:19:54.99,*Default,NTP,0000,0000,0000,,但是我们不能忽视\N{\fn微软雅黑\fs14}But we can't ignore that a comprehensive strategy
+Dialogue: 0,0:19:55.03,0:19:58.09,*Default,NTP,0000,0000,0000,,维和的整体战略必须包括避免冲突\N{\fn微软雅黑\fs14}for peacekeeping must include conflict prevention.
+Dialogue: 0,0:19:58.13,0:20:00.33,*Default,NTP,0000,0000,0000,,没有理由把我们训练有素的\N{\fn微软雅黑\fs14}There is no reason to use our highly trained
+Dialogue: 0,0:20:00.36,0:20:02.84,*Default,NTP,0000,0000,0000,,特种作战人员只当作被动反应武装\N{\fn微软雅黑\fs14}special operators solely as a reactive force.
+Dialogue: 0,0:20:02.87,0:20:04.30,*Default,NTP,0000,0000,0000,,他们可以\N{\fn微软雅黑\fs14}They can be deployed
+Dialogue: 0,0:20:04.33,0:20:07.14,*Default,NTP,0000,0000,0000,,主动部部署到潜在热点地区与当地友军合作\N{\fn微软雅黑\fs14}proactively with local partners in potential hot zones
+Dialogue: 0,0:20:07.17,0:20:11.27,*Default,NTP,0000,0000,0000,,作为防患于未然的军政\N{\fn微软雅黑\fs14}as part of a military-political approach to solving problems
+Dialogue: 0,0:20:11.31,0:20:13.41,*Default,NTP,0000,0000,0000,,-问题解决方案 -潜在热点地区\N{\fn微软雅黑\fs14}-before they arise. -GERRETSEN: Potential hot zones?
+Dialogue: 0,0:20:13.44,0:20:17.01,*Default,NTP,0000,0000,0000,,在座的每一位都能引述盖茨 马蒂斯 麦克马斯特\N{\fn微软雅黑\fs14}Everyone in this room can quote Gates, Mattis, and McMaster
+Dialogue: 0,0:20:17.05,0:20:19.31,*Default,NTP,0000,0000,0000,,对我们无力预测我们的作战地点和\N{\fn微软雅黑\fs14}on our complete inability to predict where
+Dialogue: 0,0:20:19.35,0:20:21.25,*Default,NTP,0000,0000,0000,,-作战方的话 -那是十年前的话了\N{\fn微软雅黑\fs14}-and how we'll fight. -Those quotes are a decade old.
+Dialogue: 0,0:20:21.28,0:20:24.42,*Default,NTP,0000,0000,0000,,自那之后 有超过五千名美国作战人员\N{\fn微软雅黑\fs14}And since then, over 5,000 more American warfighters
+Dialogue: 0,0:20:24.45,0:20:25.89,*Default,NTP,0000,0000,0000,,非死即伤\N{\fn微软雅黑\fs14}became casualties.
+Dialogue: 0,0:20:25.93,0:20:27.42,*Default,NTP,0000,0000,0000,,你是在建议同时在\N{\fn微软雅黑\fs14}What you're suggesting requires having
+Dialogue: 0,0:20:27.46,0:20:29.96,*Default,NTP,0000,0000,0000,,各地部署特种作战单位\N{\fn微软雅黑\fs14}a special operations presence everywhere, all at once.
+Dialogue: 0,0:20:30.00,0:20:31.80,*Default,NTP,0000,0000,0000,,这么做和国务院以及\N{\fn微软雅黑\fs14}And it duplicates work that State
+Dialogue: 0,0:20:31.83,0:20:33.97,*Default,NTP,0000,0000,0000,,情报机构的职责重合\N{\fn微软雅黑\fs14}and the intelligence agencies already do.
+Dialogue: 0,0:20:34.00,0:20:36.30,*Default,NTP,0000,0000,0000,,扩大存在增加冗余量\N{\fn微软雅黑\fs14}An expanded footprint and increased redundancies
+Dialogue: 0,0:20:36.33,0:20:38.77,*Default,NTP,0000,0000,0000,,不会让战争机器更高效\N{\fn微软雅黑\fs14}don't make the war machine more efficient.
+Dialogue: 0,0:20:40.27,0:20:42.14,*Default,NTP,0000,0000,0000,,我不愿意中断这场争论\N{\fn微软雅黑\fs14}I hate to adjourn in the middle of this,
+Dialogue: 0,0:20:42.17,0:20:44.47,*Default,NTP,0000,0000,0000,,但是恐怕我们今天必须到此为止了\N{\fn微软雅黑\fs14}but I'm afraid that's where we must stop today.
+Dialogue: 0,0:20:44.51,0:20:46.78,*Default,NTP,0000,0000,0000,,我们下周再见\N{\fn微软雅黑\fs14}I will see you all next week.
+Dialogue: 0,0:20:59.89,0:21:02.32,*Default,NTP,0000,0000,0000,,有趣的想法 戴维斯上尉\N{\fn微软雅黑\fs14}Interesting thoughts, Lieutenant Davis.
+Dialogue: 0,0:21:02.36,0:21:05.33,*Default,NTP,0000,0000,0000,,你有时间共进午餐吗\N{\fn微软雅黑\fs14}Are you available for lunch?
+Dialogue: 0,0:21:05.36,0:21:07.23,*Default,NTP,0000,0000,0000,,是 长官 我有\N{\fn微软雅黑\fs14}Yes, ma'am. I am.
+Dialogue: 0,0:21:09.84,0:21:11.33,*Default,NTP,0000,0000,0000,,超级明星来了\N{\fn微软雅黑\fs14}Here comes our superstar.
+Dialogue: 0,0:21:11.37,0:21:13.81,*Default,NTP,0000,0000,0000,,看样子卡尔森知道团队要好个人得强\N{\fn微软雅黑\fs14}Looks like Karlson knows you can't spell team without "M-E."
+Dialogue: 0,0:21:13.84,0:21:16.11,*Default,NTP,0000,0000,0000,,你延长我的完成时间了\N{\fn微软雅黑\fs14}This counts against my time.
+Dialogue: 0,0:21:16.14,0:21:17.44,*Default,NTP,0000,0000,0000,,你应该感谢我给你了个借口\N{\fn微软雅黑\fs14}You can thank me for giving you an excuse
+Dialogue: 0,0:21:17.47,0:21:18.98,*Default,NTP,0000,0000,0000,,没打破我的记录\N{\fn微软雅黑\fs14}for not sniffing my record.
+Dialogue: 0,0:21:21.18,0:21:22.51,*Default,NTP,0000,0000,0000,,斯宾塞教官 你还好吧\N{\fn微软雅黑\fs14}KARLSON: Instructor Spenser, are you all right?
+Dialogue: 0,0:21:22.54,0:21:24.48,*Default,NTP,0000,0000,0000,,我 没事 我没事 还好\N{\fn微软雅黑\fs14}I'm-- yeah, I'm fine, good.
+Dialogue: 0,0:21:24.51,0:21:26.35,*Default,NTP,0000,0000,0000,,怎么回事\N{\fn微软雅黑\fs14}MAN: What's going on?
+Dialogue: 0,0:21:26.38,0:21:28.05,*Default,NTP,0000,0000,0000,,你还好吗\N{\fn微软雅黑\fs14}You okay?
+Dialogue: 0,0:21:41.00,0:21:42.50,*Default,NTP,0000,0000,0000,,当年这杆了一定要低一点\N{\fn微软雅黑\fs14}This thing must've been lower in my day.
+Dialogue: 0,0:21:53.28,0:21:54.85,*Default,NTP,0000,0000,0000,,走吧 来 上\N{\fn微软雅黑\fs14}Let's go. Come on. Let's go.
+Dialogue: 0,0:21:54.88,0:21:56.88,*Default,NTP,0000,0000,0000,,-来吧 -你能行的\N{\fn微软雅黑\fs14}-Let's do it. -You got this.
+Dialogue: 0,0:22:04.39,0:22:05.45,*Default,NTP,0000,0000,0000,,好了 哈马尔\N{\fn微软雅黑\fs14}OMAR: All right, Hamal.
+Dialogue: 0,0:22:05.49,0:22:06.55,*Default,NTP,0000,0000,0000,,你说你不是杀手\N{\fn微软雅黑\fs14}You say you're not a killer.
+Dialogue: 0,0:22:06.59,0:22:07.89,*Default,NTP,0000,0000,0000,,是时候证明了\N{\fn微软雅黑\fs14}It's time to help prove it.
+Dialogue: 0,0:22:07.93,0:22:09.93,*Default,NTP,0000,0000,0000,,我理解 长官\N{\fn微软雅黑\fs14}I understand, yes, sir.
+Dialogue: 0,0:22:09.96,0:22:11.90,*Default,NTP,0000,0000,0000,,沙姆人旅的领导人是谁\N{\fn微软雅黑\fs14}JASON: Who's the leader of the al-Sham Brigade?
+Dialogue: 0,0:22:11.93,0:22:13.13,*Default,NTP,0000,0000,0000,,管事的头领\N{\fn微软雅黑\fs14}The main guy in charge.
+Dialogue: 0,0:22:13.17,0:22:14.87,*Default,NTP,0000,0000,0000,,我不知道我不认识这个人\N{\fn微软雅黑\fs14}I don't know, I don't know this person.
+Dialogue: 0,0:22:14.90,0:22:16.36,*Default,NTP,0000,0000,0000,,什么叫你不知道\N{\fn微软雅黑\fs14}JASON: What do you mean you don't know? Huh?
+Dialogue: 0,0:22:16.40,0:22:18.40,*Default,NTP,0000,0000,0000,,我是什么不是 我就是沙姆人\N{\fn微软雅黑\fs14}I'm nothing. I'm shit on the bottom
+Dialogue: 0,0:22:18.43,0:22:20.04,*Default,NTP,0000,0000,0000,,鞋底下的渣滓 我不知道\N{\fn微软雅黑\fs14}of al-Sham boots. I don't know.
+Dialogue: 0,0:22:20.07,0:22:22.27,*Default,NTP,0000,0000,0000,,是有些人就喜欢折折磨新来的\N{\fn微软雅黑\fs14}Yeah, some folks get off treating new guys that way.
+Dialogue: 0,0:22:25.44,0:22:27.41,*Default,NTP,0000,0000,0000,,谁给你下的命令\N{\fn微软雅黑\fs14}Who gave you the orders?
+Dialogue: 0,0:22:27.44,0:22:29.01,*Default,NTP,0000,0000,0000,,阿克马尔 他战死了\N{\fn微软雅黑\fs14}Akmal. He died fighting.
+Dialogue: 0,0:22:29.05,0:22:31.89,*Default,NTP,0000,0000,0000,,阿克马尔 他提到过火箭弹的事情吗\N{\fn微软雅黑\fs14}Akmal. Did he mention anything about rockets, huh?
+Dialogue: 0,0:22:31.92,0:22:33.38,*Default,NTP,0000,0000,0000,,袭击美国人的计划\N{\fn微软雅黑\fs14}Any plans to attacks Americans?
+Dialogue: 0,0:22:33.42,0:22:36.58,*Default,NTP,0000,0000,0000,,有沙姆人旅的人部署在城市里吗\N{\fn微软雅黑\fs14}Where are the al-Sham Brigade fighters positioned in the city?
+Dialogue: 0,0:22:36.62,0:22:39.16,*Default,NTP,0000,0000,0000,,我们昨天从东面政击伊斯兰国\N{\fn微软雅黑\fs14}We-we-we attacked ISIS from the east yesterday.
+Dialogue: 0,0:22:39.19,0:22:41.99,*Default,NTP,0000,0000,0000,,然后车臣热 他们来了 从南边\N{\fn微软雅黑\fs14}And then Chechens, they came, they came f-f-from the south.
+Dialogue: 0,0:22:42.03,0:22:44.83,*Default,NTP,0000,0000,0000,,他们到了之后 我们的狙击手\N{\fn微软雅黑\fs14}And when they arrived, we-- our snipers--
+Dialogue: 0,0:22:44.87,0:22:46.13,*Default,NTP,0000,0000,0000,,他们就到路上\N{\fn微软雅黑\fs14}they go down to the road.
+Dialogue: 0,0:22:46.17,0:22:48.03,*Default,NTP,0000,0000,0000,,射杀任何想要离开的人\N{\fn微软雅黑\fs14}They shoot anybody who-who try to leave.
+Dialogue: 0,0:22:48.07,0:22:50.33,*Default,NTP,0000,0000,0000,,-可怕极了 -沙姆人转移到其他地区了吗\N{\fn微软雅黑\fs14}-It's horrible. -Al-Sham move into other areas?
+Dialogue: 0,0:22:50.37,0:22:52.07,*Default,NTP,0000,0000,0000,,也许是刺探其他势力的情报\N{\fn微软雅黑\fs14}Maybe to spy on the other forces?
+Dialogue: 0,0:22:52.11,0:22:53.84,*Default,NTP,0000,0000,0000,,我不知道 我告诉你了 我是无名小卒\N{\fn微软雅黑\fs14}I-I don't know. I-I tell you, I-I'm nobody.
+Dialogue: 0,0:22:53.88,0:22:54.91,*Default,NTP,0000,0000,0000,,我不知道这些事\N{\fn微软雅黑\fs14}I don't know these things.
+Dialogue: 0,0:22:54.94,0:22:56.17,*Default,NTP,0000,0000,0000,,老天 哈马尔 你猜怎么着\N{\fn微软雅黑\fs14}Christ, Hamal. You know what?
+Dialogue: 0,0:22:56.21,0:22:57.94,*Default,NTP,0000,0000,0000,,你还是交给女子自卫军更有用\N{\fn微软雅黑\fs14}You're more useful to the YPJ than us.
+Dialogue: 0,0:22:57.98,0:22:58.95,*Default,NTP,0000,0000,0000,,拜托 不 不 不 不\N{\fn微软雅黑\fs14}HAMAL: Please, no, no, no, no.
+Dialogue: 0,0:23:01.08,0:23:02.88,*Default,NTP,0000,0000,0000,,他是卡伊姆人 在伊拉克\N{\fn微软雅黑\fs14}He's from Al-Qa'im, in Iraq.
+Dialogue: 0,0:23:02.92,0:23:05.02,*Default,NTP,0000,0000,0000,,伊斯兰国两个月前劫掠了那里\N{\fn微软雅黑\fs14}ISIS raided there two months ago.
+Dialogue: 0,0:23:06.35,0:23:09.12,*Default,NTP,0000,0000,0000,,他的父亲被杀家里人没吃的\N{\fn微软雅黑\fs14}His father was killed and his family had no food.
+Dialogue: 0,0:23:11.12,0:23:13.52,*Default,NTP,0000,0000,0000,,沙姆人不久之后到来\N{\fn微软雅黑\fs14}Al-Sham Brigade came in not long after,
+Dialogue: 0,0:23:13.56,0:23:17.49,*Default,NTP,0000,0000,0000,,给加入他们抗击伊斯兰国的家庭\N{\fn微软雅黑\fs14}offering money to the families of those who joined
+Dialogue: 0,0:23:17.53,0:23:19.20,*Default,NTP,0000,0000,0000,,提供金钱\N{\fn微软雅黑\fs14}their fight against ISIS.
+Dialogue: 0,0:23:19.23,0:23:21.50,*Default,NTP,0000,0000,0000,,我想要帮助我的家庭 你不会这么做吗\N{\fn微软雅黑\fs14}I'm trying to help my family. You wouldn't do the same?
+Dialogue: 0,0:23:26.01,0:23:27.44,*Default,NTP,0000,0000,0000,,他不知道\N{\fn微软雅黑\fs14}He didn't know
+Dialogue: 0,0:23:27.47,0:23:29.91,*Default,NTP,0000,0000,0000,,沙姆人还与没有理由憎恨的人交战\N{\fn微软雅黑\fs14}al-Sham also fought people he had no reason to hate.
+Dialogue: 0,0:23:29.95,0:23:32.61,*Default,NTP,0000,0000,0000,,他得知之后就想离开\N{\fn微软雅黑\fs14}When he learned, he wanted to leave,
+Dialogue: 0,0:23:32.64,0:23:35.15,*Default,NTP,0000,0000,0000,,但是他们没收了他的护照\N{\fn微软雅黑\fs14}but they had taken his passport.
+Dialogue: 0,0:23:35.18,0:23:39.15,*Default,NTP,0000,0000,0000,,他的朋友试图逃跑\N{\fn微软雅黑\fs14}His friend tried to escape.
+Dialogue: 0,0:23:39.19,0:23:40.95,*Default,NTP,0000,0000,0000,,他们把他击毙了\N{\fn微软雅黑\fs14}They shot him in the head.
+Dialogue: 0,0:23:40.99,0:23:42.48,*Default,NTP,0000,0000,0000,,我害怕 我不 我不想死\N{\fn微软雅黑\fs14}I'm scared. I don't, I don't want to die.
+Dialogue: 0,0:23:42.52,0:23:43.92,*Default,NTP,0000,0000,0000,,我不想死\N{\fn微软雅黑\fs14}I don't want to die.
+Dialogue: 0,0:23:43.96,0:23:45.62,*Default,NTP,0000,0000,0000,,我看到了逃跑的机会 我就抓佳了\N{\fn微软雅黑\fs14}I see chance to escape, I-I take it.
+Dialogue: 0,0:23:45.65,0:23:48.23,*Default,NTP,0000,0000,0000,,我从来没杀过任何人\N{\fn微软雅黑\fs14}I never kill anybody.
+Dialogue: 0,0:23:48.26,0:23:51.39,*Default,NTP,0000,0000,0000,,我不想死 我想见我母亲\N{\fn微软雅黑\fs14}I don't want to die. I want to see my mother.
+Dialogue: 0,0:23:53.00,0:23:55.13,*Default,NTP,0000,0000,0000,,我不是坏人 我发誓 我\N{\fn微软雅黑\fs14}I'm not bad person. I swear, I...
+Dialogue: 0,0:23:56.40,0:23:59.97,*Default,NTP,0000,0000,0000,,我想要去找我的朋友 喜欢世界杯\N{\fn微软雅黑\fs14}I want to return to my friends. Root for World Cup.
+Dialogue: 0,0:24:01.04,0:24:03.21,*Default,NTP,0000,0000,0000,,求求你 求求你\N{\fn微软雅黑\fs14}Please. Please, please, please.
+Dialogue: 0,0:24:03.24,0:24:05.21,*Default,NTP,0000,0000,0000,,你能帮我吗 求求你\N{\fn微软雅黑\fs14}Can you help me? Please.
+Dialogue: 0,0:24:05.24,0:24:07.24,*Default,NTP,0000,0000,0000,,你能帮我吗 长官 求求你\N{\fn微软雅黑\fs14}Can you help me? Sir, please.
+Dialogue: 0,0:24:10.12,0:24:12.92,*Default,NTP,0000,0000,0000,,好吧 这什么也没问出来\N{\fn微软雅黑\fs14}Okay. That didn't unlock dick.
+Dialogue: 0,0:24:12.96,0:24:14.25,*Default,NTP,0000,0000,0000,,证明这孩子不是杀手\N{\fn微软雅黑\fs14}Well, proved the kid's not a monster.
+Dialogue: 0,0:24:14.29,0:24:16.12,*Default,NTP,0000,0000,0000,,好了 听看 你知道我们来这是来\N{\fn微软雅黑\fs14}Okay, look, you know, we got sent here
+Dialogue: 0,0:24:16.16,0:24:18.02,*Default,NTP,0000,0000,0000,,瓦解主要恐怖组织的 不是来满足愿望的\N{\fn微软雅黑\fs14}to dismantle a major terror group, not play Make-A-Wish.
+Dialogue: 0,0:24:19.16,0:24:21.03,*Default,NTP,0000,0000,0000,,要是交给女子自卫军会怎么样\N{\fn微软雅黑\fs14}What happens when YPJ gets hold of him?
+Dialogue: 0,0:24:21.06,0:24:22.42,*Default,NTP,0000,0000,0000,,最好是囚禁\N{\fn微软雅黑\fs14}-Best, imprisonment.
+Dialogue: 0,0:24:22.46,0:24:23.93,*Default,NTP,0000,0000,0000,,最糟是处决\N{\fn微软雅黑\fs14}Worst, death.
+Dialogue: 0,0:24:23.97,0:24:25.23,*Default,NTP,0000,0000,0000,,好吧 对于足球迷来说\N{\fn微软雅黑\fs14}Okay, that's kind of a high price to pay
+Dialogue: 0,0:24:25.26,0:24:27.30,*Default,NTP,0000,0000,0000,,-这个惩罚有点狠了 -那是加入了\N{\fn微软雅黑\fs14}-for a soccer fan. -Soccer fan who joined
+Dialogue: 0,0:24:27.33,0:24:29.04,*Default,NTP,0000,0000,0000,,-主要恐怖组织的足球迷 -拜托 就算不是坏人\N{\fn微软雅黑\fs14}-a major terror group, Sonny. -Come on, you don't have to
+Dialogue: 0,0:24:29.07,0:24:30.94,*Default,NTP,0000,0000,0000,,也可能做出错误的决定\N{\fn微软雅黑\fs14}be a bad person to make a bad decision.
+Dialogue: 0,0:24:30.97,0:24:32.47,*Default,NTP,0000,0000,0000,,是 我是说 我都记不得\N{\fn微软雅黑\fs14}Yeah, I mean, I can't even remember
+Dialogue: 0,0:24:32.50,0:24:35.94,*Default,NTP,0000,0000,0000,,我年轻的时候犯下的错误\N{\fn微软雅黑\fs14}all the stupid decisions I made when I was a teenager.
+Dialogue: 0,0:24:35.98,0:24:37.27,*Default,NTP,0000,0000,0000,,好了 听着\N{\fn微软雅黑\fs14}All right. Look.
+Dialogue: 0,0:24:37.31,0:24:38.41,*Default,NTP,0000,0000,0000,,我们都见识过十恶不赦的坏蛋\N{\fn微软雅黑\fs14}We've all stared down hard-core shitbags.
+Dialogue: 0,0:24:38.44,0:24:40.05,*Default,NTP,0000,0000,0000,,哈马尔不是那样的人\N{\fn微软雅黑\fs14}Hamal's not that.
+Dialogue: 0,0:24:40.08,0:24:41.71,*Default,NTP,0000,0000,0000,,我们把他留下 他会死\N{\fn微软雅黑\fs14}We leave him here, he'll die.
+Dialogue: 0,0:24:41.74,0:24:44.92,*Default,NTP,0000,0000,0000,,这有个机会行善 海耶斯\N{\fn微软雅黑\fs14}Have a chance to do good here, Hayes.
+Dialogue: 0,0:24:45.75,0:24:48.42,*Default,NTP,0000,0000,0000,,你是说把他放走\N{\fn微软雅黑\fs14}You saying you want to cut him loose?
+Dialogue: 0,0:24:48.45,0:24:50.16,*Default,NTP,0000,0000,0000,,我同意奥马罗莎的话\N{\fn微软雅黑\fs14}I hate to agree with Omarosa here,
+Dialogue: 0,0:24:50.19,0:24:53.03,*Default,NTP,0000,0000,0000,,但是我们都有国王\N{\fn微软雅黑\fs14}but we all got a past and...
+Dialogue: 0,0:24:53.06,0:24:55.19,*Default,NTP,0000,0000,0000,,没有理由要让哈马尔为过去的事情付出生命\N{\fn微软雅黑\fs14}No reason that Hamal's should be fatal.
+Dialogue: 0,0:24:59.00,0:25:00.59,*Default,NTP,0000,0000,0000,,更多伤员到了\N{\fn微软雅黑\fs14}More wounded just arrived.
+Dialogue: 0,0:25:00.63,0:25:04.07,*Default,NTP,0000,0000,0000,,沙姆人狙击手把一名女孩和他的父亲困住\N{\fn微软雅黑\fs14}And al-Sham Brigade snipers have trapped a girl and her father
+Dialogue: 0,0:25:04.11,0:25:05.43,*Default,NTP,0000,0000,0000,,利用他们作为诱饵\N{\fn微软雅黑\fs14}and are using them as bait
+Dialogue: 0,0:25:05.47,0:25:07.24,*Default,NTP,0000,0000,0000,,引来并杀死试图救他们的人\N{\fn微软雅黑\fs14}to try to kill anyone who tries to save them.
+Dialogue: 0,0:25:07.27,0:25:09.57,*Default,NTP,0000,0000,0000,,那才是十恶不赦罪该万死的坏蛋\N{\fn微软雅黑\fs14}Now, those are hard-core shitbags worth vaporizing.
+Dialogue: 0,0:25:09.61,0:25:11.51,*Default,NTP,0000,0000,0000,,让我去把他们放倒\N{\fn微软雅黑\fs14}Let me put 'em down.
+Dialogue: 0,0:25:11.54,0:25:13.31,*Default,NTP,0000,0000,0000,,是 我也要去\N{\fn微软雅黑\fs14}Yeah, I'd like to go, too.
+Dialogue: 0,0:25:13.35,0:25:15.05,*Default,NTP,0000,0000,0000,,好\N{\fn微软雅黑\fs14}Okay.
+Dialogue: 0,0:25:15.08,0:25:16.31,*Default,NTP,0000,0000,0000,,把哈马尔知道的有关\N{\fn微软雅黑\fs14}Get all the intel you can off Hamal
+Dialogue: 0,0:25:16.35,0:25:17.51,*Default,NTP,0000,0000,0000,,狙击手的情报都给问出来 明白吗\N{\fn微软雅黑\fs14}about the snipers, you got it?
+Dialogue: 0,0:25:17.55,0:25:19.22,*Default,NTP,0000,0000,0000,,-好 收到\N{\fn微软雅黑\fs14}-Yeah. -Roger that.
+Dialogue: 0,0:25:21.78,0:25:24.12,*Default,NTP,0000,0000,0000,,什么都没问出来\N{\fn微软雅黑\fs14}Interrogation yielded nothing.
+Dialogue: 0,0:25:24.16,0:25:26.59,*Default,NTP,0000,0000,0000,,所以那孩子手机上有什么线索吗\N{\fn微软雅黑\fs14}So, you get anything from the kid's phone?
+Dialogue: 0,0:25:26.62,0:25:27.62,*Default,NTP,0000,0000,0000,,没有\N{\fn微软雅黑\fs14}Negative.
+Dialogue: 0,0:25:27.66,0:25:29.06,*Default,NTP,0000,0000,0000,,IP地址刚刚下线了\N{\fn微软雅黑\fs14}And the IP just went off-line.
+Dialogue: 0,0:25:40.50,0:25:42.04,*Default,NTP,0000,0000,0000,,听着 IP地址最后被检测到是在哪里\N{\fn微软雅黑\fs14}Look, where was the IP address last detected?
+Dialogue: 0,0:25:42.08,0:25:43.34,*Default,NTP,0000,0000,0000,,就咱三支部队之间\N{\fn微软雅黑\fs14}Right in between the three forces.
+Dialogue: 0,0:25:43.38,0:25:45.21,*Default,NTP,0000,0000,0000,,对 那什么也说明不了\N{\fn微软雅黑\fs14}Right, in the middle of fucking nowhere.
+Dialogue: 0,0:25:45.25,0:25:46.61,*Default,NTP,0000,0000,0000,,我们撤走他会怎么样\N{\fn微软雅黑\fs14}What happens to him when we pull up stakes?
+Dialogue: 0,0:25:46.64,0:25:48.77,*Default,NTP,0000,0000,0000,,那得女子自卫军说了算 但是不会有好下场\N{\fn微软雅黑\fs14}That's up to the YPJ. But nothing good.
+Dialogue: 0,0:25:48.81,0:25:51.18,*Default,NTP,0000,0000,0000,,-感觉不应该 -是啊\N{\fn微软雅黑\fs14}-Doesn't seem right, man. -Yeah.
+Dialogue: 0,0:25:51.22,0:25:52.48,*Default,NTP,0000,0000,0000,,我爸把我保出监狱的时候\N{\fn微软雅黑\fs14}And I was older than him
+Dialogue: 0,0:25:52.52,0:25:54.38,*Default,NTP,0000,0000,0000,,我年龄比他还大\N{\fn微软雅黑\fs14}when my pops had to bail me out of jail.
+Dialogue: 0,0:25:54.42,0:25:57.06,*Default,NTP,0000,0000,0000,,至少我还有机会吸取教训\N{\fn微软雅黑\fs14}At least I had the chance to learn from my missteps.
+Dialogue: 0,0:25:57.09,0:25:58.75,*Default,NTP,0000,0000,0000,,这孩子和麦克的年龄差不多\N{\fn微软雅黑\fs14}Kid's close to the age of Mikey.
+Dialogue: 0,0:26:00.39,0:26:03.46,*Default,NTP,0000,0000,0000,,这孩子做了些糟糕的决定\N{\fn微软雅黑\fs14}That kid's made some shithead decisions.
+Dialogue: 0,0:26:05.17,0:26:07.13,*Default,NTP,0000,0000,0000,,你对哈马尔心软了\N{\fn微软雅黑\fs14}You going soft on Hamal?
+Dialogue: 0,0:26:07.17,0:26:08.76,*Default,NTP,0000,0000,0000,,就是 他说起\N{\fn微软雅黑\fs14}Just the way, you know, he was talking about
+Dialogue: 0,0:26:08.80,0:26:10.10,*Default,NTP,0000,0000,0000,,失去他父亲的事情\N{\fn微软雅黑\fs14}losing his dad,
+Dialogue: 0,0:26:10.14,0:26:12.40,*Default,NTP,0000,0000,0000,,为了他的家人\N{\fn微软雅黑\fs14}keeping his family together...
+Dialogue: 0,0:26:13.34,0:26:16.34,*Default,NTP,0000,0000,0000,,就\N{\fn微软雅黑\fs14}...just, uh...
+Dialogue: 0,0:26:17.31,0:26:19.41,*Default,NTP,0000,0000,0000,,让我想起了我的孩子\N{\fn微软雅黑\fs14}...just reminded me of my kids,
+Dialogue: 0,0:26:19.44,0:26:22.45,*Default,NTP,0000,0000,0000,,他们成长得太快了\N{\fn微软雅黑\fs14}how they had to grow up fast...
+Dialogue: 0,0:26:23.58,0:26:25.78,*Default,NTP,0000,0000,0000,,在他们失去母亲之后 你知道吗\N{\fn微软雅黑\fs14}...after they lost their mom, you know?
+Dialogue: 0,0:26:25.81,0:26:27.29,*Default,NTP,0000,0000,0000,,看不到敌人的人性的时候\N{\fn微软雅黑\fs14}A lot easier to deal with an enemy
+Dialogue: 0,0:26:27.32,0:26:29.42,*Default,NTP,0000,0000,0000,,对付敌人要容易得多\N{\fn微软雅黑\fs14}when you can't see their humanity.
+Dialogue: 0,0:26:30.55,0:26:33.36,*Default,NTP,0000,0000,0000,,是 奥马尔想要放了他\N{\fn微软雅黑\fs14}Yeah, Omar wants to cut the kid loose.
+Dialogue: 0,0:26:34.49,0:26:36.76,*Default,NTP,0000,0000,0000,,他看起来不是威胁\N{\fn微软雅黑\fs14}Well, he doesn't seem like much of a threat.
+Dialogue: 0,0:26:36.79,0:26:38.53,*Default,NTP,0000,0000,0000,,不说别的\N{\fn微软雅黑\fs14}And not for nothing,
+Dialogue: 0,0:26:38.56,0:26:41.76,*Default,NTP,0000,0000,0000,,如果帮助哈马尔能帮你和新B2稳定关系\N{\fn微软雅黑\fs14}if helping Hamal gets you solid with your new Bravo 2,
+Dialogue: 0,0:26:41.80,0:26:43.50,*Default,NTP,0000,0000,0000,,也对行动有帮助\N{\fn微软雅黑\fs14}that also supports the op.
+Dialogue: 0,0:26:43.53,0:26:45.73,*Default,NTP,0000,0000,0000,,奥马尔不是我战术决策中的\N{\fn微软雅黑\fs14}Omar is not a factor in my tactical
+Dialogue: 0,0:26:45.77,0:26:47.37,*Default,NTP,0000,0000,0000,,因素 你明白吗\N{\fn微软雅黑\fs14}-decision-making, you got that?
+Dialogue: 0,0:26:47.41,0:26:49.80,*Default,NTP,0000,0000,0000,,杰斯 有一伙人开始移动了\N{\fn微软雅黑\fs14}Whoa, Jace. We got a group moving out.
+Dialogue: 0,0:26:49.84,0:26:51.54,*Default,NTP,0000,0000,0000,,看起来是车臣人\N{\fn微软雅黑\fs14}Looks like the Chechens.
+Dialogue: 0,0:26:51.58,0:26:53.58,*Default,NTP,0000,0000,0000,,B4 这里是一号 无人机显示\N{\fn微软雅黑\fs14}Bravo 4, this is 1. Drone is showing
+Dialogue: 0,0:26:53.61,0:26:55.61,*Default,NTP,0000,0000,0000,,车臣人从南边撤离\N{\fn微软雅黑\fs14}that the Chechens are moving out of the south side.
+Dialogue: 0,0:26:55.65,0:26:57.15,*Default,NTP,0000,0000,0000,,收到吗\N{\fn微软雅黑\fs14}How copy?
+Dialogue: 0,0:26:57.19,0:26:59.32,*Default,NTP,0000,0000,0000,,收到 我们正在监视载具的撤离\N{\fn微软雅黑\fs14}A-firm. We're watching vehicles withdrawing.
+Dialogue: 0,0:26:59.35,0:27:00.35,*Default,NTP,0000,0000,0000,,完毕\N{\fn微软雅黑\fs14}Out.
+Dialogue: 0,0:27:00.39,0:27:02.16,*Default,NTP,0000,0000,0000,,觉得信号在车臣人\N{\fn微软雅黑\fs14}Think it's a coincidence that the signal went dark
+Dialogue: 0,0:27:02.19,0:27:03.49,*Default,NTP,0000,0000,0000,,撤出之前消失是巧合吗\N{\fn微软雅黑\fs14}right before the Chechens moved out?
+Dialogue: 0,0:27:06.82,0:27:09.56,*Default,NTP,0000,0000,0000,,哈马尔 看着我\N{\fn微软雅黑\fs14}Hey, Hamal, look at me.
+Dialogue: 0,0:27:09.59,0:27:11.46,*Default,NTP,0000,0000,0000,,看着我\N{\fn微软雅黑\fs14}Look at me.
+Dialogue: 0,0:27:13.30,0:27:14.86,*Default,NTP,0000,0000,0000,,车臣人什么时候到的\N{\fn微软雅黑\fs14}When did the Chechens arrive?
+Dialogue: 0,0:27:14.90,0:27:17.83,*Default,NTP,0000,0000,0000,,我想是快到正午的时候\N{\fn微软雅黑\fs14}I-I think it was late morning.
+Dialogue: 0,0:27:17.87,0:27:19.57,*Default,NTP,0000,0000,0000,,大概四个小时前\N{\fn微软雅黑\fs14}Maybe four hours ago.
+Dialogue: 0,0:27:23.18,0:27:27.31,*Default,NTP,0000,0000,0000,,雷 那意味着信号在车臣人到达之后出现\N{\fn微软雅黑\fs14}Ray, that means the signal went live after the Chechens arrived.
+Dialogue: 0,0:27:27.35,0:27:28.71,*Default,NTP,0000,0000,0000,,对普京的傀儡来说\N{\fn微软雅黑\fs14}And it'd be pretty easy
+Dialogue: 0,0:27:28.74,0:27:30.38,*Default,NTP,0000,0000,0000,,也很容易搞到\N{\fn微软雅黑\fs14}for Putin's puppets to get their hands on those
+Dialogue: 0,0:27:30.42,0:27:32.68,*Default,NTP,0000,0000,0000,,用来对付科兰普敦号的火箭弹\N{\fn微软雅黑\fs14}Russian-made rockets used against the<i> Crampton.</i>
+Dialogue: 0,0:27:32.72,0:27:34.85,*Default,NTP,0000,0000,0000,,车臣人来到了嫌犯列表的榜首\N{\fn微软雅黑\fs14}Bumps Chechens right to the top of the list, bro.
+Dialogue: 0,0:27:34.88,0:27:36.29,*Default,NTP,0000,0000,0000,,你知道吗 他们一走\N{\fn微软雅黑\fs14}You know what? With them pulling out,
+Dialogue: 0,0:27:36.32,0:27:37.59,*Default,NTP,0000,0000,0000,,我们要对付的势力就少了一支\N{\fn微软雅黑\fs14}we got one less force to navigate.
+Dialogue: 0,0:27:37.62,0:27:39.72,*Default,NTP,0000,0000,0000,,意味着我们也许能够撤离这些平民\N{\fn微软雅黑\fs14}Means we could probably evacuate these civilians.
+Dialogue: 0,0:27:53.77,0:27:55.24,*Default,NTP,0000,0000,0000,,混蛋\N{\fn微软雅黑\fs14}Sick fucks.
+Dialogue: 0,0:27:55.28,0:27:57.34,*Default,NTP,0000,0000,0000,,在我有孩子之前我也看不下去\N{\fn微软雅黑\fs14}That would've wrecked me even before I had a kid.
+Dialogue: 0,0:27:57.38,0:27:59.44,*Default,NTP,0000,0000,0000,,哈马尔说有多名狙击手\N{\fn微软雅黑\fs14}Hamal said there's multiple snipers.
+Dialogue: 0,0:27:59.48,0:28:01.74,*Default,NTP,0000,0000,0000,,脑袋放清楚不然他们就要替你开瓢了\N{\fn微软雅黑\fs14}Clear your head or they'll clear it for you.
+Dialogue: 0,0:28:03.42,0:28:06.22,*Default,NTP,0000,0000,0000,,-我来了 -该死\N{\fn微软雅黑\fs14}<i> -Ana qadim.</i> -Fuck.
+Dialogue: 0,0:28:06.25,0:28:08.58,*Default,NTP,0000,0000,0000,,诱饵引来了那帮混帐的下一个猎物\N{\fn微软雅黑\fs14}SONNY: Bait's luring in the dirtbags' next catch.
+Dialogue: 0,0:28:08.62,0:28:09.75,*Default,NTP,0000,0000,0000,,我们应该警告他\N{\fn微软雅黑\fs14}We should warn him.
+Dialogue: 0,0:28:09.79,0:28:11.36,*Default,NTP,0000,0000,0000,,然后暴露我们的位置\N{\fn微软雅黑\fs14}And give up our position?
+Dialogue: 0,0:28:19.76,0:28:22.17,*Default,NTP,0000,0000,0000,,枪焰 十钟方向\N{\fn微软雅黑\fs14}Muzzle flash. Ten o'clock.
+Dialogue: 0,0:28:29.71,0:28:31.94,*Default,NTP,0000,0000,0000,,我数了 有三个狙击手阵地\N{\fn微软雅黑\fs14}OMAR: I count three sniper positions.
+Dialogue: 0,0:28:31.97,0:28:33.51,*Default,NTP,0000,0000,0000,,镇子已经清空了\N{\fn微软雅黑\fs14}Town has emptied out.
+Dialogue: 0,0:28:33.55,0:28:36.18,*Default,NTP,0000,0000,0000,,哈马尔说他们一旦没有了靶子\N{\fn微软雅黑\fs14}Hamal says once they run out of targets,
+Dialogue: 0,0:28:36.22,0:28:37.71,*Default,NTP,0000,0000,0000,,他们就会杀掉诱饵\N{\fn微软雅黑\fs14}they kill the bait.
+Dialogue: 0,0:28:37.75,0:28:40.72,*Default,NTP,0000,0000,0000,,女孩快没时间了\N{\fn微软雅黑\fs14}OMAR: Girl doesn't have much time.
+Dialogue: 0,0:28:43.56,0:28:45.52,*Default,NTP,0000,0000,0000,,那是从哪来的\N{\fn微软雅黑\fs14}-Where'd that shot come from?
+Dialogue: 0,0:28:48.26,0:28:50.23,*Default,NTP,0000,0000,0000,,见鬼\N{\fn微软雅黑\fs14}Shit.
+Dialogue: 0,0:28:50.27,0:28:51.92,*Default,NTP,0000,0000,0000,,第四个狙击手就在我们头顶\N{\fn微软雅黑\fs14}Fourth sniper right above us.
+Dialogue: 0,0:28:51.96,0:28:54.23,*Default,NTP,0000,0000,0000,,跟我来\N{\fn微软雅黑\fs14}On me.
+Dialogue: 0,0:28:56.90,0:28:59.64,*Default,NTP,0000,0000,0000,,指挥官\N{\fn微软雅黑\fs14}Commander.
+Dialogue: 0,0:28:59.67,0:29:01.47,*Default,NTP,0000,0000,0000,,车臣人撤退了\N{\fn微软雅黑\fs14}Chechens have withdrawn.
+Dialogue: 0,0:29:01.51,0:29:04.24,*Default,NTP,0000,0000,0000,,现在是撤离伤员的最佳时机\N{\fn微软雅黑\fs14}Now's the best time to evacuate the wounded.
+Dialogue: 0,0:29:07.25,0:29:08.51,*Default,NTP,0000,0000,0000,,这意味着我能带走那个男孩\N{\fn微软雅黑\fs14}This means I can take the boy?
+Dialogue: 0,0:29:08.55,0:29:10.81,*Default,NTP,0000,0000,0000,,我想要带他和伤员一起撤离\N{\fn微软雅黑\fs14}I want to evacuate him with the wounded,
+Dialogue: 0,0:29:10.85,0:29:12.38,*Default,NTP,0000,0000,0000,,带他回家\N{\fn微软雅黑\fs14}get him back home.
+Dialogue: 0,0:29:14.72,0:29:16.69,*Default,NTP,0000,0000,0000,,犯下恶行\N{\fn微软雅黑\fs14}Commits vile acts,
+Dialogue: 0,0:29:16.72,0:29:19.42,*Default,NTP,0000,0000,0000,,性命受到威胁\N{\fn微软雅黑\fs14}then betrays al-Sham Brigade's secrets
+Dialogue: 0,0:29:19.46,0:29:20.95,*Default,NTP,0000,0000,0000,,泄露沙姆人旅的秘密\N{\fn微软雅黑\fs14}when his life is threatened?
+Dialogue: 0,0:29:20.99,0:29:22.53,*Default,NTP,0000,0000,0000,,他没有荣誉可言\N{\fn微软雅黑\fs14}He has no honor.
+Dialogue: 0,0:29:22.56,0:29:24.83,*Default,NTP,0000,0000,0000,,如果你问我 没有比冒着生命危险\N{\fn微软雅黑\fs14}If you ask me, there's no greater act of honor
+Dialogue: 0,0:29:24.86,0:29:27.86,*Default,NTP,0000,0000,0000,,拯救无辜的人是更有荣誉感的事情\N{\fn微软雅黑\fs14}than putting your life on the line to save innocent people.
+Dialogue: 0,0:29:27.90,0:29:30.37,*Default,NTP,0000,0000,0000,,听着 我们都知道\N{\fn微软雅黑\fs14}Look, we both know
+Dialogue: 0,0:29:30.40,0:29:32.60,*Default,NTP,0000,0000,0000,,我们不能靠杀戮结束这些战争\N{\fn微软雅黑\fs14}we cannot keep killing our way out of these wars.
+Dialogue: 0,0:29:33.70,0:29:36.28,*Default,NTP,0000,0000,0000,,也许一点善行能有深远的影响\N{\fn微软雅黑\fs14}Maybe a little mercy goes a long way.
+Dialogue: 0,0:29:49.32,0:29:50.82,*Default,NTP,0000,0000,0000,,三号 这里是二号\N{\fn微软雅黑\fs14}OMAR: 3, this is 2.
+Dialogue: 0,0:29:50.85,0:29:52.82,*Default,NTP,0000,0000,0000,,第四名狙击手被击杀\N{\fn微软雅黑\fs14}Fourth sniper down hard.
+Dialogue: 0,0:29:52.86,0:29:57.36,*Default,NTP,0000,0000,0000,,B队 建议撤离 返回基地\N{\fn微软雅黑\fs14}<i> RAY: Bravo, be advised we'll</i> <i> evacuate civilians and RTB.</i>
+Dialogue: 0,0:29:58.66,0:30:00.73,*Default,NTP,0000,0000,0000,,收到 Mako正在解决\N{\fn微软雅黑\fs14}Copy, Mako. Working something out.
+Dialogue: 0,0:30:00.76,0:30:02.43,*Default,NTP,0000,0000,0000,,B2 完毕\N{\fn微软雅黑\fs14}Bravo 2, out.
+Dialogue: 0,0:30:05.03,0:30:06.93,*Default,NTP,0000,0000,0000,,B2\N{\fn微软雅黑\fs14}<i> SONNY :</i> <i> Bravo 2.</i>
+Dialogue: 0,0:30:06.97,0:30:10.00,*Default,NTP,0000,0000,0000,,那小姑娘马上要被狙击手瞄准了\N{\fn微软雅黑\fs14}<i>Little girl will be</i> <i>in the snipers' crosshairs soon.</i>
+Dialogue: 0,0:30:10.04,0:30:13.35,*Default,NTP,0000,0000,0000,,别干等着了 选一个然后开始数数\N{\fn微软雅黑\fs14}Take your thumb out of your ass, pick one, and start to count.
+Dialogue: 0,0:30:13.38,0:30:15.38,*Default,NTP,0000,0000,0000,,B3 待命\N{\fn微软雅黑\fs14}Bravo 3, stand by.
+Dialogue: 0,0:30:22.79,0:30:24.05,*Default,NTP,0000,0000,0000,,完毕\N{\fn微软雅黑\fs14}Break.
+Dialogue: 0,0:30:24.08,0:30:27.82,*Default,NTP,0000,0000,0000,,十 九 八\N{\fn微软雅黑\fs14}Ten, nine, eight,
+Dialogue: 0,0:30:27.86,0:30:31.30,*Default,NTP,0000,0000,0000,,七 六 五\N{\fn微软雅黑\fs14}seven, six, five...
+Dialogue: 0,0:30:31.33,0:30:34.90,*Default,NTP,0000,0000,0000,,四 三 二 一\N{\fn微软雅黑\fs14}Four, three, two, one.
+Dialogue: 0,0:30:34.93,0:30:36.63,*Default,NTP,0000,0000,0000,,该出动了\N{\fn微软雅黑\fs14}Time to die.
+Dialogue: 0,0:30:48.55,0:30:50.38,*Default,NTP,0000,0000,0000,,现在真想来—瓶冰镇啤洒\N{\fn微软雅黑\fs14}I could go for a cold beer right now.
+Dialogue: 0,0:30:50.42,0:30:51.75,*Default,NTP,0000,0000,0000,,行动 三号\N{\fn微软雅黑\fs14}<i> OMAR:</i> <i> Move, 3.</i>
+Dialogue: 0,0:31:08.00,0:31:10.87,*Default,NTP,0000,0000,0000,,拜托\N{\fn微软雅黑\fs14}Oh... come on.
+Dialogue: 0,0:31:10.90,0:31:13.03,*Default,NTP,0000,0000,0000,,三号 这里是二号 遭到射击被迫闪避\N{\fn微软雅黑\fs14}<i> OMAR: 3, this is 2.</i> <i> Getting shot out of my hide.</i>
+Dialogue: 0,0:31:13.07,0:31:14.84,*Default,NTP,0000,0000,0000,,我被压制了\N{\fn微软雅黑\fs14}<i> I'm pinned down.</i>
+Dialogue: 0,0:31:18.94,0:31:20.81,*Default,NTP,0000,0000,0000,,这下掩护没了\N{\fn微软雅黑\fs14}So much for my cover.
+Dialogue: 0,0:31:26.98,0:31:29.65,*Default,NTP,0000,0000,0000,,B2 情况如何\N{\fn微软雅黑\fs14}-Bravo 2, what's your status?
+Dialogue: 0,0:31:30.59,0:31:31.85,*Default,NTP,0000,0000,0000,,B2 情况如何\N{\fn微软雅黑\fs14}Bravo 2, what's your status?
+Dialogue: 0,0:31:38.53,0:31:40.50,*Default,NTP,0000,0000,0000,,转移至其他制高点 三号\N{\fn微软雅黑\fs14}<i> OMAR: Moving to a better</i> <i> vantage point, 3.</i>
+Dialogue: 0,0:31:40.53,0:31:42.06,*Default,NTP,0000,0000,0000,,到达之前烟雾弹会掩护你的行踪\N{\fn微软雅黑\fs14}<i>Smoke will mask you till I land.</i>
+Dialogue: 0,0:31:42.10,0:31:44.70,*Default,NTP,0000,0000,0000,,她没那么多时间\N{\fn微软雅黑\fs14}She doesn't got that much time.
+Dialogue: 0,0:31:44.74,0:31:45.74,*Default,NTP,0000,0000,0000,,行动\N{\fn微软雅黑\fs14}Moving.
+Dialogue: 0,0:31:52.81,0:31:54.78,*Default,NTP,0000,0000,0000,,就在那\N{\fn微软雅黑\fs14}Right here.
+Dialogue: 0,0:31:58.88,0:32:00.95,*Default,NTP,0000,0000,0000,,没事了 好了 来\N{\fn微软雅黑\fs14}-It's okay, okay, come on.
+Dialogue: 0,0:32:07.69,0:32:09.59,*Default,NTP,0000,0000,0000,,好了 来 把手给我 把手绐我\N{\fn微软雅黑\fs14}Okay, here, give me your hand, give me your hand.
+Dialogue: 0,0:32:09.63,0:32:11.46,*Default,NTP,0000,0000,0000,,来 跟我来 来\N{\fn微软雅黑\fs14}Come. Come with me, come on.
+Dialogue: 0,0:32:24.11,0:32:25.87,*Default,NTP,0000,0000,0000,,你安全了 三号\N{\fn微软雅黑\fs14}You're good, 3.
+Dialogue: 0,0:32:25.91,0:32:26.71,*Default,NTP,0000,0000,0000,,走\N{\fn微软雅黑\fs14}Go.
+Dialogue: 0,0:32:26.74,0:32:28.81,*Default,NTP,0000,0000,0000,,没事了 会好起来的\N{\fn微软雅黑\fs14}It's gonna be okay, it's gonna be okay.
+Dialogue: 0,0:32:34.79,0:32:38.18,*Default,NTP,0000,0000,0000,,女子自卫军正在准备撤离平民\N{\fn微软雅黑\fs14}The YPJ's prepping civilians for evacuation.
+Dialogue: 0,0:32:38.22,0:32:39.66,*Default,NTP,0000,0000,0000,,说来有意思 在信号不断转移的过程中\N{\fn微软雅黑\fs14}It's funny, with all that bouncing around,
+Dialogue: 0,0:32:39.69,0:32:41.43,*Default,NTP,0000,0000,0000,,那个IP信号在车臣撤离20分钟前\N{\fn微软雅黑\fs14}the IP signal pinged here 20 minutes
+Dialogue: 0,0:32:41.46,0:32:42.73,*Default,NTP,0000,0000,0000,,定位在这里\N{\fn微软雅黑\fs14}before the Chechens pulled out.
+Dialogue: 0,0:32:42.76,0:32:45.53,*Default,NTP,0000,0000,0000,,-这里 在房子里 -方圆45米之内\N{\fn微软雅黑\fs14}-Here? In this building? -Within 50 yards of it.
+Dialogue: 0,0:32:45.57,0:32:47.67,*Default,NTP,0000,0000,0000,,要是控制IP的人利用\N{\fn微软雅黑\fs14}What if whoever is controlling it was using
+Dialogue: 0,0:32:47.70,0:32:49.63,*Default,NTP,0000,0000,0000,,他们作战人员的手机\N{\fn微软雅黑\fs14}their fighters' cell phones
+Dialogue: 0,0:32:49.67,0:32:51.77,*Default,NTP,0000,0000,0000,,来伪装来源 迷惑跟踪者\N{\fn微软雅黑\fs14}to mask the source and throw off tracking?
+Dialogue: 0,0:32:51.80,0:32:53.77,*Default,NTP,0000,0000,0000,,我是说这能够解释信号的条约\N{\fn微软雅黑\fs14}I mean, that would explain the bouncing.
+Dialogue: 0,0:32:53.81,0:32:55.90,*Default,NTP,0000,0000,0000,,布洛克和特伦特他们干掉了\N{\fn微软雅黑\fs14}Well, Brock and Trent-- they took out Chechens
+Dialogue: 0,0:32:55.94,0:32:56.87,*Default,NTP,0000,0000,0000,,试图闯进来的车臣人\N{\fn微软雅黑\fs14}trying to breach here.
+Dialogue: 0,0:32:56.91,0:32:58.78,*Default,NTP,0000,0000,0000,,是 但是我们在外面击毙了两名伊斯兰国成员\N{\fn微软雅黑\fs14}Yeah, but we eliminated two ISIS outside.
+Dialogue: 0,0:32:58.81,0:33:00.91,*Default,NTP,0000,0000,0000,,哈马尔也有手机\N{\fn微软雅黑\fs14}And Hamal had a cell phone.
+Dialogue: 0,0:33:00.94,0:33:03.68,*Default,NTP,0000,0000,0000,,好吧 所以你是说不是车臣人\N{\fn微软雅黑\fs14}Okay, so you're saying it's not the Chechens?
+Dialogue: 0,0:33:03.72,0:33:06.11,*Default,NTP,0000,0000,0000,,我是说我觉得还是不能排除\N{\fn微软雅黑\fs14}I'm saying I think our list is still down to three:
+Dialogue: 0,0:33:06.15,0:33:09.85,*Default,NTP,0000,0000,0000,,伊斯兰国 车臣人 沙姆人旅\N{\fn微软雅黑\fs14}I mean, ISIS, Chechens, and al-Sham Brigade.
+Dialogue: 0,0:33:09.89,0:33:11.89,*Default,NTP,0000,0000,0000,,所以为什么不把手机从尸体上搜出来\N{\fn微软雅黑\fs14}So, why don't we just pull the phones off the dead bodies,
+Dialogue: 0,0:33:11.92,0:33:15.19,*Default,NTP,0000,0000,0000,,看看是从谁的手机上经过 他们的还是哈马尔的\N{\fn微软雅黑\fs14}okay, and see whose bounced the signal-- theirs or Hamal's?
+Dialogue: 0,0:33:15.22,0:33:16.60,*Default,NTP,0000,0000,0000,,那样行不通的 兄弟\N{\fn微软雅黑\fs14}Doesn't work like that, brother.
+Dialogue: 0,0:33:16.63,0:33:18.06,*Default,NTP,0000,0000,0000,,你开玩笑吗\N{\fn微软雅黑\fs14}Are you kidding me?
+Dialogue: 0,0:33:18.09,0:33:19.73,*Default,NTP,0000,0000,0000,,该死\N{\fn微软雅黑\fs14}Fuck.
+Dialogue: 0,0:33:19.77,0:33:22.73,*Default,NTP,0000,0000,0000,,这么大的机会就从指缝溜走了 雷\N{\fn微软雅黑\fs14}Major opportunity slipping through the fingers, Ray.
+Dialogue: 0,0:33:28.51,0:33:30.84,*Default,NTP,0000,0000,0000,,看起来很美味\N{\fn微软雅黑\fs14}Um, this looks delicious.
+Dialogue: 0,0:33:30.88,0:33:34.61,*Default,NTP,0000,0000,0000,,是 但是还是比不上瓦阿海滩露露烧烤店的\N{\fn微软雅黑\fs14}Yes, and not nearly as good as the Cobb salad
+Dialogue: 0,0:33:34.65,0:33:36.08,*Default,NTP,0000,0000,0000,,科布沙拉\N{\fn微软雅黑\fs14}at Lulu's Grill in Virginia Beach.
+Dialogue: 0,0:33:36.11,0:33:39.08,*Default,NTP,0000,0000,0000,,那还是初级军官扎推的地方吗\N{\fn微软雅黑\fs14}Is that still the gathering spot for junior officers?
+Dialogue: 0,0:33:39.11,0:33:40.75,*Default,NTP,0000,0000,0000,,我没去过\N{\fn微软雅黑\fs14}I've never been.
+Dialogue: 0,0:33:40.79,0:33:43.56,*Default,NTP,0000,0000,0000,,我通常 在作战中心吃饭\N{\fn微软雅黑\fs14}I usually, um, eat at the Ops Center
+Dialogue: 0,0:33:43.59,0:33:45.89,*Default,NTP,0000,0000,0000,,好留意作战人员\N{\fn微软雅黑\fs14}so I can keep tabs on my operators.
+Dialogue: 0,0:33:45.92,0:33:47.73,*Default,NTP,0000,0000,0000,,你什么时候派驻在瓦阿外滩\N{\fn微软雅黑\fs14}When were you stationed in Vah Beach?
+Dialogue: 0,0:33:47.76,0:33:50.53,*Default,NTP,0000,0000,0000,,离开海军士官学校我有三年时间待在诺福克基地\N{\fn微软雅黑\fs14}I spent three years in Norfolk right out of OCS,
+Dialogue: 0,0:33:50.57,0:33:52.76,*Default,NTP,0000,0000,0000,,直到我授命指挥我的第一艘军舰\N{\fn微软雅黑\fs14}until I got orders to my first ship.
+Dialogue: 0,0:33:54.00,0:33:54.83,*Default,NTP,0000,0000,0000,,所以你想要讨论\N{\fn微软雅黑\fs14}So, you wanted to discuss
+Dialogue: 0,0:33:54.87,0:33:56.93,*Default,NTP,0000,0000,0000,,特种作战人员的主动使用\N{\fn微软雅黑\fs14}proactive use of special operators?
+Dialogue: 0,0:33:56.97,0:34:00.77,*Default,NTP,0000,0000,0000,,我想谈谈你在委员会的表现\N{\fn微软雅黑\fs14}I wanted to discuss your performance on this committee.
+Dialogue: 0,0:34:00.81,0:34:04.01,*Default,NTP,0000,0000,0000,,我出的力不够多吗 航管\N{\fn微软雅黑\fs14}Am I not pulling my weight, ma'am?
+Dialogue: 0,0:34:04.04,0:34:07.88,*Default,NTP,0000,0000,0000,,你的见解有理有据\N{\fn微软雅黑\fs14}Oh, your contributions seem well-reasoned.
+Dialogue: 0,0:34:07.91,0:34:11.01,*Default,NTP,0000,0000,0000,,然而你却很容易被格里特森少校激怒\N{\fn微软雅黑\fs14}Yet you appear to be easily rattled by Major Gerretsen.
+Dialogue: 0,0:34:11.05,0:34:14.55,*Default,NTP,0000,0000,0000,,激怒 不\N{\fn微软雅黑\fs14}Rattled?  No...
+Dialogue: 0,0:34:14.59,0:34:17.08,*Default,NTP,0000,0000,0000,,他 出身军校\N{\fn微软雅黑\fs14}He... came out of the Academy.
+Dialogue: 0,0:34:17.12,0:34:19.63,*Default,NTP,0000,0000,0000,,你知道 表现得好像是我没资格坐在桌边\N{\fn微软雅黑\fs14}You know, he acts like I haven't earned my seat at the table.
+Dialogue: 0,0:34:19.66,0:34:21.56,*Default,NTP,0000,0000,0000,,也许是你露怯了\N{\fn微软雅黑\fs14}Perhaps you're acting that way.
+Dialogue: 0,0:34:21.60,0:34:22.83,*Default,NTP,0000,0000,0000,,不好意思\N{\fn微软雅黑\fs14}Excuse me?
+Dialogue: 0,0:34:22.86,0:34:25.53,*Default,NTP,0000,0000,0000,,我欣赏你对与行伍手足的投入\N{\fn微软雅黑\fs14}I admire your dedication to your enlisted men,
+Dialogue: 0,0:34:25.57,0:34:28.57,*Default,NTP,0000,0000,0000,,但是你为军官不能\N{\fn微软雅黑\fs14}but your focus as an officer
+Dialogue: 0,0:34:28.60,0:34:31.16,*Default,NTP,0000,0000,0000,,只关注他们\N{\fn微软雅黑\fs14}cannot be solely on them.
+Dialogue: 0,0:34:31.20,0:34:32.74,*Default,NTP,0000,0000,0000,,我在试图保障他们的安全\N{\fn微软雅黑\fs14}I am trying to keep them safe.
+Dialogue: 0,0:34:32.77,0:34:34.74,*Default,NTP,0000,0000,0000,,所以我才会加入委员会\N{\fn微软雅黑\fs14}That is why I am on this committee.
+Dialogue: 0,0:34:34.77,0:34:37.20,*Default,NTP,0000,0000,0000,,世界要比20年前危险得多 上尉\N{\fn微软雅黑\fs14}World is scarier than it was 20 years ago, Lieutenant.
+Dialogue: 0,0:34:37.24,0:34:38.88,*Default,NTP,0000,0000,0000,,战争一时半会儿解释不了\N{\fn微软雅黑\fs14}War isn't going anywhere.
+Dialogue: 0,0:34:38.91,0:34:41.81,*Default,NTP,0000,0000,0000,,没有特种作战人员我们就没办法打仗\N{\fn微软雅黑\fs14}We can't fight it without special operators.
+Dialogue: 0,0:34:41.85,0:34:44.88,*Default,NTP,0000,0000,0000,,如果你想要委员会的其他人\N{\fn微软雅黑\fs14}If you want the other people on that committee
+Dialogue: 0,0:34:44.92,0:34:47.25,*Default,NTP,0000,0000,0000,,帮助你优先作战人员的安全\N{\fn微软雅黑\fs14}to help you prioritize warfighter safety,
+Dialogue: 0,0:34:47.28,0:34:49.59,*Default,NTP,0000,0000,0000,,那你需要了解他们\N{\fn微软雅黑\fs14}then you need to get to know them,
+Dialogue: 0,0:34:49.62,0:34:51.05,*Default,NTP,0000,0000,0000,,了解他们的需求\N{\fn微软雅黑\fs14}learn what they want,
+Dialogue: 0,0:34:51.09,0:34:54.53,*Default,NTP,0000,0000,0000,,弄清楚你们目标之间的契合点\N{\fn微软雅黑\fs14}and figure out how your objective aligns with theirs.
+Dialogue: 0,0:34:55.12,0:34:58.93,*Default,NTP,0000,0000,0000,,所以 换句话说 玩弄政治手段\N{\fn微软雅黑\fs14}So, in other words, play politics?
+Dialogue: 0,0:34:59.80,0:35:01.16,*Default,NTP,0000,0000,0000,,我是委员会主席\N{\fn微软雅黑\fs14}I'm the head of this committee
+Dialogue: 0,0:35:01.20,0:35:03.03,*Default,NTP,0000,0000,0000,,你连我的履历都不清楚 看在老天的份上\N{\fn微软雅黑\fs14}and you don't even know my CV, for Pete's sake.
+Dialogue: 0,0:35:04.71,0:35:06.71,*Default,NTP,0000,0000,0000,,你来这是因为你好点了\N{\fn微软雅黑\fs14}You're here because you have good ideas.
+Dialogue: 0,0:35:06.74,0:35:09.77,*Default,NTP,0000,0000,0000,,我是在告诉你怎么让别人听进去\N{\fn微软雅黑\fs14}I'm telling you how to get people to, to hear them.
+Dialogue: 0,0:35:09.81,0:35:12.88,*Default,NTP,0000,0000,0000,,反复老调重弹也不是办法\N{\fn微软雅黑\fs14}Being a broken record isn't it.
+Dialogue: 0,0:35:17.65,0:35:19.05,*Default,NTP,0000,0000,0000,,我们要进来了\N{\fn微软雅黑\fs14}SONNY: Hey, we're coming in hot!
+Dialogue: 0,0:35:19.08,0:35:21.69,*Default,NTP,0000,0000,0000,,护士 后背 后背 水 水 水 帮忙\N{\fn微软雅黑\fs14}Hey, nurse, back, back. Water, water, water, help.
+Dialogue: 0,0:35:21.72,0:35:23.66,*Default,NTP,0000,0000,0000,,快点 快点 马上\N{\fn微软雅黑\fs14}Right now, right now. Right away.
+Dialogue: 0,0:35:23.69,0:35:26.02,*Default,NTP,0000,0000,0000,,输液袋 输液袋\N{\fn微软雅黑\fs14}Need IV bags. IV bags!
+Dialogue: 0,0:35:27.86,0:35:29.86,*Default,NTP,0000,0000,0000,,坐下 会没事的\N{\fn微软雅黑\fs14}Hey, sit down. It's gonna be okay.
+Dialogue: 0,0:35:29.90,0:35:32.09,*Default,NTP,0000,0000,0000,,爸爸会没事的 好吗\N{\fn微软雅黑\fs14}Baba's gonna be okay, okay?
+Dialogue: 0,0:35:34.97,0:35:37.93,*Default,NTP,0000,0000,0000,,奥马尔 你救了我一命\N{\fn微软雅黑\fs14}Omar, you saved my bacon out there, man.
+Dialogue: 0,0:35:37.97,0:35:40.81,*Default,NTP,0000,0000,0000,,对于不能破肉戒的人来说是相当说明问题了\N{\fn微软雅黑\fs14}Which is saying a lot for a guy who doesn't touch pork.
+Dialogue: 0,0:35:40.84,0:35:42.07,*Default,NTP,0000,0000,0000,,你可以直接说不客气的\N{\fn微软雅黑\fs14}You could just say, "You're welcome."
+Dialogue: 0,0:35:42.11,0:35:43.81,*Default,NTP,0000,0000,0000,,你也会做一样的事情\N{\fn微软雅黑\fs14}You'd have done the same.
+Dialogue: 0,0:35:43.84,0:35:46.11,*Default,NTP,0000,0000,0000,,团队合作 其利断金\N{\fn微软雅黑\fs14}Teamwork makes the dream work, right?
+Dialogue: 0,0:35:47.95,0:35:51.01,*Default,NTP,0000,0000,0000,,你知道我女儿莉安\N{\fn微软雅黑\fs14}You know, my, uh, my daughter Leanne,
+Dialogue: 0,0:35:51.05,0:35:54.35,*Default,NTP,0000,0000,0000,,感觉不舒服就闹脾气\N{\fn微软雅黑\fs14}she ain't feeling well and she been fussy,
+Dialogue: 0,0:35:54.38,0:35:56.35,*Default,NTP,0000,0000,0000,,你知道 胀气或者屁股起疹子\N{\fn微软雅黑\fs14}you know, she got gas pains or diaper rash or--
+Dialogue: 0,0:35:56.38,0:35:58.92,*Default,NTP,0000,0000,0000,,她母亲就会给她放泰勒·斯威夫特的歌\N{\fn微软雅黑\fs14}her baby mama puts on Taylor Swift
+Dialogue: 0,0:35:58.96,0:36:00.25,*Default,NTP,0000,0000,0000,,然后她就会高兴起来\N{\fn微软雅黑\fs14}and she just lights up.
+Dialogue: 0,0:36:01.99,0:36:04.83,*Default,NTP,0000,0000,0000,,可能就是在那个时候 我学到了那些\N{\fn微软雅黑\fs14}That's probably where them, them references came from.
+Dialogue: 0,0:36:04.86,0:36:07.06,*Default,NTP,0000,0000,0000,,我们从我们的孩子那边了解了不少东西\N{\fn微软雅黑\fs14}Shit we pick up from our kids.
+Dialogue: 0,0:36:07.10,0:36:08.70,*Default,NTP,0000,0000,0000,,是啊\N{\fn微软雅黑\fs14}Yeah.
+Dialogue: 0,0:36:08.74,0:36:10.70,*Default,NTP,0000,0000,0000,,我儿子喜欢工程卡车\N{\fn微软雅黑\fs14}My son loved construction trucks.
+Dialogue: 0,0:36:10.74,0:36:12.20,*Default,NTP,0000,0000,0000,,直到今天 我看到挖掘机或者搅拌车\N{\fn微软雅黑\fs14}To this day, I see a digger or mixer,
+Dialogue: 0,0:36:12.23,0:36:13.71,*Default,NTP,0000,0000,0000,,我都要激动地\N{\fn微软雅黑\fs14}I nearly shit myself
+Dialogue: 0,0:36:13.74,0:36:15.71,*Default,NTP,0000,0000,0000,,-差点失禁 -嘿\N{\fn微软雅黑\fs14}-with excitement. -JASON: Hey.
+Dialogue: 0,0:36:16.84,0:36:18.98,*Default,NTP,0000,0000,0000,,干得不错\N{\fn微软雅黑\fs14}Good work out there.
+Dialogue: 0,0:36:19.01,0:36:21.68,*Default,NTP,0000,0000,0000,,帮助女子自卫军让所有人准备撤离 明白吗\N{\fn微软雅黑\fs14}Help the YPJ get everyone ready for exfil, got it?
+Dialogue: 0,0:36:21.72,0:36:23.05,*Default,NTP,0000,0000,0000,,所有人\N{\fn微软雅黑\fs14}Oh, everyone?
+Dialogue: 0,0:36:23.08,0:36:24.82,*Default,NTP,0000,0000,0000,,包括哈马尔\N{\fn微软雅黑\fs14}Including Hamal.
+Dialogue: 0,0:36:24.85,0:36:26.25,*Default,NTP,0000,0000,0000,,失敬 海耶斯\N{\fn微软雅黑\fs14}Respect, Hayes.
+Dialogue: 0,0:36:26.28,0:36:27.89,*Default,NTP,0000,0000,0000,,我们是心有灵犀了一回吗\N{\fn微软雅黑\fs14}Did we just have a moment?
+Dialogue: 0,0:36:27.92,0:36:29.76,*Default,NTP,0000,0000,0000,,别激动 行吗\N{\fn微软雅黑\fs14}Keep it in your pants, will you?
+Dialogue: 0,0:36:29.79,0:36:31.09,*Default,NTP,0000,0000,0000,,杰斯\N{\fn微软雅黑\fs14}-RAY: Jace.
+Dialogue: 0,0:36:31.12,0:36:32.05,*Default,NTP,0000,0000,0000,,怎么了\N{\fn微软雅黑\fs14}JASON: Yeah.
+Dialogue: 0,0:36:32.09,0:36:34.12,*Default,NTP,0000,0000,0000,,我觉得我们可以把名单缩短\N{\fn微软雅黑\fs14}I think I can get our list down from three.
+Dialogue: 0,0:36:34.16,0:36:35.42,*Default,NTP,0000,0000,0000,,你是什么意思\N{\fn微软雅黑\fs14}What do you mean?
+Dialogue: 0,0:36:35.46,0:36:37.66,*Default,NTP,0000,0000,0000,,我们知道手机被用作中继器\N{\fn微软雅黑\fs14}Well, we know the phones were being used as repeaters, right?
+Dialogue: 0,0:36:37.70,0:36:39.26,*Default,NTP,0000,0000,0000,,是\N{\fn微软雅黑\fs14}Yeah.
+Dialogue: 0,0:36:39.29,0:36:42.30,*Default,NTP,0000,0000,0000,,如果我把蓝牙低功耗嗅探器装在哈马尔的手机上\N{\fn微软雅黑\fs14}If I can attach a BLE sniffer to Hamal's phone
+Dialogue: 0,0:36:42.33,0:36:45.07,*Default,NTP,0000,0000,0000,,我们让他走到连接目标地点内连接所有沙姆人手机的\N{\fn微软雅黑\fs14}and we get him within Bluetooth range of the main server device
+Dialogue: 0,0:36:45.10,0:36:47.07,*Default,NTP,0000,0000,0000,,主服务器的蓝牙接收范围内\N{\fn微软雅黑\fs14}connecting al-Sham's phones on target...
+Dialogue: 0,0:36:47.10,0:36:47.94,*Default,NTP,0000,0000,0000,,怎么了\N{\fn微软雅黑\fs14}Yeah.
+Dialogue: 0,0:36:47.97,0:36:49.27,*Default,NTP,0000,0000,0000,,那么哈马尔的手机就会在其中安装软件\N{\fn微软雅黑\fs14}...then Hamal's phone will seed it,
+Dialogue: 0,0:36:49.30,0:36:50.78,*Default,NTP,0000,0000,0000,,让我们跟踪它们\N{\fn微软雅黑\fs14}allowing us to track 'em.
+Dialogue: 0,0:36:50.81,0:36:52.14,*Default,NTP,0000,0000,0000,,说明白点\N{\fn微软雅黑\fs14}Fucking English, man.
+Dialogue: 0,0:36:52.18,0:36:53.34,*Default,NTP,0000,0000,0000,,我们追踪所有沙姆人的手机之后\N{\fn微软雅黑\fs14}Once we're tracking al-Sham's phones,
+Dialogue: 0,0:36:53.37,0:36:54.98,*Default,NTP,0000,0000,0000,,下—次IP地址出现\N{\fn微软雅黑\fs14}the next time the IP pings,
+Dialogue: 0,0:36:55.01,0:36:56.35,*Default,NTP,0000,0000,0000,,我们就知道他们在不在附近\N{\fn微软雅黑\fs14}we'll know if they're in the vicinity.
+Dialogue: 0,0:36:56.38,0:36:59.25,*Default,NTP,0000,0000,0000,,如果在 我们就找到了袭击科兰普敦号的组织\N{\fn微软雅黑\fs14}And if they are, then we, we got the group that hit the<i> Crampton.</i>
+Dialogue: 0,0:36:59.28,0:37:00.28,*Default,NTP,0000,0000,0000,,是 如果不在\N{\fn微软雅黑\fs14}Yeah, and if they aren't,
+Dialogue: 0,0:37:00.32,0:37:02.32,*Default,NTP,0000,0000,0000,,那就还剩下两伙人\N{\fn微软雅黑\fs14}then it's down to two groups.
+Dialogue: 0,0:37:02.35,0:37:03.95,*Default,NTP,0000,0000,0000,,伊斯兰国和车臣人\N{\fn微软雅黑\fs14}ISIS or Chechens.
+Dialogue: 0,0:37:03.99,0:37:05.96,*Default,NTP,0000,0000,0000,,我说不好 外面枪战很激烈\N{\fn微软雅黑\fs14}I don't know, fighting's heavy right now out there.
+Dialogue: 0,0:37:05.99,0:37:08.89,*Default,NTP,0000,0000,0000,,追踪信号 很危险\N{\fn微软雅黑\fs14}It's just chasing the signal-- that's-that's high-risk.
+Dialogue: 0,0:37:08.93,0:37:11.70,*Default,NTP,0000,0000,0000,,注意很不错 雷 但是我同意海耶斯的观点\N{\fn微软雅黑\fs14}That's a smart idea, Ray, but I got to agree with Hayes.
+Dialogue: 0,0:37:11.73,0:37:13.29,*Default,NTP,0000,0000,0000,,我们有可以继续发展的情报\N{\fn微软雅黑\fs14}We got intel we can build off.
+Dialogue: 0,0:37:13.33,0:37:15.00,*Default,NTP,0000,0000,0000,,救下了一对父女\N{\fn微软雅黑\fs14}We saved a man and his daughter.
+Dialogue: 0,0:37:15.03,0:37:17.80,*Default,NTP,0000,0000,0000,,还有哈马尔 见好就收回家吧\N{\fn微软雅黑\fs14}And Hamal. Take the wins and go home.
+Dialogue: 0,0:37:21.44,0:37:24.88,*Default,NTP,0000,0000,0000,,杰斯 你白己也说了\N{\fn微软雅黑\fs14}Jace, you already said yourself
+Dialogue: 0,0:37:24.91,0:37:26.75,*Default,NTP,0000,0000,0000,,高层对于我们在这里的行动已经焦躁起来了\N{\fn微软雅黑\fs14}that brass is antsy about us being here.
+Dialogue: 0,0:37:26.78,0:37:28.41,*Default,NTP,0000,0000,0000,,我们花了两周时间毫无进展\N{\fn微软雅黑\fs14}We spent two weeks getting nothing.
+Dialogue: 0,0:37:28.44,0:37:30.92,*Default,NTP,0000,0000,0000,,你真的认为我们有那个时间慢慢来\N{\fn微软雅黑\fs14}You really think we got the luxury to take our time
+Dialogue: 0,0:37:30.95,0:37:32.88,*Default,NTP,0000,0000,0000,,直到他们停止行动吗\N{\fn微软雅黑\fs14}before they pull the plug?
+Dialogue: 0,0:37:43.52,0:37:45.80,*Default,NTP,0000,0000,0000,,好了\N{\fn微软雅黑\fs14}Here you go.
+Dialogue: 0,0:37:46.43,0:37:48.06,*Default,NTP,0000,0000,0000,,把他放上去\N{\fn微软雅黑\fs14}Get him in.
+Dialogue: 0,0:37:54.78,0:37:56.24,*Default,NTP,0000,0000,0000,,转过身\N{\fn微软雅黑\fs14}Turn around.
+Dialogue: 0,0:38:04.25,0:38:05.75,*Default,NTP,0000,0000,0000,,走\N{\fn微软雅黑\fs14}Let's go.
+Dialogue: 0,0:38:20.23,0:38:22.53,*Default,NTP,0000,0000,0000,,听着 你只需要走进\N{\fn微软雅黑\fs14}Listen. All you got to do is walk in the building
+Dialogue: 0,0:38:22.56,0:38:24.03,*Default,NTP,0000,0000,0000,,沙姆人据守的楼里\N{\fn微软雅黑\fs14}that al-Sham's strongholding.
+Dialogue: 0,0:38:24.07,0:38:26.00,*Default,NTP,0000,0000,0000,,后妈 很简单 兜一圈就行\N{\fn微软雅黑\fs14}All right? It's easy. You're in and you're out.
+Dialogue: 0,0:38:26.04,0:38:27.43,*Default,NTP,0000,0000,0000,,我以为我要和其他人一块走\N{\fn微软雅黑\fs14}I thought I was leaving with the others.
+Dialogue: 0,0:38:27.47,0:38:29.27,*Default,NTP,0000,0000,0000,,这些我帮助过的人\N{\fn微软雅黑\fs14}The people that I helped...
+Dialogue: 0,0:38:31.57,0:38:32.91,*Default,NTP,0000,0000,0000,,你帮我们这个忙\N{\fn微软雅黑\fs14}JASON: You do this for us,
+Dialogue: 0,0:38:32.95,0:38:34.47,*Default,NTP,0000,0000,0000,,我们就帮你安全回家\N{\fn微软雅黑\fs14}we'll get you home safely.
+Dialogue: 0,0:38:34.51,0:38:36.24,*Default,NTP,0000,0000,0000,,一切准备就绪\N{\fn微软雅黑\fs14}All set.
+Dialogue: 0,0:38:36.28,0:38:40.25,*Default,NTP,0000,0000,0000,,走一圈 找有电脑或者于提电脑的人\N{\fn微软雅黑\fs14}Just walk around, look for anybody on a computer or tablet.
+Dialogue: 0,0:38:40.28,0:38:42.05,*Default,NTP,0000,0000,0000,,好吗\N{\fn微软雅黑\fs14}Okay?
+Dialogue: 0,0:38:42.09,0:38:43.96,*Default,NTP,0000,0000,0000,,我们怎么知道她连接到了网络\N{\fn微软雅黑\fs14}How do we know he's connected to the network?
+Dialogue: 0,0:38:43.99,0:38:46.32,*Default,NTP,0000,0000,0000,,放在口袋里\N{\fn微软雅黑\fs14}Keep this in your pocket.
+Dialogue: 0,0:38:46.36,0:38:48.16,*Default,NTP,0000,0000,0000,,别拿出来 绝对不要\N{\fn微软雅黑\fs14}Don't take it out. Ever.
+Dialogue: 0,0:38:48.19,0:38:49.86,*Default,NTP,0000,0000,0000,,-好吗 -好\N{\fn微软雅黑\fs14}Okay? All right.
+Dialogue: 0,0:38:49.90,0:38:51.13,*Default,NTP,0000,0000,0000,,任务未完成就会振动\N{\fn微软雅黑\fs14}It'll vibrate when your job is done.
+Dialogue: 0,0:38:51.16,0:38:52.96,*Default,NTP,0000,0000,0000,,你回来跟我们会合\N{\fn微软雅黑\fs14}And you'll come back and meet us here.
+Dialogue: 0,0:38:53.00,0:38:55.40,*Default,NTP,0000,0000,0000,,-然后我就能回家了 -对\N{\fn微软雅黑\fs14}-And then I go home? -Yeah.
+Dialogue: 0,0:38:55.43,0:38:57.43,*Default,NTP,0000,0000,0000,,然后你就能回家了\N{\fn微软雅黑\fs14}Then you go home.
+Dialogue: 0,0:38:57.47,0:38:59.14,*Default,NTP,0000,0000,0000,,拿着这个\N{\fn微软雅黑\fs14}Take this.
+Dialogue: 0,0:38:59.17,0:39:01.01,*Default,NTP,0000,0000,0000,,离开建筑的时候转一圈\N{\fn微软雅黑\fs14}You rotate it every time you exit a building.
+Dialogue: 0,0:39:01.04,0:39:02.40,*Default,NTP,0000,0000,0000,,这样我们就知道是你\N{\fn微软雅黑\fs14}That way we know it's you.
+Dialogue: 0,0:39:02.44,0:39:04.17,*Default,NTP,0000,0000,0000,,好吗\N{\fn微软雅黑\fs14}Okay?
+Dialogue: 0,0:39:04.21,0:39:06.41,*Default,NTP,0000,0000,0000,,你离开建筑的时候\N{\fn微软雅黑\fs14}JASON: When you exit the building,
+Dialogue: 0,0:39:06.44,0:39:07.98,*Default,NTP,0000,0000,0000,,就把它转过来好吗\N{\fn微软雅黑\fs14}you turn it around, okay?
+Dialogue: 0,0:39:08.01,0:39:09.48,*Default,NTP,0000,0000,0000,,你明白我说的了吗\N{\fn微软雅黑\fs14}You understand what I'm saying to you?
+Dialogue: 0,0:39:09.51,0:39:11.31,*Default,NTP,0000,0000,0000,,完成之后和我们碰面\N{\fn微软雅黑\fs14}You'll meet us when you're done.
+Dialogue: 0,0:39:13.58,0:39:16.05,*Default,NTP,0000,0000,0000,,谢谢你们相信我\N{\fn微软雅黑\fs14}Thank you for believing in me.
+Dialogue: 0,0:39:25.87,0:39:27.33,*Default,NTP,0000,0000,0000,,这简直是胡来\N{\fn微软雅黑\fs14}This is fucked-up.
+Dialogue: 0,0:39:27.36,0:39:29.00,*Default,NTP,0000,0000,0000,,-注意分寸 B2 -你们听说了\N{\fn微软雅黑\fs14}-Check yourself, Bravo 2. -OMAR: You heard what happened
+Dialogue: 0,0:39:29.04,0:39:30.23,*Default,NTP,0000,0000,0000,,哈马尔朋友想逃跑 发生了什么\N{\fn微软雅黑\fs14}to Hamal's friend who tried to leave.
+Dialogue: 0,0:39:30.27,0:39:32.17,*Default,NTP,0000,0000,0000,,听着 他跑了一次 就能跑第二次\N{\fn微软雅黑\fs14}Look, kid got away once. He can do it again.
+Dialogue: 0,0:39:32.20,0:39:34.40,*Default,NTP,0000,0000,0000,,桑尼和我靠着他的情报救了一个女孩\N{\fn微软雅黑\fs14}Sonny and I saved a girl thanks to his intel.
+Dialogue: 0,0:39:34.44,0:39:35.91,*Default,NTP,0000,0000,0000,,我们把一个孩子从火坑救出来\N{\fn微软雅黑\fs14}What, pull one kid from the fire
+Dialogue: 0,0:39:35.94,0:39:36.91,*Default,NTP,0000,0000,0000,,就是为了让你能把另一个扔回去\N{\fn微软雅黑\fs14}just so you could throw this one in the furnace?
+Dialogue: 0,0:39:36.94,0:39:38.41,*Default,NTP,0000,0000,0000,,继续这里的恶性循环\N{\fn微软雅黑\fs14}Add to the cycle of misery here?
+Dialogue: 0,0:39:38.44,0:39:40.21,*Default,NTP,0000,0000,0000,,我们给他一个机会 挣得自己的自由\N{\fn微软雅黑\fs14}We're giving that kid a chance to earn his freedom.
+Dialogue: 0,0:39:40.24,0:39:42.51,*Default,NTP,0000,0000,0000,,海耶斯已经许诺了自由\N{\fn微软雅黑\fs14}Freedom Hayes already agreed to...
+Dialogue: 0,0:39:42.54,0:39:46.02,*Default,NTP,0000,0000,0000,,我们来这是为了20名死去的美国人报仇\N{\fn微软雅黑\fs14}We were sent here to avenge the deaths of 20 Americans.
+Dialogue: 0,0:39:46.05,0:39:47.35,*Default,NTP,0000,0000,0000,,你明白吗\N{\fn微软雅黑\fs14}You understand?
+Dialogue: 0,0:39:47.38,0:39:50.19,*Default,NTP,0000,0000,0000,,我不用为完成本职工作道歉\N{\fn微软雅黑\fs14}I don't have to apologize for doing my fucking job.
+Dialogue: 0,0:39:50.22,0:39:53.62,*Default,NTP,0000,0000,0000,,这才是我预料中的B1 任务高于一切\N{\fn微软雅黑\fs14}There's the Bravo 1 I expected. Mission over everything else.
+Dialogue: 0,0:39:53.65,0:39:56.36,*Default,NTP,0000,0000,0000,,任务和人\N{\fn微软雅黑\fs14}Mission and men.
+Dialogue: 0,0:39:56.39,0:39:58.87,*Default,NTP,0000,0000,0000,,我的队伍我决定\N{\fn微软雅黑\fs14}My team, my call.
+Dialogue: 0,0:39:59.90,0:40:01.13,*Default,NTP,0000,0000,0000,,是\N{\fn微软雅黑\fs14}Yeah.
+Dialogue: 0,0:40:01.17,0:40:04.10,*Default,NTP,0000,0000,0000,,希望你做了正确的决定\N{\fn微软雅黑\fs14}Just hope you made the right one, boss.
+Dialogue: 0,0:41:09.43,0:41:11.33,*Default,NTP,0000,0000,0000,,天呐 天呐 天呐\N{\fn微软雅黑\fs14}STELLA: Oh, my God. Oh, my God. Oh, my God!
+Dialogue: 0,0:41:11.37,0:41:13.40,*Default,NTP,0000,0000,0000,,布承恩 布莱恩\N{\fn微软雅黑\fs14}Brian. Brian.
+Dialogue: 0,0:41:14.24,0:41:16.27,*Default,NTP,0000,0000,0000,,没事了 没事了\N{\fn微软雅黑\fs14}-It's okay. It's okay.
+Dialogue: 0,0:41:16.31,0:41:18.64,*Default,NTP,0000,0000,0000,,只是 监控的袜子 掉了\N{\fn微软雅黑\fs14}It's just... the s-- the smart-sock, it fell off.
+Dialogue: 0,0:41:18.67,0:41:20.01,*Default,NTP,0000,0000,0000,,没关系 是假警报\N{\fn微软雅黑\fs14}It's fine. It's a false alarm.
+Dialogue: 0,0:41:20.05,0:41:23.11,*Default,NTP,0000,0000,0000,,我穿好了 穿好了\N{\fn微软雅黑\fs14}I got it. I got it.
+Dialogue: 0,0:41:27.02,0:41:28.99,*Default,NTP,0000,0000,0000,,我已经控制住局面了\N{\fn微软雅黑\fs14}I had everything under control.
+Dialogue: 0,0:41:39.73,0:41:42.33,*Default,NTP,0000,0000,0000,,他手机里的东西不会暴露他吧\N{\fn微软雅黑\fs14}Nothing in his phone's gonna give him away, right?
+Dialogue: 0,0:41:42.37,0:41:45.07,*Default,NTP,0000,0000,0000,,是 只要他不拿出来\N{\fn微软雅黑\fs14}Yeah, long as he keeps it in his pocket.
+Dialogue: 0,0:41:45.11,0:41:46.07,*Default,NTP,0000,0000,0000,,就这样\N{\fn微软雅黑\fs14}That's it.
+Dialogue: 0,0:41:46.11,0:41:48.04,*Default,NTP,0000,0000,0000,,这是第三座建筑了\N{\fn微软雅黑\fs14}Third building he's tried.
+Dialogue: 0,0:41:48.08,0:41:49.31,*Default,NTP,0000,0000,0000,,第三次可能暴露\N{\fn微软雅黑\fs14}Third time someone could spot him.
+Dialogue: 0,0:41:49.34,0:41:51.14,*Default,NTP,0000,0000,0000,,嘘\N{\fn微软雅黑\fs14}Shh.
+Dialogue: 0,0:41:56.61,0:42:00.05,*Default,NTP,0000,0000,0000,,他做到了 IP地址开始填充\N{\fn微软雅黑\fs14}RAY: He did it. The IPs are populating.
+Dialogue: 0,0:42:02.16,0:42:04.96,*Default,NTP,0000,0000,0000,,切换回无人机画面\N{\fn微软雅黑\fs14}Switch back to the drone feed.
+Dialogue: 0,0:42:06.75,0:42:09.56,*Default,NTP,0000,0000,0000,,现在是走向自由的漫漫长路\N{\fn微软雅黑\fs14}OMAR: Now the long walk to freedom.
+Dialogue: 0,0:42:09.59,0:42:11.59,*Default,NTP,0000,0000,0000,,快点 小子\N{\fn微软雅黑\fs14}Come on, kid.
+Dialogue: 0,0:42:11.63,0:42:14.10,*Default,NTP,0000,0000,0000,,动作快点\N{\fn微软雅黑\fs14}Shake a fucking leg.
+Dialogue: 0,0:42:15.76,0:42:18.40,*Default,NTP,0000,0000,0000,,这家伙做什么\N{\fn微软雅黑\fs14}RAY: What's this guy doing?
+Dialogue: 0,0:42:34.06,0:42:36.09,*Default,NTP,0000,0000,0000,,我们植入了软件\N{\fn微软雅黑\fs14}We seeded the network.
+Dialogue: 0,0:42:36.12,0:42:38.12,*Default,NTP,0000,0000,0000,,你的队伍\N{\fn微软雅黑\fs14}Your team.
+Dialogue: 0,0:42:40.52,0:42:41.49,*Default,NTP,0000,0000,0000,,你决定\N{\fn微软雅黑\fs14}Your call.
+Dialogue: 0,0:00:00.00,0:00:00.00,*Default,NTP,0000,0000,0000,,
+Dialogue: 0,0:00:00.00,0:00:00.00,*Default,NTP,0000,0000,0000,,
+Dialogue: 0,0:00:00.00,0:00:00.00,*Default,NTP,0000,0000,0000,,
+Dialogue: 0,0:00:00.00,0:00:00.00,*Default,NTP,0000,0000,0000,,
