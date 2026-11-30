@@ -1,0 +1,62 @@
+name: Mirror strm to OneDrive
+
+on:
+  push:
+    paths:
+      - 'strm/**'
+      - 'scripts/upload-onedrive.mjs'
+  schedule:
+    - cron: '37 4 * * *'   # UTC 04:37，每天一次兜底
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: '只打印计划，不实际上传'
+        type: boolean
+        default: false
+      prune:
+        description: '删除云端多出来的文件（镜像对齐）'
+        type: boolean
+        default: false
+
+concurrency:
+  group: onedrive-mirror
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Check credentials
+        id: check
+        env:
+          ONEDRIVE_TENANT_ID: ${{ secrets.ONEDRIVE_TENANT_ID }}
+          ONEDRIVE_CLIENT_ID: ${{ secrets.ONEDRIVE_CLIENT_ID }}
+          ONEDRIVE_CLIENT_SECRET: ${{ secrets.ONEDRIVE_CLIENT_SECRET }}
+          ONEDRIVE_USER: ${{ secrets.ONEDRIVE_USER }}
+        run: |
+          if [ -z "$ONEDRIVE_TENANT_ID" ] || [ -z "$ONEDRIVE_CLIENT_ID" ] || [ -z "$ONEDRIVE_CLIENT_SECRET" ] || [ -z "$ONEDRIVE_USER" ]; then
+            echo "缺少 OneDrive 凭证，跳过"
+            echo "ready=false" >> $GITHUB_OUTPUT
+          else
+            echo "ready=true" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Upload strm/ to OneDrive
+        if: steps.check.outputs.ready == 'true'
+        env:
+          ONEDRIVE_TENANT_ID: ${{ secrets.ONEDRIVE_TENANT_ID }}
+          ONEDRIVE_CLIENT_ID: ${{ secrets.ONEDRIVE_CLIENT_ID }}
+          ONEDRIVE_CLIENT_SECRET: ${{ secrets.ONEDRIVE_CLIENT_SECRET }}
+          ONEDRIVE_USER: ${{ secrets.ONEDRIVE_USER }}
+          ONEDRIVE_DEST: ${{ secrets.ONEDRIVE_DEST || 'cf-strm' }}
+        run: |
+          EXTRA=""
+          if [ "${{ github.event.inputs.dry_run }}" = "true" ]; then EXTRA="$EXTRA --dry-run"; fi
+          if [ "${{ github.event.inputs.prune }}" = "true" ]; then EXTRA="$EXTRA --prune"; fi
+          node scripts/upload-onedrive.mjs $EXTRA
