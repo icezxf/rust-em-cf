@@ -27,8 +27,6 @@ const DIR_CACHE_FILE = path.join(OUT_ROOT, '.dir-cache.json');
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36';
 const OPEN_API = 'https://proapi.115.com';
 const FULL = process.argv.includes('--full');
-// 默认每次同步都清理网盘已删除的本地文件；--no-prune 可关闭
-const PRUNE = !process.argv.includes('--no-prune');
 const cidArg = process.argv.indexOf('--cid');
 const ROOT_CID = cidArg >= 0 ? (process.argv[cidArg + 1] || '0') : '0';
 const relArg = process.argv.indexOf('--rel');
@@ -39,45 +37,6 @@ const MEDIA_IMG = /^(poster|fanart|thumb|logo|clearlogo|banner|backdrop|disc|fol
 // 明确跳过的大目录（AI换脸图集等非媒体内容）
 const SKIP_DIRS = /^(云下载|最近接收)$/;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-// 边跑边提交：文件太多一次跑不完，定时把已同步的内容推上去，避免超时全丢
-import { execFileSync } from 'node:child_process';
-const COMMIT_EVERY = (() => {
-  const i = process.argv.indexOf('--git-commit-every');
-  if (i >= 0) return Number(process.argv[i + 1]) || 0;
-  return process.env.CI ? 200 : 0;   // CI 默认每 200 个文件提交一次
-})();
-let sinceCommit = 0;
-
-function gitCommitPush(tag) {
-  if (!COMMIT_EVERY) return;
-  // 提交前先落盘缓存，确保中途提交也带上缓存；超时被 kill 时下次仍有缓存可用
-  if (Object.keys(dirCacheNext).length) {
-    try { fs.writeFileSync(DIR_CACHE_FILE, JSON.stringify(dirCacheNext)); } catch { /* ignore */ }
-  }
-  const run = (args) => execFileSync('git', args, { cwd: ROOT, stdio: 'pipe' });
-  try {
-    run(['add', 'strm/115']);
-    // 没有变化时 commit 会失败，忽略
-    try { run(['commit', '-m', `chore: 115 sync progress (${tag})`]); } catch { return; }
-    for (let i = 0; i < 3; i++) {
-      try {
-        try { run(['fetch', 'origin', 'main']); } catch { /* ignore */ }
-        try { run(['rebase', 'origin/main']); } catch { try { run(['rebase', '--abort']); } catch { /* ignore */ } }
-        run(['push']);
-        console.log(`  ✓ 已提交推送（${tag}）`);
-        return;
-      } catch { /* 重试 */ }
-    }
-    console.warn(`  ⚠️ 提交推送失败（${tag}），继续同步`);
-  } catch { /* ignore */ }
-}
-
-function tickCommit(label) {
-  if (!COMMIT_EVERY) return;
-  sinceCommit++;
-  if (sinceCommit >= COMMIT_EVERY) { sinceCommit = 0; gitCommitPush(label); }
-}
 
 // 从环境变量读 token（由 workflow 从 D1 导出注入）
 const ACCESS = process.env.V115_ACCESS_TOKEN || '';
@@ -117,6 +76,10 @@ async function api(endpoint, params = {}, method = 'GET') {
   for (let attempt = 0; attempt <= RETRY_MAX; attempt++) {
     j = await doFetch(token);
     // 限流/服务异常：退避后重试
+    // token 失效不应当作限流等待：立即抛错让上层处理（或刷新）
+    if (j.code === 40140124 || j.code === 40140125 || j.code === 40140126) {
+      throw new Error(`115 token 失效(${j.code})，请在管理页重新授权`);
+    }
     if (j.code === 770004 || j.code === 406 || j.code === 590031 || j.code >= 500) {
       if (attempt < RETRY_MAX) {
         const wait = RETRY_DELAY * (attempt + 1);
@@ -205,33 +168,12 @@ async function downloadFile(pickcode) {
   return buf;
 }
 
-// 只同步指定目录（由 Worker 页面配置，经 D1 → workflow 注入）
-// 格式：逗号或换行分隔的【相对路径】，支持任意层级，如 "片片/完成,影视剧"
-const ONLY_PATHS = (process.env.SYNC_DIRS_115 || '')
-  .split(/[,\n]/).map((x) => x.trim().replace(/^\/+|\/+$/g, '')).filter(Boolean);
-
-/** 把相对路径逐级解析成 { fid, path } */
-async function resolvePath(relPath) {
-  const segs = relPath.split('/').filter(Boolean);
-  let cid = '0';
-  for (let i = 0; i < segs.length; i++) {
-    const entries = await listDir(cid);
-    const hit = entries.find((e) => e.is_dir && e.name === segs[i]);
-    if (!hit) return null;
-    cid = hit.fid;
-  }
-  return { fid: cid, path: segs.join('/') };
-}
-
 // ---- 主流程 ----
 const seen = new Map();   // localRel -> { remoteDir, pickcode }
 let downloaded = 0, skipped = 0, failed = 0, cacheHits = 0, apiCalls = 0;
-// 本次确认存在的文件（用于 --full 清理）；任何列目录失败都会禁止清理
-const seenRel = new Set();
-let listFailed = false;
 
 async function walk(fid, relDir, depth = 0) {
-  if (depth > 25) { console.warn(`  跳过过深目录 ${relDir}`); return; }
+  if (depth > 12) { console.warn(`  跳过过深目录 ${relDir}`); return; }
   let entries;
   try { entries = await listDir(fid); }
   catch (e) { console.warn(`  列目录失败 ${relDir}: ${e.message}`); failed++; return; }
@@ -243,29 +185,16 @@ async function walk(fid, relDir, depth = 0) {
     if (VIDEO_EXT.includes(ext)) {
       const videoPath = `${relDir}/${e.name}`.replace(/^\/+/, '');
       const origin = process.env.PLAY_ORIGIN || 'https://re.icefire000.eu.org';
-      // 带扩展名（QMS 同款）：客户端据此判断容器/解码器，否则 mkv 会被当 mp4
-      const playUrl = `${origin}/115/url/video${ext}?pickcode=${encodeURIComponent(e.pickcode || '')}&path=${encodeURIComponent(videoPath)}`;
+      const playUrl = `${origin}/115/url/video?pickcode=${encodeURIComponent(e.pickcode || '')}&path=${encodeURIComponent(videoPath)}`;
       const strmName = e.name.replace(/\.[^.]+$/, '') + '.strm';
       const localRel2 = path.join(relDir, strmName).split(path.sep).join('/');
       const localFile2 = path.join(OUT_ROOT, localRel2);
-      // 用 pick_code 判断是否变化（QMS 做法）：本地 strm 里的 pickcode 一致就跳过，不一致则更新
-      let samePick = false;
-      if (!FULL && fs.existsSync(localFile2)) {
-        try {
-          const old = fs.readFileSync(localFile2, 'utf8');
-          const m = old.match(/[?&]pickcode=([^&\s]+)/);
-          // 同时要求 URL 路径带扩展名（旧版本生成的无扩展名，需重写）
-          const hasExt = /\/115\/url\/video\.[a-z0-9]{1,5}\?/i.test(old);
-          samePick = !!m && decodeURIComponent(m[1]) === e.pickcode && hasExt;
-        } catch { /* 读失败就重写 */ }
-      }
-      if (samePick) { skipped++; seenRel.add(localRel2); }
+      if (!FULL && fs.existsSync(localFile2) && fs.statSync(localFile2).size > 0) { skipped++; }
       else {
         fs.mkdirSync(path.dirname(localFile2), { recursive: true });
         fs.writeFileSync(localFile2, playUrl);
         seen.set(localRel2, { remoteDir: fid, pickcode: e.pickcode || '' });
-        seenRel.add(localRel2);
-        downloaded++; tickCommit('strm');
+        downloaded++;
       }
       continue;
     }
@@ -287,8 +216,7 @@ async function walk(fid, relDir, depth = 0) {
       fs.mkdirSync(path.dirname(localFile), { recursive: true });
       fs.writeFileSync(localFile, playUrl);
       seen.set(localRel, { remoteDir: fid, pickcode: e.pickcode });
-      seenRel.add(localRel);
-      downloaded++; tickCommit('strm');
+      downloaded++;
       continue;
     }
 
@@ -298,13 +226,10 @@ async function walk(fid, relDir, depth = 0) {
       if (!buf) { failed++; continue; }
       fs.mkdirSync(path.dirname(localFile), { recursive: true });
       fs.writeFileSync(localFile, buf);
-      seenRel.add(localRel);
-      downloaded++; tickCommit('sidecar');
+      downloaded++;
     } catch (err) { console.warn(`  下载失败 ${localRel}: ${err.message}`); failed++; }
     await sleep(300);   // 限速，保护 115 API
   }
-
-  console.log(`  [${relDir || '/'}] 文件 ${entries.filter((x) => !x.is_dir).length}，子目录 ${entries.filter((x) => x.is_dir).length}（累计下载 ${downloaded}）`);
 
   // 再递归子目录
   for (const d of entries.filter((x) => x.is_dir)) {
@@ -315,39 +240,11 @@ async function walk(fid, relDir, depth = 0) {
   }
 }
 
-console.log(`115 OAuth 同步 -> strm/115/ （${FULL ? '全量' : '增量'}，${PRUNE ? '自动清理' : '不清理'}）`);
+console.log(`115 OAuth 同步 -> strm/115/ （${FULL ? '全量' : '增量'}）`);
 await walk(ROOT_CID, ROOT_REL);
-// 关键顺序：先写缓存文件，再提交；否则缓存永远不会被推到仓库，
-// CI 下次就没有缓存可用，每次都全量重新列目录（几小时）。
+console.log(`完成：下载 ${downloaded}，跳过 ${skipped}，失败 ${failed}，目录缓存命中 ${cacheHits}，API 调用 ${apiCalls}`);
+// 只在有结果时写回缓存（避免异常运行把缓存清空）
 if (Object.keys(dirCacheNext).length) {
   try { fs.writeFileSync(DIR_CACHE_FILE, JSON.stringify(dirCacheNext)); } catch { /* ignore */ }
 }
 fs.writeFileSync(STATE_FILE, JSON.stringify({ token, refreshToken, uid: UID, appid: APPID, at: Math.floor(Date.now() / 1000) }));
-console.log(`完成：下载 ${downloaded}，跳过 ${skipped}，失败 ${failed}，目录缓存命中 ${cacheHits}，API 调用 ${apiCalls}`);
-gitCommitPush('final');
-
-// --full 清理：删除网盘已不存在的本地文件（镜像语义）。
-// 安全阀：只要有任一目录列取失败，或本次没成功列到任何目录，就不清理。
-if (PRUNE) {
-  if (listFailed) {
-    console.warn('⚠️ 本次有目录列取失败，跳过清理（防止把临时失败误判为网盘已删除）');
-  } else if (seenRel.size === 0) {
-    console.warn('⚠️ 本次未确认任何文件，跳过清理');
-  } else {
-    let pruned = 0;
-    const walk = (dir) => {
-      let ents = [];
-      try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
-      for (const ent of ents) {
-        const abs = path.join(dir, ent.name);
-        if (ent.isDirectory()) { walk(abs); continue; }
-        if (ent.name === '.dir-cache.json' || ent.name === '.gitkeep') continue;
-        const rel = path.relative(OUT_ROOT, abs).split(path.sep).join('/');
-        if (!seenRel.has(rel)) { try { fs.unlinkSync(abs); pruned++; } catch { /* ignore */ } }
-      }
-    };
-    walk(OUT_ROOT);
-    if (pruned) console.log(`清理 ${pruned} 个 115 已不存在的本地文件`);
-  }
-}
-
