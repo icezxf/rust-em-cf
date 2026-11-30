@@ -1,0 +1,165 @@
+#!/usr/bin/env node
+/**
+ * 115 开放平台 OAuth 同步器（与 AList 方式并存）
+ *
+ * 用 115 官方 API（proapi.115.com）遍历目录，把元数据文件（.strm/.nfo/.jpg/.json）
+ * 镜像到仓库 strm/115/。视频本体不下载。
+ *
+ * strm 内容指向本服务的 115 播放接口：
+ *   /115/url/video?pickcode=<pickcode>&path=<urlencoded 相对路径>
+ * 播放时 Worker 用 OAuth token 调 /open/ufile/downurl 拿签名直链并 302。
+ *
+ * 凭据：GitHub Secrets V115_ACCESS_TOKEN / V115_REFRESH_TOKEN / V115_UID / V115_APPID
+ *       （由管理页扫码授权后写入 D1；本脚本从 env 读取导出的 token）
+ *
+ * 用法：
+ *   node scripts/sync-115.mjs              # 增量
+ *   node scripts/sync-115.mjs --full       # 全量重扫
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+
+const ROOT = path.resolve(import.meta.dirname, '..');
+const OUT_ROOT = path.join(ROOT, 'strm', '115');   // 镜像到 strm/115/
+const STATE_FILE = path.join(ROOT, '.sync-115-state.json');
+const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36';
+const OPEN_API = 'https://proapi.115.com';
+const FULL = process.argv.includes('--full');
+const MAX_FILE_SIZE = 20 * 1024 * 1024;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// 从环境变量读 token（由 workflow 从 D1 导出注入）
+const ACCESS = process.env.V115_ACCESS_TOKEN || '';
+const REFRESH = process.env.V115_REFRESH_TOKEN || '';
+const UID = process.env.V115_UID || '';
+const APPID = process.env.V115_APPID || '100197303';
+
+if (!ACCESS) {
+  console.error('缺少 V115_ACCESS_TOKEN：请先在管理页完成 115 授权');
+  process.exit(1);
+}
+
+let token = ACCESS;
+let refreshToken = REFRESH;
+
+/** 115 open API 请求（自动带 token，过期刷新） */
+async function api(endpoint, params = {}, isForm = true) {
+  const doFetch = async (tok) => {
+    const p = { ...params, access_token: tok };
+    const url = isForm ? `${OPEN_API}${endpoint}` : `${OPEN_API}${endpoint}?${new URLSearchParams(p)}`;
+    const init = isForm
+      ? { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': UA }, body: new URLSearchParams(p).toString() }
+      : { method: 'GET', headers: { 'User-Agent': UA } };
+    const r = await fetch(url, { ...init, signal: AbortSignal.timeout(30000) });
+    return r.json();
+  };
+  let j = await doFetch(token);
+  // token 过期 → 刷新（刷新逻辑由主进程负责，这里抛错让 workflow 重新授权）
+  if (j.code === 40140126 || j.code === 40140125 || j.code === 40140124) {
+    if (!refreshToken) throw new Error('115 token 已过期且无 refresh_token，请重新授权');
+    const rr = await fetch('https://passportapi.115.com/open/refreshToken', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': UA },
+      body: new URLSearchParams({ refresh_token: refreshToken }).toString(),
+      signal: AbortSignal.timeout(30000),
+    });
+    const rj = await rr.json();
+    if (String(rj.state) !== '1' || !rj.data?.access_token) throw new Error('115 refresh_token 已失效，请重新授权');
+    token = rj.data.access_token;
+    refreshToken = rj.data.refresh_token || refreshToken;
+    // 把新 token 写回 state 供后续 workflow 使用
+    fs.writeFileSync(STATE_FILE, JSON.stringify({ token, refreshToken, uid: UID, appid: APPID }));
+    j = await doFetch(token);
+  }
+  if (String(j.state) !== '1' && j.code !== 200) {
+    if (j.code === 770004 || j.code === 406) { await sleep(5000); throw new Error(`115 限流 ${j.code}`); }
+    throw new Error(`115 API ${endpoint} 失败: ${j.code} ${j.message || j.errno || ''}`);
+  }
+  return j.data;
+}
+
+/** 列目录：cid=文件夹id（根 "0"） */
+async function listDir(cid) {
+  const data = await api('/open/ufile/files', { cid, show_dir: '1', limit: '1000', offset: '0' });
+  const arr = Array.isArray(data) ? data : (data?.data || []);
+  return arr.map((e) => {
+    const isDir = e.is_dir === true || e.is_dir === 1 || e.file_category === '0';
+    return {
+      name: e.file_name || '',
+      is_dir: isDir,
+      size: Number(e.file_size || e.size) || 0,
+      pickcode: e.pick_code || '',
+      fid: e.fid || e.file_id || '',
+    };
+  }).filter((e) => e.name);
+}
+
+/** 下载元数据文件（nfo/jpg/json/strm）内容 */
+async function downloadFile(pickcode) {
+  const data = await api('/open/ufile/downurl', { pick_code: pickcode });
+  let url = '';
+  for (const v of Object.values(data || {})) { url = v?.url?.url || ''; if (url) break; }
+  if (!url) return null;
+  const r = await fetch(url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(30000) });
+  if (!r.ok) return null;
+  const buf = Buffer.from(await r.arrayBuffer());
+  if (buf.length > MAX_FILE_SIZE) return null;
+  return buf;
+}
+
+// ---- 主流程 ----
+const seen = new Map();   // localRel -> { remoteDir, pickcode }
+let downloaded = 0, skipped = 0, failed = 0;
+
+async function walk(fid, relDir, depth = 0) {
+  if (depth > 12) { console.warn(`  跳过过深目录 ${relDir}`); return; }
+  let entries;
+  try { entries = await listDir(fid); }
+  catch (e) { console.warn(`  列目录失败 ${relDir}: ${e.message}`); failed++; return; }
+
+  // 先处理文件
+  for (const e of entries.filter((x) => !x.is_dir)) {
+    const ext = path.extname(e.name).toLowerCase();
+    if (!['.strm', '.nfo', '.jpg', '.png', '.json', '.srt', '.ass', '.webp', '.jpeg'].includes(ext)) continue;
+    if (e.size > MAX_FILE_SIZE) continue;
+    const localRel = path.join(relDir, e.name).split(path.sep).join('/');
+    const localFile = path.join(OUT_ROOT, localRel);
+    if (!FULL && fs.existsSync(localFile) && fs.statSync(localFile).size > 0) { skipped++; continue; }
+
+    // strm 文件：生成指向本服务 115 播放接口的【完整 URL】。
+    // 扫描器 readStrmUrl() 只认 http 开头，所以必须写完整地址，不能写相对路径。
+    if (ext === '.strm') {
+      const videoName = e.name.replace(/\.strm$/i, '');
+      const videoPath = `${relDir}/${videoName}`.replace(/^\/+/, '');
+      const origin = process.env.PLAY_ORIGIN || 'https://re.icefire000.eu.org';
+      const playUrl = `${origin}/115/url/video?pickcode=${encodeURIComponent(e.pickcode)}&path=${encodeURIComponent(videoPath)}`;
+      fs.mkdirSync(path.dirname(localFile), { recursive: true });
+      fs.writeFileSync(localFile, playUrl);
+      seen.set(localRel, { remoteDir: fid, pickcode: e.pickcode });
+      downloaded++;
+      continue;
+    }
+
+    // 其他 sidecar：从 115 下载原始内容
+    try {
+      const buf = await downloadFile(e.pickcode);
+      if (!buf) { failed++; continue; }
+      fs.mkdirSync(path.dirname(localFile), { recursive: true });
+      fs.writeFileSync(localFile, buf);
+      downloaded++;
+    } catch (err) { console.warn(`  下载失败 ${localRel}: ${err.message}`); failed++; }
+    await sleep(300);   // 限速，保护 115 API
+  }
+
+  // 再递归子目录
+  for (const d of entries.filter((x) => x.is_dir)) {
+    const subRel = path.join(relDir, d.name).split(path.sep).join('/');
+    await walk(d.fid, subRel, depth + 1);
+    await sleep(500);   // 目录间限速
+  }
+}
+
+console.log(`115 OAuth 同步 -> strm/115/ （${FULL ? '全量' : '增量'}）`);
+await walk('0', '');
+console.log(`完成：下载 ${downloaded}，跳过 ${skipped}，失败 ${failed}`);
+fs.writeFileSync(STATE_FILE, JSON.stringify({ token, refreshToken, uid: UID, appid: APPID, at: Math.floor(Date.now() / 1000) }));
