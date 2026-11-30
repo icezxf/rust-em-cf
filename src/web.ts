@@ -652,6 +652,7 @@ export async function webActorsRefresh(request: Request, env: Env): Promise<Resp
         Authorization: `Bearer ${token}`,
         Accept: "application/vnd.github+json",
         "Content-Type": "application/json",
+        "User-Agent": "rust-em-cf",
       },
       body: JSON.stringify({ ref: "main", inputs }),
       signal: AbortSignal.timeout(20000),
