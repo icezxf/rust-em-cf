@@ -185,7 +185,16 @@ async function walk(fid, relDir, depth = 0) {
       const strmName = e.name.replace(/\.[^.]+$/, '') + '.strm';
       const localRel2 = path.join(relDir, strmName).split(path.sep).join('/');
       const localFile2 = path.join(OUT_ROOT, localRel2);
-      if (!FULL && fs.existsSync(localFile2) && fs.statSync(localFile2).size > 0) { skipped++; }
+      // 用 pick_code 判断是否变化（QMS 做法）：本地 strm 里的 pickcode 一致就跳过，不一致则更新
+      let samePick = false;
+      if (!FULL && fs.existsSync(localFile2)) {
+        try {
+          const old = fs.readFileSync(localFile2, 'utf8');
+          const m = old.match(/[?&]pickcode=([^&\s]+)/);
+          samePick = !!m && decodeURIComponent(m[1]) === e.pickcode;
+        } catch { /* 读失败就重写 */ }
+      }
+      if (samePick) { skipped++; }
       else {
         fs.mkdirSync(path.dirname(localFile2), { recursive: true });
         fs.writeFileSync(localFile2, playUrl);
