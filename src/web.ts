@@ -690,3 +690,29 @@ export async function webEditUser(request: Request, env: Env, id: number): Promi
     return json({ ok: true });
   } catch { return json({ error: "用户名可能已存在" }, 400); }
 }
+
+/** GET /api/alist/browse?path=xxx —— 浏览 AList /strm 目录（同步目录选择器用） */
+export async function webAlistBrowse(request: Request, env: Env, url: URL): Promise<Response> {
+  if (!await requireAdmin(request, env)) return json({ error: "forbidden" }, 403);
+  const sub = (url.searchParams.get("path") || "").replace(/^\/+|\/+$/g, "");
+  try {
+    const client = await Alist.fromEnv(env);
+    const path = sub ? `/strm/${sub}` : "/strm";
+    const r = await fetch(`${client.getBase()}/api/fs/list`, {
+      method: "POST",
+      headers: { Authorization: client.tokenForApi(), "Content-Type": "application/json" },
+      body: JSON.stringify({ path, password: "", page: 1, per_page: 500, refresh: false }),
+      signal: AbortSignal.timeout(25000),
+    });
+    const j = await r.json() as { code: number; message?: string; data?: { content?: { name: string; is_dir: boolean }[] } };
+    if (j.code !== 200) return json({ error: j.message || `AList ${j.code}` }, 500);
+    return json({
+      path: sub,
+      entries: (j.data?.content || []).filter((e) => e.is_dir).map((e) => ({
+        name: e.name, path: sub ? `${sub}/${e.name}` : e.name,
+      })),
+    });
+  } catch (e) {
+    return json({ error: String(e instanceof Error ? e.message : e).slice(0, 200) }, 500);
+  }
+}
