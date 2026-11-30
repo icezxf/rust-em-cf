@@ -232,7 +232,8 @@ async function main() {
     const k = normName(p.name);
     if (!k) continue;
     canonical.set(k, p);
-    if (!scope.size || scope.has(k)) byName.set(k, p);
+    // 指定演员模式：不受媒体库范围限制；否则只处理所选媒体库内的演员
+    if (!scope.size || scope.has(k) || ONLY_NAMES.has(k)) byName.set(k, p);
   }
   console.log(`本地演员 ${persons.length}，媒体库范围内 ${byName.size}`);
 
