@@ -76,8 +76,8 @@
         <div class="card admin-only">
           <h3>同步目录</h3>
           <p class="hint">
-            AList 侧填 <code>/strm</code> 下的相对路径（每行一个，如 <code>移动/整理完成/电影</code>）；
-            115 侧勾选要同步的顶层目录。留空 = 自动发现全部。
+            AList 侧填 <code>/strm</code> 下的相对路径；115 侧填 115 根目录下的相对路径（可到任意层级）。
+            <b>留空 = 自动发现 / 全量</b>。
           </p>
           <div class="field">
             <label>AList 同步目录</label>
@@ -85,9 +85,9 @@
             <div id="sync-dirs-alist-opts" class="hint"></div>
           </div>
           <div class="field">
-            <label>115 同步顶层目录（勾选）</label>
-            <div id="sync-dirs-115" class="hint">加载中…</div>
-            <input id="sync-dirs-115-extra" placeholder="额外目录名，逗号分隔（可选）">
+            <label>115 同步目录（每行一个，支持任意层级）</label>
+            <textarea id="sync-dirs-115" rows="4" placeholder="片片/完成&#10;影视剧"></textarea>
+            <div id="sync-dirs-115-opts" class="hint">加载中…</div>
           </div>
           <div class="btn-row">
             <button id="sync-dirs-save">保存同步目录</button>
