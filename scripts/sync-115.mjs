@@ -51,6 +51,10 @@ let sinceCommit = 0;
 
 function gitCommitPush(tag) {
   if (!COMMIT_EVERY) return;
+  // 提交前先落盘缓存，确保中途提交也带上缓存；超时被 kill 时下次仍有缓存可用
+  if (Object.keys(dirCacheNext).length) {
+    try { fs.writeFileSync(DIR_CACHE_FILE, JSON.stringify(dirCacheNext)); } catch { /* ignore */ }
+  }
   const run = (args) => execFileSync('git', args, { cwd: ROOT, stdio: 'pipe' });
   try {
     run(['add', 'strm/115']);
