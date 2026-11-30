@@ -483,6 +483,7 @@ export async function webRepoList(request: Request, env: Env): Promise<Response>
 import {
   DEFAULT_115_APPID, clearToken as clearV115Token, exchangeToken,
   getQrCode, loadToken, qrStatus, pollTokenDirect, saveToken, V115_APPS,
+  listDir,
 } from "./v115";
 
 /** 发起授权：生成二维码，verifier 暂存在 settings 表（等轮询/换token用） */
@@ -560,4 +561,132 @@ export async function webV115Clear(request: Request, env: Env): Promise<Response
   if (!await requireAdmin(request, env)) return json({ error: "unauthorized" }, 401);
   await clearV115Token(env);
   return json({ ok: true });
+}
+
+/* ============ 同步目录配置 ============ */
+async function readSyncDirs(env: Env): Promise<{ alist: string[]; v115: string[] }> {
+  const parse = (v: string | null): string[] => {
+    try { const a = JSON.parse(v || "[]"); return Array.isArray(a) ? a.map(String) : []; } catch { return []; }
+  };
+  return {
+    alist: parse(await getSetting(env, "sync_dirs_alist")),
+    v115: parse(await getSetting(env, "sync_dirs_115")),
+  };
+}
+
+export async function webSyncDirs(request: Request, env: Env): Promise<Response> {
+  if (!await requireAdmin(request, env)) return json({ error: "unauthorized" }, 401);
+  const saved = await readSyncDirs(env);
+  let alistOptions: string[] = [];
+  try {
+    const client = await Alist.fromEnv(env);
+    const r = await fetch(`${client.getBase()}/api/fs/list`, {
+      method: "POST",
+      headers: { Authorization: client.tokenForApi(), "Content-Type": "application/json" },
+      body: JSON.stringify({ path: "/strm", password: "", page: 1, per_page: 100, refresh: false }),
+      signal: AbortSignal.timeout(20000),
+    });
+    const j = await r.json() as { code: number; data?: { content?: { name: string; is_dir: boolean }[] } };
+    if (j.code === 200) alistOptions = (j.data?.content || []).filter((x: { is_dir: boolean }) => x.is_dir).map((x: { name: string }) => x.name);
+  } catch { /* ignore */ }
+  let v115Options: string[] = [];
+  try {
+    const tok = await loadToken(env);
+    if (tok) v115Options = (await listDir(tok, "0")).filter((x: { is_dir: boolean }) => x.is_dir).map((x: { name: string }) => x.name);
+  } catch { /* ignore */ }
+  return json({ saved, options: { alist: alistOptions, v115: v115Options }, v115Authorized: Boolean(await loadToken(env).catch(() => null)) });
+}
+
+export async function webSyncDirsSave(request: Request, env: Env): Promise<Response> {
+  if (!await requireAdmin(request, env)) return json({ error: "unauthorized" }, 401);
+  const body = await request.json().catch(() => ({})) as { alist?: string[]; v115?: string[] };
+  const norm = (a?: string[]) => JSON.stringify((Array.isArray(a) ? a : []).map((x) => String(x).trim()).filter(Boolean));
+  await setSetting(env, "sync_dirs_alist", norm(body.alist));
+  await setSetting(env, "sync_dirs_115", norm(body.v115));
+  return json({ ok: true });
+}
+
+/* ============ 115 目录浏览（逐层选择器） ============ */
+export async function webV115Browse(request: Request, env: Env, url: URL): Promise<Response> {
+  if (!await requireAdmin(request, env)) return json({ error: "forbidden" }, 403);
+  const cid = (url.searchParams.get("cid") || "0").trim();
+  try {
+    const tok = await loadToken(env);
+    if (!tok) return json({ error: "115 未授权" }, 400);
+    const entries = await listDir(tok, cid || "0");
+    return json({ cid, entries: entries.filter((e: { is_dir: boolean }) => e.is_dir).map((e) => ({ name: e.name, fid: e.fid || "", isDir: true })) });
+  } catch (e) {
+    return json({ error: String(e instanceof Error ? e.message : e).slice(0, 200) }, 500);
+  }
+}
+
+/* ============ 演员管理 ============ */
+export async function webActors(request: Request, env: Env, url: URL): Promise<Response> {
+  if (!await requireAdmin(request, env)) return json({ error: "unauthorized" }, 401);
+  const libRaw = url.searchParams.get("library_id") || "";
+  const libIds = libRaw.split(",").map((x) => Number(x.trim())).filter((x) => Number.isFinite(x) && x > 0);
+  const libs = await env.DB.prepare("SELECT id, name, type FROM libraries ORDER BY sort_order, id").all<{ id: number; name: string; type: string }>();
+  let rows: { actors: string }[] = [];
+  if (libIds.length) {
+    rows = await env.DB.prepare(`SELECT actors FROM items WHERE actors IS NOT NULL AND actors != '' AND library_id IN (${libIds.map(() => "?").join(",")})`).bind(...libIds).all<{ actors: string }>().then((r) => r.results);
+  } else {
+    rows = await env.DB.prepare("SELECT actors FROM items WHERE actors IS NOT NULL AND actors != ''").all<{ actors: string }>().then((r) => r.results);
+  }
+  const names = new Set<string>();
+  for (const r of rows) {
+    try { for (const a of JSON.parse(r.actors) as { name?: string }[]) if (a?.name) names.add(a.name); } catch { /* ignore */ }
+  }
+  const persons = await env.DB.prepare("SELECT id, name, overview, birthday, birthplace, thumb, gender, tmdb_id, imdb_id, production_year FROM persons").all<Record<string, unknown>>().then((r) => r.results);
+  const byName = new Map<string, Record<string, unknown>>();
+  for (const p of persons) byName.set(String(p.name).toLowerCase().trim(), p);
+  const hasMeta = (p: Record<string, unknown> | undefined) => !!(p && (p.overview || p.birthday || p.birthplace || p.gender || p.tmdb_id || p.imdb_id));
+  const items = [...names].sort((a, b) => a.localeCompare(b, "zh")).map((name) => {
+    const p = byName.get(name.toLowerCase().trim());
+    return { name, inPersons: !!p, personId: p?.id || null, hasMeta: hasMeta(p), hasThumb: !!(p?.thumb), overview: String(p?.overview || "").slice(0, 100), birthday: p?.birthday || null };
+  });
+  return json({ libraries: libs.results, selected: libIds, total: items.length, withMeta: items.filter((x) => x.hasMeta).length, items });
+}
+
+export async function webActorsRefresh(request: Request, env: Env): Promise<Response> {
+  if (!await requireAdmin(request, env)) return json({ error: "forbidden" }, 403);
+  const token = env.GH_TOKEN;
+  if (!token) return json({ error: "GH_TOKEN 未配置" }, 400);
+  const body = await request.json().catch(() => ({})) as { library_ids?: number[]; only_names?: string[]; mode?: string };
+  const inputs: Record<string, string> = { mode: body.mode === "full" ? "full" : "incremental" };
+  if (Array.isArray(body.library_ids) && body.library_ids.length) inputs.library_ids = body.library_ids.join(",");
+  if (Array.isArray(body.only_names) && body.only_names.length) inputs.only_names = body.only_names.join(",");
+  const r = await fetch(`https://api.github.com/repos/${env.MEDIA_REPO || "icezxf/rust-em-cf"}/actions/workflows/actor-sync.yml/dispatches`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "Content-Type": "application/json", "User-Agent": "rust-em-cf" },
+    body: JSON.stringify({ ref: "main", inputs }),
+    signal: AbortSignal.timeout(20000),
+  });
+  if (!r.ok) return json({ error: `触发失败 ${r.status}: ${(await r.text()).slice(0, 200)}` }, 500);
+  return json({ ok: true, inputs });
+}
+
+/* ============ 管理员编辑用户 ============ */
+export async function webEditUser(request: Request, env: Env, id: number): Promise<Response> {
+  const admin = await requireAdmin(request, env);
+  if (!admin) return json({ error: "forbidden" }, 403);
+  const body = await request.json().catch(() => ({})) as { username?: string; password?: string };
+  const name = (body.username || "").trim();
+  const pass = (body.password || "").trim();
+  if (!name && !pass) return json({ error: "没有要修改的内容" }, 400);
+  if (name && name.length < 2) return json({ error: "用户名至少 2 位" }, 400);
+  if (pass && pass.length < 4) return json({ error: "密码至少 4 位" }, 400);
+  const target = await env.DB.prepare("SELECT id FROM users WHERE id = ?1").bind(id).first<{ id: number }>();
+  if (!target) return json({ error: "用户不存在" }, 404);
+  if (id === 1 && name && name !== "admin") return json({ error: "主管理员用户名固定为 admin" }, 400);
+  try {
+    if (name) await env.DB.prepare("UPDATE users SET username = ?1 WHERE id = ?2").bind(name, id).run();
+    if (pass) {
+      await env.DB.prepare("UPDATE users SET password_hash = ?1 WHERE id = ?2").bind(await sha256(pass), id).run();
+      await env.DB.batch([
+        env.DB.prepare("DELETE FROM tokens WHERE user_id = ?1").bind(id),
+        env.DB.prepare("DELETE FROM sessions WHERE user_id = ?1").bind(id),
+      ]);
+    }
+    return json({ ok: true });
+  } catch { return json({ error: "用户名可能已存在" }, 400); }
 }
