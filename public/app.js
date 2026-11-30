@@ -2,27 +2,26 @@ const state = {
   token: localStorage.getItem("cfem_token") || "",
   user: null,
   libraries: [],
-  libraryId: 0,
+  page: "movies",
+  libId: 0,
   offset: 0,
   total: 0,
   items: [],
 };
 
 const $ = (id) => document.getElementById(id);
-const hidden = (el, value = true) => el && el.classList.toggle("hidden", value);
+const hidden = (el, v = true) => el && el.classList.toggle("hidden", v);
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const isAdmin = () => Boolean(state.user?.isAdmin);
 
 async function api(path, options = {}) {
   const headers = { ...(options.headers || {}) };
   if (state.token) headers.Authorization = `Bearer ${state.token}`;
   if (options.body) headers["Content-Type"] = "application/json";
-  const response = await fetch(path, { ...options, headers });
-  if (response.status === 401) {
-    logout();
-    throw new Error("登录已过期");
-  }
-  return response;
+  const r = await fetch(path, { ...options, headers });
+  if (r.status === 401) { logout(); throw new Error("登录已过期"); }
+  return r;
 }
-
 async function japi(path, options = {}) {
   const r = await api(path, options);
   const t = await r.text();
@@ -30,366 +29,323 @@ async function japi(path, options = {}) {
 }
 
 async function login() {
-  const response = await fetch("/api/login", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
+  const r = await fetch("/api/login", {
+    method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ username: $("username").value, password: $("password").value }),
   });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error || "登录失败");
-  state.token = data.token;
-  state.user = data.user || null;
-  localStorage.setItem("cfem_token", data.token);
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || "登录失败");
+  state.token = d.token; state.user = d.user || null;
+  localStorage.setItem("cfem_token", d.token);
   await showApp();
 }
-
 function logout() {
-  state.token = "";
-  state.user = null;
+  state.token = ""; state.user = null;
   localStorage.removeItem("cfem_token");
-  hidden($("app"), true);
-  hidden($("login"), false);
-}
-
-function switchTab(tab) {
-  document.querySelectorAll(".nav-item").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
-  document.querySelectorAll("[data-panel]").forEach((p) => p.classList.toggle("visible", p.dataset.panel === tab));
-  if (tab === "libraries") { loadLibraryAdmin().catch(() => {}); loadLibraries().catch(() => {}); }
-  if (tab === "users") loadUsers().catch(() => {});
-  if (tab === "v115") loadV115().catch((e) => { $("v115-status").textContent = e.message; });
-  if (tab === "browse") loadItems(true).catch(() => {});
+  hidden($("app"), true); hidden($("login"), false);
 }
 
 async function showApp() {
-  hidden($("login"), true);
-  hidden($("app"), false);
-  // 未拿到 user 时用 /api/config 补一次身份
-  await loadConfig();
-  const isAdmin = Boolean(state.user?.isAdmin);
-  document.querySelectorAll(".admin-only").forEach((el) => hidden(el, !isAdmin));
-  $("whoami").textContent = state.user ? `${state.user.username}${isAdmin ? "（管理员）" : ""}` : "";
-  document.querySelectorAll(".nav-item").forEach((b) => {
-    b.onclick = () => switchTab(b.dataset.tab);
+  hidden($("login"), true); hidden($("app"), false);
+  const cfg = await japi("/api/config");
+  if (cfg.user) state.user = cfg.user;
+  document.querySelectorAll(".admin-only").forEach((el) => hidden(el, !isAdmin()));
+  document.querySelectorAll("[data-nav]").forEach((b) => {
+    b.onclick = () => switchPage(b.dataset.nav);
   });
-  switchTab("sync");
-}
-
-async function loadConfig() {
-  const config = await japi("/api/config");
-  if (config.user) state.user = config.user;
-}
-
-async function changeUsername() {
-  const name = $("new-username").value.trim();
-  if (!name) return;
-  const r = await japi("/api/user/password", { method: "POST", body: JSON.stringify({ newUsername: name, oldPassword: $("uname-old-pass").value }) });
-  $("account-state").textContent = r.error ? `失败：${r.error}` : "用户名已更新";
-  if (!r.error) {
-    if (state.user) state.user.username = name;
-    $("new-username").value = "";
-    $("uname-old-pass").value = "";
-    $("whoami").textContent = `${name}${state.user?.isAdmin ? "（管理员）" : ""}`;
-  }
-}
-
-async function changePassword() {
-  const body = { oldPassword: $("old-password").value, newPassword: $("new-password").value };
-  const r = await japi("/api/user/password", { method: "POST", body: JSON.stringify(body) });
-  $("account-state").textContent = r.error ? `失败：${r.error}` : "密码已修改";
-  if (!r.error) { $("old-password").value = ""; $("new-password").value = ""; }
-}
-
-/* ---------- 用户管理 ---------- */
-
-async function loadUsers() {
-  const data = await japi("/api/users");
-  const users = data.users || [];
-  const box = $("users-list");
-  if (!users.length) { box.innerHTML = '<p class="hint">暂无用户</p>'; return; }
-  box.innerHTML = users.map((u) => `
-    <div class="library-row">
-      <div class="meta">
-        <strong>${escapeHtml(u.username)}</strong>
-        <span>${u.isAdmin ? "管理员（全部媒体库）" : `公开库：${(u.libraryIds || []).map((id) => "lib_" + id).join(", ") || "无"}`}</span>
-      </div>
-      <button class="ghost" data-grant="${u.id}">分配库</button>
-      <button class="ghost" data-reset="${u.id}">重置密码</button>
-      ${u.id === 1 ? "" : `<button class="ghost" data-deluser="${u.id}">删除</button>`}
-    </div>`).join("");
-  box.querySelectorAll("[data-deluser]").forEach((el) => {
-    el.onclick = async () => {
-      if (!confirm("删除该用户？")) return;
-      await japi(`/api/users/${el.dataset.deluser}`, { method: "DELETE" });
-      await loadUsers();
-    };
-  });
-  box.querySelectorAll("[data-reset]").forEach((el) => {
-    el.onclick = async () => {
-      const pwd = prompt("输入新密码（至少 4 位）");
-      if (!pwd) return;
-      const r = await japi("/api/user/password", {
-        method: "POST", body: JSON.stringify({ targetUserId: Number(el.dataset.reset), newPassword: pwd }),
-      });
-      $("users-state").textContent = r.error ? `失败：${r.error}` : "密码已重置";
-    };
-  });
-  box.querySelectorAll("[data-grant]").forEach((el) => {
-    el.onclick = async () => {
-      const uid = Number(el.dataset.grant);
-      const libs = await japi("/api/libraries");
-      const all = libs.libraries || [];
-      if (!all.length) { alert("先添加媒体库"); return; }
-      const cur = prompt(
-        `输入允许访问的库 ID，逗号分隔（留空=全部禁止）\n可选：\n${all.map((l) => `${l.id}=${l.name}`).join("\n")}`,
-      );
-      if (cur === null) return;
-      const ids = cur.split(",").map((s) => Number(s.trim())).filter((n) => Number.isFinite(n) && n > 0);
-      const r = await japi(`/api/users/${uid}/libraries`, { method: "POST", body: JSON.stringify({ libraryIds: ids }) });
-      $("users-state").textContent = r.error ? `失败：${r.error}` : "已更新库权限";
-      await loadUsers();
-    };
-  });
-}
-
-async function addUser() {
-  const body = { username: $("new-user-name").value.trim(), password: $("new-user-pass").value };
-  const r = await japi("/api/users", { method: "POST", body: JSON.stringify(body) });
-  $("users-state").textContent = r.error ? `失败：${r.error}` : "已添加";
-  if (!r.error) { $("new-user-name").value = ""; $("new-user-pass").value = ""; await loadUsers(); }
-}
-
-/* ---------- 媒体库管理 ---------- */
-
-async function loadLibraryAdmin() {
-  const data = await japi("/api/libraries");
-  const libs = data.libraries || [];
-  state.libraries = libs;
-  const box = $("library-list");
-  if (!libs.length) { box.innerHTML = '<p class="hint">暂无媒体库，先在上方添加</p>'; return; }
-  box.innerHTML = libs.map((l) => `
-    <div class="library-row">
-      <div class="meta">
-        <strong>${escapeHtml(l.name)}</strong>
-        <span>${l.type === "movies" ? "电影" : "剧集"} · 仓库: ${escapeHtml(l.repoFullPath || ("strm/" + (l.repoPath || "")))}</span>
-      </div>
-      <button class="ghost" data-dellib="${l.id}">删除</button>
-    </div>`).join("");
-  box.querySelectorAll("[data-dellib]").forEach((el) => {
-    el.onclick = async () => {
-      if (!confirm("删除媒体库及其条目？")) return;
-      await japi(`/api/libraries/${el.dataset.dellib}`, { method: "DELETE" });
-      await loadLibraryAdmin();
-      await loadLibraries();
-    };
-  });
-}
-
-async function addLibrary() {
-  const body = {
-    name: $("lib-name").value.trim(),
-    type: $("lib-type").value,
-    repoPath: $("lib-path").value.trim(),
-  };
-  const r = await japi("/api/libraries", { method: "POST", body: JSON.stringify(body) });
-  if (r.error) { $("library-state").textContent = `失败：${r.error}`; return; }
-  $("library-state").textContent = `已添加：strm/${r.localDir}。点「同步并扫描」触发扫描入库。`;
-  $("lib-name").value = ""; $("lib-path").value = "";
-  await loadLibraryAdmin();
   await loadLibraries();
+  await switchPage("movies");
 }
-
-const ACTION_LABEL = {
-  "sync-incremental": "增量同步",
-  "sync-full": "全量同步",
-  "scan-incremental": "增量扫描",
-  "scan-full": "全量扫描",
-  "all": "同步 + 扫描",
-};
-
-async function triggerAction(action) {
-  const el = $("sync-state");
-  el.textContent = `正在触发「${ACTION_LABEL[action] || action}」…`;
-  const r = await japi("/api/trigger", { method: "POST", body: JSON.stringify({ action }) });
-  el.textContent = r.error
-    ? `触发失败：${r.error}`
-    : `已触发「${ACTION_LABEL[action] || action}」，可在 GitHub Actions 查看进度`;
-}
-
-async function browse(sub = "") {
-  const data = await japi(`/api/repo/list?path=${encodeURIComponent(sub)}`);
-  if (data.error) { alert(data.error); return; }
-  const dirs = data.entries || [];
-  $("modal-body").innerHTML = `<h2>选择仓库 strm 下的目录</h2>
-    <p class="hint">当前：strm/${escapeHtml(sub || "")}${data.note ? " · " + escapeHtml(data.note) : ""}</p>
-    <div class="detail-actions">
-      ${sub ? '<button class="ghost" id="up">上一级</button>' : ""}
-      ${sub ? '<button id="pick">选这个目录</button>' : ""}
-    </div>
-    <div>${dirs.map((d) => `<div class="dir" data-path="${escapeHtml(d.path)}">📁 ${escapeHtml(d.name)}</div>`).join("") || '<p class="hint">没有子目录</p>'}</div>`;
-  hidden($("modal"), false);
-  $("modal-close").onclick = () => hidden($("modal"), true);
-  if ($("pick")) $("pick").onclick = () => { $("lib-path").value = sub; hidden($("modal"), true); };
-  if ($("up")) $("up").onclick = () => browse(sub.split("/").slice(0, -1).join("/"));
-  document.querySelectorAll(".dir[data-path]").forEach((el) => {
-    el.onclick = () => browse(el.dataset.path);
-  });
-}
-
-/* ---------- 媒体浏览 ---------- */
 
 async function loadLibraries() {
-  const data = await japi("/api/libraries");
-  state.libraries = data.libraries || [];
-  const box = $("libraries");
-  box.innerHTML = state.libraries.map((lib) => {
-    const active = lib.id === state.libraryId ? " active" : "";
-    return `<div class="chip${active}" data-id="${lib.id}">${escapeHtml(lib.name)}</div>`;
-  }).join("");
-  box.querySelectorAll(".chip").forEach((el) => {
+  const d = await japi("/api/libraries");
+  state.libraries = d.libraries || [];
+}
+
+function switchPage(page) {
+  state.page = page;
+  document.querySelectorAll("[data-nav]").forEach((b) => b.classList.toggle("active", b.dataset.nav === page));
+  document.querySelectorAll("[data-page]").forEach((p) => p.classList.toggle("visible", p.dataset.page === page));
+  const titles = { movies: "电影", tvshows: "剧集", actors: "演员", settings: "设置" };
+  $("page-title").textContent = titles[page] || page;
+  $("topbar-actions").innerHTML = "";
+  if (page === "movies") { renderLibChips("movies", "movie-libs"); openFirstLib("movies"); }
+  if (page === "tvshows") { renderLibChips("tvshows", "tv-libs"); openFirstLib("tvshows"); }
+  if (page === "actors") initActors().catch(() => {});
+  if (page === "settings") {
+    loadLibraryAdmin().catch(() => {}); loadUsers().catch(() => {});
+    loadSyncDirs().catch(() => {}); loadV115().catch(() => {});
+  }
+}
+
+function renderLibChips(type, containerId) {
+  const libs = state.libraries.filter((l) => l.type === type);
+  const box = $(containerId);
+  box.innerHTML = libs.map((l) =>
+    `<button class="chip ${l.id === state.libId ? "active" : ""}" data-lib="${l.id}">${esc(l.name)} <span class="hint">${l.itemCount ?? 0}</span></button>`
+  ).join("") || '<span class="hint">（无该类型媒体库）</span>';
+  box.querySelectorAll("[data-lib]").forEach((el) => {
     el.onclick = () => {
-      state.libraryId = Number(el.dataset.id);
-      loadLibraries();
-      loadItems(true);
+      state.libId = Number(el.dataset.lib);
+      renderLibChips(type, containerId);
+      loadGrid(true);
     };
   });
-  if (!state.libraryId && state.libraries.length) {
-    state.libraryId = state.libraries[0].id;
-    loadLibraries();
-  }
 }
 
-async function loadItems(reset = true) {
-  if (!state.libraryId) { $("items").innerHTML = '<p class="hint">还没有媒体库</p>'; return; }
-  if (reset) {
-    state.offset = 0;
-    state.items = [];
-    $("items").innerHTML = "";
-  }
-  const data = await japi(`/api/items?library_id=${state.libraryId}&limit=60&offset=${state.offset}`);
-  state.total = data.total || 0;
-  state.items = state.items.concat(data.items || []);
-  state.offset = state.items.length;
-  renderItems();
+function openFirstLib(type) {
+  const libs = state.libraries.filter((l) => l.type === type);
+  if (!libs.length) { clearGrid(type); return; }
+  if (!libs.some((l) => l.id === state.libId)) state.libId = libs[0].id;
+  loadGrid(true);
 }
 
-function renderItems() {
-  const grid = $("items");
-  grid.innerHTML = state.items.map((item) => {
-    const poster = item.has_poster
-      ? `<img src="/emby/Items/${item.id}/Images/Primary?api_key=${encodeURIComponent(state.token)}" loading="lazy">`
-      : `<div class="poster-fallback">无封面</div>`;
-    const sub = item.type === "Episode" ? `S${item.season_number || 1}E${item.episode_number || 1}` : (item.year || item.type);
-    return `<div class="card" data-id="${item.id}">
-      ${poster}
-      <div class="name">${escapeHtml(item.title)}</div>
-      <div class="sub">${escapeHtml(String(sub))}</div>
-    </div>`;
-  }).join("");
-  grid.querySelectorAll(".card").forEach((el) => { el.onclick = () => openItem(el.dataset.id); });
-  hidden($("load-more"), state.offset >= state.total);
+function clearGrid(type) {
+  const gridId = type === "movies" ? "movie-items" : "tv-items";
+  const moreId = type === "movies" ? "movie-more" : "tv-more";
+  $(gridId).innerHTML = '<p class="hint">（无内容）</p>';
+  hidden($(moreId), true);
+}
+
+async function loadGrid(reset = true) {
+  const type = state.page;
+  if (type !== "movies" && type !== "tvshows") return;
+  const gridId = type === "movies" ? "movie-items" : "tv-items";
+  const moreId = type === "movies" ? "movie-more" : "tv-more";
+  if (reset) { state.offset = 0; state.items = []; $(gridId).innerHTML = ""; }
+  const d = await japi(`/api/items?library_id=${state.libId}&limit=60&offset=${state.offset}`);
+  state.items = state.items.concat(d.Items || []);
+  state.total = d.TotalRecordCount || 0;
+  $(gridId).innerHTML = state.items.map((it) => `
+    <div class="item" data-id="${it.Id}">
+      ${it.PrimaryImageTag ? `<img src="/emby/Items/${it.Id}/Images/Primary?maxWidth=300&quality=90" loading="lazy">` : '<div class="noimg">无海报</div>'}
+      <div class="item-title">${esc(it.Name)}</div>
+    </div>`).join("") || '<p class="hint">（无内容）</p>';
+  $(gridId).querySelectorAll("[data-id]").forEach((el) => { el.onclick = () => openItem(el.dataset.id).catch(() => {}); });
+  hidden($(moreId), state.items.length >= state.total);
 }
 
 async function openItem(id) {
-  const item = await japi(`/emby/Items/${id}?api_key=${encodeURIComponent(state.token)}`);
-  const canPlay = item.Type === "Movie" || item.Type === "Episode";
-  let html = `<h2>${escapeHtml(item.Name || "")}</h2>
-    <p class="hint">${escapeHtml(item.Type || "")} ${item.ProductionYear || ""} ${item.CommunityRating ? "· ★" + item.CommunityRating : ""}</p>
-    <p>${escapeHtml(item.Overview || "暂无简介")}</p>
-    <div class="detail-actions">
-      ${canPlay ? `<button id="play-btn">播放</button>` : ""}
-      <button class="ghost" id="detail-close">关闭</button>
-    </div>`;
-  $("modal-body").innerHTML = html;
+  const d = await japi(`/emby/Items/${id}`);
+  const ms = (d.MediaSources || [])[0];
+  $("modal-body").innerHTML = `
+    <h3>${esc(d.Name || "")}</h3>
+    <p class="hint">${d.ProductionYear || ""} ${esc((d.Overview || "").slice(0, 300))}</p>
+    ${ms ? `<p class="hint">${esc(ms.Container || "-")} · ${((ms.Size || 0) / 1048576).toFixed(0)} MB</p>` : ""}
+    <div class="btn-row"><button id="modal-play">▶ 播放</button></div>`;
   hidden($("modal"), false);
-  $("detail-close").onclick = () => hidden($("modal"), true);
-  const playBtn = $("play-btn");
-  if (playBtn) playBtn.onclick = () => play(item.Id);
+  $("modal-play").onclick = () => { window.open(`/emby/Videos/${id}/stream`, "_blank"); hidden($("modal"), true); };
 }
 
-function play(id) {
-  $("modal-body").innerHTML = `<h2>播放</h2><video controls autoplay src="/emby/Videos/${id}/stream?api_key=${encodeURIComponent(state.token)}"></video>`;
+/* ---------- 演员 ---------- */
+let actorsData = [];
+async function initActors() {
+  const d = await japi("/api/actors");
+  $("actors-libs").innerHTML = (d.libraries || []).map((l) =>
+    `<label style="display:inline-block;margin-right:12px"><input type="checkbox" data-alib="${l.id}" checked> ${esc(l.name)}</label>`
+  ).join("");
+  actorsData = d.items || [];
+  $("actors-stat").textContent = `共 ${d.total || 0} 个演员，${d.withMeta || 0} 个已有元数据`;
+  renderActors();
+}
+function renderActors() {
+  const box = $("actors-list");
+  if (!actorsData.length) { box.textContent = "（无演员）"; return; }
+  box.innerHTML = `<table style="width:100%;font-size:13px;border-collapse:collapse"><tbody>${actorsData.map((a, i) => `
+    <tr style="border-bottom:1px solid #eee"><td style="width:26px"><input type="checkbox" data-aidx="${i}" ${a.hasMeta ? "" : "checked"}></td>
+    <td>${esc(a.name)}</td><td>${a.hasMeta ? '<span style="color:#4ade80">Meta</span>' : a.hasThumb ? '<span style="color:#fbbf24">仅头像</span>' : '<span style="color:#f87171">空壳</span>'}</td>
+    <td>${esc((a.overview || "").slice(0, 30))}</td></tr>`).join("")}</tbody></table>`;
+}
+async function loadActors() {
+  const ids = []; document.querySelectorAll("[data-alib]").forEach((el) => { if (el.checked) ids.push(el.dataset.alib); });
+  const d = await japi(`/api/actors?library_id=${ids.join(",")}`);
+  actorsData = d.items || [];
+  $("actors-stat").textContent = `共 ${d.total || 0} 个演员，${d.withMeta || 0} 个已有元数据`;
+  renderActors();
+}
+async function refreshActors(selectedOnly) {
+  const ids = []; document.querySelectorAll("[data-alib]").forEach((el) => { if (el.checked) ids.push(Number(el.dataset.alib)); });
+  const body = { library_ids: ids, mode: "incremental" };
+  if (selectedOnly) {
+    const names = [];
+    document.querySelectorAll("[data-aidx]").forEach((el) => { if (el.checked) names.push(actorsData[Number(el.dataset.aidx)].name); });
+    if (!names.length) { $("actors-state").textContent = "请先勾选演员"; return; }
+    body.only_names = names;
+  }
+  const r = await japi("/api/actors/refresh", { method: "POST", body: JSON.stringify(body) });
+  $("actors-state").textContent = r.ok ? "✅ 已触发刷新" : `❌ ${r.error || "失败"}`;
+}
+
+/* ---------- 设置各部分 ---------- */
+async function triggerAction(action) {
+  const r = await japi("/api/trigger", { method: "POST", body: JSON.stringify({ action }) });
+  $("sync-state").textContent = r.error ? `❌ ${r.error}` : "✅ 已触发，可在 GitHub Actions 查看进度。";
+}
+async function loadLibraryAdmin() {
+  const d = await japi("/api/libraries");
+  $("library-list").innerHTML = (d.libraries || []).map((l) => `
+    <div class="row"><span><b>${esc(l.name)}</b> <span class="hint">[${l.type}] ${esc(l.path || "")}</span></span>
+    <button class="ghost small" data-dellib="${l.id}">删除</button></div>`).join("") || "（无）";
+  $("library-list").querySelectorAll("[data-dellib]").forEach((b) => {
+    b.onclick = async () => {
+      if (!confirm("删除此媒体库？")) return;
+      await japi(`/api/libraries/${b.dataset.dellib}`, { method: "DELETE" });
+      loadLibraryAdmin().catch(() => {}); loadLibraries().catch(() => {});
+    };
+  });
+}
+async function addLibrary() {
+  const r = await japi("/api/libraries", { method: "POST", body: JSON.stringify({
+    name: $("lib-name").value.trim(), type: $("lib-type").value, path: $("lib-path").value.trim(),
+  }) });
+  $("library-state").textContent = r.error ? `❌ ${r.error}` : "✅ 已添加";
+  $("lib-name").value = ""; $("lib-path").value = "";
+  loadLibraryAdmin().catch(() => {}); loadLibraries().catch(() => {});
+}
+async function browse(sub = "") {
+  const d = await japi(`/api/repo/list?path=${encodeURIComponent(sub)}`);
+  let picked = sub;
+  $("modal-body").innerHTML = `<h3>浏览: ${esc(sub || "/")}</h3>` +
+    (d.items || []).map((x) => `<div class="row" data-repo="${esc(x.path)}">${x.dir ? "📁" : "📄"} ${esc(x.name)}</div>`).join("") +
+    '<button id="repo-pick">选择当前目录</button>';
   hidden($("modal"), false);
+  $("modal-body").querySelectorAll("[data-repo]").forEach((el) => { el.onclick = () => browse(el.dataset.repo); });
+  $("repo-pick").onclick = () => { $("lib-path").value = picked; hidden($("modal"), true); };
 }
-
-async function showDebug() {
-  const data = await japi("/api/debug");
-  $("debug-output").textContent = JSON.stringify(data, null, 2);
+async function loadUsers() {
+  const d = await japi("/api/users");
+  $("users-list").innerHTML = (d.users || []).map((u) => `
+    <div class="row"><span><b>${esc(u.username)}</b> ${u.isAdmin ? '<span class="badge">管理员</span>' : ""}</span>
+    <span>${u.id === 1 ? "" : `<button class="ghost small" data-delu="${u.id}">删除</button>`}
+    <button class="ghost small" data-edu="${u.id}">编辑</button></span></div>`).join("");
+  $("users-list").querySelectorAll("[data-edu]").forEach((b) => {
+    b.onclick = () => editUser(Number(b.dataset.edu), d.users.find((u) => u.id === Number(b.dataset.edu)));
+  });
+  $("users-list").querySelectorAll("[data-delu]").forEach((b) => {
+    b.onclick = async () => { if (!confirm("删除此用户？")) return; await japi(`/api/users/${b.dataset.delu}`, { method: "DELETE" }); loadUsers().catch(() => {}); };
+  });
 }
-
-
-/* ===== 115 授权面板 ===== */
-let v115Timer = null;
-async function loadV115() {
-  // app 列表
-  const apps = await japi("/api/115/apps");
-  const sel = $("v115-app");
-  sel.innerHTML = (apps.apps || []).map((a) => `<option value="${escapeHtml(a.id)}">${escapeHtml(a.name)} · ${escapeHtml(a.id)}</option>`).join("");
-  // 状态
-  const st = await japi("/api/115/status");
-  if (st.authorized) {
-    $("v115-status").innerHTML = `<span style="color:#4ade80">● 已授权</span> · UID ${escapeHtml(String(st.uid).slice(0, 12))}… · 到期 ${st.expires_at ? new Date(st.expires_at * 1000).toLocaleString() : "-"}`;
-  } else {
-    $("v115-status").innerHTML = `<span style="color:#fbbf24">○ 未授权</span>${st.error ? " · " + escapeHtml(st.error) : ""}`;
+function editUser(id, u) {
+  $("modal-body").innerHTML = `
+    <h3>编辑用户: ${esc(u.username)}</h3>
+    <div class="field"><label>新用户名（留空不改）</label><input id="eu-name" value="${esc(u.username)}"></div>
+    <div class="field"><label>新密码（留空不改）</label><input id="eu-pass" type="password"></div>
+    <div class="btn-row"><button id="eu-save">保存</button><button id="eu-cancel" class="ghost">取消</button></div>
+    <div id="eu-state" class="hint"></div>`;
+  hidden($("modal"), false);
+  $("eu-cancel").onclick = () => hidden($("modal"), true);
+  $("eu-save").onclick = async () => {
+    const r = await japi(`/api/users/${id}/edit`, { method: "POST", body: JSON.stringify({
+      username: $("eu-name").value.trim(), password: $("eu-pass").value.trim(),
+    }) });
+    $("eu-state").textContent = r.error ? `❌ ${r.error}` : "✅ 已保存";
+    loadUsers().catch(() => {});
+    if (!r.error) setTimeout(() => hidden($("modal"), true), 600);
+  };
+}
+async function addUser() {
+  const r = await japi("/api/users", { method: "POST", body: JSON.stringify({
+    username: $("new-user-name").value.trim(), password: $("new-user-pass").value.trim(),
+  }) });
+  $("users-state").textContent = r.error ? `❌ ${r.error}` : "✅ 已添加";
+  $("new-user-name").value = ""; $("new-user-pass").value = "";
+  loadUsers().catch(() => {});
+}
+async function changeUsername() {
+  const r = await japi(`/api/users/${state.user.id}/edit`, { method: "POST", body: JSON.stringify({ username: $("new-username").value.trim(), password: "" }) });
+  $("account-state").textContent = r.error ? `❌ ${r.error}` : "✅ 已修改";
+}
+async function changePassword() {
+  const r = await japi(`/api/users/${state.user.id}/edit`, { method: "POST", body: JSON.stringify({ username: "", password: $("new-password").value.trim() }) });
+  $("account-state").textContent = r.error ? `❌ ${r.error}` : "✅ 密码已修改，请重新登录";
+  if (!r.error) setTimeout(() => logout(), 1200);
+}
+async function loadSyncDirs() {
+  const d = await japi("/api/sync-dirs");
+  $("sync-dirs-alist").value = (d.saved?.alist || []).join("\n");
+  $("sync-dirs-115").value = (d.saved?.v115 || []).join("\n");
+  $("sync-dirs-alist-opts").textContent = (d.options?.alist || []).length ? "可选: " + d.options.alist.join(" / ") : "";
+  const box = $("sync-dirs-115-opts");
+  if (!d.v115Authorized) box.innerHTML = '<span style="color:#fbbf24">115 未授权</span>';
+  else {
+    box.innerHTML = "快捷: " + (d.options?.v115 || []).map((n) => `<a href="javascript:void(0)" data-a115="${esc(n)}"><code>${esc(n)}</code></a>`).join(" ");
+    box.querySelectorAll("[data-a115]").forEach((a) => { a.onclick = () => {
+      const ta = $("sync-dirs-115"); const cur = ta.value.split("\n").map((x) => x.trim()).filter(Boolean);
+      if (!cur.includes(a.dataset.a115)) cur.push(a.dataset.a115); ta.value = cur.join("\n");
+    }; });
   }
 }
-
+async function saveSyncDirs() {
+  const r = await japi("/api/sync-dirs", { method: "POST", body: JSON.stringify({
+    alist: $("sync-dirs-alist").value.split("\n").map((x) => x.trim()).filter(Boolean),
+    v115: $("sync-dirs-115").value.split("\n").map((x) => x.trim()).filter(Boolean),
+  }) });
+  $("sync-dirs-state").textContent = r.ok ? "✅ 已保存" : "❌ 保存失败";
+}
+async function loadV115() {
+  const d = await japi("/api/115/apps");
+  $("v115-app").innerHTML = (d.apps || []).map((a) => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join("");
+  const st = await japi("/api/115/status");
+  $("v115-status").innerHTML = st.authorized ? '<span style="color:#4ade80">● 已授权</span>' : '<span style="color:#fbbf24">○ 未授权</span>';
+}
 async function startV115() {
-  const appId = $("v115-app").value;
-  $("v115-qr").textContent = "正在获取二维码…";
-  $("v115-poll").textContent = "";
-  const r = await japi("/api/115/auth/start", { method: "POST", body: JSON.stringify({ app_id: appId }) });
-  if (!r.qrcode) { $("v115-qr").textContent = r.error || "获取失败"; return; }
-  // 用在线二维码 API 渲染（前端无依赖）
-  const qrUrl = "https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=" + encodeURIComponent(r.qrcode);
-  $("v115-qr").innerHTML = `<p>请用 <b>115 App</b> 扫码并点确认：</p><img src="${qrUrl}" alt="115授权二维码" style="width:240px;height:240px;background:#fff;padding:8px;border-radius:8px"><p class="hint">或打开：<a href="${escapeHtml(r.qrcode)}" target="_blank">${escapeHtml(r.qrcode)}</a></p>`;
-  // 轮询
-  if (v115Timer) clearInterval(v115Timer);
+  $("v115-qr").textContent = "获取二维码…";
+  const r = await japi("/api/115/auth/start", { method: "POST", body: JSON.stringify({ app_id: $("v115-app").value }) });
+  if (!r.qrcode) { $("v115-qr").textContent = r.error || "失败"; return; }
+  $("v115-qr").innerHTML = `<p>用 115 App 扫码确认：</p><img src="https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(r.qrcode)}" style="width:200px;background:#fff;padding:8px;border-radius:8px">`;
+  if (window.v115t) clearInterval(window.v115t);
   let n = 0;
-  v115Timer = setInterval(async () => {
+  window.v115t = setInterval(async () => {
     n++;
     try {
       const p = await japi("/api/115/auth/poll");
-      if (p.ok || p.status === 2) {
-        clearInterval(v115Timer); v115Timer = null;
-        $("v115-poll").innerHTML = `<span style="color:#4ade80">✅ 授权成功！</span>`;
-        loadV115().catch(() => {});
-      } else if (p.status === 5) {
-        clearInterval(v115Timer); v115Timer = null;
-        $("v115-poll").textContent = "二维码已过期或失败：" + (p.error || "请重试");
-      } else {
-        $("v115-poll").textContent = `等待扫码确认…（${n}）`;
-      }
-      if (n > 40) { clearInterval(v115Timer); v115Timer = null; $("v115-poll").textContent = "超时，请重新获取二维码"; }
-    } catch { /* 继续轮询 */ }
+      if (p.ok || p.status === 2) { clearInterval(window.v115t); $("v115-poll").innerHTML = '<span style="color:#4ade80">✅ 授权成功</span>'; loadV115().catch(() => {}); }
+      else if (p.status === 5 || n > 40) { clearInterval(window.v115t); $("v115-poll").textContent = "二维码过期"; }
+      else $("v115-poll").textContent = `等待扫码…（${n}）`;
+    } catch {}
   }, 3000);
 }
-
 async function clearV115() {
-  if (!confirm("确定清除 115 授权？")) return;
+  if (!confirm("清除 115 授权？")) return;
   await japi("/api/115/auth/clear", { method: "POST" });
-  $("v115-qr").innerHTML = "";
-  $("v115-poll").textContent = "";
-  loadV115().catch(() => {});
+  $("v115-qr").innerHTML = ""; $("v115-poll").textContent = ""; loadV115().catch(() => {});
+}
+async function showDebug() {
+  const box = $("debug-output");
+  box.textContent = "正在检查…";
+  const d = await japi("/api/debug");
+  if (d.error) { box.textContent = `❌ ${d.error}`; return; }
+  const st = d.summary || {};
+  const checks = (d.checks || []).map((c) => `
+    <div class="row"><span style="min-width:100px">${c.ok ? '<span style="color:#4ade80">✅</span>' : '<span style="color:#f87171">❌</span>'} ${esc(c.name)}</span>
+    <span class="hint" style="flex:1">${esc(c.detail)}</span></div>`).join("");
+  const s = d.stats?.d1 || {};
+  box.innerHTML = `<h4 style="color:${st.ok ? "#4ade80" : "#fbbf24"}">${esc(st.text || "")}</h4>${checks}
+    <hr><div class="hint">条目 ${s.items ?? 0}，有海报 ${s.withPoster ?? 0}，演员 ${s.persons ?? 0}（有简介 ${s.personsWithBio ?? 0}）</div>
+    <div class="hint">${esc(d.generatedAt || "")}</div>`;
 }
 
-function escapeHtml(value) {
-  return String(value).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-}
-
+/* ---------- 事件 ---------- */
 $("login-btn").onclick = () => login().catch((e) => { $("login-error").textContent = e.message; });
 $("logout").onclick = logout;
-$("v115-start").onclick = () => startV115().catch((e) => { $("v115-poll").textContent = e.message; });
-$("v115-clear").onclick = () => clearV115().catch((e) => { $("v115-status").textContent = e.message; });
-$("change-password").onclick = () => changePassword().catch((e) => { $("account-state").textContent = e.message; });
-$("change-username").onclick = () => changeUsername().catch((e) => { $("account-state").textContent = e.message; });
-$("add-user").onclick = () => addUser().catch((e) => { $("users-state").textContent = e.message; });
+$("modal-close").onclick = () => hidden($("modal"), true);
+document.querySelectorAll("[data-action]").forEach((b) => { b.onclick = () => triggerAction(b.dataset.action).catch((e) => { $("sync-state").textContent = e.message; }); });
 $("add-lib").onclick = () => addLibrary().catch((e) => { $("library-state").textContent = e.message; });
 $("browse-btn").onclick = () => browse("");
-document.querySelectorAll("[data-action]").forEach((b) => {
-  b.onclick = () => triggerAction(b.dataset.action).catch((e) => { $("sync-state").textContent = e.message; });
-});
+$("add-user").onclick = () => addUser().catch((e) => { $("users-state").textContent = e.message; });
+$("change-username").onclick = () => changeUsername().catch((e) => { $("account-state").textContent = e.message; });
+$("change-password").onclick = () => changePassword().catch((e) => { $("account-state").textContent = e.message; });
+$("sync-dirs-save").onclick = () => saveSyncDirs().catch((e) => { $("sync-dirs-state").textContent = e.message; });
+$("sync-dirs-reload").onclick = () => loadSyncDirs().catch((e) => { $("sync-dirs-state").textContent = e.message; });
+$("actors-load").onclick = () => loadActors().catch((e) => { $("actors-state").textContent = e.message; });
+$("actors-select-all").onclick = () => document.querySelectorAll("[data-aidx]").forEach((el) => { el.checked = true; });
+$("actors-select-meta").onclick = () => document.querySelectorAll("[data-aidx]").forEach((el) => { const a = actorsData[Number(el.dataset.aidx)]; el.checked = !a?.hasMeta; });
+$("actors-refresh-selected").onclick = () => refreshActors(true).catch((e) => { $("actors-state").textContent = e.message; });
+$("actors-refresh-all").onclick = () => refreshActors(false).catch((e) => { $("actors-state").textContent = e.message; });
+$("v115-start").onclick = () => startV115().catch((e) => { $("v115-poll").textContent = e.message; });
+$("v115-clear").onclick = () => clearV115().catch((e) => { $("v115-status").textContent = e.message; });
 $("debug-btn").onclick = () => showDebug().catch(() => {});
-$("load-more").onclick = () => loadItems(false);
-$("modal-close").onclick = () => hidden($("modal"), true);
+$("movie-more").onclick = () => loadGrid(false);
+$("tv-more").onclick = () => loadGrid(false);
 
 if (state.token) showApp();
