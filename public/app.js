@@ -386,35 +386,39 @@ async function loadSyncDirs() {
   $("sync-dirs-alist-opts").innerHTML = opts.length
     ? "可选顶层: " + opts.map((n) => `<code>${escapeHtml(n)}</code>`).join(" ")
     : "（未取到 AList 目录列表）";
-  // 115
-  const box = $("sync-dirs-115");
-  const saved115 = new Set(d.saved?.v115 || []);
+  // 115（路径文本 + 顶层快捷按钮）
+  const ta115 = $("sync-dirs-115");
+  ta115.value = (d.saved?.v115 || []).join("\n");
   const opts115 = d.options?.v115 || [];
+  const box115 = $("sync-dirs-115-opts");
   if (!d.v115Authorized) {
-    box.innerHTML = `<span style="color:#fbbf24">115 未授权，无法列出目录</span>`;
+    box115.innerHTML = `<span style="color:#fbbf24">115 未授权，无法列出目录</span>`;
   } else if (!opts115.length) {
-    box.textContent = "（115 根目录为空）";
+    box115.textContent = "";
   } else {
-    box.innerHTML = opts115.map((n) => `
-      <label style="display:inline-block;margin-right:14px">
-        <input type="checkbox" data-dir115="${escapeHtml(n)}" ${saved115.has(n) ? "checked" : ""}> ${escapeHtml(n)}
-      </label>`).join("");
+    box115.innerHTML = "顶层快捷填入: " + opts115.map((n) =>
+      `<a href="javascript:void(0)" data-append115="${escapeHtml(n)}"><code>${escapeHtml(n)}</code></a>`
+    ).join(" ");
+    box115.querySelectorAll("[data-append115]").forEach((a) => {
+      a.onclick = () => {
+        const v = a.dataset.append115;
+        const cur = ta115.value.split("\n").map((x) => x.trim()).filter(Boolean);
+        if (!cur.includes(v)) cur.push(v);
+        ta115.value = cur.join("\n");
+      };
+    });
   }
 }
 
 async function saveSyncDirs() {
   const alist = $("sync-dirs-alist").value.split("\n").map((x) => x.trim()).filter(Boolean);
-  const v115 = [];
-  document.querySelectorAll("[data-dir115]").forEach((el) => {
-    if (el.checked) v115.push(el.dataset.dir115);
-  });
-  const extra = ($("sync-dirs-115-extra").value || "").split(/[,，\n]/).map((x) => x.trim()).filter(Boolean);
-  for (const x of extra) if (!v115.includes(x)) v115.push(x);
+  const v115 = $("sync-dirs-115").value.split("\n").map((x) => x.trim()).filter(Boolean);
   const r = await japi("/api/sync-dirs", { method: "POST", body: JSON.stringify({ alist, v115 }) });
   $("sync-dirs-state").textContent = r.ok
     ? `✅ 已保存：AList ${alist.length} 项，115 ${v115.length} 项`
     : "❌ 保存失败：" + (r.error || "未知");
 }
+
 
 function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
