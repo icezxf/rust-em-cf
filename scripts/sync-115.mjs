@@ -27,6 +27,8 @@ const DIR_CACHE_FILE = path.join(OUT_ROOT, '.dir-cache.json');
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36';
 const OPEN_API = 'https://proapi.115.com';
 const FULL = process.argv.includes('--full');
+// 默认每次同步都清理网盘已删除的本地文件；--no-prune 可关闭
+const PRUNE = !process.argv.includes('--no-prune');
 const cidArg = process.argv.indexOf('--cid');
 const ROOT_CID = cidArg >= 0 ? (process.argv[cidArg + 1] || '0') : '0';
 const relArg = process.argv.indexOf('--rel');
@@ -309,14 +311,14 @@ async function walk(fid, relDir, depth = 0) {
   }
 }
 
-console.log(`115 OAuth 同步 -> strm/115/ （${FULL ? '全量' : '增量'}）`);
+console.log(`115 OAuth 同步 -> strm/115/ （${FULL ? '全量' : '增量'}，${PRUNE ? '自动清理' : '不清理'}）`);
 await walk(ROOT_CID, ROOT_REL);
 console.log(`完成：下载 ${downloaded}，跳过 ${skipped}，失败 ${failed}，目录缓存命中 ${cacheHits}，API 调用 ${apiCalls}`);
 gitCommitPush('final');
 
 // --full 清理：删除网盘已不存在的本地文件（镜像语义）。
 // 安全阀：只要有任一目录列取失败，或本次没成功列到任何目录，就不清理。
-if (FULL) {
+if (PRUNE) {
   if (listFailed) {
     console.warn('⚠️ 本次有目录列取失败，跳过清理（防止把临时失败误判为网盘已删除）');
   } else if (seenRel.size === 0) {
@@ -335,7 +337,7 @@ if (FULL) {
       }
     };
     walk(OUT_ROOT);
-    if (pruned) console.log(`全量模式：清理 ${pruned} 个 115 已不存在的本地文件`);
+    if (pruned) console.log(`清理 ${pruned} 个 115 已不存在的本地文件`);
   }
 }
 // 只在有结果时写回缓存（避免异常运行把缓存清空）
