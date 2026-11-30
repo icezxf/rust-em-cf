@@ -62,6 +62,8 @@ import {
   webV115Clear,
   webSyncDirs,
   webSyncDirsSave,
+  webActors,
+  webActorsRefresh,
 } from "./web";
 
 function systemInfo(): Response {
@@ -100,7 +102,7 @@ async function handleEmby(request: Request, env: Env, segments: string[], ctx?: 
   if (path === "/Users/Public") return embyPublicUsers(env);
   if (path === "/Users/AuthenticateByName" && method === "POST") return embyAuthenticate(request, env);
   if (path === "/Auth/Keys") return json({ Items: [], TotalRecordCount: 0 });
-  if (/^\/115\/url\/video(\.[a-z0-9]{1,5})?$/i.test(path) && method === "GET") return embyV115Video(request, env, ctx);
+  if (path === "/115/url/video" && method === "GET") return embyV115Video(request, env, ctx);
   if (path === "/Sessions/Logout" && method === "POST") return embyLogout(request, env);
   if (path.startsWith("/DisplayPreferences/")) return json({
     Id: "default", ViewType: "Poster", SortBy: "SortName",
@@ -240,7 +242,7 @@ async function handleEmby(request: Request, env: Env, segments: string[], ctx?: 
   if (path.startsWith("/Users/") && segments.length === 2) return embyUser(env, segments[1]);
   // /Users/{uid}/Items/{itemId} 详情（必须排在列表之前）
   if (path.startsWith("/Users/") && segments.length === 4 && segments[2] === "Items") {
-    return embyItemDetail(env, segments[3], tokenFromRequest(request) || "", new URL(request.url).origin, user.id, user.is_admin === 1, ctx, request.headers.get("User-Agent") || "");
+    return embyItemDetail(env, segments[3], tokenFromRequest(request) || "", new URL(request.url).origin, user.id, user.is_admin === 1);
   }
   // /Users/{uid}/Items -> 列表。必须严格限定 3 段：
   // 未知子路径（如 /Users/1/Items/14506/UserData）若落到这里会吐整个库（几百 KB）。
@@ -292,7 +294,7 @@ async function handleEmby(request: Request, env: Env, segments: string[], ctx?: 
   }
   if (segments[0] === "Studios" && segments.length >= 2) return emptyResult();
   if (segments[0] === "api" && segments[1] === "danmu") return emptyResult();
-  if (segments[0] === "Items" && segments.length === 2) return embyItemDetail(env, segments[1], tokenFromRequest(request) || "", new URL(request.url).origin, user.id, user.is_admin === 1, ctx, request.headers.get("User-Agent") || "");
+  if (segments[0] === "Items" && segments.length === 2) return embyItemDetail(env, segments[1], tokenFromRequest(request) || "", new URL(request.url).origin, user.id, user.is_admin === 1);
   // 客户端探测型子接口：返回空，避免 404 卡住客户端（Ancestors/Similar 单独实现）
   if (segments[0] === "Items" && segments.length >= 3) {
     const sub = segments[2];
@@ -338,14 +340,16 @@ async function handleWeb(request: Request, env: Env, segments: string[]): Promis
   const method = request.method;
   const path = `/${segments.join("/")}`;
   if (path === "/api/login" && method === "POST") return webLogin(request, env);
-  if (path === "/api/sync-dirs" && method === "GET") return webSyncDirs(request, env);
-  if (path === "/api/sync-dirs" && method === "POST") return webSyncDirsSave(request, env);
   if (path === "/api/115/apps") return webV115Apps(request, env);
   if (path === "/api/115/status") return webV115Status(request, env);
   if (path === "/api/115/auth/start" && method === "POST") return webV115AuthStart(request, env);
   if (path === "/api/115/auth/poll") return webV115AuthPoll(request, env);
   if (path === "/api/115/auth/clear" && method === "POST") return webV115Clear(request, env);
   if (path === "/api/config") return webConfig(request, env);
+  if (path === "/api/sync-dirs" && method === "GET") return webSyncDirs(request, env);
+  if (path === "/api/sync-dirs" && method === "POST") return webSyncDirsSave(request, env);
+  if (path === "/api/actors" && method === "GET") return webActors(request, env, new URL(request.url));
+  if (path === "/api/actors/refresh" && method === "POST") return webActorsRefresh(request, env);
   if (path === "/api/user/password" && method === "POST") return webChangePassword(request, env);
   // 多用户管理
   if (path === "/api/users" && method === "GET") return webListUsers(request, env);
