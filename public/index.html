@@ -28,6 +28,7 @@
       <nav>
         <button class="nav-item active" data-tab="sync">同步与扫描</button>
         <button class="nav-item" data-tab="libraries">媒体库</button>
+        <button class="nav-item admin-only" data-tab="actors">演员</button>
         <button class="nav-item admin-only" data-tab="v115">115 授权</button>
         <button class="nav-item admin-only" data-tab="users">用户管理</button>
         <button class="nav-item" data-tab="account">我的账号</button>
@@ -72,29 +73,6 @@
           </div>
         </div>
 
-
-        <div class="card admin-only">
-          <h3>同步目录</h3>
-          <p class="hint">
-            AList 侧填 <code>/strm</code> 下的相对路径；115 侧填 115 根目录下的相对路径（可到任意层级）。
-            <b>留空 = 自动发现 / 全量</b>。
-          </p>
-          <div class="field">
-            <label>AList 同步目录</label>
-            <textarea id="sync-dirs-alist" rows="4" placeholder="移动/整理完成/电影&#10;移动/整理完成/电视剧"></textarea>
-            <div id="sync-dirs-alist-opts" class="hint"></div>
-          </div>
-          <div class="field">
-            <label>115 同步目录（每行一个，支持任意层级）</label>
-            <textarea id="sync-dirs-115" rows="4" placeholder="片片/完成&#10;影视剧"></textarea>
-            <div id="sync-dirs-115-opts" class="hint">加载中…</div>
-          </div>
-          <div class="btn-row">
-            <button id="sync-dirs-save">保存同步目录</button>
-            <button id="sync-dirs-reload" class="ghost">重新读取</button>
-          </div>
-          <div id="sync-dirs-state" class="hint"></div>
-        </div>
         <div id="sync-state" class="hint"></div>
       </section>
 
@@ -130,6 +108,38 @@
         <div class="card">
           <h3>现有媒体库</h3>
           <div id="library-list" class="library-list"></div>
+        </div>
+      </section>
+
+
+      <!-- 演员 -->
+      <section data-panel="actors" class="panel admin-only">
+        <h2>演员数据</h2>
+        <p class="hint">从 actor-em 的最终数据表（actors_all.json）刷新演员资料。按媒体库筛选库内演员；全量刷新会跳过已有元数据的演员（只有头像的也会刷新）。</p>
+        <div class="card">
+          <h3>筛选</h3>
+          <div class="field">
+            <label>媒体库（可多选）</label>
+            <div id="actors-libs" class="hint">加载中…</div>
+          </div>
+          <div class="btn-row">
+            <button id="actors-load">加载演员</button>
+            <button id="actors-select-all" class="ghost">全选</button>
+            <button id="actors-select-meta" class="ghost">选中有Meta的</button>
+          </div>
+          <div id="actors-stat" class="hint"></div>
+        </div>
+        <div class="card">
+          <h3>演员列表</h3>
+          <div id="actors-list" style="max-height:420px;overflow:auto"></div>
+        </div>
+        <div class="card">
+          <h3>刷新</h3>
+          <div class="btn-row">
+            <button id="actors-refresh-selected">刷新选中演员</button>
+            <button id="actors-refresh-all" class="ghost">全量刷新（跳过已有元数据）</button>
+          </div>
+          <div id="actors-state" class="hint"></div>
         </div>
       </section>
 
