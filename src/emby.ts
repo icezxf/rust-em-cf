@@ -1740,6 +1740,32 @@ export async function embyStream(request: Request, env: Env, id: string, ctx?: E
   }
 
 
+  // 本服务的 115 播放接口（OAuth）：直接在本进程内解析，不能 self-fetch 自己的 URL
+  if (/\/115\/url\/video/i.test(url)) {
+    let pc = "";
+    try { pc = new URL(url).searchParams.get("pickcode") || ""; } catch { /* ignore */ }
+    if (!pc && row.pick_code) pc = row.pick_code;
+    if (!pc) return new Response("115 pickcode missing", { status: 404 });
+    const token = await loadV115Token(env);
+    if (!token) return new Response("115 not authorized", { status: 503 });
+    let target: string | null = null;
+    try { target = await getDirectUrl(token, pc, "QMediaSync-GoClient/1.0"); } catch { /* fallback */ }
+    if (!target) { try { target = await getVideoPlayUrl(token, pc, "QMediaSync-GoClient/1.0"); } catch { /* ignore */ } }
+    if (!target) return new Response("115 resolve failed", { status: 502 });
+    const ttl2 = Math.max(60, Math.min(v115Ttl(target), PLAY_CACHE_MAX_TTL));
+    try {
+      const put2 = cache.put(playKey, new Response(target, {
+        headers: { "Content-Type": "text/plain", "Cache-Control": `public, max-age=${ttl2}` },
+      }));
+      if (ctx) ctx.waitUntil(put2.catch(() => {}));
+      else await put2.catch(() => {});
+    } catch { /* ignore */ }
+    return new Response(null, {
+      status: 302,
+      headers: { Location: target, "Cache-Control": "private, max-age=60", "X-Play-Cache": "miss" },
+    });
+  }
+
   // 其它链接：跟随一次跳转拿真实直链；视频流不经过 Worker
   const target = await resolvePlaybackUrl(
     url,
