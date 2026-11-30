@@ -2636,16 +2636,6 @@ function v115Ttl(url: string): number {
  * 与 AList 方式并存：本接口只在 strm 指向 /115/url/video 时使用。
  */
 export async function embyV115Video(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
-  try {
-    return await embyV115VideoInner(request, env, ctx);
-  } catch (e) {
-    return new Response("115 err: " + String(e instanceof Error ? e.message : e).slice(0, 200), {
-      status: 502, headers: { "X-115-Err": String(e instanceof Error ? e.message : e).slice(0, 150) },
-    });
-  }
-}
-
-async function embyV115VideoInner(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
   const url = new URL(request.url);
   const pickcode = url.searchParams.get("pickcode") || "";
   // 115 downurl 对 UA 敏感：用固定 UA（QMS 同款），不用客户端 UA
@@ -2667,7 +2657,7 @@ async function embyV115VideoInner(request: Request, env: Env, ctx?: ExecutionCon
 
   let target = await getDirectUrl(token, pickcode, ua);
   if (!target) target = await getVideoPlayUrl(token, pickcode, ua);
-  if (!target) return new Response("115 resolve failed", { status: 502, headers: { "X-115-Diag": `tok=${token.access_token.slice(0,8)} uid=${token.uid} ua=${ua.slice(0,20)}` } });
+  if (!target) return new Response("115 resolve failed (downurl+play both empty)", { status: 502, headers: { "X-115-Diag": `tok=${token.access_token.slice(0,10)}` } });
 
   const ttl = v115Ttl(target);
   if (ctx) ctx.waitUntil(cache.put(key, new Response(target, { headers: { "Cache-Control": `public, max-age=${ttl}` } })).catch(() => {}));
