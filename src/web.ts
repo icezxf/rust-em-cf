@@ -165,9 +165,13 @@ export async function webLibraries(request: Request, env: Env): Promise<Response
       `SELECT * FROM libraries WHERE id IN (${libs.map(() => "?").join(",")}) ORDER BY sort_order, id`,
     ).bind(...libs).all<LibraryRow>();
   }
+  // 每个库的条目数（首页卡片显示）
+  const counts = await env.DB.prepare("SELECT library_id, COUNT(*) n FROM items GROUP BY library_id").all<{ library_id: number; n: number }>();
+  const countMap = new Map(counts.results.map((c) => [Number(c.library_id), Number(c.n)]));
   const libraries = rows.results.map((l: any) => ({
     id: l.id, name: l.name, type: l.type,
     repoPath: l.local_dir || "", repoFullPath: l.path,
+    itemCount: countMap.get(Number(l.id)) || 0,
   }));
   return json({ libraries });
 }
@@ -706,4 +710,35 @@ export async function webSyncDirsSave(request: Request, env: Env): Promise<Respo
   await setSetting(env, "sync_dirs_alist", norm(body.alist));
   await setSetting(env, "sync_dirs_115", norm(body.v115));
   return json({ ok: true });
+}
+
+/** POST /api/users/:id/edit —— 管理员修改指定用户的用户名/密码 */
+export async function webEditUser(request: Request, env: Env, id: number): Promise<Response> {
+  const admin = await requireAdmin(request, env);
+  if (!admin) return json({ error: "forbidden" }, 403);
+  const body = await request.json().catch(() => ({})) as { username?: string; password?: string };
+  const name = (body.username || "").trim();
+  const pass = (body.password || "").trim();
+  if (!name && !pass) return json({ error: "没有要修改的内容" }, 400);
+  if (name && name.length < 2) return json({ error: "用户名至少 2 位" }, 400);
+  if (pass && pass.length < 4) return json({ error: "密码至少 4 位" }, 400);
+  const target = await env.DB.prepare("SELECT id, is_admin FROM users WHERE id = ?1").bind(id).first<{ id: number; is_admin: number }>();
+  if (!target) return json({ error: "用户不存在" }, 404);
+  // 主管理员（id=1）允许改密码，但不允许改用户名（避免锁死）
+  if (id === 1 && name && name !== "admin") return json({ error: "主管理员用户名固定为 admin" }, 400);
+  try {
+    if (name) await env.DB.prepare("UPDATE users SET username = ?1 WHERE id = ?2").bind(name, id).run();
+    if (pass) {
+      const hash = await sha256(pass);
+      await env.DB.prepare("UPDATE users SET password_hash = ?1 WHERE id = ?2").bind(hash, id).run();
+      // 改密码后撤销该用户所有 token，强制重新登录
+      await env.DB.batch([
+        env.DB.prepare("DELETE FROM tokens WHERE user_id = ?1").bind(id),
+        env.DB.prepare("DELETE FROM sessions WHERE user_id = ?1").bind(id),
+      ]);
+    }
+    return json({ ok: true });
+  } catch {
+    return json({ error: "用户名可能已存在" }, 400);
+  }
 }
