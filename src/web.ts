@@ -477,13 +477,17 @@ export async function webRepoList(request: Request, env: Env): Promise<Response>
 /* ============ 115 开放平台授权管理 ============ */
 import {
   DEFAULT_115_APPID, clearToken as clearV115Token, exchangeToken,
-  getQrCode, loadToken, qrStatus, pollTokenDirect, saveToken,
+  getQrCode, loadToken, qrStatus, pollTokenDirect, saveToken, V115_APPS,
 } from "./v115";
 
 /** 发起授权：生成二维码，verifier 暂存在 settings 表（等轮询/换token用） */
 export async function webV115AuthStart(request: Request, env: Env): Promise<Response> {
   if (!await requireAdmin(request, env)) return json({ error: "unauthorized" }, 401);
-  const appId = DEFAULT_115_APPID;
+  let appId = DEFAULT_115_APPID;
+  try {
+    const body = await request.json().catch(() => ({})) as { app_id?: string };
+    if (body.app_id && /^\d+$/.test(body.app_id)) appId = body.app_id;
+  } catch { /* 无 body 用默认 */ }
   try {
     const qr = await getQrCode(appId);
     await setSetting(env, "v115_pending", JSON.stringify({
@@ -522,6 +526,12 @@ export async function webV115AuthPoll(request: Request, env: Env): Promise<Respo
   } catch (e) {
     return json({ status: -1, error: String(e instanceof Error ? e.message : e) });
   }
+}
+
+/** 可选 AppID 列表 */
+export async function webV115Apps(request: Request, env: Env): Promise<Response> {
+  if (!await requireAdmin(request, env)) return json({ error: "unauthorized" }, 401);
+  return json({ apps: V115_APPS });
 }
 
 /** 授权状态 */
