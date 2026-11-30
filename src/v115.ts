@@ -328,10 +328,12 @@ export const EDGEONE_115_RELAY = "https://eo115relay.edgeone.dev/api?op=downurl"
  * 通过 EdgeOne 函数取 115 原画直链。
  * Cloudflare 出口 IP 调 downurl 会被 115 拒（590031），腾讯云 IP 不会。
  */
-export async function getDirectUrlViaEdgeOne(token: V115Token, pickcode: string): Promise<string | null> {
+export async function getDirectUrlViaEdgeOne(token: V115Token, pickcode: string, clientUa = ""): Promise<string | null> {
   if (!pickcode) return null;
   try {
-    const u = `${EDGEONE_115_RELAY}&pickcode=${encodeURIComponent(pickcode)}`;
+    // 115 签名直链带 f=1 绑定 UA：必须用客户端 UA 生成，否则 CDN 403 invalid signature
+    const uaParam = clientUa ? `&ua=${encodeURIComponent(clientUa)}` : "";
+    const u = `${EDGEONE_115_RELAY}&pickcode=${encodeURIComponent(pickcode)}${uaParam}`;
     const r = await fetch(u, {
       headers: { "x-115-token": token.access_token, "User-Agent": UA },
       signal: AbortSignal.timeout(30000),
