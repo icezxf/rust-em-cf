@@ -98,7 +98,7 @@ async function handleEmby(request: Request, env: Env, segments: string[], ctx?: 
   if (path === "/Users/Public") return embyPublicUsers(env);
   if (path === "/Users/AuthenticateByName" && method === "POST") return embyAuthenticate(request, env);
   if (path === "/Auth/Keys") return json({ Items: [], TotalRecordCount: 0 });
-  if (path === "/115/url/video" && method === "GET") return embyV115Video(request, env, ctx);
+  if (/^\/115\/url\/video(\.[a-z0-9]{1,5})?$/i.test(path) && method === "GET") return embyV115Video(request, env, ctx);
   if (path === "/Sessions/Logout" && method === "POST") return embyLogout(request, env);
   if (path.startsWith("/DisplayPreferences/")) return json({
     Id: "default", ViewType: "Poster", SortBy: "SortName",
