@@ -86,15 +86,12 @@
               <button class="ghost" data-action="all">同步+扫描</button>
             </div>
             <div id="sync-state" class="hint"></div>
-          </details>
-        </div>
-        <div class="card admin-only">
-          <details>
-            <summary>📁 同步目录</summary>
-            <p class="hint">AList 填 /strm 下路径；115 填 115 根目录下路径（支持 片片/完成）。留空=全量。</p>
+            <hr>
+            <h4>同步目录</h4>
+            <p class="hint">AList 填 /strm 下路径；115 填 115 根目录下路径（支持 <code>片片/完成</code>）。留空=全量。</p>
             <div class="field"><label>AList（每行一个）</label><textarea id="sync-dirs-alist" rows="3"></textarea><div id="sync-dirs-alist-opts" class="hint"></div></div>
             <div class="field"><label>115（每行一个）</label><textarea id="sync-dirs-115" rows="3"></textarea><div id="sync-dirs-115-opts" class="hint"></div></div>
-            <div class="btn-row"><button id="sync-dirs-save">保存</button><button id="sync-dirs-reload" class="ghost">重新读取</button></div>
+            <div class="btn-row"><button id="sync-dirs-save">保存同步目录</button><button id="sync-dirs-reload" class="ghost">重新读取</button></div>
             <div id="sync-dirs-state" class="hint"></div>
           </details>
         </div>
