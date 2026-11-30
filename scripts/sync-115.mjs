@@ -42,36 +42,35 @@ if (!ACCESS) {
 let token = ACCESS;
 let refreshToken = REFRESH;
 
-/** 115 open API 请求（自动带 token，过期刷新） */
-async function api(endpoint, params = {}, isForm = true) {
+/** 115 open API 请求：token 放 Authorization: Bearer 头 */
+async function api(endpoint, params = {}, method = 'GET') {
+  const q = new URLSearchParams(params);
+  const isGet = method === 'GET';
   const doFetch = async (tok) => {
-    const p = { ...params, access_token: tok };
-    const url = isForm ? `${OPEN_API}${endpoint}` : `${OPEN_API}${endpoint}?${new URLSearchParams(p)}`;
-    const init = isForm
-      ? { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': UA }, body: new URLSearchParams(p).toString() }
-      : { method: 'GET', headers: { 'User-Agent': UA } };
-    const r = await fetch(url, { ...init, signal: AbortSignal.timeout(30000) });
+    const url = isGet ? `${OPEN_API}${endpoint}?${q}` : `${OPEN_API}${endpoint}`;
+    const init = {
+      method,
+      headers: { Authorization: `Bearer ${tok}`, 'User-Agent': UA, ...(isGet ? {} : { 'Content-Type': 'application/x-www-form-urlencoded' }) },
+      signal: AbortSignal.timeout(30000),
+    };
+    if (!isGet) init.body = q.toString();
+    const r = await fetch(url, init);
     return r.json();
   };
   let j = await doFetch(token);
-  // token 过期 → 刷新（刷新逻辑由主进程负责，这里抛错让 workflow 重新授权）
   if (j.code === 40140126 || j.code === 40140125 || j.code === 40140124) {
     if (!refreshToken) throw new Error('115 token 已过期且无 refresh_token，请重新授权');
     const rr = await fetch('https://passportapi.115.com/open/refreshToken', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': UA },
-      body: new URLSearchParams({ refresh_token: refreshToken }).toString(),
-      signal: AbortSignal.timeout(30000),
+      method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': UA },
+      body: new URLSearchParams({ refresh_token: refreshToken }).toString(), signal: AbortSignal.timeout(30000),
     });
     const rj = await rr.json();
     if (String(rj.state) !== '1' || !rj.data?.access_token) throw new Error('115 refresh_token 已失效，请重新授权');
-    token = rj.data.access_token;
-    refreshToken = rj.data.refresh_token || refreshToken;
-    // 把新 token 写回 state 供后续 workflow 使用
+    token = rj.data.access_token; refreshToken = rj.data.refresh_token || refreshToken;
     fs.writeFileSync(STATE_FILE, JSON.stringify({ token, refreshToken, uid: UID, appid: APPID }));
     j = await doFetch(token);
   }
-  if (String(j.state) !== '1' && j.code !== 200) {
+  if (j.state !== true && j.state !== 1 && j.code !== 200) {
     if (j.code === 770004 || j.code === 406) { await sleep(5000); throw new Error(`115 限流 ${j.code}`); }
     throw new Error(`115 API ${endpoint} 失败: ${j.code} ${j.message || j.errno || ''}`);
   }
@@ -81,22 +80,19 @@ async function api(endpoint, params = {}, isForm = true) {
 /** 列目录：cid=文件夹id（根 "0"） */
 async function listDir(cid) {
   const data = await api('/open/ufile/files', { cid, show_dir: '1', limit: '1000', offset: '0' });
-  const arr = Array.isArray(data) ? data : (data?.data || []);
-  return arr.map((e) => {
-    const isDir = e.is_dir === true || e.is_dir === 1 || e.file_category === '0';
-    return {
-      name: e.file_name || '',
-      is_dir: isDir,
-      size: Number(e.file_size || e.size) || 0,
-      pickcode: e.pick_code || '',
-      fid: e.fid || e.file_id || '',
-    };
-  }).filter((e) => e.name);
+  const arr = Array.isArray(data) ? data : [];
+  return arr.map((e) => ({
+    name: e.fn || '',
+    is_dir: e.fc === '0',
+    size: 0,
+    pickcode: e.pc || '',
+    fid: e.fid || '',
+  })).filter((e) => e.name);
 }
 
 /** 下载元数据文件（nfo/jpg/json/strm）内容 */
 async function downloadFile(pickcode) {
-  const data = await api('/open/ufile/downurl', { pick_code: pickcode });
+  const data = await api('/open/ufile/downurl', { pick_code: pickcode }, 'POST');
   let url = '';
   for (const v of Object.values(data || {})) { url = v?.url?.url || ''; if (url) break; }
   if (!url) return null;
