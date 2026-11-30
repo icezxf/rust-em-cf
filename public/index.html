@@ -80,17 +80,20 @@
               <button class="ghost" data-action="sync-full">全量同步</button>
               <button class="ghost" data-action="sync-force">强制重下</button>
             </div>
-            <div class="btn-row">
-              <button data-action="scan-incremental">增量扫描</button>
-              <button class="ghost" data-action="scan-full">全量扫描</button>
-              <button class="ghost" data-action="all">同步+扫描</button>
-            </div>
             <div id="sync-state" class="hint"></div>
             <hr>
-            <h4>同步目录</h4>
-            <p class="hint">AList 填 /strm 下路径；115 填 115 根目录下路径（支持 <code>片片/完成</code>）。留空=全量。</p>
-            <div class="field"><label>AList（每行一个）</label><textarea id="sync-dirs-alist" rows="3"></textarea><div id="sync-dirs-alist-opts" class="hint"></div></div>
-            <div class="field"><label>115（每行一个）</label><textarea id="sync-dirs-115" rows="3"></textarea><div id="sync-dirs-115-opts" class="hint"></div></div>
+            <h4>同步目录（点输入框选择，可多选）</h4>
+            <p class="hint">留空=全量。点下面框弹出目录树，逐层进入、勾选即可。</p>
+            <div class="field">
+              <label>AList 目录</label>
+              <div id="alist-selected" class="chips"></div>
+              <button id="pick-alist" class="ghost">+ 选择 AList 目录</button>
+            </div>
+            <div class="field">
+              <label>115 目录</label>
+              <div id="v115-selected" class="chips"></div>
+              <button id="pick-v115" class="ghost">+ 选择 115 目录</button>
+            </div>
             <div class="btn-row"><button id="sync-dirs-save">保存同步目录</button><button id="sync-dirs-reload" class="ghost">重新读取</button></div>
             <div id="sync-dirs-state" class="hint"></div>
           </details>
@@ -102,6 +105,13 @@
             <div class="field"><label>类型</label><select id="lib-type"><option value="movies">电影</option><option value="tvshows">剧集</option></select></div>
             <div class="field"><label>仓库目录</label><div class="inline"><input id="lib-path" placeholder="移动/整理完成/电影"><button id="browse-btn" class="ghost">浏览</button></div></div>
             <button id="add-lib">添加媒体库</button>
+            <h4>扫描入库</h4>
+            <p class="hint">解析仓库里的 NFO / mediainfo，写入数据库并生成封面。</p>
+            <div class="btn-row">
+              <button data-action="scan-incremental">增量扫描</button>
+              <button class="ghost" data-action="scan-full">全量扫描</button>
+            </div>
+            <div id="library-scan-state" class="hint"></div>
             <h4>现有媒体库</h4>
             <div id="library-list" class="library-list"></div>
             <div id="library-state" class="hint"></div>
