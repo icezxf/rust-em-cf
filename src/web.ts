@@ -558,23 +558,126 @@ export async function webV115Clear(request: Request, env: Env): Promise<Response
   return json({ ok: true });
 }
 
-/* ============ 同步目录配置（AList 分片 + 115 顶层） ============ */
+/* ============ 演员管理：库内演员列表 + 触发刷新 ============ */
 
+/** GET /api/actors?library_id=4,5 —— 列出媒体库内的演员（含元数据状态） */
+export async function webActors(request: Request, env: Env, url: URL): Promise<Response> {
+  if (!await requireAdmin(request, env)) return json({ error: "unauthorized" }, 401);
+  const libRaw = url.searchParams.get("library_id") || "";
+  const libIds = libRaw.split(",").map((x) => Number(x.trim())).filter((x) => Number.isFinite(x) && x > 0);
+
+  // 取媒体库列表（供筛选下拉）
+  const libs = await env.DB.prepare("SELECT id, name, type FROM libraries ORDER BY sort_order, id").all<{
+    id: number; name: string; type: string;
+  }>();
+
+  // 取范围内 items.actors
+  let rows: { actors: string }[] = [];
+  if (libIds.length) {
+    const marks = libIds.map(() => "?").join(",");
+    rows = await env.DB.prepare(
+      `SELECT actors FROM items WHERE actors IS NOT NULL AND actors != '' AND library_id IN (${marks})`,
+    ).bind(...libIds).all<{ actors: string }>().then((r) => r.results);
+  } else {
+    rows = await env.DB.prepare(
+      "SELECT actors FROM items WHERE actors IS NOT NULL AND actors != ''",
+    ).all<{ actors: string }>().then((r) => r.results);
+  }
+
+  // 去重演员名
+  const names = new Set<string>();
+  for (const r of rows) {
+    try {
+      const arr = JSON.parse(r.actors) as { name?: string }[];
+      for (const a of arr) if (a?.name) names.add(a.name);
+    } catch { /* ignore */ }
+  }
+
+  // persons 状态
+  const allPersons = await env.DB.prepare(
+    "SELECT id, name, overview, birthday, birthplace, thumb, gender, tmdb_id, imdb_id, production_year FROM persons",
+  ).all<Record<string, unknown>>().then((r) => r.results);
+  const byName = new Map<string, Record<string, unknown>>();
+  for (const p of allPersons) byName.set(String(p.name).toLowerCase().trim(), p);
+
+  const norm = (s: string) => s.toLowerCase().trim();
+  const hasMeta = (p: Record<string, unknown> | undefined) => !!(
+    p && (p.overview || p.birthday || p.birthplace || p.gender || p.tmdb_id || p.imdb_id || p.original_title)
+  );
+  const items = [...names].sort((a, b) => a.localeCompare(b, "zh")).map((name) => {
+    const p = byName.get(norm(name));
+    return {
+      name,
+      inPersons: !!p,
+      personId: p?.id || null,
+      hasMeta: hasMeta(p),
+      hasThumb: !!(p?.thumb),
+      overview: String(p?.overview || "").slice(0, 100),
+      birthday: p?.birthday || null,
+      gender: p?.gender || null,
+    };
+  });
+
+  return json({
+    libraries: libs.results,
+    selected: libIds,
+    total: items.length,
+    withMeta: items.filter((x) => x.hasMeta).length,
+    items,
+  });
+}
+
+/** POST /api/actors/refresh —— 触发演员刷新 workflow */
+export async function webActorsRefresh(request: Request, env: Env): Promise<Response> {
+  if (!await requireAdmin(request, env)) return json({ error: "forbidden" }, 403);
+  const token = env.GH_TOKEN;
+  if (!token) return json({ error: "GH_TOKEN 未配置" }, 400);
+  const body = await request.json().catch(() => ({})) as {
+    library_ids?: number[]; only_names?: string[]; mode?: string;
+  };
+  const inputs: Record<string, string> = {
+    mode: body.mode === "full" ? "full" : "incremental",
+  };
+  if (Array.isArray(body.library_ids) && body.library_ids.length) {
+    inputs.library_ids = body.library_ids.join(",");
+  }
+  if (Array.isArray(body.only_names) && body.only_names.length) {
+    inputs.only_names = body.only_names.join(",");
+  }
+  const r = await fetch(
+    `https://api.github.com/repos/${env.MEDIA_REPO || "icezxf/rust-em-cf"}/actions/workflows/actor-sync.yml/dispatches`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: "application/vnd.github+json",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ ref: "main", inputs }),
+      signal: AbortSignal.timeout(20000),
+    },
+  );
+  if (!r.ok) {
+    const t = await r.text().catch(() => "");
+    return json({ error: `触发失败 ${r.status}: ${t.slice(0, 200)}` }, 500);
+  }
+  return json({ ok: true, inputs });
+}
+
+/* ============ 同步目录配置（AList 分片 + 115 路径） ============ */
 async function readSyncDirs(env: Env): Promise<{ alist: string[]; v115: string[] }> {
   const parse = (v: string | null): string[] => {
     try { const a = JSON.parse(v || "[]"); return Array.isArray(a) ? a.map(String) : []; } catch { return []; }
   };
-  const a = await getSetting(env, "sync_dirs_alist");
-  const b = await getSetting(env, "sync_dirs_115");
-  return { alist: parse(a), v115: parse(b) };
+  return {
+    alist: parse(await getSetting(env, "sync_dirs_alist")),
+    v115: parse(await getSetting(env, "sync_dirs_115")),
+  };
 }
 
-/** GET /api/sync-dirs —— 返回已保存配置 + 可选目录 */
 export async function webSyncDirs(request: Request, env: Env): Promise<Response> {
   if (!await requireAdmin(request, env)) return json({ error: "unauthorized" }, 401);
   const saved = await readSyncDirs(env);
-
-  // AList /strm 顶层（作为建议，可手填更深路径）
   let alistOptions: string[] = [];
   try {
     const alist = await Alist.fromEnv(env);
@@ -587,32 +690,18 @@ export async function webSyncDirs(request: Request, env: Env): Promise<Response>
     const j = await r.json() as { code: number; data?: { content?: { name: string; is_dir: boolean }[] } };
     if (j.code === 200) alistOptions = (j.data?.content || []).filter((x) => x.is_dir).map((x) => x.name);
   } catch { /* ignore */ }
-
-  // 115 根目录
   let v115Options: string[] = [];
   try {
     const tok = await loadToken(env);
-    if (tok) {
-      const entries = await v115ListDir(tok, "0");
-      v115Options = entries.filter((x) => x.is_dir).map((x) => x.name);
-    }
+    if (tok) v115Options = (await v115ListDir(tok, "0")).filter((x: { is_dir: boolean }) => x.is_dir).map((x: { name: string }) => x.name);
   } catch { /* ignore */ }
-
-  return json({
-    saved,
-    options: { alist: alistOptions, v115: v115Options },
-    v115Authorized: Boolean(await loadToken(env).catch(() => null)),
-    appId: DEFAULT_115_APPID,
-  });
+  return json({ saved, options: { alist: alistOptions, v115: v115Options }, v115Authorized: Boolean(await loadToken(env).catch(() => null)) });
 }
 
-/** POST /api/sync-dirs —— 保存配置 */
 export async function webSyncDirsSave(request: Request, env: Env): Promise<Response> {
   if (!await requireAdmin(request, env)) return json({ error: "unauthorized" }, 401);
   const body = await request.json().catch(() => ({})) as { alist?: string[]; v115?: string[] };
-  const norm = (a?: string[]) => JSON.stringify(
-    (Array.isArray(a) ? a : []).map((x) => String(x).trim()).filter(Boolean),
-  );
+  const norm = (a?: string[]) => JSON.stringify((Array.isArray(a) ? a : []).map((x) => String(x).trim()).filter(Boolean));
   await setSetting(env, "sync_dirs_alist", norm(body.alist));
   await setSetting(env, "sync_dirs_115", norm(body.v115));
   return json({ ok: true });
