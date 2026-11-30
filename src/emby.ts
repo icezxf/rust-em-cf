@@ -1746,17 +1746,35 @@ export async function embyStream(request: Request, env: Env, id: string, ctx?: E
     try { pc = new URL(url).searchParams.get("pickcode") || ""; } catch { /* ignore */ }
     if (!pc && row.pick_code) pc = row.pick_code;
     if (!pc) return new Response("115 pickcode missing", { status: 404 });
+    // 115 直链绑定 UA：缓存 key 必须带 UA（先查一次，命中直接 302）
+    const cua0 = request.headers.get("User-Agent") || "Mozilla/5.0";
+    const uaEarly = new Request(`${playKey.url}?ua=${shortHash(cua0.slice(0, 48))}`);
+    try {
+      const hitUa = await cache.match(uaEarly);
+      if (hitUa) {
+        const cachedTarget = await hitUa.text();
+        if (cachedTarget) {
+          return new Response(null, {
+            status: 302,
+            headers: { Location: cachedTarget, "Cache-Control": "private, max-age=60", "X-Play-Cache": "hit" },
+          });
+        }
+      }
+    } catch { /* ignore */ }
     const token = await loadV115Token(env);
     if (!token) return new Response("115 not authorized", { status: 503 });
     let target: string | null = null;
-    // 优先 EdgeOne 中转（原画）；失败再试本机 downurl / HLS
-    try { target = await getDirectUrlViaEdgeOne(token, pc); } catch { /* ignore */ }
-    if (!target) { try { target = await getDirectUrl(token, pc, "QMediaSync-GoClient/1.0"); } catch { /* fallback */ } }
-    if (!target) { try { target = await getVideoPlayUrl(token, pc, "QMediaSync-GoClient/1.0"); } catch { /* ignore */ } }
+    // 客户端真实 UA（115 直链 f=1 绑定 UA，必须用它生成）
+    const cua = request.headers.get("User-Agent") || "Mozilla/5.0";
+    try { target = await getDirectUrlViaEdgeOne(token, pc, cua); } catch { /* ignore */ }
+    if (!target) { try { target = await getDirectUrl(token, pc, cua); } catch { /* fallback */ } }
+    if (!target) { try { target = await getVideoPlayUrl(token, pc, cua); } catch { /* ignore */ } }
     if (!target) return new Response("115 resolve failed", { status: 502 });
     const ttl2 = Math.max(60, Math.min(v115Ttl(target), PLAY_CACHE_MAX_TTL));
+    // 115 直链绑定 UA，缓存 key 必须含 UA，否则其他客户端命中会 403
+    const uaKey = new Request(`${playKey.url}?ua=${shortHash(cua.slice(0, 48))}`);
     try {
-      const put2 = cache.put(playKey, new Response(target, {
+      const put2 = cache.put(uaKey, new Response(target, {
         headers: { "Content-Type": "text/plain", "Cache-Control": `public, max-age=${ttl2}` },
       }));
       if (ctx) ctx.waitUntil(put2.catch(() => {}));
@@ -2666,8 +2684,8 @@ function v115Ttl(url: string): number {
 export async function embyV115Video(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
   const url = new URL(request.url);
   const pickcode = url.searchParams.get("pickcode") || "";
-  // 115 downurl 对 UA 敏感：用固定 UA（QMS 同款），不用客户端 UA
-  const ua = "QMediaSync-GoClient/1.0";
+  // 115 签名直链 f=1 绑定 UA：必须用【客户端 UA】生成，客户端才能播
+  const ua = request.headers.get("User-Agent") || "Mozilla/5.0";
   if (!pickcode) return new Response("missing pickcode", { status: 400 });
 
   const cache = (caches as unknown as { default: Cache }).default;
@@ -2689,7 +2707,7 @@ export async function embyV115Video(request: Request, env: Env, ctx?: ExecutionC
   let via = "downurl";
   const errs: string[] = [];
   // 1) EdgeOne（腾讯云 IP）→ 能拿【原画】，CF 出口 IP 被 115 封（590031）
-  try { target = await getDirectUrlViaEdgeOne(token, pickcode); if (target) via = "edgeone"; } catch (e) {
+  try { target = await getDirectUrlViaEdgeOne(token, pickcode, ua); if (target) via = "edgeone"; } catch (e) {
     errs.push("eo:" + String(e instanceof Error ? e.message : e).slice(0, 40));
   }
   // 2) 本机直连 downurl（若哪天 CF 不再被封）
