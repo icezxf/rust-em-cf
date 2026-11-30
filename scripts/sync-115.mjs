@@ -167,6 +167,9 @@ async function downloadFile(pickcode) {
 // ---- 主流程 ----
 const seen = new Map();   // localRel -> { remoteDir, pickcode }
 let downloaded = 0, skipped = 0, failed = 0, cacheHits = 0, apiCalls = 0;
+// 本次确认存在的文件（用于 --full 清理）；任何列目录失败都会禁止清理
+const seenRel = new Set();
+let listFailed = false;
 
 async function walk(fid, relDir, depth = 0) {
   if (depth > 12) { console.warn(`  跳过过深目录 ${relDir}`); return; }
@@ -181,7 +184,8 @@ async function walk(fid, relDir, depth = 0) {
     if (VIDEO_EXT.includes(ext)) {
       const videoPath = `${relDir}/${e.name}`.replace(/^\/+/, '');
       const origin = process.env.PLAY_ORIGIN || 'https://re.icefire000.eu.org';
-      const playUrl = `${origin}/115/url/video?pickcode=${encodeURIComponent(e.pickcode || '')}&path=${encodeURIComponent(videoPath)}`;
+      // 带扩展名（QMS 同款）：客户端据此判断容器/解码器，否则 mkv 会被当 mp4
+      const playUrl = `${origin}/115/url/video${ext}?pickcode=${encodeURIComponent(e.pickcode || '')}&path=${encodeURIComponent(videoPath)}`;
       const strmName = e.name.replace(/\.[^.]+$/, '') + '.strm';
       const localRel2 = path.join(relDir, strmName).split(path.sep).join('/');
       const localFile2 = path.join(OUT_ROOT, localRel2);
@@ -191,14 +195,17 @@ async function walk(fid, relDir, depth = 0) {
         try {
           const old = fs.readFileSync(localFile2, 'utf8');
           const m = old.match(/[?&]pickcode=([^&\s]+)/);
-          samePick = !!m && decodeURIComponent(m[1]) === e.pickcode;
+          // 同时要求 URL 路径带扩展名（旧版本生成的无扩展名，需重写）
+          const hasExt = /\/115\/url\/video\.[a-z0-9]{1,5}\?/i.test(old);
+          samePick = !!m && decodeURIComponent(m[1]) === e.pickcode && hasExt;
         } catch { /* 读失败就重写 */ }
       }
-      if (samePick) { skipped++; }
+      if (samePick) { skipped++; seenRel.add(localRel2); }
       else {
         fs.mkdirSync(path.dirname(localFile2), { recursive: true });
         fs.writeFileSync(localFile2, playUrl);
         seen.set(localRel2, { remoteDir: fid, pickcode: e.pickcode || '' });
+        seenRel.add(localRel2);
         downloaded++;
       }
       continue;
@@ -221,6 +228,7 @@ async function walk(fid, relDir, depth = 0) {
       fs.mkdirSync(path.dirname(localFile), { recursive: true });
       fs.writeFileSync(localFile, playUrl);
       seen.set(localRel, { remoteDir: fid, pickcode: e.pickcode });
+      seenRel.add(localRel);
       downloaded++;
       continue;
     }
@@ -231,6 +239,7 @@ async function walk(fid, relDir, depth = 0) {
       if (!buf) { failed++; continue; }
       fs.mkdirSync(path.dirname(localFile), { recursive: true });
       fs.writeFileSync(localFile, buf);
+      seenRel.add(localRel);
       downloaded++;
     } catch (err) { console.warn(`  下载失败 ${localRel}: ${err.message}`); failed++; }
     await sleep(300);   // 限速，保护 115 API
@@ -248,6 +257,31 @@ async function walk(fid, relDir, depth = 0) {
 console.log(`115 OAuth 同步 -> strm/115/ （${FULL ? '全量' : '增量'}）`);
 await walk(ROOT_CID, ROOT_REL);
 console.log(`完成：下载 ${downloaded}，跳过 ${skipped}，失败 ${failed}，目录缓存命中 ${cacheHits}，API 调用 ${apiCalls}`);
+
+// --full 清理：删除网盘已不存在的本地文件（镜像语义）。
+// 安全阀：只要有任一目录列取失败，或本次没成功列到任何目录，就不清理。
+if (FULL) {
+  if (listFailed) {
+    console.warn('⚠️ 本次有目录列取失败，跳过清理（防止把临时失败误判为网盘已删除）');
+  } else if (seenRel.size === 0) {
+    console.warn('⚠️ 本次未确认任何文件，跳过清理');
+  } else {
+    let pruned = 0;
+    const walk = (dir) => {
+      let ents = [];
+      try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+      for (const ent of ents) {
+        const abs = path.join(dir, ent.name);
+        if (ent.isDirectory()) { walk(abs); continue; }
+        if (ent.name === '.dir-cache.json' || ent.name === '.gitkeep') continue;
+        const rel = path.relative(OUT_ROOT, abs).split(path.sep).join('/');
+        if (!seenRel.has(rel)) { try { fs.unlinkSync(abs); pruned++; } catch { /* ignore */ } }
+      }
+    };
+    walk(OUT_ROOT);
+    if (pruned) console.log(`全量模式：清理 ${pruned} 个 115 已不存在的本地文件`);
+  }
+}
 // 只在有结果时写回缓存（避免异常运行把缓存清空）
 if (Object.keys(dirCacheNext).length) {
   try { fs.writeFileSync(DIR_CACHE_FILE, JSON.stringify(dirCacheNext)); } catch { /* ignore */ }
