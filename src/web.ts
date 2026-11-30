@@ -473,3 +473,72 @@ export async function webRepoList(request: Request, env: Env): Promise<Response>
     return json({ error: e instanceof Error ? e.message : String(e) }, 502);
   }
 }
+
+/* ============ 115 开放平台授权管理 ============ */
+import {
+  DEFAULT_115_APPID, clearToken as clearV115Token, exchangeToken,
+  getQrCode, loadToken, qrStatus, saveToken,
+} from "./v115";
+
+/** 发起授权：生成二维码，verifier 暂存在 settings 表（等轮询/换token用） */
+export async function webV115AuthStart(request: Request, env: Env): Promise<Response> {
+  if (!await requireAdmin(request, env)) return json({ error: "unauthorized" }, 401);
+  const appId = DEFAULT_115_APPID;
+  try {
+    const qr = await getQrCode(appId);
+    await setSetting(env, "v115_pending", JSON.stringify({
+      uid: qr.uid, time: qr.time, sign: qr.sign, verifier: qr.verifier, app_id: appId,
+      at: Math.floor(Date.now() / 1000),
+    }));
+    return json({ qrcode: qr.qrcode, uid: qr.uid });
+  } catch (e) {
+    return json({ error: String(e instanceof Error ? e.message : e) }, 500);
+  }
+}
+
+/** 轮询扫码状态；status=2 时自动换 token 并保存 */
+export async function webV115AuthPoll(request: Request, env: Env): Promise<Response> {
+  if (!await requireAdmin(request, env)) return json({ error: "unauthorized" }, 401);
+  const pending = JSON.parse((await getSetting(env, "v115_pending")) || "null") as {
+    uid: string; time: number; sign: string; verifier: string; app_id: string; at: number;
+  } | null;
+  if (!pending) return json({ status: -1, error: "没有进行中的授权，请先获取二维码" });
+  if (Math.floor(Date.now() / 1000) - pending.at > 300) {
+    return json({ status: 5, error: "二维码已过期，请重新获取" });
+  }
+  try {
+    const status = await qrStatus(pending.uid, pending.time, pending.sign);
+    if (status === 2) {
+      const tok = await exchangeToken(pending.uid, pending.verifier, pending.app_id);
+      await saveToken(env, tok);
+      await setSetting(env, "v115_pending", "");
+      return json({ status: 2, ok: true });
+    }
+    return json({ status });
+  } catch (e) {
+    return json({ status: -1, error: String(e instanceof Error ? e.message : e) });
+  }
+}
+
+/** 授权状态 */
+export async function webV115Status(request: Request, env: Env): Promise<Response> {
+  if (!await requireAdmin(request, env)) return json({ error: "unauthorized" }, 401);
+  try {
+    const tok = await loadToken(env);
+    return json({
+      authorized: !!tok,
+      uid: tok?.uid || "",
+      app_id: tok?.app_id || "",
+      expires_at: tok?.expires_at || 0,
+    });
+  } catch (e) {
+    return json({ authorized: false, error: String(e instanceof Error ? e.message : e) });
+  }
+}
+
+/** 清除授权 */
+export async function webV115Clear(request: Request, env: Env): Promise<Response> {
+  if (!await requireAdmin(request, env)) return json({ error: "unauthorized" }, 401);
+  await clearV115Token(env);
+  return json({ ok: true });
+}
