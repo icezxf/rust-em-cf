@@ -349,11 +349,11 @@ async function startV115() {
     n++;
     try {
       const p = await japi("/api/115/auth/poll");
-      if (p.ok) {
+      if (p.ok || p.status === 2) {
         clearInterval(v115Timer); v115Timer = null;
         $("v115-poll").innerHTML = `<span style="color:#4ade80">✅ 授权成功！</span>`;
         loadV115().catch(() => {});
-      } else if (p.status === 5 || (p.error && !p.pending)) {
+      } else if (p.status === 5) {
         clearInterval(v115Timer); v115Timer = null;
         $("v115-poll").textContent = "二维码已过期或失败：" + (p.error || "请重试");
       } else {
