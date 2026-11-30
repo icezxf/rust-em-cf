@@ -478,6 +478,7 @@ export async function webRepoList(request: Request, env: Env): Promise<Response>
 import {
   DEFAULT_115_APPID, clearToken as clearV115Token, exchangeToken,
   getQrCode, loadToken, qrStatus, pollTokenDirect, saveToken, V115_APPS,
+  listDir as v115ListDir,
 } from "./v115";
 
 /** 发起授权：生成二维码，verifier 暂存在 settings 表（等轮询/换token用） */
@@ -554,5 +555,65 @@ export async function webV115Status(request: Request, env: Env): Promise<Respons
 export async function webV115Clear(request: Request, env: Env): Promise<Response> {
   if (!await requireAdmin(request, env)) return json({ error: "unauthorized" }, 401);
   await clearV115Token(env);
+  return json({ ok: true });
+}
+
+/* ============ 同步目录配置（AList 分片 + 115 顶层） ============ */
+
+async function readSyncDirs(env: Env): Promise<{ alist: string[]; v115: string[] }> {
+  const parse = (v: string | null): string[] => {
+    try { const a = JSON.parse(v || "[]"); return Array.isArray(a) ? a.map(String) : []; } catch { return []; }
+  };
+  const a = await getSetting(env, "sync_dirs_alist");
+  const b = await getSetting(env, "sync_dirs_115");
+  return { alist: parse(a), v115: parse(b) };
+}
+
+/** GET /api/sync-dirs —— 返回已保存配置 + 可选目录 */
+export async function webSyncDirs(request: Request, env: Env): Promise<Response> {
+  if (!await requireAdmin(request, env)) return json({ error: "unauthorized" }, 401);
+  const saved = await readSyncDirs(env);
+
+  // AList /strm 顶层（作为建议，可手填更深路径）
+  let alistOptions: string[] = [];
+  try {
+    const alist = await Alist.fromEnv(env);
+    const r = await fetch(`${alist.getBase()}/api/fs/list`, {
+      method: "POST",
+      headers: { Authorization: alist.tokenForApi(), "Content-Type": "application/json" },
+      body: JSON.stringify({ path: "/strm", password: "", page: 1, per_page: 100, refresh: false }),
+      signal: AbortSignal.timeout(20000),
+    });
+    const j = await r.json() as { code: number; data?: { content?: { name: string; is_dir: boolean }[] } };
+    if (j.code === 200) alistOptions = (j.data?.content || []).filter((x) => x.is_dir).map((x) => x.name);
+  } catch { /* ignore */ }
+
+  // 115 根目录
+  let v115Options: string[] = [];
+  try {
+    const tok = await loadToken(env);
+    if (tok) {
+      const entries = await v115ListDir(tok, "0");
+      v115Options = entries.filter((x) => x.is_dir).map((x) => x.name);
+    }
+  } catch { /* ignore */ }
+
+  return json({
+    saved,
+    options: { alist: alistOptions, v115: v115Options },
+    v115Authorized: Boolean(await loadToken(env).catch(() => null)),
+    appId: DEFAULT_115_APPID,
+  });
+}
+
+/** POST /api/sync-dirs —— 保存配置 */
+export async function webSyncDirsSave(request: Request, env: Env): Promise<Response> {
+  if (!await requireAdmin(request, env)) return json({ error: "unauthorized" }, 401);
+  const body = await request.json().catch(() => ({})) as { alist?: string[]; v115?: string[] };
+  const norm = (a?: string[]) => JSON.stringify(
+    (Array.isArray(a) ? a : []).map((x) => String(x).trim()).filter(Boolean),
+  );
+  await setSetting(env, "sync_dirs_alist", norm(body.alist));
+  await setSetting(env, "sync_dirs_115", norm(body.v115));
   return json({ ok: true });
 }
