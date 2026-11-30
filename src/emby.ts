@@ -2648,7 +2648,8 @@ export async function embyV115Video(request: Request, env: Env, ctx?: ExecutionC
 async function embyV115VideoInner(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
   const url = new URL(request.url);
   const pickcode = url.searchParams.get("pickcode") || "";
-  const ua = request.headers.get("User-Agent") || PLAY_RESOLVE_UA;
+  // 115 downurl 对 UA 敏感：用固定 UA（QMS 同款），不用客户端 UA
+  const ua = "QMediaSync-GoClient/1.0";
   if (!pickcode) return new Response("missing pickcode", { status: 400 });
 
   const cache = (caches as unknown as { default: Cache }).default;
