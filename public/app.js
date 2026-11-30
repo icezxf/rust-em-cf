@@ -139,6 +139,8 @@ async function openItem(id) {
 
 /* ---------- 演员 ---------- */
 let actorsData = [];
+let selAlist = [];
+let selV115 = [];
 async function initActors() {
   const d = await japi("/api/actors");
   $("actors-libs").innerHTML = (d.libraries || []).map((l) =>
@@ -179,7 +181,8 @@ async function refreshActors(selectedOnly) {
 /* ---------- 设置各部分 ---------- */
 async function triggerAction(action) {
   const r = await japi("/api/trigger", { method: "POST", body: JSON.stringify({ action }) });
-  $("sync-state").textContent = r.error ? `❌ ${r.error}` : "✅ 已触发，可在 GitHub Actions 查看进度。";
+  const box = action.startsWith("scan") || action === "all" ? ($("library-scan-state") || $("sync-state")) : $("sync-state");
+  if (box) box.textContent = r.error ? `❌ ${r.error}` : "✅ 已触发，可在 GitHub Actions 查看进度。";
 }
 async function loadLibraryAdmin() {
   const d = await japi("/api/libraries");
@@ -264,28 +267,77 @@ async function addUser() {
   $("new-user-name").value = ""; $("new-user-pass").value = "";
   loadUsers().catch(() => {});
 }
+function renderSelectedDirs() {
+  const a = $("alist-selected"), v = $("v115-selected");
+  if (a) a.innerHTML = selAlist.map((p, i) => `<span class="chip active" data-ra="${i}">${esc(p)} ×</span>`).join("") || '<span class="hint">（未选，将全量同步）</span>';
+  if (v) v.innerHTML = selV115.map((p, i) => `<span class="chip active" data-rv="${i}">${esc(p)} ×</span>`).join("") || '<span class="hint">（未选，将全量同步）</span>';
+  if (a) a.querySelectorAll("[data-ra]").forEach((el) => { el.onclick = () => { selAlist.splice(Number(el.dataset.ra), 1); renderSelectedDirs(); }; });
+  if (v) v.querySelectorAll("[data-rv]").forEach((el) => { el.onclick = () => { selV115.splice(Number(el.dataset.rv), 1); renderSelectedDirs(); }; });
+}
 async function loadSyncDirs() {
   const d = await japi("/api/sync-dirs");
-  $("sync-dirs-alist").value = (d.saved?.alist || []).join("\n");
-  $("sync-dirs-115").value = (d.saved?.v115 || []).join("\n");
-  $("sync-dirs-alist-opts").textContent = (d.options?.alist || []).length ? "可选: " + d.options.alist.join(" / ") : "";
-  const box = $("sync-dirs-115-opts");
-  if (!d.v115Authorized) box.innerHTML = '<span style="color:#fbbf24">115 未授权</span>';
-  else {
-    box.innerHTML = "快捷: " + (d.options?.v115 || []).map((n) => `<a href="javascript:void(0)" data-a115="${esc(n)}"><code>${esc(n)}</code></a>`).join(" ");
-    box.querySelectorAll("[data-a115]").forEach((a) => { a.onclick = () => {
-      const ta = $("sync-dirs-115"); const cur = ta.value.split("\n").map((x) => x.trim()).filter(Boolean);
-      if (!cur.includes(a.dataset.a115)) cur.push(a.dataset.a115); ta.value = cur.join("\n");
-    }; });
-  }
+  selAlist = d.saved?.alist || [];
+  selV115 = d.saved?.v115 || [];
+  renderSelectedDirs();
 }
 async function saveSyncDirs() {
-  const r = await japi("/api/sync-dirs", { method: "POST", body: JSON.stringify({
-    alist: $("sync-dirs-alist").value.split("\n").map((x) => x.trim()).filter(Boolean),
-    v115: $("sync-dirs-115").value.split("\n").map((x) => x.trim()).filter(Boolean),
-  }) });
-  $("sync-dirs-state").textContent = r.ok ? "✅ 已保存" : "❌ 保存失败";
+  const r = await japi("/api/sync-dirs", { method: "POST", body: JSON.stringify({ alist: selAlist, v115: selV115 }) });
+  $("sync-dirs-state").textContent = r.ok ? `✅ 已保存：AList ${selAlist.length} 项，115 ${selV115.length} 项` : "❌ 保存失败";
 }
+
+/** 通用目录选择弹窗：kind=alist|v115 */
+async function openDirPicker(kind) {
+  const isA = kind === "alist";
+  const title = isA ? "选择 AList 目录" : "选择 115 目录";
+  const apiBase = isA ? "/api/alist/browse?path=" : "/api/115/browse?cid=";
+  const selected = isA ? selAlist : selV115;
+  let cur = ""; // alist 相对路径 / 115 cid
+  const stack = []; // 面包屑：{label, key, full}
+
+  const curPath = () => stack.map((s) => s.label).join("/");
+
+  const render = async () => {
+    const d = await japi(apiBase + encodeURIComponent(cur));
+    const crumb = stack.map((s, i) => `<a href="javascript:void(0)" data-crumb="${i}">${esc(s.label)}</a>`).join(" / ") || "根目录";
+    const rows = (d.entries || []).map((e) => {
+      const key = isA ? e.path : e.fid;
+      const label = isA ? e.name.split("/").pop() : e.name;
+      // 115 保存完整路径（避免不同父目录下同名子目录冲突）；AList 的 e.path 已是完整路径
+      const pathLabel = isA ? e.path : [curPath(), label].filter(Boolean).join("/");
+      const picked = selected.includes(pathLabel);
+      return `<div class="row"><span>${isA ? "📁" : "📂"} <a href="javascript:void(0)" data-enter="${esc(key)}" data-label="${esc(label)}">${esc(label)}</a></span>
+        <button class="ghost small" data-pick="${esc(pathLabel)}">${picked ? "✓ 已选" : "+ 选"}</button></div>`;
+    }).join("") || '<span class="hint">（空目录）</span>';
+    $("modal-body").innerHTML = `<h3>${title}</h3>
+      <p class="hint">位置：${crumb}</p>
+      <div style="max-height:45vh;overflow:auto">${rows}</div>
+      <div class="btn-row"><button id="dp-pick-current">+ 选当前目录</button><button id="dp-back" class="ghost">返回上层</button><button id="dp-done" class="ghost">完成</button></div>
+      ${d.error ? `<p class="hint" style="color:#f87171">${esc(d.error)}</p>` : ""}`;
+    hidden($("modal"), false);
+    $("modal-body").querySelectorAll("[data-enter]").forEach((el) => {
+      el.onclick = () => { stack.push({ label: el.dataset.label, key: cur, full: el.dataset.enter }); cur = el.dataset.enter; render().catch(() => {}); };
+    });
+    $("modal-body").querySelectorAll("[data-pick]").forEach((el) => {
+      el.onclick = () => {
+        const p = el.dataset.pick;
+        if (!selected.includes(p)) selected.push(p);
+        renderSelectedDirs(); render().catch(() => {});
+      };
+    });
+    $("modal-body").querySelectorAll("[data-crumb]").forEach((el) => {
+      el.onclick = () => { const i = Number(el.dataset.crumb); cur = stack[i].key; stack.length = i; render().catch(() => {}); };
+    });
+    $("dp-back").onclick = () => { if (stack.length) { const s = stack.pop(); cur = s.key; render().catch(() => {}); } };
+    $("dp-pick-current").onclick = () => {
+      const label = isA ? cur : curPath();
+      if (label && !selected.includes(label)) selected.push(label);
+      renderSelectedDirs(); render().catch(() => {});
+    };
+    $("dp-done").onclick = () => hidden($("modal"), true);
+  };
+  await render();
+}
+
 async function loadV115() {
   const d = await japi("/api/115/apps");
   $("v115-app").innerHTML = (d.apps || []).map((a) => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join("");
@@ -354,7 +406,9 @@ document.querySelectorAll("[data-action]").forEach((b) => { b.onclick = () => tr
 if ($("add-lib")) $("add-lib").onclick = () => addLibrary().catch((e) => { $("library-state").textContent = e.message; });
 if ($("browse-btn")) $("browse-btn").onclick = () => browse("");
 if ($("add-user")) $("add-user").onclick = () => addUser().catch((e) => { $("users-state").textContent = e.message; });
-if ($("sync-dirs-save")) $("sync-dirs-save").onclick = () => saveSyncDirs().catch((e) => { $("sync-dirs-state").textContent = e.message; });
+if ($("sync-dirs-save")) $("pick-alist").onclick = () => openDirPicker("alist").catch((e) => { $("sync-dirs-state").textContent = e.message; });
+$("pick-v115").onclick = () => openDirPicker("v115").catch((e) => { $("sync-dirs-state").textContent = e.message; });
+$("sync-dirs-save").onclick = () => saveSyncDirs().catch((e) => { $("sync-dirs-state").textContent = e.message; });
 if ($("sync-dirs-reload")) $("sync-dirs-reload").onclick = () => loadSyncDirs().catch((e) => { $("sync-dirs-state").textContent = e.message; });
 if ($("actors-load")) $("actors-load").onclick = () => loadActors().catch((e) => { $("actors-state").textContent = e.message; });
 if ($("actors-select-all")) $("actors-select-all").onclick = () => document.querySelectorAll("[data-aidx]").forEach((el) => { el.checked = true; });
