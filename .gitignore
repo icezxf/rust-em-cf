@@ -4,3 +4,4 @@ node_modules/
 dist/
 *.log
 .sync-state.json
+.sync-115-state.json
