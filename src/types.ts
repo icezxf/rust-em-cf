@@ -36,6 +36,7 @@ export interface ItemRow {
   tags: string | null;
   strm_path: string;
   strm_url: string | null;
+  pick_code?: string | null;
   size: number;
   mtime: number;
   series_id: number | null;
