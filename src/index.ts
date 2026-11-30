@@ -28,6 +28,7 @@ import {
   embySessions,
   embyStream,
   embyDownload,
+  embyV115Video,
   embyUser,
   embyViews,
   edgeJson,
@@ -54,6 +55,10 @@ import {
   webDeleteUser,
   webSetUserLibraries,
   webDebug,
+  webV115Status,
+  webV115AuthStart,
+  webV115AuthPoll,
+  webV115Clear,
 } from "./web";
 
 function systemInfo(): Response {
@@ -92,6 +97,7 @@ async function handleEmby(request: Request, env: Env, segments: string[], ctx?: 
   if (path === "/Users/Public") return embyPublicUsers(env);
   if (path === "/Users/AuthenticateByName" && method === "POST") return embyAuthenticate(request, env);
   if (path === "/Auth/Keys") return json({ Items: [], TotalRecordCount: 0 });
+  if (path === "/115/url/video" && method === "GET") return embyV115Video(request, env, ctx);
   if (path === "/Sessions/Logout" && method === "POST") return embyLogout(request, env);
   if (path.startsWith("/DisplayPreferences/")) return json({
     Id: "default", ViewType: "Poster", SortBy: "SortName",
@@ -272,7 +278,7 @@ async function handleEmby(request: Request, env: Env, segments: string[], ctx?: 
   }
   if (segments[0] === "Items" && segments.length === 3 && segments[2] === "PlaybackInfo") {
     const token = tokenFromRequest(request) || "";
-    return embyPlaybackInfo(env, segments[1], token, new URL(request.url).origin, user.id, user.is_admin === 1);
+    return embyPlaybackInfo(env, segments[1], token, new URL(request.url).origin, user.id, user.is_admin === 1, ctx);
   }
   if (segments[0] === "Items" && segments.length === 3 && segments[2] === "Download") return embyDownload(request, env, segments[1]);
   // 演员：/Persons[/{id}[/Items|/Images/{type}]]
@@ -329,6 +335,10 @@ async function handleWeb(request: Request, env: Env, segments: string[]): Promis
   const method = request.method;
   const path = `/${segments.join("/")}`;
   if (path === "/api/login" && method === "POST") return webLogin(request, env);
+  if (path === "/api/115/status") return webV115Status(request, env);
+  if (path === "/api/115/auth/start" && method === "POST") return webV115AuthStart(request, env);
+  if (path === "/api/115/auth/poll") return webV115AuthPoll(request, env);
+  if (path === "/api/115/auth/clear" && method === "POST") return webV115Clear(request, env);
   if (path === "/api/config") return webConfig(request, env);
   if (path === "/api/user/password" && method === "POST") return webChangePassword(request, env);
   // 多用户管理
