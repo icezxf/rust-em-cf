@@ -319,8 +319,9 @@ async function startV115() {
     try {
       const p = await japi("/api/115/auth/poll");
       if (p.ok || p.status === 2) { clearInterval(window.v115t); $("v115-poll").innerHTML = '<span style="color:#4ade80">✅ 授权成功</span>'; loadV115().catch(() => {}); }
-      else if (p.status === 5 || n > 40) { clearInterval(window.v115t); $("v115-poll").textContent = "二维码过期"; }
-      else $("v115-poll").textContent = `等待扫码…（${n}）`;
+      else if (p.error) { clearInterval(window.v115t); $("v115-poll").innerHTML = `<span style="color:#f87171">❌ ${esc(p.error)}</span>`; }
+      else if (p.status === 5 || n > 40) { clearInterval(window.v115t); $("v115-poll").textContent = "二维码过期，请重新获取"; }
+      else $("v115-poll").textContent = `等待扫码确认…（${n}）`;
     } catch {}
   }, 3000);
 }
