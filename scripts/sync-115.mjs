@@ -25,6 +25,10 @@ const STATE_FILE = path.join(ROOT, '.sync-115-state.json');
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36';
 const OPEN_API = 'https://proapi.115.com';
 const FULL = process.argv.includes('--full');
+const cidArg = process.argv.indexOf('--cid');
+const ROOT_CID = cidArg >= 0 ? (process.argv[cidArg + 1] || '0') : '0';
+const relArg = process.argv.indexOf('--rel');
+const ROOT_REL = relArg >= 0 ? (process.argv[relArg + 1] || '') : '';
 const MAX_FILE_SIZE = 20 * 1024 * 1024;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -116,6 +120,23 @@ async function walk(fid, relDir, depth = 0) {
   // 先处理文件
   for (const e of entries.filter((x) => !x.is_dir)) {
     const ext = path.extname(e.name).toLowerCase();
+    const VIDEO_EXT = ['.mp4', '.mkv', '.avi', '.ts', '.m2ts', '.mov', '.wmv', '.flv', '.webm', '.rmvb'];
+    if (VIDEO_EXT.includes(ext)) {
+      const videoPath = `${relDir}/${e.name}`.replace(/^\/+/, '');
+      const origin = process.env.PLAY_ORIGIN || 'https://re.icefire000.eu.org';
+      const playUrl = `${origin}/115/url/video?pickcode=${encodeURIComponent(e.pickcode || '')}&path=${encodeURIComponent(videoPath)}`;
+      const strmName = e.name.replace(/\.[^.]+$/, '') + '.strm';
+      const localRel2 = path.join(relDir, strmName).split(path.sep).join('/');
+      const localFile2 = path.join(OUT_ROOT, localRel2);
+      if (!FULL && fs.existsSync(localFile2) && fs.statSync(localFile2).size > 0) { skipped++; }
+      else {
+        fs.mkdirSync(path.dirname(localFile2), { recursive: true });
+        fs.writeFileSync(localFile2, playUrl);
+        seen.set(localRel2, { remoteDir: fid, pickcode: e.pickcode || '' });
+        downloaded++;
+      }
+      continue;
+    }
     if (!['.strm', '.nfo', '.jpg', '.png', '.json', '.srt', '.ass', '.webp', '.jpeg'].includes(ext)) continue;
     if (e.size > MAX_FILE_SIZE) continue;
     const localRel = path.join(relDir, e.name).split(path.sep).join('/');
@@ -156,6 +177,6 @@ async function walk(fid, relDir, depth = 0) {
 }
 
 console.log(`115 OAuth 同步 -> strm/115/ （${FULL ? '全量' : '增量'}）`);
-await walk('0', '');
+await walk(ROOT_CID, ROOT_REL);
 console.log(`完成：下载 ${downloaded}，跳过 ${skipped}，失败 ${failed}`);
 fs.writeFileSync(STATE_FILE, JSON.stringify({ token, refreshToken, uid: UID, appid: APPID, at: Math.floor(Date.now() / 1000) }));
