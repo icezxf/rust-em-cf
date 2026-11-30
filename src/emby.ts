@@ -2655,14 +2655,18 @@ export async function embyV115Video(request: Request, env: Env, ctx?: ExecutionC
   const token = await loadV115Token(env);
   if (!token) return new Response("115 not authorized", { status: 503 });
 
+  // 先取原文件直链（downurl）；115 对 Cloudflare 出口 IP 常返回 590031，
+  // 此时回退到 video/play（HLS 转码流，m3u8），实测 CF 可用。
   let target: string | null = null;
+  let via = "downurl";
   const errs: string[] = [];
   try { target = await getDirectUrl(token, pickcode, ua); } catch (e) {
-    errs.push("downurl:" + String(e instanceof Error ? e.message : e).slice(0, 80));
+    errs.push("downurl:" + String(e instanceof Error ? e.message : e).slice(0, 60));
   }
   if (!target) {
+    via = "hls";
     try { target = await getVideoPlayUrl(token, pickcode, ua); } catch (e) {
-      errs.push("play:" + String(e instanceof Error ? e.message : e).slice(0, 80));
+      errs.push("play:" + String(e instanceof Error ? e.message : e).slice(0, 60));
     }
   }
   if (!target) {
@@ -2673,5 +2677,5 @@ export async function embyV115Video(request: Request, env: Env, ctx?: ExecutionC
 
   const ttl = v115Ttl(target);
   if (ctx) ctx.waitUntil(cache.put(key, new Response(target, { headers: { "Cache-Control": `public, max-age=${ttl}` } })).catch(() => {}));
-  return new Response(null, { status: 302, headers: { Location: target, "Cache-Control": "private, max-age=60", "X-115-Cache": "miss" } });
+  return new Response(null, { status: 302, headers: { Location: target, "Cache-Control": "private, max-age=60", "X-115-Cache": "miss", "X-115-Via": via } });
 }
