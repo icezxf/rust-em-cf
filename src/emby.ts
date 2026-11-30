@@ -2636,6 +2636,16 @@ function v115Ttl(url: string): number {
  * 与 AList 方式并存：本接口只在 strm 指向 /115/url/video 时使用。
  */
 export async function embyV115Video(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
+  try {
+    return await embyV115VideoInner(request, env, ctx);
+  } catch (e) {
+    return new Response("115 err: " + String(e instanceof Error ? e.message : e).slice(0, 200), {
+      status: 502, headers: { "X-115-Err": String(e instanceof Error ? e.message : e).slice(0, 150) },
+    });
+  }
+}
+
+async function embyV115VideoInner(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
   const url = new URL(request.url);
   const pickcode = url.searchParams.get("pickcode") || "";
   const ua = request.headers.get("User-Agent") || PLAY_RESOLVE_UA;
