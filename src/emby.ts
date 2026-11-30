@@ -1325,6 +1325,48 @@ function normalizeStreams(raw: string | null | undefined, estBitrate: number): R
 }
 
 /** 构造完整的 Emby MediaSource（详情和 PlaybackInfo 共用；Hills 等客户端直接从详情取 DirectStreamUrl 播放） */
+/** 播放直链缓存 key：不含 UA（UA 只影响后端解析请求，不该让不同客户端各缓存一份） */
+function playCacheKey(userId: number, id: string, part: number): Request {
+  return new Request(`https://play-cache.internal/u${userId}/${encodeURIComponent(id)}/${part}`);
+}
+
+/**
+ * 后台预解析直链：在详情/PlaybackInfo 返回时调用，用户点播放时缓存已就绪。
+ * 用 ctx.waitUntil 异步执行，不阻塞当前响应。
+ */
+export function prefetchPlayback(
+  row: ItemRow,
+  env: Env,
+  ctx: ExecutionContext | undefined,
+  userId: number,
+  partIdx = 0,
+): void {
+  if (!ctx) return;
+  try {
+    const key = playCacheKey(userId, String(row.id), partIdx);
+    const ua = PLAY_RESOLVE_UA;
+    (async () => {
+      const cache = (caches as unknown as { default: Cache }).default;
+      if (await cache.match(key)) return;   // 已有缓存就不重复解析
+      let url = partIdx > 0 && row.parts
+        ? (() => { try { const a = JSON.parse(row.parts); return Array.isArray(a) ? a[partIdx] : ""; } catch { return ""; } })()
+        : "";
+      if (!url) url = String(row.strm_url || "").replace(/&amp;/g, "&");
+      if (!url) return;
+      if (isOpenlistDirectUrl(url, env)) {
+        const resolved = await resolveOpenlistDirect(url, env, ua);
+        if (resolved) {
+          const ttl = Math.max(60, Math.min(signatureTtl(resolved, PLAY_CACHE_DEFAULT_TTL), PLAY_CACHE_MAX_TTL));
+          await cache.put(key, new Response(resolved, {
+            headers: { "Content-Type": "text/plain", "Cache-Control": `public, max-age=${ttl}` },
+          }));
+        }
+      }
+    })().catch(() => {});
+    ctx.waitUntil(Promise.resolve());
+  } catch { /* ignore */ }
+}
+
 function fullMediaSource(row: ItemRow, token: string, origin: string, playSessionId: string, partIdx = 0): Record<string, unknown> {
   const runTimeTicks = Math.max(0, row.runtime) * 10_000_000;
   const size = row.size || 0;
@@ -1400,7 +1442,7 @@ function fullMediaSource(row: ItemRow, token: string, origin: string, playSessio
   };
 }
 
-export async function embyPlaybackInfo(env: Env, id: string, token: string, origin: string, userId = 1, isAdmin = false): Promise<Response> {
+export async function embyPlaybackInfo(env: Env, id: string, token: string, origin: string, userId = 1, isAdmin = false, ctx?: ExecutionContext): Promise<Response> {
   const row = await env.DB.prepare("SELECT * FROM items WHERE id = ?1").bind(Number(id)).first<ItemRow>();
   if (!row) return json({ error: "not found" }, 404);
   {
@@ -1417,6 +1459,8 @@ export async function embyPlaybackInfo(env: Env, id: string, token: string, orig
     if (Array.isArray(p) && p.length > 1) partCount = p.length;
   } catch { /* ignore */ }
   const sources = Array.from({ length: partCount }, (_, i) => fullMediaSource(row, token, origin, playSessionId, i));
+  // 后台预解析直链写入缓存：客户端收到 PlaybackInfo 后紧接着请求 stream，此时缓存多半已就绪。
+  for (let i = 0; i < partCount; i++) prefetchPlayback(row, env, ctx, userId, i);
   return json({ MediaSources: sources, PlaySessionId: playSessionId });
 }
 
@@ -1617,9 +1661,7 @@ export async function embyStream(request: Request, env: Env, id: string, ctx?: E
   const cache = (caches as unknown as { default: Cache }).default;
   // 缓存 key 带 userId：命中即返回，完全跳过 D1（省一次 ~250ms 往返）。
   // 代价：撤销某个用户的库授权后，其已缓存的直链最多还能用 TTL 时长（≤30 分钟）。
-  const playKey = new Request(
-    `https://play-cache.internal/u${userId}/${encodeURIComponent(id)}/${part0}/${shortHash(ua0.slice(0, 48))}`,
-  );
+  const playKey = playCacheKey(userId, id, part0);
   try {
     const hit = await cache.match(playKey);
     if (hit) {
@@ -2571,4 +2613,52 @@ export async function embyViewsAsItems(env: Env, user: UserRow, _kind: string): 
     viewDto(lib, countMap.get(lib.id) ?? 0, coverKeys.has(`lib_${lib.id}`)),
   );
   return json({ Items: items, TotalRecordCount: items.length });
+}
+
+/* ============ 115 官方 API 播放（OAuth，pickcode 直链）============ */
+import { getDirectUrl, getVideoPlayUrl, loadToken as loadV115Token } from "./v115";
+
+/** 解析 115 签名 URL 的有效期（秒），用于缓存 TTL */
+function v115Ttl(url: string): number {
+  try {
+    const q = new URL(url).searchParams;
+    for (const k of ["X-Amz-Expires", "expires", "Expire", "t"]) {
+      const v = Number(q.get(k));
+      if (Number.isFinite(v) && v > 0) return Math.max(60, Math.min(v - 60, 86400));
+    }
+  } catch { /* ignore */ }
+  return 300;
+}
+
+/**
+ * 115 播放：/115/url/video?pickcode=&path=
+ * 用 OAuth token 调 115 官方 API 拿签名直链，缓存后 302 给客户端。
+ * 与 AList 方式并存：本接口只在 strm 指向 /115/url/video 时使用。
+ */
+export async function embyV115Video(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
+  const url = new URL(request.url);
+  const pickcode = url.searchParams.get("pickcode") || "";
+  const ua = request.headers.get("User-Agent") || PLAY_RESOLVE_UA;
+  if (!pickcode) return new Response("missing pickcode", { status: 400 });
+
+  const cache = (caches as unknown as { default: Cache }).default;
+  const key = new Request(`https://v115-play.internal/${encodeURIComponent(pickcode)}/${shortHash(ua.slice(0, 48))}`);
+  try {
+    const hit = await cache.match(key);
+    if (hit) {
+      const target = await hit.text();
+      return new Response(null, { status: 302, headers: { Location: target, "Cache-Control": "private, max-age=60", "X-115-Cache": "hit" } });
+    }
+  } catch { /* ignore */ }
+
+  const token = await loadV115Token(env);
+  if (!token) return new Response("115 not authorized", { status: 503 });
+
+  let target = await getDirectUrl(token, pickcode, ua);
+  if (!target) target = await getVideoPlayUrl(token, pickcode, ua);
+  if (!target) return new Response("115 resolve failed", { status: 502 });
+
+  const ttl = v115Ttl(target);
+  if (ctx) ctx.waitUntil(cache.put(key, new Response(target, { headers: { "Cache-Control": `public, max-age=${ttl}` } })).catch(() => {}));
+  return new Response(null, { status: 302, headers: { Location: target, "Cache-Control": "private, max-age=60", "X-115-Cache": "miss" } });
 }
