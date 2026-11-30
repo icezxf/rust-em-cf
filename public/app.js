@@ -226,10 +226,16 @@ async function loadUsers() {
   });
 }
 function editUser(id, u) {
+  const me = u.id === state.user?.id;
+  const libBox = (!u.isAdmin && state.libraries.length)
+    ? `<div class="field"><label>授权媒体库</label><div>${state.libraries.map((l) =>
+        `<label style="display:inline-block;margin-right:12px"><input type="checkbox" data-eulib="${l.id}" ${u.libraryIds?.includes(l.id) ? "checked" : ""}> ${esc(l.name)}</label>`
+      ).join("")}</div></div>` : "";
   $("modal-body").innerHTML = `
-    <h3>编辑用户: ${esc(u.username)}</h3>
+    <h3>${me ? "我的资料" : "编辑用户"}: ${esc(u.username)}</h3>
     <div class="field"><label>新用户名（留空不改）</label><input id="eu-name" value="${esc(u.username)}"></div>
     <div class="field"><label>新密码（留空不改）</label><input id="eu-pass" type="password"></div>
+    ${libBox}
     <div class="btn-row"><button id="eu-save">保存</button><button id="eu-cancel" class="ghost">取消</button></div>
     <div id="eu-state" class="hint"></div>`;
   hidden($("modal"), false);
@@ -238,9 +244,16 @@ function editUser(id, u) {
     const r = await japi(`/api/users/${id}/edit`, { method: "POST", body: JSON.stringify({
       username: $("eu-name").value.trim(), password: $("eu-pass").value.trim(),
     }) });
-    $("eu-state").textContent = r.error ? `❌ ${r.error}` : "✅ 已保存";
+    if (r.error) { $("eu-state").textContent = `❌ ${r.error}`; return; }
+    if (!u.isAdmin) {
+      const ids = [];
+      document.querySelectorAll("[data-eulib]").forEach((el) => { if (el.checked) ids.push(Number(el.dataset.eulib)); });
+      await japi(`/api/users/${id}/libraries`, { method: "POST", body: JSON.stringify({ libraryIds: ids }) });
+    }
+    $("eu-state").textContent = "✅ 已保存";
     loadUsers().catch(() => {});
-    if (!r.error) setTimeout(() => hidden($("modal"), true), 600);
+    if (me && $("eu-pass").value.trim()) { setTimeout(() => logout(), 1200); return; }
+    setTimeout(() => hidden($("modal"), true), 600);
   };
 }
 async function addUser() {
@@ -250,15 +263,6 @@ async function addUser() {
   $("users-state").textContent = r.error ? `❌ ${r.error}` : "✅ 已添加";
   $("new-user-name").value = ""; $("new-user-pass").value = "";
   loadUsers().catch(() => {});
-}
-async function changeUsername() {
-  const r = await japi(`/api/users/${state.user.id}/edit`, { method: "POST", body: JSON.stringify({ username: $("new-username").value.trim(), password: "" }) });
-  $("account-state").textContent = r.error ? `❌ ${r.error}` : "✅ 已修改";
-}
-async function changePassword() {
-  const r = await japi(`/api/users/${state.user.id}/edit`, { method: "POST", body: JSON.stringify({ username: "", password: $("new-password").value.trim() }) });
-  $("account-state").textContent = r.error ? `❌ ${r.error}` : "✅ 密码已修改，请重新登录";
-  if (!r.error) setTimeout(() => logout(), 1200);
 }
 async function loadSyncDirs() {
   const d = await japi("/api/sync-dirs");
@@ -333,8 +337,6 @@ document.querySelectorAll("[data-action]").forEach((b) => { b.onclick = () => tr
 $("add-lib").onclick = () => addLibrary().catch((e) => { $("library-state").textContent = e.message; });
 $("browse-btn").onclick = () => browse("");
 $("add-user").onclick = () => addUser().catch((e) => { $("users-state").textContent = e.message; });
-$("change-username").onclick = () => changeUsername().catch((e) => { $("account-state").textContent = e.message; });
-$("change-password").onclick = () => changePassword().catch((e) => { $("account-state").textContent = e.message; });
 $("sync-dirs-save").onclick = () => saveSyncDirs().catch((e) => { $("sync-dirs-state").textContent = e.message; });
 $("sync-dirs-reload").onclick = () => loadSyncDirs().catch((e) => { $("sync-dirs-state").textContent = e.message; });
 $("actors-load").onclick = () => loadActors().catch((e) => { $("actors-state").textContent = e.message; });
