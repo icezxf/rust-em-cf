@@ -60,6 +60,8 @@ import {
   webV115AuthStart,
   webV115AuthPoll,
   webV115Clear,
+  webSyncDirs,
+  webSyncDirsSave,
 } from "./web";
 
 function systemInfo(): Response {
@@ -336,6 +338,8 @@ async function handleWeb(request: Request, env: Env, segments: string[]): Promis
   const method = request.method;
   const path = `/${segments.join("/")}`;
   if (path === "/api/login" && method === "POST") return webLogin(request, env);
+  if (path === "/api/sync-dirs" && method === "GET") return webSyncDirs(request, env);
+  if (path === "/api/sync-dirs" && method === "POST") return webSyncDirsSave(request, env);
   if (path === "/api/115/apps") return webV115Apps(request, env);
   if (path === "/api/115/status") return webV115Status(request, env);
   if (path === "/api/115/auth/start" && method === "POST") return webV115AuthStart(request, env);
