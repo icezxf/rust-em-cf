@@ -56,6 +56,7 @@ function switchTab(tab) {
   document.querySelectorAll("[data-panel]").forEach((p) => p.classList.toggle("visible", p.dataset.panel === tab));
   if (tab === "libraries") { loadLibraryAdmin().catch(() => {}); loadLibraries().catch(() => {}); }
   if (tab === "users") loadUsers().catch(() => {});
+  if (tab === "sync") loadSyncDirs().catch(() => {});
   if (tab === "v115") loadV115().catch((e) => { $("v115-status").textContent = e.message; });
   if (tab === "browse") loadItems(true).catch(() => {});
 }
@@ -372,12 +373,57 @@ async function clearV115() {
   loadV115().catch(() => {});
 }
 
+
+/* ===== 同步目录配置 ===== */
+async function loadSyncDirs() {
+  const st = $("sync-dirs-state");
+  if (st) st.textContent = "";
+  const d = await japi("/api/sync-dirs");
+  // AList
+  const ta = $("sync-dirs-alist");
+  ta.value = (d.saved?.alist || []).join("\n");
+  const opts = d.options?.alist || [];
+  $("sync-dirs-alist-opts").innerHTML = opts.length
+    ? "可选顶层: " + opts.map((n) => `<code>${escapeHtml(n)}</code>`).join(" ")
+    : "（未取到 AList 目录列表）";
+  // 115
+  const box = $("sync-dirs-115");
+  const saved115 = new Set(d.saved?.v115 || []);
+  const opts115 = d.options?.v115 || [];
+  if (!d.v115Authorized) {
+    box.innerHTML = `<span style="color:#fbbf24">115 未授权，无法列出目录</span>`;
+  } else if (!opts115.length) {
+    box.textContent = "（115 根目录为空）";
+  } else {
+    box.innerHTML = opts115.map((n) => `
+      <label style="display:inline-block;margin-right:14px">
+        <input type="checkbox" data-dir115="${escapeHtml(n)}" ${saved115.has(n) ? "checked" : ""}> ${escapeHtml(n)}
+      </label>`).join("");
+  }
+}
+
+async function saveSyncDirs() {
+  const alist = $("sync-dirs-alist").value.split("\n").map((x) => x.trim()).filter(Boolean);
+  const v115 = [];
+  document.querySelectorAll("[data-dir115]").forEach((el) => {
+    if (el.checked) v115.push(el.dataset.dir115);
+  });
+  const extra = ($("sync-dirs-115-extra").value || "").split(/[,，\n]/).map((x) => x.trim()).filter(Boolean);
+  for (const x of extra) if (!v115.includes(x)) v115.push(x);
+  const r = await japi("/api/sync-dirs", { method: "POST", body: JSON.stringify({ alist, v115 }) });
+  $("sync-dirs-state").textContent = r.ok
+    ? `✅ 已保存：AList ${alist.length} 项，115 ${v115.length} 项`
+    : "❌ 保存失败：" + (r.error || "未知");
+}
+
 function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 
 $("login-btn").onclick = () => login().catch((e) => { $("login-error").textContent = e.message; });
 $("logout").onclick = logout;
+$("sync-dirs-save").onclick = () => saveSyncDirs().catch((e) => { $("sync-dirs-state").textContent = e.message; });
+$("sync-dirs-reload").onclick = () => loadSyncDirs().catch((e) => { $("sync-dirs-state").textContent = e.message; });
 $("v115-start").onclick = () => startV115().catch((e) => { $("v115-poll").textContent = e.message; });
 $("v115-clear").onclick = () => clearV115().catch((e) => { $("v115-status").textContent = e.message; });
 $("change-password").onclick = () => changePassword().catch((e) => { $("account-state").textContent = e.message; });
