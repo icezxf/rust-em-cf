@@ -1,0 +1,873 @@
+﻿[Script Info]
+;SrtEdit 6.3.2012.1001
+;Copyright(C) 2005-2012 Yuan Weiguo
+
+Title: YYeTs
+Original Script: YYeTs
+Original Translation: 
+Original Timing: 
+Original Editing: 
+Script Updated By: 
+Update Details: 
+ScriptType: v4.00+
+Collisions: Reverse
+PlayResX: 384
+PlayResY: 288
+Timer: 100.0000
+Synch Point: 1
+WrapStyle: 0
+ScaledBorderAndShadow: no
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,FZHei-B01,20,&H00FFFFFF,&HF0000000,&H00000000,&H32000000,0,0,0,0,100,100,0,0,1,2,1,2,5,5,2,134
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:03:09.50,0:03:14.50,Default,NTP,0,0,0,,{\an5\fad(0,500)\p1\bord2\shad0\fscx150\fscy160\alpha&566\c&H000000&\3c&HECB000&\move(145,247,145,227,0,500)\clip(30,188,340,210)\t(0,500,\clip(30,168,340,190))}m 211 -8 b 217 -6 217 -4 217 -2 l 217 24 b 217 26 217 29 211 31 l 31 31 b 26 29 26 26 26 24 l 26 -2 b 26 -4 26 -6 31 -8{\p0}
+Dialogue: 0,0:03:09.50,0:03:14.50,Default,NTP,0,0,0,,{\an5\fad(0,500)\p1\bord2\shad0\fscx150\fscy160\alpha&566\c&H000000&\3c&HECB000&\move(145,207,145,227,0,500)\clip(30,220,340,235)\t(0,500,\clip(30,240,340,255))}m 211 -8 b 217 -6 217 -4 217 -2 l 217 24 b 217 26 217 29 211 31 l 31 31 b 26 29 26 26 26 24 l 26 -2 b 26 -4 26 -6 31 -8{\p0}
+Dialogue: 0,0:03:09.50,0:03:14.50,Default,NTP,0,0,0,,{\an5\fad(0,500)\p1\bord3\blur3\shad0\fscx150\fscy160\alpha&566\c&H000000&\pos(145,227)\clip(30,210,340,220)\t(0,500,\clip(30,190,340,240))}m 211 -8 b 217 -6 217 -4 217 -2 l 217 24 b 217 26 217 29 211 31 l 31 31 b 26 29 26 26 26 24 l 26 -2 b 26 -4 26 -6 31 -8{\p0}
+Dialogue: 1,0:03:10.00,0:03:14.50,Default,NTP,0,0,0,,{\fad(0,500)\bord0\shad0\blur5\t(0,500,\blur0)\fscx11\fscy14.5\p1\c&HCE8F00&\pos(67,223)}m 20 0 l 209 0 b 218 0 229 11 229 20 l 229 209 b 229 218 218 228 209 228 l 20 228 b 11 228 0 218 0 209 l 0 20 b 0 11 11 0 20 0{\p0}
+Dialogue: 3,0:03:10.00,0:03:14.50,Default,NTP,0,0,0,,{\fad(0,500)\bord0\shad0\blur5\t(0,500,\blur0)\fscx11\fscy14\p1\c&HF6DBA1&\pos(67,223)}m 115 64 l 115 35 l 171 0 l 177 0 l 133 46 l 143 52 l 179 0 l 184 0 l 159 63 l 229 107 l 229 182 l 145 96 l 135 122 l 207 227 l 137 227 l 115 172 l 115 93 l 126 76 l 115 64 l 104 76 l 115 93 l 115 172 l 93 227 l 23 227 l 95 122 l 84 96 l 0 182 l 0 107 l 70 63 l 45 0 l 50 0 l 87 52 l 97 46 l 52 0 l 59 0 l 115 35{\p0}
+Dialogue: 5,0:03:10.00,0:03:14.50,Default,NTP,0,0,0,,{\fad(0,500)\bord0\shad0\fscx15\fscy18\p1\c&HFFFFFF&\blur9\pos(58,213)}m 71 60 b 71 0 161 0 161 60 b 161 120 71 120 71 60{\p0}
+Dialogue: 1,0:03:10.00,0:03:14.50,Default,NTP,0,0,0,,{\fad(0,500)\bord0\shad0\blur5\t(0,500,\blur0)\fscx11\fscy14\p1\c&HECB000&\pos(84,223)}m 325 0 l 355 0 l 332 47 l 354 47 l 399 136 l 369 136 l 328 53 l 288 136 l 257 136 l 325 0 m 467 0 l 497 0 l 474 47 l 496 47 l 541 136 l 511 136 l 470 53 l 430 136 l 399 136 l 467 0 m 545 1 l 583 1 l 583 14 l 568 14 l 568 19 l 583 19 l 583 30 l 568 30 l 568 34 l 599 34 l 599 30 l 583 30 l 583 19 l 599 19 l 599 14 l 583 14 l 583 1 l 611 1 b 616 1 622 6 622 10 l 622 36 l 652 0 l 678 0 l 644 41 l 622 41 l 622 47 l 596 47 l 597 54 l 625 54 l 625 68 l 541 68 l 541 54 l 572 54 l 571 47 l 545 47 l 545 1 m 583 72 l 583 85 l 569 85 l 569 90 l 598 90 l 598 85 l 583 85 l 583 72 l 611 72 b 615 72 621 78 621 82 l 653 44 l 678 44 l 644 86 l 621 86 l 621 103 l 597 103 l 597 136 l 570 136 l 564 126 l 562 136 l 542 136 l 548 107 l 568 107 l 565 121 l 571 121 l 571 103 l 547 103 l 547 72 l 583 72 m 600 107 l 620 107 l 624 124 l 653 89 l 679 89 l 642 136 l 615 136 l 618 132 l 606 132 l 600 107 m 689 0 l 716 0 l 721 15 l 732 15 l 732 30 l 718 56 l 731 56 l 735 100 l 721 100 l 717 59 l 714 64 l 714 136 l 693 136 l 693 79 l 676 79 l 707 30 l 679 30 l 679 15 l 694 15 l 689 0 m 738 0 l 804 0 b 807 0 813 6 813 9 l 813 87 l 794 87 l 794 14 l 756 14 l 756 87 l 763 77 l 763 21 l 787 21 l 787 91 l 798 91 l 798 120 l 820 120 l 812 136 l 778 136 l 778 90 l 748 136 l 723 136 l 756 87 l 738 87 l 738 0 m 257 151 l 275 151 l 297 182 l 319 151 l 337 151 l 304 197 l 304 227 l 290 227 l 290 197 l 257 151 m 337 151 l 355 151 l 377 182 l 399 151 l 417 151 l 384 197 l 384 227 l 370 227 l 370 197 l 337 151 m 425 192 l 447 192 b 445 181 427 181 425 192 l 410 192 b 414 162 458 162 462 192 l 462 206 l 425 206 b 425 210 429 212 433 213 l 462 213 l 462 227 l 433 227 b 412 227 408 203 410 192 m 462 151 l 532 151 l 532 165 l 504 165 l 504 227 l 489 227 l 489 165 l 462 165 l 462 151 m 580 172 l 580 186 l 549 186 b 543 186 543 192 549 192 l 565 192 b 589 192 589 227 565 227 l 532 227 l 532 213 l 565 213 b 570 213 570 206 565 206 l 549 206 b 524 206 524 172 549 172 l 580 172 m 592 213 l 606 213 l 606 227 l 592 227 l 592 213 m 639 172 l 665 172 l 665 186 l 639 186 b 623 186 623 213 639 213 l 665 213 l 665 227 l 639 227 b 603 227 603 172 639 172 m 700 184 b 722 184 722 215 700 215 l 700 229 b 740 229 740 170 700 170 b 660 170 660 229 700 229 l 700 215 b 680 215 680 184 700 184 m 737 172 l 782 172 b 803 172 813 177 813 198 l 813 228 l 799 228 l 799 198 b 799 186 793 187 782 187 l 782 228 l 768 228 l 768 187 l 752 187 l 752 228 l 737 228 l 737 172{\p0}
+Dialogue: 1,0:03:10.00,0:03:14.50,Default,NTP,0,0,0,,{\fad(0,500)\fs16\bord0\shad0\blur5\t(0,500,\blur0)\b1\c&HECB000&\pos(99,242)}原创翻译  双语字幕
+Dialogue: 1,0:03:10.50,0:03:14.50,Default,NTP,0,0,0,,{\fad(0,500)\fn方正准圆_GBK\b1\bord0\shad0\fs17\pos(235.108,242)\K40}最新连载海外影视剧下载\N{\fs19\K30}请登陆 {\c&H26F4FF&\fn方正综艺_GBK\K30}www.YYeTs.com\N{\fn方正准圆_GBK\fs15\c&HFFFFFF&\K60}仅供交流学习  禁止商用盈利
+Dialogue: 0,0:03:14.50,0:03:55.01,Default,NTP,0,0,0,,{\an9\bord0\shad0\fscx130\fscy170\frz180\p1\alpha&88\c&H000000&\b1\move(-180,245,70,245,0,500)\clip(49,215,304,257)\fad(500,500)}m 200 -1 l 200 13 l 19 13 b 14 12 14 6 14 6 b 14 6 14 0 19 -1{\p0}
+Dialogue: 0,0:03:14.50,0:03:55.01,Default,NTP,0,0,0,,{\an2\fad(500,500)\bord0\shad0\fscx150\fscy170\p1\pos(26,248)\c&HECB000&\b1}m 38 -1 l 44 6 l 38 13 l 19 13 b 14 12 14 6 14 6 b 14 6 14 0 19 -1{\p0}
+Dialogue: 0,0:03:15.01,0:03:20.01,Default,NTP,0,0,0,,{\an4\fad(500,500)\bord0\shad0\fs11\pos(27,235)\fn方正准圆_GBK\c&H000000&}首席翻译官
+Dialogue: 0,0:03:15.01,0:03:20.01,Default,NTP,0,0,0,,{\an4\fad(500,500)\bord0\shad0\pos(77,235)\fn方正准圆_GBK\fs17\c&HFFFFFF&}█ 网易见外
+Dialogue: 2,0:03:15.01,0:03:20.01,Default,NTP,0,0,0,,{\an7\p1\fad(500,500)\fscx10\fscy13\bord0\shad0\c&HE59338&\pos(82.614,233.4)}m -46 -19 l 1 -45 l 26 -31 l -46 9 m -24 48 l 48 8 l 48 36 l 1 62 m 1 -5 b 10 -5 15 2 15 7 b 15 14 11 22 1 22 b -6 22 -13 17 -13 9 b -13 1 -7 -5 1 -5{\p0}
+Dialogue: 3,0:03:15.01,0:03:20.01,Default,NTP,0,0,0,,{\an7\p1\fad(500,500)\fscx10\fscy13\bord0\shad0\c&HF5BC55&\pos(82.614,233.4)}m 1 -17 l 26 -31 l 48 -19 l 48 9 m -46 8 l 1 34 l -24 48 l -46 36 m 11 -1 b 13 0 14 4 15 6 b 15 7 14 8 13 8 b 12 7 12 5 11 4 b 12 1 10 1 11 -1 m 0 21 b 2 22 3 19 5 18 b 7 16 9 15 9 12 b 6 11 4 8 1 8 b 0 9 -2 11 -2 12 b -2 14 0 15 1 16 b 1 17 0 19 0 21 m 4 -5 b 2 -6 -1 -5 -3 -5 b -5 -4 -6 -4 -7 -3 b -7 -1 -9 0 -9 2 b -7 3 -8 5 -7 6 b -6 7 -3 9 -1 10 b -1 9 -3 9 -2 7 b -4 7 -5 6 -5 4 b -2 3 -2 5 -1 6 b -2 2 0 4 0 1 b 1 2 3 0 3 -2 b 1 -1 0 -5 -1 -1 b -3 -3 -2 -4 -1 -4 b 1 -6 2 -3 4 -3 b 4 -4 4 -4 4 -5{\p0}
+Dialogue: 0,0:03:20.01,0:03:25.01,Default,NTP,0,0,0,,{\an4\fad(500,500)\bord0\shad0\fs11\pos(27,235)\fn方正准圆_GBK\c&H000000&}首席校对官
+Dialogue: 0,0:03:20.01,0:03:25.01,Default,NTP,0,0,0,,{\an4\fad(500,500)\bord0\shad0\pos(77,235)\fn方正准圆_GBK\fs17\c&HFFFFFF&}█ 人人译视界
+Dialogue: 1,0:03:20.01,0:03:25.01,Default,NTP,0,0,0,,{\an7\p1\fad(500,500)\fscx10\fscy13\bord0\shad0\c&HEF716E&\pos(82.869,236.176)}m -23 -29 l 20 -29 b 28 -29 34 -22 34 -16 l 34 12 b 34 19 26 25 19 25 l -13 25 l -9 39 b -17 37 -36 25 -36 12 l -36 -15 b -36 -23 -30 -29 -23 -29 m -45 -49 b -39 -49 -32 -40 -33 -31 b -39 -33 -48 -43 -45 -49 m -25 -57 b -21 -58 -14 -46 -17 -37 b -23 -42 -29 -53 -25 -57 m -2 -60 b 2 -60 3 -44 -3 -39 b -7 -43 -7 -59 -2 -60 m 21 -57 b 25 -54 18 -39 13 -38 b 11 -43 14 -57 21 -57 m 30 -31 b 35 -34 43 -42 41 -49 b 33 -49 27 -33 30 -31{\p0}
+Dialogue: 2,0:03:20.01,0:03:25.01,Default,NTP,0,0,0,,{\an7\p1\fad(500,500)\fscx10\fscy13\bord0\shad0\c&HFFFFFF&\pos(82.869,236.176)}m -28 -4 b -10 -20 12 -21 27 -4 b 10 19 -13 18 -28 -4{\p0}
+Dialogue: 3,0:03:20.01,0:03:25.01,Default,NTP,0,0,0,,{\an7\p1\fad(500,500)\fscx10\fscy13\bord0\shad0\c&HEF716E&\pos(82.869,236.176)}m -6 -10 b 5 -17 13 -3 5 5 b -7 12 -15 -4 -6 -10{\p0}
+Dialogue: 4,0:03:20.01,0:03:25.01,Default,NTP,0,0,0,,{\an7\p1\fad(500,500)\fscx10\fscy19\bord0\shad0\c&HFFFFFF&\pos(82.869,236.176)}m -6 -8 b -3 -11 1 -6 -2 -3 b -6 0 -9 -6 -6 -8{\p0}
+Dialogue: 0,0:03:25.01,0:03:30.01,Default,NTP,0,0,0,,{\an4\fad(500,500)\bord0\shad0\fs18\pos(35,235)\fn方正准圆_GBK\c&H000000&}翻译     {\c&HFFFFFF&}Z小花儿 27472 徐棒棒 阿噻
+Dialogue: 0,0:03:30.01,0:03:35.01,Default,NTP,0,0,0,,{\an4\fad(500,500)\bord0\shad0\fs18\pos(35,235)\fn方正准圆_GBK\c&H000000&}翻译     {\c&HFFFFFF&}桑葚 Sallybear 千只鹤飞过波千鸟
+Dialogue: 0,0:03:35.01,0:03:40.01,Default,NTP,0,0,0,,{\an4\fad(500,500)\bord0\shad0\fs18\pos(35,235)\fn方正准圆_GBK\c&H000000&}校对     {\c&HFFFFFF&}tvyoung Z小花儿
+Dialogue: 0,0:03:40.01,0:03:45.01,Default,NTP,0,0,0,,{\an4\fad(500,500)\bord0\shad0\fs18\pos(27,235)\fn方正准圆_GBK\c&H000000&}时间轴     {\c&HFFFFFF&}cci小白 寿司
+Dialogue: 0,0:03:45.01,0:03:50.01,Default,NTP,0,0,0,,{\an4\fad(500,500)\bord0\shad0\fs18\pos(35,235)\fn方正准圆_GBK\c&H000000&}后期     {\c&HFFFFFF&}拉图
+Dialogue: 0,0:03:50.01,0:03:55.01,Default,NTP,0,0,0,,{\an4\fad(500,500)\bord0\shad0\fs18\pos(35,235)\fn方正准圆_GBK\c&H000000&}总监     {\c&HFFFFFF&}大菜
+Dialogue: 1,0:03:55.01,0:04:10.01,Default,,0,0,0,,{\fad(0,500)\bord0\shad0\p1\fry90\t(0,500,\fry720)\c&HCE8F00&\fscx10\fscy14\pos(28.839,224.927)\fad(0,550)}m 20 0 l 209 0 b 218 0 229 11 229 20 l 229 209 b 229 218 218 228 209 228 l 20 228 b 11 228 0 218 0 209 l 0 20 b 0 11 11 0 20 0{\p0}
+Dialogue: 2,0:03:55.01,0:04:10.01,Default,,0,0,0,,{\fad(0,500)\bord0\shad0\fry90\t(0,500,\fry720)\p1\c&HF6DBA1&\fscx10\fscy14\pos(28.839,224.767)\fad(0,550)}m 115 64 l 115 35 l 171 0 l 177 0 l 133 46 l 143 52 l 179 0 l 184 0 l 159 63 l 229 107 l 229 182 l 145 96 l 135 122 l 207 227 l 137 227 l 115 172 l 115 93 l 126 76 l 115 64 l 104 76 l 115 93 l 115 172 l 93 227 l 23 227 l 95 122 l 84 96 l 0 182 l 0 107 l 70 63 l 45 0 l 50 0 l 87 52 l 97 46 l 52 0 l 59 0 l 115 35{\p0}
+Dialogue: 3,0:03:55.01,0:04:10.01,Default,,0,0,0,,{\fad(0,500)\bord0\shad0\fry90\t(0,500,\fry720)\p1\c&HFFFFFF&\blur9\fscx12\fscy15\pos(20.04,213.92)\org(28.56,211.36)\fad(0,550)}m 71 60 b 71 0 161 0 161 60 b 161 120 71 120 71 60{\p0}
+Dialogue: 0,0:03:55.01,0:03:55.22,Default,NTP,0,0,0,,{\bord0\shad0\an8\c&HECB000&\move(72.2,192.4,43.2,192.4,22,231)}┌
+Dialogue: 0,0:03:55.01,0:03:55.22,Default,NTP,0,0,0,,{\bord0\shad0\an8\c&HECB000&\move(84.2,192.4,99.3,192.4,22,231)}┐
+Dialogue: 0,0:03:55.01,0:03:55.22,Default,NTP,0,0,0,,{\bord0\shad0\an8\c&HECB000&\move(72.2,201.4,43.067,201.4,22,231)}└
+Dialogue: 0,0:03:55.01,0:03:55.22,Default,NTP,0,0,0,,{\bord0\shad0\an8\c&HECB000&\move(84.2,201.4,99.3,201.4,22,231)}┘
+Dialogue: 0,0:03:55.22,0:03:57.22,Default,NTP,0,0,0,,{\bord0\shad0\an8\c&HECB000&\move(43.2,192.4,43.2,181.4,21,187)\alpha&FF\t(0,250,\alpha&00\t(250,500,\alpha&FF\t(500,750,\alpha&00\t(750,1000,\alpha&FF\t(1000,1250,\alpha&00\t(1250,1500,\alpha&FF\t(1500,1750,\alpha&00)))))))\fad(0,330)}┌
+Dialogue: 0,0:03:55.22,0:03:57.22,Default,NTP,0,0,0,,{\bord0\shad0\an8\c&HECB000&\move(99.3,192.4,99.3,181.4,21,187)\alpha&FF\t(0,250,\alpha&00\t(250,500,\alpha&FF\t(500,750,\alpha&00\t(750,1000,\alpha&FF\t(1000,1250,\alpha&00\t(1250,1500,\alpha&FF\t(1500,1750,\alpha&00)))))))\fad(0,330)}┐
+Dialogue: 0,0:03:55.22,0:03:57.22,Default,NTP,0,0,0,,{\bord0\shad0\an8\c&HECB000&\move(43.067,201.4,43.067,216.4,21,187)\alpha&FF\t(0,250,\alpha&00\t(250,500,\alpha&FF\t(500,750,\alpha&00\t(750,1000,\alpha&FF\t(1000,1250,\alpha&00\t(1250,1500,\alpha&FF\t(1500,1750,\alpha&00)))))))\fad(0,330)}└
+Dialogue: 0,0:03:55.22,0:03:57.22,Default,NTP,0,0,0,,{\bord0\shad0\an8\c&HECB000&\move(99.3,201.4,99.3,216.4,21,187)\alpha&FF\t(0,250,\alpha&00\t(250,500,\alpha&FF\t(500,750,\alpha&00\t(750,1000,\alpha&FF\t(1000,1250,\alpha&00\t(1250,1500,\alpha&FF\t(1500,1750,\alpha&00)))))))\fad(0,330)}┘
+Dialogue: 1,0:03:55.01,0:04:09.51,Default,NTP,0,0,0,,{\an8\clip(73.1,203.912,83.466,210.8)\t(22,231,\clip(44,203.912,112.566,210.8))\t(231,397,\clip(43.8,187.6,113.1,226.8))\pos(71.246,195.349)}{\fs8\\fn方正兰亭粗黑_GBK\fs9\b1\bord0\shad1\3c&H2F2F2F&\c&HECB000&\fad(0,550)}人人影视官方客户端\N{\c&HFFFFFF&}唯一下载渠道\N{\c&H26F4FF&}app.YYeTs.com
+Dialogue: 0,0:00:01.12,0:00:02.42,Default,NTP,0,0,0,,《海豹突击队》前情提要\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Previously on SEAL Team...
+Dialogue: 0,0:00:02.42,0:00:04.20,Default,NTP,0,0,0,,去看医生  听医生怎么说\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}See the doctor. See what he says,
+Dialogue: 0,0:00:04.20,0:00:05.96,Default,NTP,0,0,0,,然后我们再谈出驻派的事\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}and then we'll talk about deployment.
+Dialogue: 0,0:00:05.96,0:00:08.17,Default,NTP,0,0,0,,如果军医说我的状态不适合驻派  那我们就完了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Doc says I don't get deployable status, that's it, we're done.
+Dialogue: 0,0:00:08.17,0:00:09.20,Default,NTP,0,0,0,,你错过一次驻派\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}We're not gonna be out on the street
+Dialogue: 0,0:00:09.20,0:00:11.25,Default,NTP,0,0,0,,-我们又不会去睡大街  -如果付不起房贷\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- because you missed one deployment. - You can't pay the mortgage,
+Dialogue: 0,0:00:11.25,0:00:12.43,Default,NTP,0,0,0,,最后通常都会睡大街\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}you generally end out on the street.
+Dialogue: 0,0:00:12.43,0:00:14.73,Default,NTP,0,0,0,,-所以你不需要动手术  -不用\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- So you're telling me you don't need any surgery? - Nope.
+Dialogue: 0,0:00:14.73,0:00:17.28,Default,NTP,0,0,0,,医生给我开了大剂量消炎药\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Doc fixed me up with some heavy-duty anti-inflammatories.
+Dialogue: 0,0:00:17.28,0:00:18.55,Default,NTP,0,0,0,,告诉我别再用直杆做卧推了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Told me not to bench with a straight bar.
+Dialogue: 0,0:00:18.55,0:00:20.19,Default,NTP,0,0,0,,别担心我了  我没事\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Stop being worried. I'm good.
+Dialogue: 0,0:00:20.35,0:00:21.55,Default,NTP,0,0,0,,昨晚很开心\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I had fun last night.
+Dialogue: 0,0:00:22.42,0:00:24.19,Default,NTP,0,0,0,,或许这周晚点可以再约\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Maybe we can do it again later in the week.
+Dialogue: 0,0:00:24.19,0:00:25.42,Default,NTP,0,0,0,,比未来三个月都见不到你\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}The only thing worse than not
+Dialogue: 0,0:00:25.43,0:00:26.90,Default,NTP,0,0,0,,更糟糕的事情是\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}seeing you for the next three months
+Dialogue: 0,0:00:26.90,0:00:28.28,Default,NTP,0,0,0,,永远都见不到你\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}would be never seeing you again.
+Dialogue: 0,0:00:28.46,0:00:30.42,Default,NTP,0,0,0,,-你这是干嘛  -你愿意嫁给我吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- What are you doing? - Will you marry me?
+Dialogue: 0,0:00:30.74,0:00:31.86,Default,NTP,0,0,0,,我想要回家住\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I want to come home.
+Dialogue: 0,0:00:32.11,0:00:33.92,Default,NTP,0,0,0,,你觉得这会儿应该讨论这种\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Do you really think we ought to be talking about
+Dialogue: 0,0:00:33.92,0:00:35.57,Default,NTP,0,0,0,,人生重大决定吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}big life decisions?
+Dialogue: 0,0:00:35.83,0:00:37.36,Default,NTP,0,0,0,,那你想让我做些什么呢\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Come on, what do you want me to do-- open up some
+Dialogue: 0,0:00:37.36,0:00:39.08,Default,NTP,0,0,0,,开些战术训练课程什么的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}tactical training business?
+Dialogue: 0,0:00:39.08,0:00:41.06,Default,NTP,0,0,0,,你也不能永远干这行\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Nobody kicks down doors forever.
+Dialogue: 0,0:00:45.38,0:00:46.83,Default,NTP,0,0,0,,作战中心  这里是E队\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}TOC, this is Echo Team.
+Dialogue: 0,0:00:46.83,0:00:47.85,Default,NTP,0,0,0,,接近目标\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Approaching target.
+Dialogue: 0,0:00:49.71,0:00:52.31,Default,NTP,0,0,0,,{\an8}{\fn方正黑体简体\fs18\b1\bord1\shad1\3c&H2F2F2F&}阿富汗\N楠格哈尔省
+Dialogue: 0,0:01:17.21,0:01:19.72,Default,NTP,0,0,0,,作战中心  这里是E1  攻门就位\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}TOC, this is Echo 1. Breach in place.
+Dialogue: 0,0:01:19.72,0:01:20.85,Default,NTP,0,0,0,,准备突击\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Preparing to assault.
+Dialogue: 0,0:01:21.15,0:01:22.95,Default,NTP,0,0,0,,收到  E1  可以攻入\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Copy, Echo 1. You are clear for entry.
+Dialogue: 0,0:01:28.03,0:01:28.69,Default,NTP,0,0,0,,进去吧\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Get in there.
+Dialogue: 0,0:01:32.65,0:01:33.59,Default,NTP,0,0,0,,上  上  上\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Go, go, go.
+Dialogue: 0,0:01:37.10,0:01:37.84,Default,NTP,0,0,0,,殿后\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Last man!
+Dialogue: 0,0:01:53.40,0:01:55.55,Default,NTP,0,0,0,,{\an8}{\fn方正黑体简体\fs18\b1\bord1\shad1\3c&H2F2F2F&}海豹突击队\N第一季  第十三集
+Dialogue: 0,0:02:02.46,0:02:04.72,Default,NTP,0,0,0,,听我说  好吧\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You know what? Okay.
+Dialogue: 0,0:02:05.07,0:02:07.58,Default,NTP,0,0,0,,通常只是压力限制器里\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}It's mostly just a little sand there
+Dialogue: 0,0:02:07.58,0:02:11.07,Default,NTP,0,0,0,,进了点沙子  应该还可以用\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}in the pressure restrictor, but you should be good to go.
+Dialogue: 0,0:02:11.15,0:02:12.85,Default,NTP,0,0,0,,至少艾玛没理由\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Well, at least Emma won't have an excuse
+Dialogue: 0,0:02:12.85,0:02:14.73,Default,NTP,0,0,0,,-再用我的浴室了  -说到艾玛\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- to use my shower anymore. Speaking of Emma,
+Dialogue: 0,0:02:14.73,0:02:17.40,Default,NTP,0,0,0,,她今晚在凯西家过夜吧\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}she's at Cathy's tonight, right? Sleepover?
+Dialogue: 0,0:02:17.40,0:02:19.35,Default,NTP,0,0,0,,小麦练习去了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}And, uh, Mikey-- he's at practice,
+Dialogue: 0,0:02:19.35,0:02:21.84,Default,NTP,0,0,0,,或许我们可以缓解下压力\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}so maybe we should check out the pressure here...
+Dialogue: 0,0:02:21.84,0:02:23.29,Default,NTP,0,0,0,,看看效果如何\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}see how it works for us, right?
+Dialogue: 0,0:02:23.77,0:02:25.72,Default,NTP,0,0,0,,怎么每次驻派前你都这样\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}How come you always turn into such a horndog
+Dialogue: 0,0:02:25.72,0:02:26.75,Default,NTP,0,0,0,,"色心大发"\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}before deployment?
+Dialogue: 0,0:02:27.27,0:02:28.71,Default,NTP,0,0,0,,这可在我的海豹突击队\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You know, it's on my checklist...
+Dialogue: 0,0:02:28.71,0:02:30.44,Default,NTP,0,0,0,,-真的吗  -驻派前列表上  真的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- Really? - for my SEAL deployment, yeah.
+Dialogue: 0,0:02:30.44,0:02:32.99,Default,NTP,0,0,0,,你知道要去哪吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You know where you're going?
+Dialogue: 0,0:02:34.09,0:02:38.11,Default,NTP,0,0,0,,可能要接手从贾拉拉巴德回来的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}We're picking up from, uh, Steve and, uh, Echo Team,
+Dialogue: 0,0:02:39.13,0:02:41.23,Default,NTP,0,0,0,,史蒂夫和E队\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}you know, from J-Bad, probably.
+Dialogue: 0,0:02:41.23,0:02:42.71,Default,NTP,0,0,0,,下周会有更多消息\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}We'll find out more next week,
+Dialogue: 0,0:02:42.81,0:02:43.67,Default,NTP,0,0,0,,就知道了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}what's going on.
+Dialogue: 0,0:02:47.82,0:02:48.85,Default,NTP,0,0,0,,我预订了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You know, I made a reservation
+Dialogue: 0,0:02:48.85,0:02:50.63,Default,NTP,0,0,0,,跟孩子们去水上乐园玩\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}for me and the kids out at Splash Country.
+Dialogue: 0,0:02:51.27,0:02:53.38,Default,NTP,0,0,0,,艾玛撒泼打滚了吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Well, did Emma-- she kick and scream?
+Dialogue: 0,0:02:53.84,0:02:55.97,Default,NTP,0,0,0,,没  她六岁起每次你驻派前\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Nah, we've been going there before your deployments
+Dialogue: 0,0:02:55.97,0:02:57.57,Default,NTP,0,0,0,,-我们都会去那  -对\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- since she was six. - Yeah.
+Dialogue: 0,0:02:59.19,0:03:00.93,Default,NTP,0,0,0,,她应该喜欢这个传统\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}‭Think she likes the tradition.
+Dialogue: 0,0:03:06.05,0:03:09.41,Default,NTP,0,0,0,,她问过我今年你会去吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}She asked me if, uh, you were coming this year.
+Dialogue: 0,0:03:14.56,0:03:16.81,Default,NTP,0,0,0,,好吧  我只是想\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Right, well, you know, I just assumed that,
+Dialogue: 0,0:03:17.83,0:03:19.38,Default,NTP,0,0,0,,由于今年我们...\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}because of the year that we had...
+Dialogue: 0,0:03:19.38,0:03:22.00,Default,NTP,0,0,0,,我知道  我也是  只是\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}No, I know. So did I. It's just,
+Dialogue: 0,0:03:22.26,0:03:23.69,Default,NTP,0,0,0,,不好说  事已至此\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I don't know-- the way things have been going,
+Dialogue: 0,0:03:23.69,0:03:26.19,Default,NTP,0,0,0,,或许我们可以试试\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I thought maybe we could give it a shot?
+Dialogue: 0,0:03:26.96,0:03:28.01,Default,NTP,0,0,0,,好吧  那就试试\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Okay, yeah, let's do it.
+Dialogue: 0,0:03:29.02,0:03:30.90,Default,NTP,0,0,0,,杰森  如果感觉这样不好  我们...\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Jason, if this doesn't feel right, we don't...
+Dialogue: 0,0:03:30.90,0:03:32.99,Default,NTP,0,0,0,,-不必勉强  -阿兰娜  没事\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- we don't have to force it. - Alana, it's good.
+Dialogue: 0,0:03:33.90,0:03:34.85,Default,NTP,0,0,0,,就试试吧\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Let's do this, okay?
+Dialogue: 0,0:03:36.29,0:03:37.08,Default,NTP,0,0,0,,-好  -好吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- Okay. ‭- All right?
+Dialogue: 0,0:03:37.08,0:03:38.86,Default,NTP,0,0,0,,好  那我今晚告诉孩子们\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}All right. Then I'll tell the kids tonight.
+Dialogue: 0,0:03:38.86,0:03:40.54,Default,NTP,0,0,0,,-他们会很激动的  -很好\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- They'll be really excited. - ‭Perfect.
+Dialogue: 0,0:03:41.78,0:03:44.15,Default,NTP,0,0,0,,我得去接小麦  他去汉普顿锚地了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Hey, I got to pick up Mikey. He's out at Hampton Roads.
+Dialogue: 0,0:03:44.15,0:03:44.95,Default,NTP,0,0,0,,要一起去吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You want to come?
+Dialogue: 0,0:03:45.08,0:03:46.88,Default,NTP,0,0,0,,我答应了桑尼跟他一起锻炼\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Ah, I told Sonny I'd work out with him.
+Dialogue: 0,0:03:47.35,0:03:48.22,Default,NTP,0,0,0,,周六晚上吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}On a Saturday night?
+Dialogue: 0,0:03:48.22,0:03:50.78,Default,NTP,0,0,0,,这是他驻派前列表上的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Well, it's on his checklist before deployment.
+Dialogue: 0,0:03:50.88,0:03:51.62,Default,NTP,0,0,0,,好吧\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Right.
+Dialogue: 0,0:03:52.68,0:03:53.69,Default,NTP,0,0,0,,那之后再聊吧\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Then I guess I'll talk to you later.
+Dialogue: 0,0:03:53.69,0:03:54.37,Default,NTP,0,0,0,,好\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Yeah.
+Dialogue: 0,0:04:04.91,0:04:06.40,Default,NTP,0,0,0,,我还可以...再做一个\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I got-I got... one more, one more.
+Dialogue: 0,0:04:06.41,0:04:07.27,Default,NTP,0,0,0,,再做一个  好\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}One more? All right.
+Dialogue: 0,0:04:07.67,0:04:08.34,Default,NTP,0,0,0,,来吧\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Let's go. ‭
+Dialogue: 0,0:04:09.69,0:04:12.41,Default,NTP,0,0,0,,太猛了  太猛了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Yeah? Monster, man. Monster.
+Dialogue: 0,0:04:13.83,0:04:15.04,Default,NTP,0,0,0,,七分钟285个\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}285 for seven.
+Dialogue: 0,0:04:15.81,0:04:17.28,Default,NTP,0,0,0,,-创了个人记录  -是啊\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- That's a PR, right there. - Yeah?
+Dialogue: 0,0:04:17.28,0:04:18.17,Default,NTP,0,0,0,,写下来\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Put it on the board.
+Dialogue: 0,0:04:19.55,0:04:23.07,Default,NTP,0,0,0,,结束驻派后我总会感到肌肉无力\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I always lose so much damn muscle when we end up deploying.
+Dialogue: 0,0:04:23.71,0:04:25.38,Default,NTP,0,0,0,,空气里的东西影响了食物\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Something in the air gets in my food,
+Dialogue: 0,0:04:25.38,0:04:26.74,Default,NTP,0,0,0,,害得我没什么胃口\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}makes me not have an appetite.
+Dialogue: 0,0:04:26.78,0:04:27.95,Default,NTP,0,0,0,,那叫肾上腺素\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}That's called adrenaline.
+Dialogue: 0,0:04:28.74,0:04:29.69,Default,NTP,0,0,0,,那叫尘土\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}It's called dirt.
+Dialogue: 0,0:04:29.79,0:04:31.84,Default,NTP,0,0,0,,山羊粪便和绝望\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Goat dung. And despair.
+Dialogue: 0,0:04:31.84,0:04:34.53,Default,NTP,0,0,0,,山羊粪便  没想到你还是个哲学家\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Goat dung, eh? Didn't know you were such a philosopher.
+Dialogue: 0,0:04:34.81,0:04:37.88,Default,NTP,0,0,0,,奎恩家族是战士诗人的后裔\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}The Quinns come from a long line of warrior poets.
+Dialogue: 0,0:04:38.45,0:04:40.79,Default,NTP,0,0,0,,我们曾是\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You know, we used to advise
+Dialogue: 0,0:04:42.08,0:04:43.67,Default,NTP,0,0,0,,塔拉古国王的谋士\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}the ancient kings in Tara.
+Dialogue: 0,0:04:44.40,0:04:46.04,Default,NTP,0,0,0,,去查查看\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Yeah, look it up.
+Dialogue: 0,0:04:46.55,0:04:49.38,Default,NTP,0,0,0,,我们到那后  你要照看好斯宾塞\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Make sure you look, uh, after Spenser when we're over there.
+Dialogue: 0,0:04:50.48,0:04:51.13,Default,NTP,0,0,0,,行吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Got it?
+Dialogue: 0,0:04:53.21,0:04:55.29,Default,NTP,0,0,0,,我才不要在那照顾那小子\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I ain't babysitting pretty boy over there.
+Dialogue: 0,0:04:55.70,0:04:56.73,Default,NTP,0,0,0,,你忘了吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You forgetting something?
+Dialogue: 0,0:04:57.24,0:04:59.72,Default,NTP,0,0,0,,你首个驻派周期时雷是怎么照看你的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You remember how Ray took care of you on your first cycle?
+Dialogue: 0,0:05:00.54,0:05:01.90,Default,NTP,0,0,0,,雷的照看\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}The only thing Ray looked after
+Dialogue: 0,0:05:01.90,0:05:04.95,Default,NTP,0,0,0,,只是确保我第一个破门而入\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}was making sure that my ass went through the door first.
+Dialogue: 0,0:05:06.84,0:05:07.61,Default,NTP,0,0,0,,照看好他\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Look after him.
+Dialogue: 0,0:05:10.74,0:05:11.41,Default,NTP,0,0,0,,好\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Yeah.
+Dialogue: 0,0:05:29.26,0:05:30.10,Default,NTP,0,0,0,,埃里克  怎么了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Eric, what the hell?
+Dialogue: 0,0:05:30.23,0:05:32.74,Default,NTP,0,0,0,,-周末都这么忙啊  -是啊\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- Little busy for the weekend, huh? - Yeah, well,
+Dialogue: 0,0:05:32.74,0:05:34.09,Default,NTP,0,0,0,,出了点事\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}we got a little something going on.
+Dialogue: 0,0:05:34.09,0:05:35.22,Default,NTP,0,0,0,,看得出来  怎么了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Yeah, I can see that. What is it?
+Dialogue: 0,0:05:35.74,0:05:37.98,Default,NTP,0,0,0,,有支队伍在阿富汗出事了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}One of our teams in Afghanistan, they ran into something.
+Dialogue: 0,0:05:37.98,0:05:38.75,Default,NTP,0,0,0,,有伤亡\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Casualties?
+Dialogue: 0,0:05:40.20,0:05:41.42,Default,NTP,0,0,0,,目前还只是掌握了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}We're still at the very early stages
+Dialogue: 0,0:05:41.42,0:05:44.70,Default,NTP,0,0,0,,初步情况  但一有情报过来\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}of understanding the situation, but as intel comes in,
+Dialogue: 0,0:05:44.70,0:05:46.81,Default,NTP,0,0,0,,我会及时通知你的  我只能承诺到这了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I'll keep you informed. That's the best I can promise.
+Dialogue: 0,0:05:47.41,0:05:49.71,Default,NTP,0,0,0,,-好的  -听着\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- Yeah, okay. - ‭Look, uh,
+Dialogue: 0,0:05:49.71,0:05:52.03,Default,NTP,0,0,0,,如果你今晚有别的安排  先等等\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}if you got any plans tonight, put 'em on hold.
+Dialogue: 0,0:05:52.56,0:05:53.29,Default,NTP,0,0,0,,那么严重\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}That bad?
+Dialogue: 0,0:05:53.29,0:05:55.13,Default,NTP,0,0,0,,-少校  -马上到  内森\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- Uh, Lieutenant? - Be right there, Nathan.
+Dialogue: 0,0:05:55.77,0:05:56.99,Default,NTP,0,0,0,,别走开  好吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Just stick around, all right?
+Dialogue: 0,0:06:09.19,0:06:12.18,Default,NTP,0,0,0,,奈玛  宝贝  我回来了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Naima? Babe, I'm home.
+Dialogue: 0,0:06:13.31,0:06:15.12,Default,NTP,0,0,0,,我买了之前说的廊灯\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I got those lights for the porch we talked about.
+Dialogue: 0,0:06:15.12,0:06:16.43,Default,NTP,0,0,0,,黑色的那种\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}About, you know, the-the black ones
+Dialogue: 0,0:06:16.43,0:06:18.23,Default,NTP,0,0,0,,关的时候是柔光\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}with the, uh, soft finish?
+Dialogue: 0,0:06:19.44,0:06:21.50,Default,NTP,0,0,0,,里面有LED  我不太喜欢  但是...\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}LEDs are built in, which I don't love, but...
+Dialogue: 0,0:06:22.28,0:06:24.62,Default,NTP,0,0,0,,非常耐用  所以没关系  对吧\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}they'll last forever, so we're good, right?
+Dialogue: 0,0:06:26.12,0:06:26.81,Default,NTP,0,0,0,,很好\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Great.
+Dialogue: 0,0:06:27.89,0:06:30.59,Default,NTP,0,0,0,,我也是这么想的  我说什么来着\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Yeah, that's what I thought. What... what'd I say?
+Dialogue: 0,0:06:31.49,0:06:32.62,Default,NTP,0,0,0,,没事  听着挺好的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Nothing. They sound good.
+Dialogue: 0,0:06:33.82,0:06:35.88,Default,NTP,0,0,0,,好了  你有话说\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Okay, you want to talk about something.
+Dialogue: 0,0:06:36.42,0:06:37.09,Default,NTP,0,0,0,,没有\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}No.
+Dialogue: 0,0:06:37.34,0:06:39.54,Default,NTP,0,0,0,,今天接到一通耐人寻味的电话\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I just got an interesting phone call today.
+Dialogue: 0,0:06:40.70,0:06:41.62,Default,NTP,0,0,0,,你的医生打来的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}From your doctor.
+Dialogue: 0,0:06:43.49,0:06:44.34,Default,NTP,0,0,0,,哪个...\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}What, um...
+Dialogue: 0,0:06:45.15,0:06:45.92,Default,NTP,0,0,0,,哪个医生\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}What doctor?
+Dialogue: 0,0:06:46.34,0:06:49.16,Default,NTP,0,0,0,,你上周取消的那个\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Uh, the one you canceled on last week.
+Dialogue: 0,0:06:49.51,0:06:50.76,Default,NTP,0,0,0,,你说你去看了的那个\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}The one you told me you saw.
+Dialogue: 0,0:06:51.66,0:06:53.69,Default,NTP,0,0,0,,同意你出任务的那个\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Who gave you the big thumbs-up for deployment.
+Dialogue: 0,0:06:53.70,0:06:54.55,Default,NTP,0,0,0,,那个医生\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}That doctor.
+Dialogue: 0,0:06:56.53,0:06:57.33,Default,NTP,0,0,0,,没印象\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Doesn't ring a bell.
+Dialogue: 0,0:06:58.62,0:06:59.44,Default,NTP,0,0,0,,雷蒙德·佩里\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Raymond Perry...
+Dialogue: 0,0:06:59.44,0:07:00.56,Default,NTP,0,0,0,,哦  好吧\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Okay, all right.
+Dialogue: 0,0:07:01.05,0:07:02.00,Default,NTP,0,0,0,,我没去见他\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I didn't go see him.
+Dialogue: 0,0:07:02.32,0:07:03.25,Default,NTP,0,0,0,,显然没有\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Yeah, obviously.
+Dialogue: 0,0:07:03.41,0:07:04.66,Default,NTP,0,0,0,,我没必要去  亲爱的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I didn't need to, babe.
+Dialogue: 0,0:07:05.09,0:07:05.96,Default,NTP,0,0,0,,我好多了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}It's better.
+Dialogue: 0,0:07:05.96,0:07:07.48,Default,NTP,0,0,0,,我发誓  否则\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I swear. Otherwise...
+Dialogue: 0,0:07:07.48,0:07:08.59,Default,NTP,0,0,0,,就不会骗我\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You wouldn't have lied to me?
+Dialogue: 0,0:07:09.38,0:07:11.83,Default,NTP,0,0,0,,我只是不想让你担心  好吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Look, I just didn't want you to worry, okay?
+Dialogue: 0,0:07:12.43,0:07:13.37,Default,NTP,0,0,0,,确实好多了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}It is better.
+Dialogue: 0,0:07:14.33,0:07:16.07,Default,NTP,0,0,0,,奈玛  我刚从伊拉克回来  好吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Naima, I was just in Iraq, all right?
+Dialogue: 0,0:07:16.23,0:07:17.16,Default,NTP,0,0,0,,尽我的职责\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Doing my job.
+Dialogue: 0,0:07:17.56,0:07:19.47,Default,NTP,0,0,0,,而且  没问题的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}And-and-- not a problem.
+Dialogue: 0,0:07:20.90,0:07:24.24,Default,NTP,0,0,0,,那为什么在你的袜子抽屉里藏了曲马多[镇痛药]\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}So why are you hiding tramadol in your sock drawer?
+Dialogue: 0,0:07:26.82,0:07:27.78,Default,NTP,0,0,0,,我可是你老婆\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Hey, I'm your wife.
+Dialogue: 0,0:07:27.79,0:07:30.31,Default,NTP,0,0,0,,时不时会给你洗袜子的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I occasionally launder your socks.
+Dialogue: 0,0:07:30.85,0:07:32.02,Default,NTP,0,0,0,,以备不时之需\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}It's for flare-ups.
+Dialogue: 0,0:07:32.57,0:07:33.77,Default,NTP,0,0,0,,好吗  大家都有的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}All right? All the guys carry it.
+Dialogue: 0,0:07:34.17,0:07:35.34,Default,NTP,0,0,0,,你不该骗我\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You shouldn't lie to me.
+Dialogue: 0,0:07:36.12,0:07:37.28,Default,NTP,0,0,0,,不论是什么\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}No matter what it is.
+Dialogue: 0,0:07:37.69,0:07:38.64,Default,NTP,0,0,0,,我都能接受\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I can take it.
+Dialogue: 0,0:07:38.65,0:07:39.64,Default,NTP,0,0,0,,那是我的职责\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}That's my job.
+Dialogue: 0,0:07:40.66,0:07:41.44,Default,NTP,0,0,0,,好的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Okay.
+Dialogue: 0,0:07:42.71,0:07:43.54,Default,NTP,0,0,0,,行吧\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Fair enough.
+Dialogue: 0,0:07:44.59,0:07:45.50,Default,NTP,0,0,0,,杰森知道吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Does Jason know?
+Dialogue: 0,0:07:48.53,0:07:49.96,Default,NTP,0,0,0,,该知道的杰森都知道\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Jason knows all he has to.
+Dialogue: 0,0:07:51.29,0:07:52.00,Default,NTP,0,0,0,,接吧\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Take it.
+Dialogue: 0,0:07:55.87,0:07:56.78,Default,NTP,0,0,0,,等等\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Yeah, man, hold on.
+Dialogue: 0,0:07:58.72,0:07:59.57,Default,NTP,0,0,0,,是斯宾塞\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}It's Spenser.
+Dialogue: 0,0:08:00.20,0:08:02.50,Default,NTP,0,0,0,,我跟他说在林黑文的店里见\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I told him I'd meet him up at the dealership up on Lynnhaven.
+Dialogue: 0,0:08:03.77,0:08:04.46,Default,NTP,0,0,0,,好的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Fine.
+Dialogue: 0,0:08:05.70,0:08:08.60,Default,NTP,0,0,0,,但我有12天时间劝阻你去做傻事\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}But I have 12 days to talk you out of this insanity.
+Dialogue: 0,0:08:09.39,0:08:11.41,Default,NTP,0,0,0,,所以我有好多话说\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}And I'm gonna be doing a lot talking.
+Dialogue: 0,0:08:17.79,0:08:19.46,Default,NTP,0,0,0,,好的  我在路上了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Yeah, man. I'm on my way.
+Dialogue: 0,0:08:21.10,0:08:22.86,Default,NTP,0,0,0,,-那不是问题  -是问题\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- That's not a problem. - No, that is.
+Dialogue: 0,0:08:23.32,0:08:24.25,Default,NTP,0,0,0,,我以为你喜欢自己的车\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I thought you liked your car.
+Dialogue: 0,0:08:24.64,0:08:25.73,Default,NTP,0,0,0,,对  我是挺喜欢的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Yeah, I do like my car.
+Dialogue: 0,0:08:25.80,0:08:26.52,Default,NTP,0,0,0,,好的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Okay.
+Dialogue: 0,0:08:28.40,0:08:30.03,Default,NTP,0,0,0,,不  我只是觉得\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}No, I just, uh, you know, maybe it'd be nice
+Dialogue: 0,0:08:30.03,0:08:31.45,Default,NTP,0,0,0,,家里有些念想挺好的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}to have something to come home to.
+Dialogue: 0,0:08:33.27,0:08:34.77,Default,NTP,0,0,0,,我们还在聊车  对吧\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}We are still talking about the car, right?
+Dialogue: 0,0:08:35.43,0:08:36.93,Default,NTP,0,0,0,,你需要我帮你\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I mean, that's what you wanted my help with--
+Dialogue: 0,0:08:36.93,0:08:38.15,Default,NTP,0,0,0,,想明白到底想买哪辆\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}figuring out which one you want to get?
+Dialogue: 0,0:08:40.56,0:08:41.79,Default,NTP,0,0,0,,对  你知道的…\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Yeah, you know, you, uh,
+Dialogue: 0,0:08:42.25,0:08:43.54,Default,NTP,0,0,0,,出任务期间下单\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}order it on deployment,
+Dialogue: 0,0:08:43.71,0:08:44.75,Default,NTP,0,0,0,,不用交税\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}don't pay any tax.
+Dialogue: 0,0:08:48.85,0:08:50.86,Default,NTP,0,0,0,,我觉得我疯了  我们才认识几个月\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You think I'm crazy, don't you? Ask her to marry me,
+Dialogue: 0,0:08:50.86,0:08:52.34,Default,NTP,0,0,0,,就向她求婚\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}and I've only known her a couple months.
+Dialogue: 0,0:08:52.67,0:08:53.80,Default,NTP,0,0,0,,你真想娶她就不会啊\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Not if you want to marry her.
+Dialogue: 0,0:08:54.20,0:08:55.23,Default,NTP,0,0,0,,我求婚的时候就是这么想的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I did when I asked her.
+Dialogue: 0,0:08:55.55,0:08:56.47,Default,NTP,0,0,0,,可不\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Yeah, you did.
+Dialogue: 0,0:08:56.48,0:08:58.77,Default,NTP,0,0,0,,躺在病床上  喝白酒喝醉了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Lying in that hospital bed, high on china white,
+Dialogue: 0,0:08:59.18,0:09:00.78,Default,NTP,0,0,0,,在加伊姆的战壕里\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}fresh off seeing your life flash in front of you
+Dialogue: 0,0:09:00.78,0:09:02.17,Default,NTP,0,0,0,,看到自己的一生一闪而过\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}down that hole in Al-Qa'im?
+Dialogue: 0,0:09:02.21,0:09:03.79,Default,NTP,0,0,0,,那时你必然想娶她\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You're damn right you wanted to, then.
+Dialogue: 0,0:09:04.35,0:09:06.31,Default,NTP,0,0,0,,问题是  你在清晨的寒冷中愿意吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Question is, do you want to in the cold light of morning?
+Dialogue: 0,0:09:07.57,0:09:08.46,Default,NTP,0,0,0,,你觉得我不愿意\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You think I don't.
+Dialogue: 0,0:09:09.57,0:09:11.61,Default,NTP,0,0,0,,我们俩讨论过这件事了吧\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I think the fact we're having this conversation is, uh,
+Dialogue: 0,0:09:11.61,0:09:12.66,Default,NTP,0,0,0,,不是个好迹象\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}not a very good sign.
+Dialogue: 0,0:09:14.11,0:09:16.44,Default,NTP,0,0,0,,哥们  我是真的很喜欢这姑娘\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Dude, I just, you know, I really like this girl a lot.
+Dialogue: 0,0:09:16.44,0:09:18.65,Default,NTP,0,0,0,,每个姑娘都想听这个\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Oh, yeah, that's what every girl wants to hear.
+Dialogue: 0,0:09:18.75,0:09:19.79,Default,NTP,0,0,0,,我很喜欢你\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}"I like you a lot."
+Dialogue: 0,0:09:21.64,0:09:22.79,Default,NTP,0,0,0,,你准备站在那里\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You're-you're gonna stand there
+Dialogue: 0,0:09:22.79,0:09:26.08,Default,NTP,0,0,0,,告诉我你知道奈玛就是对的人\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}and tell me that, with Naima, you just, you knew.
+Dialogue: 0,0:09:26.08,0:09:27.50,Default,NTP,0,0,0,,-有一天砰的一下  -是的  就是那样\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- One day-- boom, - That's it, you knew.
+Dialogue: 0,0:09:27.50,0:09:28.88,Default,NTP,0,0,0,,克莱  13年前\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}13 years ago, Clay.
+Dialogue: 0,0:09:29.65,0:09:31.56,Default,NTP,0,0,0,,13年4个月零\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}13 years, four months and...
+Dialogue: 0,0:09:32.50,0:09:33.02,Default,NTP,0,0,0,,8天\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}eight days.
+Dialogue: 0,0:09:33.02,0:09:35.87,Default,NTP,0,0,0,,-我的天  你一定在逗我  -她是值班护士\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- Oh, my gosh. You're kidding me. - She was the night nurse on duty
+Dialogue: 0,0:09:35.87,0:09:38.20,Default,NTP,0,0,0,,我流血流得一塌糊涂  都落到她的白鞋上\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}and I was the guy bleeding all over her new white shoes.
+Dialogue: 0,0:09:38.37,0:09:39.42,Default,NTP,0,0,0,,到处都是\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Crawled right across 'em.
+Dialogue: 0,0:09:39.90,0:09:41.32,Default,NTP,0,0,0,,我不知道奈玛参过军\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I didn't know Naima served.
+Dialogue: 0,0:09:41.47,0:09:43.92,Default,NTP,0,0,0,,她没有  她只是在\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}She didn't. She was subbing at the ER
+Dialogue: 0,0:09:43.92,0:09:45.71,Default,NTP,0,0,0,,底特律亨利·福特医院替班\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}at Henry Ford Hospital in Detroit.
+Dialogue: 0,0:09:46.20,0:09:48.75,Default,NTP,0,0,0,,我还在三队参加城市攻击训练\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I was still at Team 3 doing a urban assault training rotation
+Dialogue: 0,0:09:48.75,0:09:50.59,Default,NTP,0,0,0,,在怀俄明街外的一个夜店外\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}when me and a couple guys mixed it up with some locals
+Dialogue: 0,0:09:50.59,0:09:52.29,Default,NTP,0,0,0,,和队友还有一些本地人干上了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}outside a club on Wyoming Street.
+Dialogue: 0,0:09:53.09,0:09:56.01,Default,NTP,0,0,0,,失了好多血\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Ended up with me about three pints low,
+Dialogue: 0,0:09:56.41,0:09:57.33,Default,NTP,0,0,0,,已经休克了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}going into shock.
+Dialogue: 0,0:09:58.71,0:10:00.75,Default,NTP,0,0,0,,我一抬头  看到了奈玛\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Looked up, saw Naima.
+Dialogue: 0,0:10:01.75,0:10:02.78,Default,NTP,0,0,0,,她那晚救了我\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}She saved me that night.
+Dialogue: 0,0:10:03.56,0:10:04.44,Default,NTP,0,0,0,,以及那以后的每一晚\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Every night since.
+Dialogue: 0,0:10:05.59,0:10:06.67,Default,NTP,0,0,0,,我完全不知道\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Man, I had no idea.
+Dialogue: 0,0:10:07.78,0:10:09.49,Default,NTP,0,0,0,,我们姑且说你现在看到的雷\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Look, let's just say the Ray you're looking at--
+Dialogue: 0,0:10:10.79,0:10:11.83,Default,NTP,0,0,0,,并不一直是这样\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}that wasn't always me.
+Dialogue: 0,0:10:13.49,0:10:15.57,Default,NTP,0,0,0,,那个时候我很愤怒\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Back then, I was angry.
+Dialogue: 0,0:10:16.10,0:10:16.92,Default,NTP,0,0,0,,也很傻\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}And stupid.
+Dialogue: 0,0:10:17.94,0:10:18.99,Default,NTP,0,0,0,,不是什么好组合\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Not a good combination.
+Dialogue: 0,0:10:20.70,0:10:21.73,Default,NTP,0,0,0,,那晚之后  都变了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}All changed that night.
+Dialogue: 0,0:10:23.42,0:10:24.51,Default,NTP,0,0,0,,对我来说那不是个选择\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}It's not a choice, for me.
+Dialogue: 0,0:10:26.58,0:10:27.79,Default,NTP,0,0,0,,门槛可真高\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}That's an awfully high bar.
+Dialogue: 0,0:10:28.92,0:10:29.83,Default,NTP,0,0,0,,是你要问的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You asked.
+Dialogue: 0,0:10:31.97,0:10:32.93,Default,NTP,0,0,0,,怎么了  老杰\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Hey, what's up, Jace?
+Dialogue: 0,0:10:33.18,0:10:36.10,Default,NTP,0,0,0,,听着  出任务的队伍出事了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Hey, yo, look, there's something going on downrange.
+Dialogue: 0,0:10:36.34,0:10:37.60,Default,NTP,0,0,0,,应该是E队\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Um, I think it's Echo.
+Dialogue: 0,0:10:38.03,0:10:39.42,Default,NTP,0,0,0,,-有多糟  -非常糟\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- How bad? ‭- It's bad.
+Dialogue: 0,0:10:39.84,0:10:41.50,Default,NTP,0,0,0,,-直升机坠毁吗  -有可能\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- Helo crash? - It could be.
+Dialogue: 0,0:10:41.50,0:10:42.52,Default,NTP,0,0,0,,我要你马上过来\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I need you to get down here.
+Dialogue: 0,0:10:42.84,0:10:43.48,Default,NTP,0,0,0,,好  我20分钟就能到\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}All right, I can be there in 20 minutes.
+Dialogue: 0,0:10:43.48,0:10:44.98,Default,NTP,0,0,0,,我跟斯宾塞在一起\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I got Spenser with me.
+Dialogue: 0,0:10:45.68,0:10:46.49,Default,NTP,0,0,0,,行  把斯宾塞带上\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Well, bring Spenser.
+Dialogue: 0,0:11:02.49,0:11:03.10,Default,NTP,0,0,0,,你好\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Hello?
+Dialogue: 0,0:11:03.10,0:11:05.44,Default,NTP,0,0,0,,是我  我打过来\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Hey, look, it's me. I'm-I'm calling
+Dialogue: 0,0:11:05.44,0:11:06.33,Default,NTP,0,0,0,,因为\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}because, uh...
+Dialogue: 0,0:11:07.40,0:11:09.53,Default,NTP,0,0,0,,我们在贾拉拉巴德的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Look, there's a, uh, a situation, um,
+Dialogue: 0,0:11:09.53,0:11:11.08,Default,NTP,0,0,0,,一支小队出了状况\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}in J-Bad with one of our teams.
+Dialogue: 0,0:11:11.68,0:11:12.59,Default,NTP,0,0,0,,有人丧生吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Did they lose anyone?
+Dialogue: 0,0:11:12.81,0:11:13.67,Default,NTP,0,0,0,,还不清楚\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Well, it's unclear.
+Dialogue: 0,0:11:14.49,0:11:15.24,Default,NTP,0,0,0,,老天\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}God.
+Dialogue: 0,0:11:15.64,0:11:17.37,Default,NTP,0,0,0,,听我说  艾玛还在凯西那里吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Hey, listen, is Emma still at Cathy's?
+Dialogue: 0,0:11:17.47,0:11:19.03,Default,NTP,0,0,0,,还在  我说过她要在那里过夜\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Yeah, I told you, she's spending the night.
+Dialogue: 0,0:11:21.23,0:11:22.94,Default,NTP,0,0,0,,天呐  别是史蒂夫\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Oh, my God. Not Steve.
+Dialogue: 0,0:11:22.94,0:11:23.70,Default,NTP,0,0,0,,我不知道\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I don't know.
+Dialogue: 0,0:11:23.91,0:11:25.52,Default,NTP,0,0,0,,真的不清楚情况  他们现在\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}It's really unclear. They're reporting
+Dialogue: 0,0:11:25.92,0:11:28.27,Default,NTP,0,0,0,,把他列为失踪  我只是\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}him as missing right now. I just, um...
+Dialogue: 0,0:11:28.84,0:11:30.85,Default,NTP,0,0,0,,需要你现在过去\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I just need you to get down there
+Dialogue: 0,0:11:30.85,0:11:31.92,Default,NTP,0,0,0,,接她离开那里\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}and get her out of there
+Dialogue: 0,0:11:31.92,0:11:33.62,Default,NTP,0,0,0,,趁那边还没有接到通知\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}before there's any kind of notification.
+Dialogue: 0,0:11:33.62,0:11:36.45,Default,NTP,0,0,0,,-先去接她离开那里  -好的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- Just get her out of there. - Yeah, okay, okay, mm-hmm.
+Dialogue: 0,0:11:36.46,0:11:37.69,Default,NTP,0,0,0,,-待会再打给你  -好的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- Call you later. - All right.
+Dialogue: 0,0:12:03.51,0:12:04.94,Default,NTP,0,0,0,,他们真的会用这些\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}They really use these things
+Dialogue: 0,0:12:04.94,0:12:06.52,Default,NTP,0,0,0,,计算破门的力度吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}to calculate their breaching charges?
+Dialogue: 0,0:12:06.53,0:12:08.20,Default,NTP,0,0,0,,是  它们叫建筑工程计算器\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Yeah, they're called construction calculators
+Dialogue: 0,0:12:08.20,0:12:09.07,Default,NTP,0,0,0,,不是浪得虚名\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}for a reason.
+Dialogue: 0,0:12:09.11,0:12:10.53,Default,NTP,0,0,0,,我很高兴看到\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I'm glad to see they...
+Dialogue: 0,0:12:11.41,0:12:13.14,Default,NTP,0,0,0,,他们至少还在用锤子\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}still using hammers, at least.
+Dialogue: 0,0:12:13.28,0:12:15.75,Default,NTP,0,0,0,,这些锤子能用来给你的酒吧装个甲板\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Oh, yeah, they're good for putting a new deck onto your hooch.
+Dialogue: 0,0:12:15.75,0:12:17.83,Default,NTP,0,0,0,,或者用来敲碎塔利班士兵的头\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Or cracking a Tali sentry's skull.
+Dialogue: 0,0:12:17.83,0:12:19.59,Default,NTP,0,0,0,,不过我猜现在他们用印第安战斧了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}But I guess they use tomahawks for that now.
+Dialogue: 0,0:12:19.64,0:12:20.80,Default,NTP,0,0,0,,不  《时代周刊》那篇报道 之后\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}No, no, not since that
+Dialogue: 0,0:12:20.80,0:12:21.76,Default,NTP,0,0,0,,就没有了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Times article.
+Dialogue: 0,0:12:21.76,0:12:24.12,Default,NTP,0,0,0,,看来用印第安战斧很残忍  你没听过吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Apparently tomahawks are cruel. Haven't you heard?
+Dialogue: 0,0:12:24.53,0:12:25.71,Default,NTP,0,0,0,,难道锤子就不残忍吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Oh, and hammers aren't?
+Dialogue: 0,0:12:26.49,0:12:27.72,Default,NTP,0,0,0,,老实说  我说不下去了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Honestly, I can't keep track.
+Dialogue: 0,0:12:30.68,0:12:31.75,Default,NTP,0,0,0,,有这么多的限制\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}With all these restrictions,
+Dialogue: 0,0:12:31.75,0:12:33.69,Default,NTP,0,0,0,,我几乎都要庆幸自己没有去驻派了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}this almost makes me glad I'm not deploying.
+Dialogue: 0,0:12:34.16,0:12:35.08,Default,NTP,0,0,0,,是啊  几乎\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Yeah, almost.
+Dialogue: 0,0:12:37.21,0:12:38.13,Default,NTP,0,0,0,,我知道你很怀念\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I know you miss it.
+Dialogue: 0,0:12:39.16,0:12:39.96,Default,NTP,0,0,0,,我想的是你\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I'll miss you.
+Dialogue: 0,0:12:43.65,0:12:45.79,Default,NTP,0,0,0,,真好笑  之前都是我要走\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}It's funny-- I was always the one leaving.
+Dialogue: 0,0:12:46.20,0:12:47.31,Default,NTP,0,0,0,,留下来的感觉糟糕透了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}It sucks staying behind.
+Dialogue: 0,0:12:48.07,0:12:50.04,Default,NTP,0,0,0,,是啊  现在你知道那些女人的感受了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Yeah, now you know how all those ladies felt.
+Dialogue: 0,0:12:50.22,0:12:51.64,Default,NTP,0,0,0,,-什么女人  -没什么\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- What ladies? ‭- Mm-hmm.
+Dialogue: 0,0:12:53.41,0:12:54.67,Default,NTP,0,0,0,,你要待多久\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}How long you staying, anyway?
+Dialogue: 0,0:12:55.17,0:12:56.39,Default,NTP,0,0,0,,-你不在的时候吗  -对\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- Uh, while you're gone? ‭- Yeah.
+Dialogue: 0,0:12:56.39,0:12:57.48,Default,NTP,0,0,0,,至少几个星期\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Couple weeks, at least.
+Dialogue: 0,0:12:57.76,0:12:59.60,Default,NTP,0,0,0,,几个星期啊\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Mm, couple weeks, huh?
+Dialogue: 0,0:12:59.61,0:13:00.42,Default,NTP,0,0,0,,如果要说的话\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}If that.
+Dialogue: 0,0:13:01.42,0:13:03.65,Default,NTP,0,0,0,,这里没什么东西让我留恋\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}It's not like there's anything keeping me here.
+Dialogue: 0,0:13:04.82,0:13:06.17,Default,NTP,0,0,0,,可以  相当可以\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Nice. Really nice.
+Dialogue: 0,0:13:09.99,0:13:10.89,Default,NTP,0,0,0,,什么事  杰森\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Yeah, Jason?
+Dialogue: 0,0:13:14.62,0:13:16.35,Default,NTP,0,0,0,,帮我把东西装回车里\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Hey, help me get the stuff back in the car.
+Dialogue: 0,0:13:20.02,0:13:22.07,Default,NTP,0,0,0,,很感谢大家这么快赶来\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Appreciate you all coming in so quickly.
+Dialogue: 0,0:13:23.54,0:13:24.71,Default,NTP,0,0,0,,我知道你们都在好奇\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I know you're all wondering.
+Dialogue: 0,0:13:27.09,0:13:27.98,Default,NTP,0,0,0,,是这样的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}So here it is.
+Dialogue: 0,0:13:29.49,0:13:32.94,Default,NTP,0,0,0,,昨晚  大约当地时间凌晨一点整\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Last night, at approximately 0100 hours local time,
+Dialogue: 0,0:13:33.53,0:13:36.70,Default,NTP,0,0,0,,海豹六队在执行夜间第二项任务\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}DEVGRU Team Echo was on their second mission of the night.
+Dialogue: 0,0:13:36.70,0:13:38.13,Default,NTP,0,0,0,,是在贾拉拉巴德\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}It was a follow-on operation
+Dialogue: 0,0:13:38.55,0:13:41.16,Default,NTP,0,0,0,,客什刚巴德附近执行一次后续任务\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}in the Khush Gumbad neighborhood of Jalalabad.
+Dialogue: 0,0:13:45.03,0:13:47.02,Default,NTP,0,0,0,,目标是一处私人住宅楼\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}The target was a private residence.
+Dialogue: 0,0:13:47.88,0:13:49.14,Default,NTP,0,0,0,,他们突破了住宅楼\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}They breached the structure,
+Dialogue: 0,0:13:50.25,0:13:53.96,Default,NTP,0,0,0,,进入了楼里  几秒种后就\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}made entry. Seconds later, there was...
+Dialogue: 0,0:13:54.31,0:13:55.13,Default,NTP,0,0,0,,发生了爆炸\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}an explosion.
+Dialogue: 0,0:13:56.22,0:13:58.18,Default,NTP,0,0,0,,我们在说的是  身穿防弹背心的保镖\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}What are we talking-- bodyguards with S-vests
+Dialogue: 0,0:13:58.18,0:13:59.69,Default,NTP,0,0,0,,还是整个地方都被控制了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}or the whole place just rigged?
+Dialogue: 0,0:14:00.61,0:14:01.33,Default,NTP,0,0,0,,没错\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Yeah.
+Dialogue: 0,0:14:01.83,0:14:02.86,Default,NTP,0,0,0,,可能都是\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Probably all that.
+Dialogue: 0,0:14:03.02,0:14:03.88,Default,NTP,0,0,0,,有人生还吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Survivors?
+Dialogue: 0,0:14:05.57,0:14:06.52,Default,NTP,0,0,0,,据我们所知没有\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}None that we know of.
+Dialogue: 0,0:14:07.58,0:14:08.93,Default,NTP,0,0,0,,所以你是在说全部的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}So you're telling me that all...
+Dialogue: 0,0:14:10.17,0:14:11.30,Default,NTP,0,0,0,,六个人都死了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}six guys are dead.
+Dialogue: 0,0:14:12.82,0:14:15.17,Default,NTP,0,0,0,,伤亡通知小队已经出发了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}The casualty notification teams are en route.
+Dialogue: 0,0:14:16.09,0:14:16.88,Default,NTP,0,0,0,,该死的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Damn it.
+Dialogue: 0,0:14:20.94,0:14:22.38,Default,NTP,0,0,0,,E队来找我们交接\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Echo Team was handing off to us.
+Dialogue: 0,0:14:22.38,0:14:24.72,Default,NTP,0,0,0,,我昨天还跟史蒂夫·波特说过话\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I just talked to Steve Porter yesterday.
+Dialogue: 0,0:14:25.18,0:14:25.91,Default,NTP,0,0,0,,是的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Right.
+Dialogue: 0,0:14:30.34,0:14:32.37,Default,NTP,0,0,0,,中队现在\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Uh... the squadron
+Dialogue: 0,0:14:32.37,0:14:34.68,Default,NTP,0,0,0,,失去了一整支小队\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}is now down a full team.
+Dialogue: 0,0:14:35.25,0:14:36.24,Default,NTP,0,0,0,,因此  就如你们所知\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Which, as you know,
+Dialogue: 0,0:14:36.79,0:14:38.57,Default,NTP,0,0,0,,情况难以为继\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}is an untenable situation.
+Dialogue: 0,0:14:38.82,0:14:39.72,Default,NTP,0,0,0,,为了补救\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}To remedy it,
+Dialogue: 0,0:14:40.70,0:14:43.72,Default,NTP,0,0,0,,司令部要求你们的驻派时间提前\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Command has asked that your date of deployment be moved up.
+Dialogue: 0,0:14:44.33,0:14:45.07,Default,NTP,0,0,0,,什么时候\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}To when?
+Dialogue: 0,0:14:46.68,0:14:48.30,Default,NTP,0,0,0,,你们18小时内出发\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You leave in 18 hours.
+Dialogue: 0,0:14:48.36,0:14:50.80,Default,NTP,0,0,0,,个人有什么要收拾干净的事\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Any tidying up you need do on the personal front,
+Dialogue: 0,0:14:51.20,0:14:52.30,Default,NTP,0,0,0,,可以现在去做\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}now's the time to do it.
+Dialogue: 0,0:14:54.34,0:14:55.31,Default,NTP,0,0,0,,还有问题吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Any questions?
+Dialogue: 0,0:15:26.79,0:15:27.57,Default,NTP,0,0,0,,辛迪还好吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}How's Cindy?
+Dialogue: 0,0:15:27.99,0:15:29.03,Default,NTP,0,0,0,,你能想象得到\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You can imagine.
+Dialogue: 0,0:15:29.55,0:15:31.47,Default,NTP,0,0,0,,他们有没有什么发现  还是你不能说\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}They find out anything, or you can't say?
+Dialogue: 0,0:15:31.47,0:15:33.51,Default,NTP,0,0,0,,没多少发现  是一次后续任务\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Not much. It was a follow-on.
+Dialogue: 0,0:15:33.56,0:15:36.68,Default,NTP,0,0,0,,某个人领着队伍从一个地方到另一个地方\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}One guy leads one team from one one location to another and...
+Dialogue: 0,0:15:36.72,0:15:38.21,Default,NTP,0,0,0,,然后房子砸到了他们身上\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}house just dropped on 'em.
+Dialogue: 0,0:15:38.72,0:15:39.78,Default,NTP,0,0,0,,自杀式炸弹吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Suicide bomber?
+Dialogue: 0,0:15:40.71,0:15:41.73,Default,NTP,0,0,0,,听起来是的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}That's what it sounds like.
+Dialogue: 0,0:15:42.09,0:15:42.86,Default,NTP,0,0,0,,杰森\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Jason...
+Dialogue: 0,0:15:55.21,0:15:57.76,Default,NTP,0,0,0,,我们本来打算去科罗拉多的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}We were supposed to go to Coronado, you know?
+Dialogue: 0,0:15:58.21,0:15:59.88,Default,NTP,0,0,0,,孩子们从没去过那里  而且\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Kids have never been, and...
+Dialogue: 0,0:16:00.65,0:16:02.52,Default,NTP,0,0,0,,他是在那做的水下爆破训练\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}it's where he did BUD/S, so...
+Dialogue: 0,0:16:02.91,0:16:04.39,Default,NTP,0,0,0,,他总是希望孩子们能去看看\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}...he'd always wanted them to see it.
+Dialogue: 0,0:16:08.02,0:16:10.42,Default,NTP,0,0,0,,他说  "要不是差点在太平洋里淹死\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}He said, "You don't know what a real ocean feels like
+Dialogue: 0,0:16:10.42,0:16:12.58,Default,NTP,0,0,0,,你都不知道真正的海洋是什么感觉"\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}until you've nearly drowned in the Pacific""
+Dialogue: 0,0:16:13.71,0:16:14.85,Default,NTP,0,0,0,,他是个厉害的家伙\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}He was a tough bastard.
+Dialogue: 0,0:16:14.90,0:16:15.61,Default,NTP,0,0,0,,是啊\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Yeah.
+Dialogue: 0,0:16:18.14,0:16:19.59,Default,NTP,0,0,0,,但还不够厉害\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Not tough enough.
+Dialogue: 0,0:16:24.55,0:16:25.51,Default,NTP,0,0,0,,我们都不够\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}None of us are.
+Dialogue: 0,0:16:26.79,0:16:28.53,Default,NTP,0,0,0,,我真是俗套\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I am such a cliché.
+Dialogue: 0,0:16:29.49,0:16:31.28,Default,NTP,0,0,0,,但是天呐  谁知道\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}But, God, you don't know,
+Dialogue: 0,0:16:32.55,0:16:33.37,Default,NTP,0,0,0,,不是吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}do you...
+Dialogue: 0,0:16:34.23,0:16:35.87,Default,NTP,0,0,0,,直到发生在你身上\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}until it happens to you?
+Dialogue: 0,0:16:38.70,0:16:41.20,Default,NTP,0,0,0,,我和奈玛本来打算带凯西和罗伯特\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Naima and I were gonna take Cathy and Robert
+Dialogue: 0,0:16:41.20,0:16:42.79,Default,NTP,0,0,0,,去大西洋城的冰雪皇后\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}to the Dairy Queen on Atlantic.
+Dialogue: 0,0:16:43.52,0:16:45.27,Default,NTP,0,0,0,,之后可能去去水族馆吧\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Maybe go to the aquarium after?
+Dialogue: 0,0:16:45.27,0:16:47.40,Default,NTP,0,0,0,,那很好\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Yeah. That's good.
+Dialogue: 0,0:16:48.55,0:16:49.90,Default,NTP,0,0,0,,待在这里\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Being here is just...
+Dialogue: 0,0:16:50.50,0:16:51.92,Default,NTP,0,0,0,,太难过了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}it's too sad.
+Dialogue: 0,0:16:53.86,0:16:54.44,Default,NTP,0,0,0,,没事\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}It's okay.
+Dialogue: 0,0:16:55.60,0:16:57.26,Default,NTP,0,0,0,,我们会让他们吃奥利奥暴风雪吃个爽\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}We'll get 'em stoned on Oreo Blizzards
+Dialogue: 0,0:16:57.26,0:16:59.24,Default,NTP,0,0,0,,然后去看水獭\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}and pop by to see the otters.
+Dialogue: 0,0:17:00.65,0:17:01.43,Default,NTP,0,0,0,,谢谢你\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Thank you.
+Dialogue: 0,0:17:01.66,0:17:03.44,Default,NTP,0,0,0,,-水獭不错  -嗯\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- Otters are good. - Yeah.
+Dialogue: 0,0:17:03.61,0:17:04.38,Default,NTP,0,0,0,,谢谢你\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Thank you.
+Dialogue: 0,0:17:07.36,0:17:09.71,Default,NTP,0,0,0,,我很想他\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I miss him so much.
+Dialogue: 0,0:17:11.06,0:17:13.20,Default,NTP,0,0,0,,我们是一家人  我们会撑过去的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}We're family. We're gonna get through this.
+Dialogue: 0,0:17:14.29,0:17:15.04,Default,NTP,0,0,0,,好吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}All right?
+Dialogue: 0,0:17:17.00,0:17:18.48,Default,NTP,0,0,0,,没事了  没事了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}It's okay, it's okay.
+Dialogue: 0,0:17:24.22,0:17:26.07,Default,NTP,0,0,0,,小鬼怎么样\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Hey, how's little man doing?
+Dialogue: 0,0:17:26.28,0:17:28.01,Default,NTP,0,0,0,,和桑尼在看《探险时光》\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Watching Adventure Time with Sonny.
+Dialogue: 0,0:17:28.58,0:17:31.02,Default,NTP,0,0,0,,桑尼真的很了解《探险时光》\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Sonny really knows a lot about Adventure Time.
+Dialogue: 0,0:17:31.65,0:17:32.38,Default,NTP,0,0,0,,嗯\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Yeah.
+Dialogue: 0,0:17:34.18,0:17:35.33,Default,NTP,0,0,0,,我们找个时间聊聊吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}We gonna talk sometime?
+Dialogue: 0,0:17:36.30,0:17:38.93,Default,NTP,0,0,0,,看来现在也没意义了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I mean, I guess it's moot now.
+Dialogue: 0,0:17:39.69,0:17:40.74,Default,NTP,0,0,0,,什么  驻派的事吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}What, about deployment?
+Dialogue: 0,0:17:42.21,0:17:43.44,Default,NTP,0,0,0,,我该怎么做  奈玛\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}What am I supposed to do, Naima?
+Dialogue: 0,0:17:44.61,0:17:46.51,Default,NTP,0,0,0,,什么也不用做  我知道你要去\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Nothing. You're going. I know.
+Dialogue: 0,0:17:47.34,0:17:49.31,Default,NTP,0,0,0,,我妈要来了  我会回去上班\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}My mom's gonna be here, and I'm gonna go back to work,
+Dialogue: 0,0:17:49.31,0:17:53.16,Default,NTP,0,0,0,,一切都会好起来的  直到不会为止\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}and everything's gonna be fine. Till it's not.
+Dialogue: 0,0:17:53.54,0:17:55.54,Default,NTP,0,0,0,,别这样\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Hey, stop that.
+Dialogue: 0,0:17:55.74,0:17:56.93,Default,NTP,0,0,0,,雷  我只是\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Ray, I'm just...
+Dialogue: 0,0:17:57.05,0:17:58.09,Default,NTP,0,0,0,,很担心\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I'm worried.
+Dialogue: 0,0:17:58.27,0:17:59.86,Default,NTP,0,0,0,,宝贝  我不会有事的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Babe, I'm gonna be fine.
+Dialogue: 0,0:18:00.87,0:18:01.72,Default,NTP,0,0,0,,相信我\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Believe me.
+Dialogue: 0,0:18:02.59,0:18:04.05,Default,NTP,0,0,0,,但是我得搞定这件事\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}But I got to take care of this stuff.
+Dialogue: 0,0:18:04.57,0:18:05.35,Default,NTP,0,0,0,,那些人\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Those men?
+Dialogue: 0,0:18:06.02,0:18:07.07,Default,NTP,0,0,0,,他们都是我的兄弟\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}They were my brothers.
+Dialogue: 0,0:18:07.49,0:18:10.51,Default,NTP,0,0,0,,答应我  如果你的肩膀有反应\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Just promise me if your shoulder acts up,
+Dialogue: 0,0:18:10.99,0:18:12.86,Default,NTP,0,0,0,,-你就要退出  -我和你说了  亲爱的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- you'll take yourself out. - I told you, honey,
+Dialogue: 0,0:18:12.86,0:18:14.20,Default,NTP,0,0,0,,我会去检查的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I will get it checked out.
+Dialogue: 0,0:18:14.20,0:18:17.04,Default,NTP,0,0,0,,不  雷  你要退出行动\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}No, Ray, you'll take yourself out.
+Dialogue: 0,0:18:17.82,0:18:19.85,Default,NTP,0,0,0,,这些孩子已经没有父亲了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}These kids-- they don't have a father anymore.
+Dialogue: 0,0:18:19.85,0:18:20.82,Default,NTP,0,0,0,,你明白吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You understand?
+Dialogue: 0,0:18:21.39,0:18:23.33,Default,NTP,0,0,0,,辛迪没有丈夫了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Cindy doesn't have a husband.
+Dialogue: 0,0:18:24.13,0:18:25.12,Default,NTP,0,0,0,,向我保证\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Promise me.
+Dialogue: 0,0:18:26.56,0:18:27.33,Default,NTP,0,0,0,,好\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Okay.
+Dialogue: 0,0:18:28.17,0:18:29.10,Default,NTP,0,0,0,,我保证\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I promise.
+Dialogue: 0,0:18:30.06,0:18:30.92,Default,NTP,0,0,0,,我保证\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I promise.
+Dialogue: 0,0:18:32.18,0:18:33.00,Default,NTP,0,0,0,,骗子\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Liar.
+Dialogue: 0,0:18:34.04,0:18:36.88,Default,NTP,0,0,0,,来  别哭  别哭  别哭\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Oh, come on. Stop that. Stop, stop, stop.
+Dialogue: 0,0:18:42.16,0:18:43.02,Default,NTP,0,0,0,,我去开门\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I'll get this one.
+Dialogue: 0,0:18:44.15,0:18:45.28,Default,NTP,0,0,0,,我去换桑尼休息一下\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I'll go relieve Sonny.
+Dialogue: 0,0:18:53.95,0:18:55.57,Default,NTP,0,0,0,,-丹尼  -雷\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- Danny. ‭- Ray.
+Dialogue: 0,0:18:56.02,0:18:57.49,Default,NTP,0,0,0,,我还以为你们俩忙疯了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Thought you had your hands full with load in.
+Dialogue: 0,0:18:57.49,0:18:59.26,Default,NTP,0,0,0,,或者你们是应该忙疯了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Or you should have your hands full. What...
+Dialogue: 0,0:19:00.32,0:19:01.58,Default,NTP,0,0,0,,飞机6小时后起飞\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}wheels up in six hours.
+Dialogue: 0,0:19:01.58,0:19:03.55,Default,NTP,0,0,0,,6小时27分钟  我们来得及\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}And 27 minutes. We're gonna be fine.
+Dialogue: 0,0:19:04.10,0:19:04.91,Default,NTP,0,0,0,,辛迪怎么样了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}How's Cindy?
+Dialogue: 0,0:19:06.39,0:19:07.21,Default,NTP,0,0,0,,她没事的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}She's okay.
+Dialogue: 0,0:19:07.77,0:19:08.77,Default,NTP,0,0,0,,给你们倒杯咖啡吧\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Let's get you some coffee.
+Dialogue: 0,0:19:08.85,0:19:09.95,Default,NTP,0,0,0,,知道吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Oh, you know what?
+Dialogue: 0,0:19:10.63,0:19:12.04,Default,NTP,0,0,0,,你们来得真是时候  咖啡喝光了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You came up just in time. We ran out.
+Dialogue: 0,0:19:12.44,0:19:13.46,Default,NTP,0,0,0,,饶了我吧  佩里\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Give me a break, Perry.
+Dialogue: 0,0:19:13.96,0:19:16.11,Default,NTP,0,0,0,,我去煮点咖啡  厨房在哪\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I'll make some coffee. Where's the kitchen?
+Dialogue: 0,0:19:21.72,0:19:23.42,Default,NTP,0,0,0,,-我喜欢他  -我也喜欢\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- I like him. - ‭Me too.
+Dialogue: 0,0:19:27.58,0:19:28.81,Default,NTP,0,0,0,,这感觉真糟  雷\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}This sucks, Ray.
+Dialogue: 0,0:19:29.86,0:19:31.87,Default,NTP,0,0,0,,我知道\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Yeah. I know.
+Dialogue: 0,0:19:38.51,0:19:39.56,Default,NTP,0,0,0,,这本该是我的工作\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Supposed to be my job.
+Dialogue: 0,0:19:40.62,0:19:42.59,Default,NTP,0,0,0,,除了喝酒\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Oh. Well, there's really
+Dialogue: 0,0:19:42.59,0:19:45.30,Default,NTP,0,0,0,,这里真的没什么事可做\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}not much left to do here but just drink it.
+Dialogue: 0,0:19:45.91,0:19:47.55,Default,NTP,0,0,0,,说到喝酒  我自己带酒来了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Oh, well, for that, I brought my own.
+Dialogue: 0,0:19:48.14,0:19:48.88,Default,NTP,0,0,0,,好极了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Nice.
+Dialogue: 0,0:19:49.98,0:19:51.68,Default,NTP,0,0,0,,-我叫丹尼  -抱歉  我叫斯特拉\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- Danny, by the way. - Sorry. Um, Stella.
+Dialogue: 0,0:19:52.30,0:19:54.47,Default,NTP,0,0,0,,很高兴认识你  你是\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Nice to meet you. Are you, um...
+Dialogue: 0,0:19:55.00,0:19:58.90,Default,NTP,0,0,0,,你是B队或C队  还是D队的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}are you Bravo Team or Charlie, Delta, whatever?
+Dialogue: 0,0:19:58.90,0:19:59.97,Default,NTP,0,0,0,,抱歉  我不...\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I'm sorry, I don't...
+Dialogue: 0,0:20:00.16,0:20:02.16,Default,NTP,0,0,0,,不不  我不是那些队的  但曾经是\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}No, no, not one of those teams, but yeah.
+Dialogue: 0,0:20:03.15,0:20:03.99,Default,NTP,0,0,0,,在不久之前\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}A while ago.
+Dialogue: 0,0:20:07.57,0:20:09.30,Default,NTP,0,0,0,,不用了  谢谢  谢谢\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Oh. No, thank you. Thank you.
+Dialogue: 0,0:20:11.83,0:20:13.68,Default,NTP,0,0,0,,真的很难面对\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}It's really hard.
+Dialogue: 0,0:20:15.78,0:20:17.88,Default,NTP,0,0,0,,算是战争中最难的一部分吧\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Yeah, hardest part of war, pretty much.
+Dialogue: 0,0:20:19.49,0:20:20.27,Default,NTP,0,0,0,,什么意思\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}How do you mean?
+Dialogue: 0,0:20:22.75,0:20:23.67,Default,NTP,0,0,0,,战争带来的后果\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}What comes after.
+Dialogue: 0,0:20:26.52,0:20:27.31,Default,NTP,0,0,0,,你在这呢\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}There you are.
+Dialogue: 0,0:20:27.73,0:20:29.66,Default,NTP,0,0,0,,-你好  很高兴见到你  -你好吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- Cool, man. Good to see you. - How you doing?
+Dialogue: 0,0:20:31.16,0:20:31.74,Default,NTP,0,0,0,,你好吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}How you doing?
+Dialogue: 0,0:20:31.74,0:20:32.83,Default,NTP,0,0,0,,-你没事吧  -没事\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- You all right? - ‭Yeah.
+Dialogue: 0,0:20:35.53,0:20:36.39,Default,NTP,0,0,0,,我把咖啡拿过去\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I'm gonna go bring the coffee.
+Dialogue: 0,0:20:36.39,0:20:38.48,Default,NTP,0,0,0,,谢谢  谢谢\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Oh, thank you, thank you.
+Dialogue: 0,0:20:38.48,0:20:39.83,Default,NTP,0,0,0,,-很高兴认识你  -很高兴认识你\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- Nice to meet you. - Nice to meet you.
+Dialogue: 0,0:20:40.93,0:20:42.41,Default,NTP,0,0,0,,真是个有意思的人\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Really interesting guy.
+Dialogue: 0,0:20:43.53,0:20:44.76,Default,NTP,0,0,0,,我把杯子放进...\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Just gonna put this in the...
+Dialogue: 0,0:20:46.00,0:20:48.34,Default,NTP,0,0,0,,我应该向你道歉\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Uh, so, I-I owe you an apology.
+Dialogue: 0,0:20:50.27,0:20:51.00,Default,NTP,0,0,0,,是吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You do?
+Dialogue: 0,0:20:51.35,0:20:51.88,Default,NTP,0,0,0,,是的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Yeah.
+Dialogue: 0,0:20:52.16,0:20:52.90,Default,NTP,0,0,0,,好\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Okay.
+Dialogue: 0,0:20:53.91,0:20:55.33,Default,NTP,0,0,0,,那晚在医院\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Look, the other night in the hospital,
+Dialogue: 0,0:20:55.71,0:20:57.16,Default,NTP,0,0,0,,我问你的事  我\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}what I asked you-- I...
+Dialogue: 0,0:20:57.91,0:20:59.70,Default,NTP,0,0,0,,我不该让你处在那种两难的状况之下\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I shouldn't have put you in that position.
+Dialogue: 0,0:21:00.57,0:21:03.68,Default,NTP,0,0,0,,你有你的理由  你当时注射了很多吗啡\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Well, in your defense, you were on a lot of morphine.
+Dialogue: 0,0:21:03.78,0:21:06.22,Default,NTP,0,0,0,,我是说认真的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I'm serious. All right, look,
+Dialogue: 0,0:21:06.22,0:21:08.06,Default,NTP,0,0,0,,我知道我们没准备好结婚\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I-I know that we're not ready to get married, okay?
+Dialogue: 0,0:21:08.06,0:21:09.59,Default,NTP,0,0,0,,我也没打算让你答应\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I'm not gonna make you say it.
+Dialogue: 0,0:21:11.11,0:21:12.35,Default,NTP,0,0,0,,好\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Okay.
+Dialogue: 0,0:21:14.50,0:21:15.89,Default,NTP,0,0,0,,其实谢谢你\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Thank you, actually.
+Dialogue: 0,0:21:17.31,0:21:18.84,Default,NTP,0,0,0,,真的  我只是\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Really, I-I... I just...
+Dialogue: 0,0:21:18.84,0:21:21.89,Default,NTP,0,0,0,,我自己也不知道该怎么说\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I wasn't sure how to say it myself.
+Dialogue: 0,0:21:22.90,0:21:23.81,Default,NTP,0,0,0,,-好  -嗯\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- Okay. ‭- Yeah.
+Dialogue: 0,0:21:23.81,0:21:26.09,Default,NTP,0,0,0,,那我们能不能回到那晚\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}So we can just... we can go back to how we were
+Dialogue: 0,0:21:26.09,0:21:27.50,Default,NTP,0,0,0,,在医院发生那件事之前\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}before the hospital the other night?
+Dialogue: 0,0:21:27.50,0:21:29.75,Default,NTP,0,0,0,,热衷于慢慢了解对方\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Yes, just having fun getting to know each other.
+Dialogue: 0,0:21:30.42,0:21:31.32,Default,NTP,0,0,0,,-好  -好\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- All right. - ‭All right.
+Dialogue: 0,0:21:31.33,0:21:33.07,Default,NTP,0,0,0,,但是我们不要再挑选婴儿房的颜色了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}But we're not picking out baby room colors.
+Dialogue: 0,0:21:33.07,0:21:34.49,Default,NTP,0,0,0,,天啊  没有\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}N... Heavens, no.
+Dialogue: 0,0:21:36.27,0:21:37.46,Default,NTP,0,0,0,,听着\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Listen, um...
+Dialogue: 0,0:21:37.68,0:21:40.30,Default,NTP,0,0,0,,其实我  我想我该走了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I'm actually gonna... I think I should leave,
+Dialogue: 0,0:21:40.30,0:21:42.95,Default,NTP,0,0,0,,我不是家属  待在这里怪怪的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}'cause I feel a little weird being here when I'm not family.
+Dialogue: 0,0:21:42.95,0:21:45.44,Default,NTP,0,0,0,,-好吧  我开车送你  -不用  你待着\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- All right, well, let me drive you. - No, no, no. You stay.
+Dialogue: 0,0:21:45.44,0:21:46.71,Default,NTP,0,0,0,,-待着  -不  我想送你\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- Stay. - ‭No, I want to.
+Dialogue: 0,0:21:47.59,0:21:48.84,Default,NTP,0,0,0,,-好吧  -好\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- Okay. - ‭All right.
+Dialogue: 0,0:21:48.84,0:21:50.05,Default,NTP,0,0,0,,我要和几个人告一下别\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I just got to say good-bye to some people.
+Dialogue: 0,0:21:50.05,0:21:51.32,Default,NTP,0,0,0,,好的  我在这等\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Oh, all right. I'll be right there.
+Dialogue: 0,0:21:51.33,0:21:52.67,Default,NTP,0,0,0,,很快打个电话  好吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I just have to make a quick call, okay?
+Dialogue: 0,0:21:52.67,0:21:53.74,Default,NTP,0,0,0,,好\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Okay.
+Dialogue: 0,0:22:02.84,0:22:04.01,Default,NTP,0,0,0,,怎么了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}What's going on?
+Dialogue: 0,0:22:04.26,0:22:07.24,Default,NTP,0,0,0,,事情不断  不过是好事\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}This is going on forever... but it's good.
+Dialogue: 0,0:22:07.32,0:22:10.66,Default,NTP,0,0,0,,水族馆一点半会有水獭特别表演\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Aquarium's got some special otter thing at 1:30.
+Dialogue: 0,0:22:10.66,0:22:12.71,Default,NTP,0,0,0,,辛迪说孩子们等不及要去看了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Cindy said the kids have been dying to see it.
+Dialogue: 0,0:22:13.68,0:22:16.54,Default,NTP,0,0,0,,得预定靠前的位置什么的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You have to reserve seats or aprons or something.
+Dialogue: 0,0:22:17.19,0:22:18.40,Default,NTP,0,0,0,,很棒\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}That's great.
+Dialogue: 0,0:22:18.68,0:22:20.10,Default,NTP,0,0,0,,我们一小时后出发好吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}We'll leave in an hour?
+Dialogue: 0,0:22:20.64,0:22:21.81,Default,NTP,0,0,0,,虽然是周日  但海滩很堵\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Sunday, though. Beach traffic.
+Dialogue: 0,0:22:21.81,0:22:23.47,Default,NTP,0,0,0,,也许再早一点\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Maybe sooner?
+Dialogue: 0,0:22:23.47,0:22:26.81,Default,NTP,0,0,0,,五点半出发  所以\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Wheels up at 1730, so...
+Dialogue: 0,0:22:26.91,0:22:28.99,Default,NTP,0,0,0,,还有时间和孩子们告别\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Still time to say good-bye to the kids.
+Dialogue: 0,0:22:32.78,0:22:34.15,Default,NTP,0,0,0,,我估计\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You know, I guess, um,
+Dialogue: 0,0:22:34.62,0:22:36.49,Default,NTP,0,0,0,,水上乐园去不了了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Splash Country is out.
+Dialogue: 0,0:22:41.80,0:22:43.46,Default,NTP,0,0,0,,你准备怎么告诉孩子们\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}So, what do you want to tell the kids?
+Dialogue: 0,0:22:43.90,0:22:45.44,Default,NTP,0,0,0,,关于我们的事吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You mean about us?
+Dialogue: 0,0:22:45.97,0:22:47.44,Default,NTP,0,0,0,,你想怎么告诉他们\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}What do you want to tell 'em?
+Dialogue: 0,0:22:48.65,0:22:50.84,Default,NTP,0,0,0,,我们没做出什么决定  对吧\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}We never really decided on anything, did we?
+Dialogue: 0,0:22:50.84,0:22:52.12,Default,NTP,0,0,0,,现在还不是时候\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Well, now's not really the time.
+Dialogue: 0,0:22:52.12,0:22:53.98,Default,NTP,0,0,0,,永远都不是时候\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}No, it's never really the time.
+Dialogue: 0,0:22:54.70,0:22:56.41,Default,NTP,0,0,0,,你现在真想讨论这事吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You want to get into this now?
+Dialogue: 0,0:23:00.07,0:23:01.28,Default,NTP,0,0,0,,对不起\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I'm sorry.
+Dialogue: 0,0:23:01.83,0:23:04.63,Default,NTP,0,0,0,,没关系  工作需要你\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}It's okay. You got work to do.
+Dialogue: 0,0:23:07.29,0:23:09.51,Default,NTP,0,0,0,,我以为我们会有几天\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I thought we'd have a few days,
+Dialogue: 0,0:23:09.59,0:23:12.11,Default,NTP,0,0,0,,一周远离工作  只有...\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}a week away from work when it could be...
+Dialogue: 0,0:23:13.87,0:23:15.87,Default,NTP,0,0,0,,只有我们一家人\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}when it could be just us, the family,
+Dialogue: 0,0:23:15.87,0:23:19.27,Default,NTP,0,0,0,,可是  也许永远都不会再有机会了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}but... I don't think it's ever gonna be that again.
+Dialogue: 0,0:23:19.27,0:23:21.57,Default,NTP,0,0,0,,我没料到我们会遭此重创  阿兰娜\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I didn't think that we'd get hit like this, Alana.
+Dialogue: 0,0:23:21.91,0:23:24.44,Default,NTP,0,0,0,,是啊  但如果没发生这件可怕的事\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Yeah, but if it wasn't this, this horror,
+Dialogue: 0,0:23:24.44,0:23:26.17,Default,NTP,0,0,0,,也会有别的事\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}it would be something else.
+Dialogue: 0,0:23:28.46,0:23:30.50,Default,NTP,0,0,0,,永远都不会让你清静的  老杰\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}It doesn't want to let you alone, Jace.
+Dialogue: 0,0:23:31.49,0:23:33.47,Default,NTP,0,0,0,,永远不会让你清静\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}It never lets you alone.
+Dialogue: 0,0:23:35.32,0:23:36.54,Default,NTP,0,0,0,,永远不会\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Never does.
+Dialogue: 0,0:23:36.92,0:23:38.10,Default,NTP,0,0,0,,对\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Yeah.
+Dialogue: 0,0:23:39.66,0:23:41.00,Default,NTP,0,0,0,,我已经看透了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I see that.
+Dialogue: 0,0:23:44.05,0:23:45.62,Default,NTP,0,0,0,,拜托  我了解你\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Come on, I know you.
+Dialogue: 0,0:23:47.38,0:23:48.87,Default,NTP,0,0,0,,我是你此生所爱\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I'm the love of your life.
+Dialogue: 0,0:23:55.40,0:23:57.65,Default,NTP,0,0,0,,但也许不该继续做你妻子了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}But I don't think I should be your wife anymore.
+Dialogue: 0,0:23:58.87,0:24:00.41,Default,NTP,0,0,0,,我知道你一直在努力\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I know you've been trying,
+Dialogue: 0,0:24:00.41,0:24:02.08,Default,NTP,0,0,0,,努力地和我多聊天\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}really trying to talk with me more
+Dialogue: 0,0:24:02.08,0:24:03.60,Default,NTP,0,0,0,,尽可能同我分享你的事\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}and share with me what you can.
+Dialogue: 0,0:24:03.60,0:24:05.43,Default,NTP,0,0,0,,我知道对你来说这有多难\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I know how hard it is for you,
+Dialogue: 0,0:24:05.44,0:24:08.18,Default,NTP,0,0,0,,你越是努力重新回归家庭\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}how the closer you get to rejoining this family,
+Dialogue: 0,0:24:09.18,0:24:10.10,Default,NTP,0,0,0,,你就越是感到\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}the more you feel like
+Dialogue: 0,0:24:10.10,0:24:12.54,Default,NTP,0,0,0,,脖子上的绞索紧紧地收住了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}there's a noose tightening around your neck.
+Dialogue: 0,0:24:13.66,0:24:15.81,Default,NTP,0,0,0,,并不是因为你不想成为这个家的一份子\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Not 'cause you don't want to be part of the family.
+Dialogue: 0,0:24:17.23,0:24:20.17,Default,NTP,0,0,0,,而是因为你的另一个家紧紧地抓住了你\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}It's just 'cause your other family's got too tight a hold.
+Dialogue: 0,0:24:23.33,0:24:24.70,Default,NTP,0,0,0,,对不起\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I'm sorry.
+Dialogue: 0,0:24:27.55,0:24:30.02,Default,NTP,0,0,0,,我不能再与别人分享你了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I can't. I can't share you anymore.
+Dialogue: 0,0:24:36.15,0:24:37.41,Default,NTP,0,0,0,,我明白\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Yeah.
+Dialogue: 0,0:24:37.69,0:24:38.90,Default,NTP,0,0,0,,你好  夫人\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Hello, ma'am.
+Dialogue: 0,0:24:38.90,0:24:39.78,Default,NTP,0,0,0,,你在吗  你好\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Are you there? Hello?
+Dialogue: 0,0:24:39.78,0:24:41.35,Default,NTP,0,0,0,,-接吧  接电话  -杰森\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- Take it. Take it. - ‭Jason...
+Dialogue: 0,0:24:42.56,0:24:45.48,Default,NTP,0,0,0,,是的  我想预定四张\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Uh, yes, I'd like to reserve four tickets
+Dialogue: 0,0:24:45.48,0:24:47.66,Default,NTP,0,0,0,,参加水獭体验的票\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}for the Otter Experience.
+Dialogue: 0,0:24:49.36,0:24:51.17,Default,NTP,0,0,0,,两个大人和两个小孩\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Two adult and two children.
+Dialogue: 0,0:24:53.37,0:24:55.39,Default,NTP,0,0,0,,名字是阿兰娜·海斯\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}The name is Alana Hayes.
+Dialogue: 0,0:25:04.12,0:25:05.57,Default,NTP,0,0,0,,在干什么  强击者\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}What's going on, slugger?
+Dialogue: 0,0:25:06.01,0:25:07.64,Default,NTP,0,0,0,,整理一下思路\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Just getting my head right.
+Dialogue: 0,0:25:10.46,0:25:12.05,Default,NTP,0,0,0,,整理思路啊\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Getting your head right, yeah.
+Dialogue: 0,0:25:13.76,0:25:15.00,Default,NTP,0,0,0,,怎么\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}What?
+Dialogue: 0,0:25:16.48,0:25:17.91,Default,NTP,0,0,0,,在看无聊的电视\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Watching this crap?
+Dialogue: 0,0:25:19.27,0:25:20.54,Default,NTP,0,0,0,,是啊\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Yeah.
+Dialogue: 0,0:25:21.83,0:25:23.39,Default,NTP,0,0,0,,清空我的脑子\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Keep my mind empty,
+Dialogue: 0,0:25:24.27,0:25:27.04,Default,NTP,0,0,0,,然后我就可以让自己充满恨意\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}so I can fill it with all the hate I can muster up...
+Dialogue: 0,0:25:27.69,0:25:30.24,Default,NTP,0,0,0,,去教训那些杀死我们兄弟的混蛋\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}get 'em sons of bitches that killed our brothers.
+Dialogue: 0,0:25:38.19,0:25:39.86,Default,NTP,0,0,0,,这时候你是不是该\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}This the part where you, uh,
+Dialogue: 0,0:25:40.83,0:25:43.55,Default,NTP,0,0,0,,告诉我保持冷静\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}supposed to tell me to keep my head on straight,
+Dialogue: 0,0:25:43.98,0:25:47.00,Default,NTP,0,0,0,,整顿自己  或者用你这段时间的杰森大道理\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}keep my ass in line, or one of the many Jason pearls of wisdoms
+Dialogue: 0,0:25:47.00,0:25:48.81,Default,NTP,0,0,0,,好好教育我一顿\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}that you drop at these times?
+Dialogue: 0,0:25:50.40,0:25:51.95,Default,NTP,0,0,0,,不准备说什么\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Not gonna say a word.
+Dialogue: 0,0:25:52.90,0:25:54.90,Default,NTP,0,0,0,,感谢上帝\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}And thank God there aren't, uh,
+Dialogue: 0,0:25:56.06,0:25:58.87,Default,NTP,0,0,0,,近期不会有很多这样的时刻\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}many times like these in the near future.
+Dialogue: 0,0:26:01.68,0:26:02.81,Default,NTP,0,0,0,,阿门\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Amen.
+Dialogue: 0,0:26:06.13,0:26:07.91,Default,NTP,0,0,0,,我一定要收拾他们  老杰\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I need to get after 'em, Jace.
+Dialogue: 0,0:26:08.83,0:26:10.07,Default,NTP,0,0,0,,我们会的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}We will.
+Dialogue: 0,0:26:13.56,0:26:14.75,Default,NTP,0,0,0,,我们会教训他们\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}We'll get 'em.
+Dialogue: 0,0:26:26.25,0:26:27.21,Default,NTP,0,0,0,,谢谢你  理查德\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Thank you, Richard.
+Dialogue: 0,0:26:27.21,0:26:28.78,Default,NTP,0,0,0,,目前为止  我们只得到这些信息\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Right now, this is all we know.
+Dialogue: 0,0:26:28.78,0:26:30.50,Default,NTP,0,0,0,,国防部确认\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}The Defense Department is confirming
+Dialogue: 0,0:26:30.50,0:26:32.50,Default,NTP,0,0,0,,海军精英特种作战发展部队\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}that several members of the Navy's elite
+Dialogue: 0,0:26:32.51,0:26:34.28,Default,NTP,0,0,0,,也就是大家所知的海豹突击六队\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Special Warfare Development Group,
+Dialogue: 0,0:26:34.28,0:26:36.49,Default,NTP,0,0,0,,有数名成员\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}commonly knows as SEAL Team 6,
+Dialogue: 0,0:26:36.50,0:26:38.15,Default,NTP,0,0,0,,在阿富汗的贾拉拉巴德\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}have been killed in an encounter
+Dialogue: 0,0:26:38.15,0:26:41.75,Default,NTP,0,0,0,,与塔利班武装分子交战时遇难\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}with the Taliban forces in Jalalabad, Afghanistan.
+Dialogue: 0,0:26:41.75,0:26:43.82,Default,NTP,0,0,0,,国防部确认死者名单如下\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}DOD is confirming the names of the dead
+Dialogue: 0,0:26:43.82,0:26:46.23,Default,NTP,0,0,0,,军士长罗伯特·约翰逊\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}as Chief Petty Officer Robert Johnson,
+Dialogue: 0,0:26:46.23,0:26:49.07,Default,NTP,0,0,0,,二级军士长史蒂文·波特\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Senior Chief Petty Officer Steven Porter,
+Dialogue: 0,0:26:49.07,0:26:51.21,Default,NTP,0,0,0,,-军士理查德·威廉斯  -不\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- Petty Officer Richard Williams, -  No!
+Dialogue: 0,0:26:51.21,0:26:55.08,Default,NTP,0,0,0,,军士克里斯·霍尔  军士迈克·米勒\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Petty Officer Chris Hall, Petty Officer Michael Miller,
+Dialogue: 0,0:26:55.08,0:26:57.35,Default,NTP,0,0,0,,和军士雷蒙·加西\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}and Petty Officer Ramon Garcia.
+Dialogue: 0,0:26:57.35,0:26:58.59,Default,NTP,0,0,0,,一旦有进一步消息\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}We'll have further details
+Dialogue: 0,0:26:58.59,0:27:00.52,Default,NTP,0,0,0,,我们会及时播报\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}for you as we learn them.
+Dialogue: 0,0:29:18.78,0:29:23.82,Default,NTP,0,0,0,,{\an8}{\fn方正黑体简体\fs18\b1\bord1\shad1\3c&H2F2F2F&}芬蒂前线作战基地\N贾拉拉巴德  阿富汗
+Dialogue: 0,0:29:52.88,0:29:54.52,Default,NTP,0,0,0,,-先生们  -你好  迪克\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- Gentlemen. - ‭What's up, Deke?
+Dialogue: 0,0:29:54.52,0:29:55.63,Default,NTP,0,0,0,,怎么样\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}What's going on?
+Dialogue: 0,0:29:55.63,0:29:57.03,Default,NTP,0,0,0,,见到你真好  谢谢\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Good to see you. Thank you.
+Dialogue: 0,0:29:57.03,0:29:58.09,Default,NTP,0,0,0,,迪克\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Deke.
+Dialogue: 0,0:29:58.35,0:30:01.03,Default,NTP,0,0,0,,你们在飞机上应该已经清楚了大致情况\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Assuming you guys got the broad strokes on the plane?
+Dialogue: 0,0:30:01.21,0:30:02.01,Default,NTP,0,0,0,,-是的  -是的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- Yeah. - Oh, yeah.
+Dialogue: 0,0:30:02.01,0:30:03.39,Default,NTP,0,0,0,,很不幸  此刻\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Well, unfortunately, at this point,
+Dialogue: 0,0:30:03.40,0:30:05.55,Default,NTP,0,0,0,,我们只知道这些大致情况\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}that's all we got, is the broad strokes.
+Dialogue: 0,0:30:05.55,0:30:07.56,Default,NTP,0,0,0,,简报以外还有什么可以告诉我们吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Anything you can tell us outside the brief?
+Dialogue: 0,0:30:08.39,0:30:09.13,Default,NTP,0,0,0,,有\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Yeah.
+Dialogue: 0,0:30:09.13,0:30:11.15,Default,NTP,0,0,0,,厄科出去执行常规任务了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Echo was out on a routine hit.
+Dialogue: 0,0:30:11.15,0:30:12.61,Default,NTP,0,0,0,,没有得到目标名单\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}No name on the target.
+Dialogue: 0,0:30:12.61,0:30:14.69,Default,NTP,0,0,0,,基本上  只是一个数字影像\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Basically,  just a digital silhouette.
+Dialogue: 0,0:30:14.81,0:30:16.94,Default,NTP,0,0,0,,他们用一次性手机联系\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Burner cell phone being used to call phones
+Dialogue: 0,0:30:16.94,0:30:18.96,Default,NTP,0,0,0,,我们追踪的团伙\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}that belong to the group we've been going after.
+Dialogue: 0,0:30:19.22,0:30:22.00,Default,NTP,0,0,0,,总之  几个月前我们刚到这里时\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}So, anyway, when we first got here a couple months ago,
+Dialogue: 0,0:30:22.00,0:30:25.12,Default,NTP,0,0,0,,碰到的都是信使  低级的制造炸弹的人\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}we were rolling up some couriers, low-level bomb-makers.
+Dialogue: 0,0:30:25.12,0:30:27.75,Default,NTP,0,0,0,,甚至还能让一些人反水  问题是\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Even getting a few to flip. The problem was,
+Dialogue: 0,0:30:27.75,0:30:31.70,Default,NTP,0,0,0,,上头非常谨慎  以免错误进攻\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}the brass had gotten so uptight about kicking the wrong doors.
+Dialogue: 0,0:30:31.70,0:30:34.15,Default,NTP,0,0,0,,每次我们得到后续目标的情报\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Every time we'd get a tip for a follow-on target,
+Dialogue: 0,0:30:34.15,0:30:36.03,Default,NTP,0,0,0,,却不得不坐着等\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}we'd have to sit on it and wait
+Dialogue: 0,0:30:36.03,0:30:38.03,Default,NTP,0,0,0,,直到终于让上头批准行动\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}until we could finally get somebody to green-light.
+Dialogue: 0,0:30:38.03,0:30:38.97,Default,NTP,0,0,0,,坏蛋们正好有时间\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Well, that just gives time
+Dialogue: 0,0:30:38.97,0:30:40.82,Default,NTP,0,0,0,,扭转局面\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}for the bad guys to change things up.
+Dialogue: 0,0:30:40.89,0:30:43.15,Default,NTP,0,0,0,,于是几周前\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}So, a few weeks ago,
+Dialogue: 0,0:30:43.15,0:30:45.35,Default,NTP,0,0,0,,上头决定不再约束我们\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}brass decides to take the leash off,
+Dialogue: 0,0:30:45.35,0:30:47.60,Default,NTP,0,0,0,,让我们赶在他们扭转局面之前\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}let us start hitting the follow-on targets immediately
+Dialogue: 0,0:30:47.60,0:30:49.55,Default,NTP,0,0,0,,立即袭击后续目标\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}before the bad guys could change it up.
+Dialogue: 0,0:30:49.72,0:30:51.60,Default,NTP,0,0,0,,我们就突袭他们\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}So, all of a sudden, we're doing some damage, man.
+Dialogue: 0,0:30:51.60,0:30:53.77,Default,NTP,0,0,0,,抓了些中级指挥官\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}We grabbed some mid-level commanders,
+Dialogue: 0,0:30:53.77,0:30:54.66,Default,NTP,0,0,0,,其中一个死了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}killed another one
+Dialogue: 0,0:30:54.66,0:30:57.45,Default,NTP,0,0,0,,他的保镖太早引爆炸弹背心了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}when his bodyguard clacked off his S-vest too early.
+Dialogue: 0,0:30:57.69,0:30:59.18,Default,NTP,0,0,0,,总之  那晚\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Anyway, that night,
+Dialogue: 0,0:30:59.18,0:31:02.46,Default,NTP,0,0,0,,E队追踪目标手机到贾拉拉巴德外的房屋\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Echo tracks the target phone to a house outside of J-Bad.
+Dialogue: 0,0:31:02.46,0:31:04.23,Default,NTP,0,0,0,,好了  正如我所说  这是例行程序\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}All right, like I said, it's routine.
+Dialogue: 0,0:31:04.23,0:31:05.32,Default,NTP,0,0,0,,他们破门而入\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}They take the door.
+Dialogue: 0,0:31:05.32,0:31:09.68,Default,NTP,0,0,0,,里面有个能战斗的男性  塔利克·贾马拉\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}There's one fighting-age male on target inside-- Tariq Jamala.
+Dialogue: 0,0:31:09.68,0:31:13.50,Default,NTP,0,0,0,,结果发现贾马拉是个三流的本地房产发展商\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Now, turns out Jamala is a small-time local real estate developer.
+Dialogue: 0,0:31:13.50,0:31:16.15,Default,NTP,0,0,0,,他在城中拥有很多用于出租的房产\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}He's got a bunch of rental properties all over the city.
+Dialogue: 0,0:31:16.17,0:31:18.80,Default,NTP,0,0,0,,把他压上直升机前  当场就审讯了他\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Field interrogation before they throw him on a helo,
+Dialogue: 0,0:31:18.80,0:31:21.43,Default,NTP,0,0,0,,他说他的一处房产恰好就是\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}he says that one of his other properties just happens
+Dialogue: 0,0:31:21.43,0:31:25.05,Default,NTP,0,0,0,,哈米德·古尔·巴拉杜尔过夜的地方\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}to be where Hamid Gul Baladur is spending the night.
+Dialogue: 0,0:31:25.05,0:31:26.50,Default,NTP,0,0,0,,提醒一下\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}A quick refresher?
+Dialogue: 0,0:31:26.62,0:31:28.97,Default,NTP,0,0,0,,这是一张哈拉尼网络的组织图表\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Here's an organizational chart of the Halani Network.
+Dialogue: 0,0:31:28.97,0:31:31.27,Default,NTP,0,0,0,,他在这儿\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}There he is.
+Dialogue: 0,0:31:31.27,0:31:32.78,Default,NTP,0,0,0,,巴拉杜尔的副手\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Baladur's number two.
+Dialogue: 0,0:31:32.97,0:31:35.33,Default,NTP,0,0,0,,所以E队把塔利克压上了直升机\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}So, Echo loads Tariq onto the helo.
+Dialogue: 0,0:31:35.33,0:31:37.73,Default,NTP,0,0,0,,飞过了他所谓巴拉杜尔待的房子\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Fly over to the house where he claims Baladur is staying,
+Dialogue: 0,0:31:37.74,0:31:39.99,Default,NTP,0,0,0,,他们告诉他  要一起进去\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}and they tell him that he's going inside with them.
+Dialogue: 0,0:31:40.35,0:31:41.62,Default,NTP,0,0,0,,破了门\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}They take the door,
+Dialogue: 0,0:31:41.68,0:31:45.65,Default,NTP,0,0,0,,然后砰  整个房子全塌了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}and boom-- the whole place comes down on our boys.
+Dialogue: 0,0:31:45.74,0:31:47.13,Default,NTP,0,0,0,,上头怎么说\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Brass's working theory?
+Dialogue: 0,0:31:47.13,0:31:49.81,Default,NTP,0,0,0,,巴拉杜尔的保镖引爆了炸弹背心\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Baladur's bodyguard clacked off his S-vest.
+Dialogue: 0,0:31:49.82,0:31:52.44,Default,NTP,0,0,0,,要我说炸弹背心的威力未免太强了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Pretty big blast for an S-vest if you ask me.
+Dialogue: 0,0:31:52.65,0:31:55.15,Default,NTP,0,0,0,,可能是几套炸弹背心同时引爆\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Could have been multiple S-vests set off simultaneously.
+Dialogue: 0,0:31:55.63,0:31:56.90,Default,NTP,0,0,0,,所以  上头只想假设\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}So, the brass just wants to assume
+Dialogue: 0,0:31:56.91,0:31:59.31,Default,NTP,0,0,0,,情报没问题  巴拉杜尔死了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}that the intel is good, and Baladur's dead,
+Dialogue: 0,0:31:59.31,0:32:01.73,Default,NTP,0,0,0,,他和我们的人一起埋在了碎石下面\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}and he's underneath that rubble with our guys.
+Dialogue: 0,0:32:01.73,0:32:03.25,Default,NTP,0,0,0,,还要多久可以确定\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}How long till we know for sure?
+Dialogue: 0,0:32:03.58,0:32:05.66,Default,NTP,0,0,0,,联调局的鉴证队到那边\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}So, the FBI forensics team got delayed
+Dialogue: 0,0:32:05.66,0:32:06.63,Default,NTP,0,0,0,,有些晚了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}a little bit getting in there.
+Dialogue: 0,0:32:06.63,0:32:08.69,Default,NTP,0,0,0,,事实上此刻我们正在尸检\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}We're actually just going through it right now.
+Dialogue: 0,0:32:08.69,0:32:11.78,Default,NTP,0,0,0,,我们提前两周驻派过来不是来等联调局的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}We did not deploy two weeks early to wait on the FBI.
+Dialogue: 0,0:32:11.78,0:32:13.13,Default,NTP,0,0,0,,你们想给自己找点活儿吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You guys want to occupy yourselves?
+Dialogue: 0,0:32:13.14,0:32:15.72,Default,NTP,0,0,0,,-没错  -你们该飞去辛瓦看看\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- Oh, yeah. - ‭You should take a hop on over to Shinwar.
+Dialogue: 0,0:32:15.72,0:32:18.05,Default,NTP,0,0,0,,和卡西姆·扎德汗坐下谈谈\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Have a sit-down with Qasim Zadran.
+Dialogue: 0,0:32:18.06,0:32:19.96,Default,NTP,0,0,0,,-这名字好像听过  -没错\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- Yeah, that rings a bell. - Oh, yeah.
+Dialogue: 0,0:32:19.96,0:32:21.27,Default,NTP,0,0,0,,扎德汗差不多是\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Yeah. So, Zadran is just about
+Dialogue: 0,0:32:21.27,0:32:23.70,Default,NTP,0,0,0,,坎大哈这边最大的军阀\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}the biggest warlord this side of Kandahar.
+Dialogue: 0,0:32:23.86,0:32:27.38,Default,NTP,0,0,0,,没有他的准许  这地方没人敢乱动\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Ain't nothing much moves around these parts except by his leave.
+Dialogue: 0,0:32:27.45,0:32:30.05,Default,NTP,0,0,0,,如果有人知道那晚房子里发生什么\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}So, if anybody would know what went down in that house that night,
+Dialogue: 0,0:32:30.05,0:32:32.22,Default,NTP,0,0,0,,-肯定是扎德汗  -雷你怎么说\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- it'd be Zadran. - What do you say, Ray?
+Dialogue: 0,0:32:32.22,0:32:34.19,Default,NTP,0,0,0,,要不要去和一个军阀坐下谈谈\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Huh? Want to go sit down with a warlord?
+Dialogue: 0,0:32:53.52,0:32:55.85,Default,NTP,0,0,0,,谢谢你的热情招待  希克·卡西姆\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Thank you for your hospitality, Sheik Qasim.
+Dialogue: 0,0:33:02.60,0:33:04.07,Default,NTP,0,0,0,,知道我们为什么来这吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You know why we're here?
+Dialogue: 0,0:33:21.22,0:33:23.17,Default,NTP,0,0,0,,他说我们来是为了死去的弟兄\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}He says we're here about our dead men.
+Dialogue: 0,0:33:24.47,0:33:26.58,Default,NTP,0,0,0,,问问他是不是知道他们的目标是谁\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Look, ask him if he knew who they were targeting.
+Dialogue: 0,0:33:27.92,0:33:29.86,Default,NTP,0,0,0,,哈米德·古尔·巴拉杜尔\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Hamid Gul Baladur.
+Dialogue: 0,0:33:33.57,0:33:34.99,Default,NTP,0,0,0,,你怎么会知道\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}What makes you say that?
+Dialogue: 0,0:33:35.30,0:33:36.94,Default,NTP,0,0,0,,我是这里的主人\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I am the master here.
+Dialogue: 0,0:33:38.10,0:33:39.57,Default,NTP,0,0,0,,无所不知\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I know everything.
+Dialogue: 0,0:33:40.21,0:33:41.53,Default,NTP,0,0,0,,包括英语\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Including your English.
+Dialogue: 0,0:33:41.70,0:33:43.47,Default,NTP,0,0,0,,美国人来这三十多年了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Had Americans here for over 30 years.
+Dialogue: 0,0:33:43.47,0:33:45.53,Default,NTP,0,0,0,,你觉得我还不会你们的语言吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You think I wouldn't learn your language?
+Dialogue: 0,0:33:46.00,0:33:48.52,Default,NTP,0,0,0,,最开始我们一起屠杀俄罗斯人\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}First, we slaughtered the Russians together,
+Dialogue: 0,0:33:48.75,0:33:50.80,Default,NTP,0,0,0,,然后塔利班和基地组织\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}then Taliban and al-Qaeda.
+Dialogue: 0,0:33:50.82,0:33:54.84,Default,NTP,0,0,0,,现在愿真主保佑  我们能屠杀哈米德·巴拉杜尔\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Now, God willing, we will slaughter Hamid Baladur.
+Dialogue: 0,0:33:56.35,0:33:57.76,Default,NTP,0,0,0,,除非他已经死了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Unless he's dead already.
+Dialogue: 0,0:34:01.35,0:34:04.32,Default,NTP,0,0,0,,和你们死去的战士一起埋葬在那屋子下面\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Buried under that house along with your dead soldiers?
+Dialogue: 0,0:34:04.33,0:34:05.45,Default,NTP,0,0,0,,希望如此\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}We hope so.
+Dialogue: 0,0:34:06.50,0:34:09.29,Default,NTP,0,0,0,,那我很抱歉成为带来坏消息的人\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Well, then, I'm sorry to be the one to break bad news.
+Dialogue: 0,0:34:10.58,0:34:12.18,Default,NTP,0,0,0,,巴拉杜尔还活着\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Baladur's alive?
+Dialogue: 0,0:34:14.13,0:34:15.34,Default,NTP,0,0,0,,你确定吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You're certain?
+Dialogue: 0,0:34:20.50,0:34:22.24,Default,NTP,0,0,0,,他可能是在干扰你\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}He could have been jerking your chain. ‭
+Dialogue: 0,0:34:22.24,0:34:23.10,Default,NTP,0,0,0,,确实有可能\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Well, that's possible,
+Dialogue: 0,0:34:23.10,0:34:24.30,Default,NTP,0,0,0,,但他可以从中捞到什么呢\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}but what does he have to gain?
+Dialogue: 0,0:34:24.30,0:34:26.60,Default,NTP,0,0,0,,同意  我没看出他告诉我们巴拉杜尔\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I agree. I don't see what he gains by telling us
+Dialogue: 0,0:34:26.60,0:34:30.07,Default,NTP,0,0,0,,没死在房子里能有啥好处  除非这是真的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}that Baladur didn't die in the house unless he knows it's true.
+Dialogue: 0,0:34:30.07,0:34:31.60,Default,NTP,0,0,0,,我猜他没告诉你\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I don't suppose he told you
+Dialogue: 0,0:34:31.60,0:34:33.51,Default,NTP,0,0,0,,他是怎么知道巴拉杜尔还活着的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}how he knew that Baladur's alive?
+Dialogue: 0,0:34:33.90,0:34:37.45,Default,NTP,0,0,0,,如果非要我猜  可能有人在房子被炸后\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}If I had to guess, I'd say someone's seen the guy
+Dialogue: 0,0:34:37.45,0:34:39.97,Default,NTP,0,0,0,,看到他某个时刻在部落间活动\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}moving around the tribals sometime since the house blew.
+Dialogue: 0,0:34:39.97,0:34:40.73,Default,NTP,0,0,0,,有道理\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Makes sense.
+Dialogue: 0,0:34:40.73,0:34:43.13,Default,NTP,0,0,0,,是的  但是这个理论无法深究下去\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Yeah, but it doesn't get us very far.
+Dialogue: 0,0:34:43.69,0:34:45.21,Default,NTP,0,0,0,,法医尸检怎么样了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Where do we stand on forensics?
+Dialogue: 0,0:34:45.21,0:34:48.63,Default,NTP,0,0,0,,目前只有我们的人和线人的DNA\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Only DNA we've found so far are our guys' and the informant.
+Dialogue: 0,0:34:48.72,0:34:50.35,Default,NTP,0,0,0,,好吧  他们还要搜索多久\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Okay, well, how long till they're done searching?
+Dialogue: 0,0:34:50.35,0:34:52.89,Default,NTP,0,0,0,,大概还要至少几个小时\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Sounds like it's gonna be another couple hours at least.
+Dialogue: 0,0:34:53.00,0:34:55.69,Default,NTP,0,0,0,,好  与此同时  我们不如去踹几扇门\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Okay. In that time, why don't we say we kick down some doors, right?
+Dialogue: 0,0:34:56.06,0:34:58.44,Default,NTP,0,0,0,,哈拉尼网络就在这么多门背后\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Halani Network's behind a whole lot of doors.
+Dialogue: 0,0:34:58.70,0:35:00.32,Default,NTP,0,0,0,,联合作战中心担心这起事故\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}JOC is worried that this incident
+Dialogue: 0,0:35:00.33,0:35:02.60,Default,NTP,0,0,0,,会让公众反对我们在这的行动\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}could turn public sentiment against our efforts here.
+Dialogue: 0,0:35:02.60,0:35:04.94,Default,NTP,0,0,0,,我们袭击的目标越多  看起来越不像\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}So, the more targets we hit, the less it looks like we're about
+Dialogue: 0,0:35:04.94,0:35:06.21,Default,NTP,0,0,0,,我们要打道回府\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}to pack up and go home. ‭
+Dialogue: 0,0:35:06.21,0:35:08.48,Default,NTP,0,0,0,,如果他们真的给E队设了陷阱  那这就是原因\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}If they did set a trap for Echo, that's why.
+Dialogue: 0,0:35:08.48,0:35:10.00,Default,NTP,0,0,0,,因为他们知道我们有备而来\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}'Cause they know we're coming in strong.
+Dialogue: 0,0:35:10.00,0:35:13.26,Default,NTP,0,0,0,,如果我们的人真的步入陷阱\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Well, if our guys did get led into a trap,
+Dialogue: 0,0:35:13.26,0:35:14.88,Default,NTP,0,0,0,,就是塔利克引他们进去的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Tariq's the one who led them there,
+Dialogue: 0,0:35:14.88,0:35:17.15,Default,NTP,0,0,0,,所以我觉得他是个很好的切入点\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}so seems to me that he's a good place to start.
+Dialogue: 0,0:35:17.16,0:35:18.35,Default,NTP,0,0,0,,除非  此时\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Except, as we speak,
+Dialogue: 0,0:35:18.35,0:35:21.70,Default,NTP,0,0,0,,有些联调局的人正刑讯逼供\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}some FBI guy is picking Tariq's teeth out of the ceiling tile.
+Dialogue: 0,0:35:21.94,0:35:24.80,Default,NTP,0,0,0,,塔利克手机上的通讯录\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Contacts on Tariq's phone, um--
+Dialogue: 0,0:35:24.80,0:35:26.05,Default,NTP,0,0,0,,有多少是我们不知道的人\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}how many of them are new to us?
+Dialogue: 0,0:35:26.05,0:35:28.53,Default,NTP,0,0,0,,他们都和哈拉尼有关  除了一个人\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}They were all connected to Halani except one.
+Dialogue: 0,0:35:28.66,0:35:30.41,Default,NTP,0,0,0,,他打的最后一通电话\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}The last phone call he made,
+Dialogue: 0,0:35:30.41,0:35:32.71,Default,NTP,0,0,0,,正好是E队破门的时候\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}just at the same time Echo was hitting the door.
+Dialogue: 0,0:35:33.10,0:35:35.30,Default,NTP,0,0,0,,他可能是跟人说再见吧\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Yeah. Maybe he was trying to tell somebody good-bye.
+Dialogue: 0,0:35:35.30,0:35:36.36,Default,NTP,0,0,0,,地理位置在哪儿\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}What's the geolocation?
+Dialogue: 0,0:35:36.36,0:35:38.36,Default,NTP,0,0,0,,电话在喀布尔一栋公寓楼内\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}The phone is in an apartment building in Kabul,
+Dialogue: 0,0:35:38.36,0:35:40.35,Default,NTP,0,0,0,,从我们追踪开始没有移动过\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}and hasn't moved since we started tracking it.
+Dialogue: 0,0:35:40.52,0:35:42.25,Default,NTP,0,0,0,,这条线索能让上头批准行动吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Get this thing greenlit for us?
+Dialogue: 0,0:35:42.25,0:35:43.49,Default,NTP,0,0,0,,我试试看\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I can try.
+Dialogue: 0,0:35:43.72,0:35:45.26,Default,NTP,0,0,0,,我们去踢门吧\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Let's go kick doors down.
+Dialogue: 0,0:35:54.79,0:35:57.46,Default,NTP,0,0,0,,B4和B5  门前安全\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Bravo 5 to Bravo 4, door is clear.
+Dialogue: 0,0:36:44.63,0:36:45.98,Default,NTP,0,0,0,,这家伙走得很匆忙\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Guy left in a hurry.
+Dialogue: 0,0:36:46.41,0:36:48.27,Default,NTP,0,0,0,,估计他听到了风声\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Think he maybe was tipped off?
+Dialogue: 0,0:36:50.69,0:36:52.81,Default,NTP,0,0,0,,在这里待了一阵子  也许是几天\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Been here a while. A couple days, maybe.
+Dialogue: 0,0:36:52.81,0:36:56.07,Default,NTP,0,0,0,,就是说  他知道我们要来于是逃走了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Which means he took off because he knew we were coming.
+Dialogue: 0,0:36:57.16,0:36:58.37,Default,NTP,0,0,0,,就是这部手机\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Here's the phone.
+Dialogue: 0,0:37:10.15,0:37:12.72,Default,NTP,0,0,0,,这间公寓主人名叫阿齐姆·赖萨尼  19岁\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}The apartment belongs to Azim Raisani, 19.
+Dialogue: 0,0:37:12.72,0:37:14.97,Default,NTP,0,0,0,,在塔利克的承包公司工作\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Works for Tariq's contracting business.
+Dialogue: 0,0:37:15.09,0:37:16.10,Default,NTP,0,0,0,,所以他留下了电话\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}So, he left the phone.
+Dialogue: 0,0:37:16.10,0:37:17.56,Default,NTP,0,0,0,,因为他知道这是一次性手机\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}'Cause he knows it's burned.
+Dialogue: 0,0:37:17.86,0:37:19.39,Default,NTP,0,0,0,,他也了解这个地点\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}He knows that about this place, too.
+Dialogue: 0,0:37:19.40,0:37:20.75,Default,NTP,0,0,0,,你怎么知道的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}How you figure that?
+Dialogue: 0,0:37:20.92,0:37:22.79,Default,NTP,0,0,0,,他猜到那部手机会把我们引过来\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Well, he's got to figure the phone gets us here.
+Dialogue: 0,0:37:23.04,0:37:25.07,Default,NTP,0,0,0,,这孩子19岁  无不良记录\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Kid's 19 years old, no bad-guy record.
+Dialogue: 0,0:37:25.07,0:37:26.89,Default,NTP,0,0,0,,也许他不知道我们在找他\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Maybe he don't know we're onto him. ‭
+Dialogue: 0,0:37:27.25,0:37:29.42,Default,NTP,0,0,0,,只不过他把SIM卡从手机里抽走了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Ah, except he stripped the SIM card from the phone.
+Dialogue: 0,0:37:29.42,0:37:30.48,Default,NTP,0,0,0,,我同意斯宾塞说的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I'm with Spenser.
+Dialogue: 0,0:37:30.48,0:37:32.61,Default,NTP,0,0,0,,-这家伙不回来了  -老天啊\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- Guy's not coming back. ‭- Oh, God.
+Dialogue: 0,0:37:32.67,0:37:35.22,Default,NTP,0,0,0,,-我们接下来怎么办  -我跟他家人谈谈\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- So where does that leave us, boss? ‭- I'll talk to his family.
+Dialogue: 0,0:37:35.31,0:37:37.03,Default,NTP,0,0,0,,这小子看着好像没什么家人\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Guy doesn't look like he has any family.
+Dialogue: 0,0:37:37.03,0:37:38.15,Default,NTP,0,0,0,,塔利克的家里人\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Tariq's family. ‭
+Dialogue: 0,0:37:38.58,0:37:40.81,Default,NTP,0,0,0,,这房子一查出来  就在审讯他们了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Interrogator's been sweating 'em since the second that house went up.
+Dialogue: 0,0:37:40.81,0:37:41.87,Default,NTP,0,0,0,,你什么都知道  是不\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You got answers for everything, don't you?
+Dialogue: 0,0:37:41.88,0:37:44.42,Default,NTP,0,0,0,,我们也没什么损失  准备撤退\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Hey. What have we got to lose? Prepare for exfil.
+Dialogue: 0,0:37:44.89,0:37:46.42,Default,NTP,0,0,0,,-好吧  我们走吧  -好的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- Good? Let's move. - Yeah.
+Dialogue: 0,0:37:46.43,0:37:47.60,Default,NTP,0,0,0,,收到\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Copy that.
+Dialogue: 0,0:37:50.06,0:37:51.15,Default,NTP,0,0,0,,你是怎么了\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Tell me what's going on there.
+Dialogue: 0,0:37:51.15,0:37:52.12,Default,NTP,0,0,0,,你干嘛对那孩子那么凶\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Why are you so hard on the kid?
+Dialogue: 0,0:37:52.12,0:37:53.86,Default,NTP,0,0,0,,-你叫我照看他来着  -看着我\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- Well, you asked me to baby-sit him. - ‭Look at me.
+Dialogue: 0,0:37:53.86,0:37:56.21,Default,NTP,0,0,0,,我说过  我们会抓到这伙人的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I told you, we're gonna get these guys, all right?
+Dialogue: 0,0:37:56.21,0:37:59.23,Default,NTP,0,0,0,,-收到  -别把气撒斯宾塞身上  走吧\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- Roger that. ‭- Don't take it out on Spenser. Let's go.
+Dialogue: 0,0:37:59.23,0:38:00.44,Default,NTP,0,0,0,,走吧\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Let's go.
+Dialogue: 0,0:38:06.58,0:38:08.83,Default,NTP,0,0,0,,那个妻子不怎么开口\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}So, the wife barely speaks.
+Dialogue: 0,0:38:08.83,0:38:11.34,Default,NTP,0,0,0,,妈妈说她儿子绝不会被卷入\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}The mother says her son would never be involved
+Dialogue: 0,0:38:11.34,0:38:12.47,Default,NTP,0,0,0,,恐怖分子之中\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}with terrorists.
+Dialogue: 0,0:38:12.47,0:38:15.13,Default,NTP,0,0,0,,-说他是一名"吾里"  -圣人\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- Says he was a Wali. - Saint.
+Dialogue: 0,0:38:12.47,0:38:15.13,Default,NTP,0,0,0,,{\an8}{\fn方正黑体简体\fs18\b1\bord1\shad1\3c&H2F2F2F&}伊斯兰教苏菲派高级教职人员
+Dialogue: 0,0:38:15.13,0:38:17.17,Default,NTP,0,0,0,,圣人引我们的兄弟进了陷阱\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Saint walked our boys into an ambush.
+Dialogue: 0,0:38:17.17,0:38:17.92,Default,NTP,0,0,0,,她能解释为什么\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Can she explain why
+Dialogue: 0,0:38:17.92,0:38:20.63,Default,NTP,0,0,0,,她的"吾里"儿子有一部连到哈拉尼网络的手机\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}her Wali son had a phone linked to the Halani Network?
+Dialogue: 0,0:38:20.99,0:38:22.04,Default,NTP,0,0,0,,为什么他告诉我们的人\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Why he told our guys
+Dialogue: 0,0:38:22.04,0:38:24.18,Default,NTP,0,0,0,,他知道哈米德·巴拉杜尔在哪里\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}he knew where to find Hamid Baladur?
+Dialogue: 0,0:38:25.40,0:38:27.08,Default,NTP,0,0,0,,瞧  她不相信他会这样做\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}See, she doesn't believe he did.
+Dialogue: 0,0:38:27.08,0:38:29.00,Default,NTP,0,0,0,,她说肯定是我们胡编的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}She says we must be making it up.
+Dialogue: 0,0:38:29.29,0:38:32.38,Default,NTP,0,0,0,,塔利克是她最大也是唯一的儿子\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Man, Tariq was her oldest and only son.
+Dialogue: 0,0:38:32.45,0:38:35.30,Default,NTP,0,0,0,,在这个国家  他就是仅次于神的存在\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Around here, that is the next thing to a god.
+Dialogue: 0,0:38:35.42,0:38:36.81,Default,NTP,0,0,0,,那阿齐姆呢\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}What about Azim?
+Dialogue: 0,0:38:36.83,0:38:37.97,Default,NTP,0,0,0,,也是这么说的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Says the same thing.
+Dialogue: 0,0:38:37.97,0:38:40.54,Default,NTP,0,0,0,,"我儿子绝不会和那些人为伍"\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}"My son would never associate with such people""
+Dialogue: 0,0:38:40.97,0:38:42.11,Default,NTP,0,0,0,,阿齐姆为她儿子工作\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Azim worked for her son,
+Dialogue: 0,0:38:42.11,0:38:43.94,Default,NTP,0,0,0,,所以我肯定他们是一伙的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}so I'm pretty sure that makes them associated.
+Dialogue: 0,0:38:43.94,0:38:45.51,Default,NTP,0,0,0,,还有  我们没在阿齐姆处找到任何证明\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Plus, nothing we found at Azim's place says
+Dialogue: 0,0:38:45.51,0:38:46.84,Default,NTP,0,0,0,,他是武装分子的证据\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}that he was a militant.
+Dialogue: 0,0:38:46.84,0:38:48.13,Default,NTP,0,0,0,,我还能说什么\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I mean, what do you want me to tell you?
+Dialogue: 0,0:38:48.13,0:38:51.44,Default,NTP,0,0,0,,很明显  有些人就是睁着眼睛说瞎话\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Apparently, denial ain't just a river in Egypt, right?
+Dialogue: 0,0:38:54.14,0:38:55.06,Default,NTP,0,0,0,,那个寡妇呢\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}What about the widow?
+Dialogue: 0,0:38:55.06,0:38:56.61,Default,NTP,0,0,0,,我说过  她几乎不怎么开口\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Ah, like I said, she barely speaks.
+Dialogue: 0,0:38:56.61,0:38:58.68,Default,NTP,0,0,0,,大都是听她婆婆说\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Mostly defers to the mother-in-law.
+Dialogue: 0,0:38:58.83,0:39:00.53,Default,NTP,0,0,0,,你有没有跟她单独谈过\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You tried talking to her alone?
+Dialogue: 0,0:39:02.34,0:39:03.87,Default,NTP,0,0,0,,怎么会没想过\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Why didn't we think of that?
+Dialogue: 0,0:39:04.21,0:39:05.73,Default,NTP,0,0,0,,你有没有试试让女人来跟她谈\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}You try using a woman to talk to her?
+Dialogue: 0,0:39:05.73,0:39:07.58,Default,NTP,0,0,0,,我这里没有女人可派\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I don't have one to use.
+Dialogue: 0,0:39:08.12,0:39:10.50,Default,NTP,0,0,0,,反正看不出这会有什么区别  但...\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Can't see it making much difference, anyway, but...
+Dialogue: 0,0:39:11.23,0:39:12.87,Default,NTP,0,0,0,,介意我来试试吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Mind if I take a crack?
+Dialogue: 0,0:39:13.14,0:39:14.86,Default,NTP,0,0,0,,请便\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Mi casa, su casa.
+Dialogue: 0,0:39:18.77,0:39:21.03,Default,NTP,0,0,0,,我很遗憾你失去亲人\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I'm terribly sorry for your loss.
+Dialogue: 0,0:39:24.79,0:39:26.85,Default,NTP,0,0,0,,愿上帝保佑你和你的孩子们\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}May God bless you and your children.
+Dialogue: 0,0:39:37.13,0:39:40.42,Default,NTP,0,0,0,,我的婆婆也非常讨厌\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}My mother-in-law is awful, as well.
+Dialogue: 0,0:39:52.90,0:39:54.74,Default,NTP,0,0,0,,塔利克觉得她怎么样\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}How did Tariq feel about her?
+Dialogue: 0,0:40:06.53,0:40:08.82,Default,NTP,0,0,0,,大意是  他完全受不了那婆娘\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Essentially, "He couldn't stand that bitch."
+Dialogue: 0,0:40:12.29,0:40:15.20,Default,NTP,0,0,0,,塔利克说他不是武装人员\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Tariq's mother said he wasn't a militant.
+Dialogue: 0,0:40:25.17,0:40:26.50,Default,NTP,0,0,0,,她说他不是\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}She says he wasn't.
+Dialogue: 0,0:40:26.50,0:40:28.65,Default,NTP,0,0,0,,是的  问题是那个婆婆也无法\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Yeah, the thing is, the mother-in-law couldn't offer
+Dialogue: 0,0:40:28.65,0:40:31.21,Default,NTP,0,0,0,,对塔利克的行为作出合理解释\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}an alternate explanation for Tariq's behavior.
+Dialogue: 0,0:40:38.29,0:40:39.23,Default,NTP,0,0,0,,{\an8\fad(0,0)\fn方正黑体简体\fs16\b1\bord0\shad1\3c&H2F2F2F&\c&HE1F2FF&\pos(192,225)}他的什么行为
+Dialogue: 0,0:40:41.49,0:40:44.93,Default,NTP,0,0,0,,我们在试图还原塔利克的生活模式\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}We've been recreating Tariq's pattern of life,
+Dialogue: 0,0:40:44.93,0:40:48.59,Default,NTP,0,0,0,,他在很多天有大段时间不在线上\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}and he's got huge gaps in his online presence in most days.
+Dialogue: 0,0:40:51.51,0:40:54.51,Default,NTP,0,0,0,,{\an8\fad(0,0)\fn方正黑体简体\fs16\b1\bord0\shad1\3c&H2F2F2F&\c&HE1F2FF&\pos(192,225)}你丈夫一整天
+Dialogue: 0,0:40:54.51,0:40:56.24,Default,NTP,0,0,0,,{\an8\fad(0,0)\fn方正黑体简体\fs16\b1\bord0\shad1\3c&H2F2F2F&\c&HE1F2FF&\pos(192,225)}都不开机
+Dialogue: 0,0:40:57.96,0:41:00.61,Default,NTP,0,0,0,,{\an8\fad(0,0)\fn方正黑体简体\fs16\b1\bord0\shad1\3c&H2F2F2F&\c&HE1F2FF&\pos(192,225)}他喜欢省电
+Dialogue: 0,0:41:02.97,0:41:04.11,Default,NTP,0,0,0,,她说他是为了省电\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}She says he was living green.
+Dialogue: 0,0:41:04.11,0:41:05.71,Default,NTP,0,0,0,,她在糊弄我们\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Oh, she's trying to hustle us.
+Dialogue: 0,0:41:05.71,0:41:07.31,Default,NTP,0,0,0,,这倒是毫无疑问\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}It's hard to argue against that.
+Dialogue: 0,0:41:07.31,0:41:10.62,Default,NTP,0,0,0,,塔利克活得像个间谍\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Tariq's life screams "Tradecraft."
+Dialogue: 0,0:41:10.62,0:41:12.39,Default,NTP,0,0,0,,要不就是这家伙另有隐瞒\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Or a guy with something to hide.
+Dialogue: 0,0:41:20.84,0:41:23.38,Default,NTP,0,0,0,,她能不能对她丈夫的行为作出\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Can she offer an alternate explanation
+Dialogue: 0,0:41:23.39,0:41:25.18,Default,NTP,0,0,0,,另一种可能的解释\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}for her husband's pattern?
+Dialogue: 0,0:41:25.57,0:41:27.20,Default,NTP,0,0,0,,他的秘密生活\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}His secret life?
+Dialogue: 0,0:41:29.63,0:41:32.89,Default,NTP,0,0,0,,我想男同性恋在当地文化中是可接受的\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I thought man-love was accepted in this culture.
+Dialogue: 0,0:41:33.06,0:41:36.62,Default,NTP,0,0,0,,那个寡妇说  她丈夫爱上了阿齐姆\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}The widow said that the husband fell in love with this kid Azim.
+Dialogue: 0,0:41:36.62,0:41:39.47,Default,NTP,0,0,0,,那又怎么解释她知道阿齐姆的藏身之处\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}And how's that add up to her knowing where Azim's hiding out?
+Dialogue: 0,0:41:39.47,0:41:41.50,Default,NTP,0,0,0,,她说塔利克有一处从来没出租过的房子\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}She said that Tariq had a house he never rented,
+Dialogue: 0,0:41:41.50,0:41:42.98,Default,NTP,0,0,0,,她说本来是逃命时\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}said she was supposed to take the kids there
+Dialogue: 0,0:41:42.99,0:41:44.50,Default,NTP,0,0,0,,该把孩子们带去那\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}if it was ever bug-out time.
+Dialogue: 0,0:41:44.88,0:41:46.41,Default,NTP,0,0,0,,说到这儿  迪克说\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Speaking of which, Deke said
+Dialogue: 0,0:41:46.41,0:41:48.23,Default,NTP,0,0,0,,那一片不大友好的  老大\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}the neighborhood's pretty hostile, boss.
+Dialogue: 0,0:41:48.46,0:41:50.72,Default,NTP,0,0,0,,开上史酷比货车\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Take the Scooby vans.
+Dialogue: 0,0:41:50.72,0:41:53.48,Default,NTP,0,0,0,,-我们低调行动  -我们进去出来\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}- Lets us fly under the radar. - We go in, we go out.
+Dialogue: 0,0:41:53.48,0:41:55.37,Default,NTP,0,0,0,,突袭那间屋子  抓到那小子\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}We hit the house hard, get the kid,
+Dialogue: 0,0:41:55.37,0:41:57.63,Default,NTP,0,0,0,,然后神不知鬼不觉地撤离\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}and we're gone before anyone knows we're there.
+Dialogue: 0,0:41:57.63,0:41:58.96,Default,NTP,0,0,0,,没错  伙计\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Yeah. ‭Man.
+Dialogue: 0,0:41:58.96,0:42:00.16,Default,NTP,0,0,0,,是啊  我知道\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Yeah, I do.
+Dialogue: 0,0:42:00.16,0:42:02.16,Default,NTP,0,0,0,,我说那个是私酿烈酒  本来就是如此\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I'm calling it "Hooch" because that's what it is.
+Dialogue: 0,0:42:02.16,0:42:04.06,Default,NTP,0,0,0,,我查了查那个词的意思\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}I looked up the definition of "Hooch,"
+Dialogue: 0,0:42:04.06,0:42:07.75,Default,NTP,0,0,0,,结果说是"茅草盖的小屋"\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}and it just happens to be "A lightly thatched hut."
+Dialogue: 0,0:42:07.93,0:42:10.44,Default,NTP,0,0,0,,谢谢你  字典先生\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}‭Thank you, Mr. Webster.
+Dialogue: 0,0:42:10.44,0:42:12.32,Default,NTP,0,0,0,,是吗  你知道我查到什么了吗\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Oh, yeah? 'Cause you know what I got?
+Dialogue: 0,0:42:12.40,0:42:14.69,Default,NTP,0,0,0,,"一种劣质威士忌烈酒"  看"烂掉了"\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}"Hootch, a highly inferior whiskey." See "Rot got""
+Dialogue: 0,0:42:14.69,0:42:16.42,Default,NTP,0,0,0,,像"桑尼在他家里私酿的劣酒"\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}See "That toilet moonshine Sonny makes under his bed."
+Dialogue: 0,0:42:16.42,0:42:18.67,Default,NTP,0,0,0,,就你的品味最劣质\N{\fn微软雅黑}{\b0}{\fs14}{\3c&H202020&}{\shad1}Only thing highly inferior is your palate.
+
