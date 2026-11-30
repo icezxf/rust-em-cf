@@ -60,6 +60,7 @@ interface ApiResp<T> {
   code?: number;
   errno?: number;
   message?: string;
+  error?: string;
   data?: T;
 }
 
@@ -272,4 +273,35 @@ export async function getVideoPlayUrl(token: V115Token, pickcode: string, ua = U
     const j = (await r.json()) as { data?: { url?: string } } & { url?: string };
     return j.data?.url || j.url || null;
   } catch { return null; }
+}
+
+/**
+ * 直接尝试用 uid+verifier 换 token（跳过 qrcodeapi/get/status）。
+ * 扫码确认前 115 会返回"未确认/二维码未扫描"类错误，确认后即返回 token。
+ * 用于 qrcodeapi 从海外访问超时的场景。
+ */
+export async function pollTokenDirect(
+  uid: string, verifier: string, appId: string,
+): Promise<{ token: V115Token | null; pending: boolean; error?: string }> {
+  const j = await formPost<{ access_token: string; refresh_token: string; expires_in: number }>(
+    `${AUTH_API}/open/deviceCodeToToken`,
+    { uid, code_verifier: verifier },
+  );
+  if (String(j.state) === "1" && j.data?.access_token) {
+    return {
+      token: {
+        uid, app_id: appId,
+        access_token: j.data.access_token,
+        refresh_token: j.data.refresh_token,
+        expires_at: Math.floor(Date.now() / 1000) + (j.data.expires_in || 3600),
+      },
+      pending: false,
+    };
+  }
+  const msg = `${j.message || ""} ${j.error || ""}`;
+  // 未确认/未扫码 → 继续等；其余是失败
+  if (/未扫|未确认|扫描|等待|pending|扫码/i.test(msg) || j.code === 0) {
+    return { token: null, pending: true, error: msg || "等待扫码确认" };
+  }
+  return { token: null, pending: false, error: msg || `code=${j.code}` };
 }
