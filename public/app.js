@@ -316,7 +316,8 @@ async function clearV115() {
 }
 async function showDebug() {
   const box = $("debug-output");
-  box.textContent = "正在检查…";
+  if (!box) { console.error("debug-output 元素不存在"); return; }
+  box.textContent = "正在检查…（约 7 秒）";
   const d = await japi("/api/debug");
   if (d.error) { box.textContent = `❌ ${d.error}`; return; }
   const st = d.summary || {};
@@ -346,7 +347,7 @@ $("actors-refresh-selected").onclick = () => refreshActors(true).catch((e) => { 
 $("actors-refresh-all").onclick = () => refreshActors(false).catch((e) => { $("actors-state").textContent = e.message; });
 $("v115-start").onclick = () => startV115().catch((e) => { $("v115-poll").textContent = e.message; });
 $("v115-clear").onclick = () => clearV115().catch((e) => { $("v115-status").textContent = e.message; });
-$("debug-btn").onclick = () => showDebug().catch(() => {});
+$("debug-btn").onclick = () => showDebug().catch((e) => { $("debug-output").textContent = "诊断失败：" + e.message; });
 $("movie-more").onclick = () => loadGrid(false);
 $("tv-more").onclick = () => loadGrid(false);
 
