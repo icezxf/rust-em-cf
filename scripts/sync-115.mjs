@@ -22,6 +22,7 @@ import path from 'node:path';
 const ROOT = path.resolve(import.meta.dirname, '..');
 const OUT_ROOT = path.join(ROOT, 'strm', '115');   // 镜像到 strm/115/
 const STATE_FILE = path.join(ROOT, '.sync-115-state.json');
+const DIR_CACHE_FILE = path.join(ROOT, '.sync-115-dirs.json');
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36';
 const OPEN_API = 'https://proapi.115.com';
 const FULL = process.argv.includes('--full');
@@ -85,8 +86,29 @@ async function api(endpoint, params = {}, method = 'GET') {
   return j.data;
 }
 
+/** 目录缓存：fid -> { at, entries }，默认 13 小时命中（115 接口慢，缓存是唯一可行的提速手段） */
+let dirCache = {};
+try { dirCache = JSON.parse(fs.readFileSync(DIR_CACHE_FILE, 'utf8')); } catch { dirCache = {}; }
+const dirCacheNext = {};
+const CACHE_MAX_AGE = 13 * 3600;
+
 /** 列目录：cid=文件夹id（根 "0"） */
 async function listDir(cid) {
+  const cached = dirCache[cid];
+  const fresh = cached && typeof cached.at === 'number'
+    && Math.floor(Date.now() / 1000) - cached.at < CACHE_MAX_AGE;
+  // 空结果不信任（115 偶发返回空），空缓存一律重新列
+  if (!FULL && fresh && Array.isArray(cached.entries) && cached.entries.length > 0) {
+    cacheHits++;
+    dirCacheNext[cid] = cached;
+    return cached.entries;
+  }
+  const entries = await listDirRemote(cid);
+  dirCacheNext[cid] = { at: Math.floor(Date.now() / 1000), entries };
+  return entries;
+}
+
+async function listDirRemote(cid) {
   const data = await api('/open/ufile/files', { cid, show_dir: '1', limit: '1000', offset: '0' });
   const arr = Array.isArray(data) ? data : [];
   return arr.map((e) => ({
@@ -113,7 +135,7 @@ async function downloadFile(pickcode) {
 
 // ---- 主流程 ----
 const seen = new Map();   // localRel -> { remoteDir, pickcode }
-let downloaded = 0, skipped = 0, failed = 0;
+let downloaded = 0, skipped = 0, failed = 0, cacheHits = 0;
 
 async function walk(fid, relDir, depth = 0) {
   if (depth > 12) { console.warn(`  跳过过深目录 ${relDir}`); return; }
@@ -185,5 +207,9 @@ async function walk(fid, relDir, depth = 0) {
 
 console.log(`115 OAuth 同步 -> strm/115/ （${FULL ? '全量' : '增量'}）`);
 await walk(ROOT_CID, ROOT_REL);
-console.log(`完成：下载 ${downloaded}，跳过 ${skipped}，失败 ${failed}`);
+console.log(`完成：下载 ${downloaded}，跳过 ${skipped}，失败 ${failed}，目录缓存命中 ${cacheHits}`);
+// 只在有结果时写回缓存（避免异常运行把缓存清空）
+if (Object.keys(dirCacheNext).length) {
+  try { fs.writeFileSync(DIR_CACHE_FILE, JSON.stringify(dirCacheNext)); } catch { /* ignore */ }
+}
 fs.writeFileSync(STATE_FILE, JSON.stringify({ token, refreshToken, uid: UID, appid: APPID, at: Math.floor(Date.now() / 1000) }));
