@@ -56,6 +56,7 @@ function switchTab(tab) {
   document.querySelectorAll("[data-panel]").forEach((p) => p.classList.toggle("visible", p.dataset.panel === tab));
   if (tab === "libraries") { loadLibraryAdmin().catch(() => {}); loadLibraries().catch(() => {}); }
   if (tab === "users") loadUsers().catch(() => {});
+  if (tab === "v115") loadV115().catch((e) => { $("v115-status").textContent = e.message; });
   if (tab === "browse") loadItems(true).catch(() => {});
 }
 
@@ -315,12 +316,70 @@ async function showDebug() {
   $("debug-output").textContent = JSON.stringify(data, null, 2);
 }
 
+
+/* ===== 115 授权面板 ===== */
+let v115Timer = null;
+async function loadV115() {
+  // app 列表
+  const apps = await japi("/api/115/apps");
+  const sel = $("v115-app");
+  sel.innerHTML = (apps.apps || []).map((a) => `<option value="${escapeHtml(a.id)}">${escapeHtml(a.name)} · ${escapeHtml(a.id)}</option>`).join("");
+  // 状态
+  const st = await japi("/api/115/status");
+  if (st.authorized) {
+    $("v115-status").innerHTML = `<span style="color:#4ade80">● 已授权</span> · UID ${escapeHtml(String(st.uid).slice(0, 12))}… · 到期 ${st.expires_at ? new Date(st.expires_at * 1000).toLocaleString() : "-"}`;
+  } else {
+    $("v115-status").innerHTML = `<span style="color:#fbbf24">○ 未授权</span>${st.error ? " · " + escapeHtml(st.error) : ""}`;
+  }
+}
+
+async function startV115() {
+  const appId = $("v115-app").value;
+  $("v115-qr").textContent = "正在获取二维码…";
+  $("v115-poll").textContent = "";
+  const r = await japi("/api/115/auth/start", { method: "POST", body: JSON.stringify({ app_id: appId }) });
+  if (!r.qrcode) { $("v115-qr").textContent = r.error || "获取失败"; return; }
+  // 用在线二维码 API 渲染（前端无依赖）
+  const qrUrl = "https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=" + encodeURIComponent(r.qrcode);
+  $("v115-qr").innerHTML = `<p>请用 <b>115 App</b> 扫码并点确认：</p><img src="${qrUrl}" alt="115授权二维码" style="width:240px;height:240px;background:#fff;padding:8px;border-radius:8px"><p class="hint">或打开：<a href="${escapeHtml(r.qrcode)}" target="_blank">${escapeHtml(r.qrcode)}</a></p>`;
+  // 轮询
+  if (v115Timer) clearInterval(v115Timer);
+  let n = 0;
+  v115Timer = setInterval(async () => {
+    n++;
+    try {
+      const p = await japi("/api/115/auth/poll");
+      if (p.ok) {
+        clearInterval(v115Timer); v115Timer = null;
+        $("v115-poll").innerHTML = `<span style="color:#4ade80">✅ 授权成功！</span>`;
+        loadV115().catch(() => {});
+      } else if (p.status === 5 || (p.error && !p.pending)) {
+        clearInterval(v115Timer); v115Timer = null;
+        $("v115-poll").textContent = "二维码已过期或失败：" + (p.error || "请重试");
+      } else {
+        $("v115-poll").textContent = `等待扫码确认…（${n}）`;
+      }
+      if (n > 40) { clearInterval(v115Timer); v115Timer = null; $("v115-poll").textContent = "超时，请重新获取二维码"; }
+    } catch { /* 继续轮询 */ }
+  }, 3000);
+}
+
+async function clearV115() {
+  if (!confirm("确定清除 115 授权？")) return;
+  await japi("/api/115/auth/clear", { method: "POST" });
+  $("v115-qr").innerHTML = "";
+  $("v115-poll").textContent = "";
+  loadV115().catch(() => {});
+}
+
 function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 
 $("login-btn").onclick = () => login().catch((e) => { $("login-error").textContent = e.message; });
 $("logout").onclick = logout;
+$("v115-start").onclick = () => startV115().catch((e) => { $("v115-poll").textContent = e.message; });
+$("v115-clear").onclick = () => clearV115().catch((e) => { $("v115-status").textContent = e.message; });
 $("change-password").onclick = () => changePassword().catch((e) => { $("account-state").textContent = e.message; });
 $("change-username").onclick = () => changeUsername().catch((e) => { $("account-state").textContent = e.message; });
 $("add-user").onclick = () => addUser().catch((e) => { $("users-state").textContent = e.message; });
