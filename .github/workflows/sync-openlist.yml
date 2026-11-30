@@ -73,7 +73,7 @@ jobs:
   sync115:
     needs: prepare
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 360   # GitHub 单 job 上限，文件多不设小值
     permissions:
       contents: write
     steps:
@@ -99,14 +99,22 @@ jobs:
               `V115_UID=${r.uid}\nV115_APPID=${r.app_id}\nV115_ACCESS_TOKEN=${r.access_token}\nV115_REFRESH_TOKEN=${r.refresh_token}\n`);
           ' "$OUT"
           grep -q "NO_TOKEN" /dev/null || true
+      - name: Configure git identity
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
       - name: Sync 115 (OAuth)
         if: env.V115_ACCESS_TOKEN != ''
+        timeout-minutes: 355        # 留 5 分钟给收尾提交
         env:
           PLAY_ORIGIN: https://re.icefire000.eu.org
+          CI: "true"
         run: |
           EXTRA=""
           if [ "${{ github.event.inputs.full }}" = "true" ]; then EXTRA="$EXTRA --full"; fi
-          node scripts/sync-115.mjs $EXTRA || echo "115 同步出错，继续"
+          # 每 200 个文件自动提交推送一次，超时也不丢已同步内容
+          node scripts/sync-115.mjs $EXTRA --git-commit-every 200 || echo "115 同步出错，继续"
       - name: Write refreshed token back to D1
         if: env.V115_ACCESS_TOKEN != ''
         env:
