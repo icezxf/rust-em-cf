@@ -199,10 +199,23 @@ async function downloadFile(pickcode) {
   return buf;
 }
 
-// 只同步指定顶层目录（由 Worker 页面配置，经 D1 → workflow 注入）
-// 格式：逗号或换行分隔的顶层目录名，如 "片片,影视剧"
-const ONLY_TOPS = (process.env.SYNC_DIRS_115 || '')
-  .split(/[,\n]/).map((x) => x.trim()).filter(Boolean);
+// 只同步指定目录（由 Worker 页面配置，经 D1 → workflow 注入）
+// 格式：逗号或换行分隔的【相对路径】，支持任意层级，如 "片片/完成,影视剧"
+const ONLY_PATHS = (process.env.SYNC_DIRS_115 || '')
+  .split(/[,\n]/).map((x) => x.trim().replace(/^\/+|\/+$/g, '')).filter(Boolean);
+
+/** 把相对路径逐级解析成 { fid, path } */
+async function resolvePath(relPath) {
+  const segs = relPath.split('/').filter(Boolean);
+  let cid = '0';
+  for (let i = 0; i < segs.length; i++) {
+    const entries = await listDir(cid);
+    const hit = entries.find((e) => e.is_dir && e.name === segs[i]);
+    if (!hit) return null;
+    cid = hit.fid;
+  }
+  return { fid: cid, path: segs.join('/') };
+}
 
 // ---- 主流程 ----
 const seen = new Map();   // localRel -> { remoteDir, pickcode }
