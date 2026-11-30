@@ -1,0 +1,51 @@
+[
+  {
+    "MediaSourceInfo": {
+      "Size": 10339009714,
+      "RunTimeTicks": 108095328280,
+      "Bitrate": 7651771,
+      "Container": "mp4",
+      "MediaStreams": [
+        {
+          "Index": 0,
+          "Type": "Video",
+          "Codec": "h264",
+          "CodecTag": "avc1",
+          "Language": "und",
+          "Width": 1920,
+          "Height": 1080,
+          "BitDepth": 8,
+          "PixelFormat": "yuv420p",
+          "Profile": "Constrained Baseline",
+          "Level": 40,
+          "RefFrames": 1,
+          "VideoRange": "SDR",
+          "VideoRangeType": "SDR",
+          "BitRate": 7448246,
+          "AverageFrameRate": 29.97,
+          "RealFrameRate": 29.97,
+          "IsDefault": true,
+          "IsForced": false,
+          "IsExternal": false,
+          "Protocol": "File",
+          "DisplayTitle": "1080p H264"
+        },
+        {
+          "Index": 1,
+          "Type": "Audio",
+          "Codec": "aac",
+          "Language": "und",
+          "BitRate": 193327,
+          "Channels": 2,
+          "ChannelLayout": "stereo",
+          "SampleRate": 48000,
+          "IsDefault": true,
+          "IsForced": false,
+          "IsExternal": false,
+          "Protocol": "File",
+          "DisplayTitle": "AAC stereo"
+        }
+      ]
+    }
+  }
+]
