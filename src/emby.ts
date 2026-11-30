@@ -2666,7 +2666,7 @@ async function embyV115VideoInner(request: Request, env: Env, ctx?: ExecutionCon
 
   let target = await getDirectUrl(token, pickcode, ua);
   if (!target) target = await getVideoPlayUrl(token, pickcode, ua);
-  if (!target) return new Response("115 resolve failed", { status: 502 });
+  if (!target) return new Response("115 resolve failed", { status: 502, headers: { "X-115-Diag": `tok=${token.access_token.slice(0,8)} uid=${token.uid} ua=${ua.slice(0,20)}` } });
 
   const ttl = v115Ttl(target);
   if (ctx) ctx.waitUntil(cache.put(key, new Response(target, { headers: { "Cache-Control": `public, max-age=${ttl}` } })).catch(() => {}));
