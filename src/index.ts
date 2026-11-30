@@ -64,6 +64,7 @@ import {
   webSyncDirsSave,
   webActors,
   webActorsRefresh,
+  webEditUser,
 } from "./web";
 
 function systemInfo(): Response {
@@ -354,6 +355,10 @@ async function handleWeb(request: Request, env: Env, segments: string[]): Promis
   // 多用户管理
   if (path === "/api/users" && method === "GET") return webListUsers(request, env);
   if (path === "/api/users" && method === "POST") return webCreateUser(request, env);
+  if (path.startsWith("/api/users/") && path.endsWith("/edit") && method === "POST") {
+    const uid = Number(segments[2]);
+    if (Number.isFinite(uid)) return webEditUser(request, env, uid);
+  }
   if (segments[0] === "api" && segments[1] === "users" && segments[2] && segments[3] === "libraries" && method === "POST") {
     return webSetUserLibraries(request, env, Number(segments[2]));
   }
