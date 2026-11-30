@@ -2655,9 +2655,21 @@ export async function embyV115Video(request: Request, env: Env, ctx?: ExecutionC
   const token = await loadV115Token(env);
   if (!token) return new Response("115 not authorized", { status: 503 });
 
-  let target = await getDirectUrl(token, pickcode, ua);
-  if (!target) target = await getVideoPlayUrl(token, pickcode, ua);
-  if (!target) return new Response("115 resolve failed (downurl+play both empty)", { status: 502, headers: { "X-115-Diag": `tok=${token.access_token.slice(0,10)}` } });
+  let target: string | null = null;
+  const errs: string[] = [];
+  try { target = await getDirectUrl(token, pickcode, ua); } catch (e) {
+    errs.push("downurl:" + String(e instanceof Error ? e.message : e).slice(0, 80));
+  }
+  if (!target) {
+    try { target = await getVideoPlayUrl(token, pickcode, ua); } catch (e) {
+      errs.push("play:" + String(e instanceof Error ? e.message : e).slice(0, 80));
+    }
+  }
+  if (!target) {
+    return new Response("115 resolve failed", {
+      status: 502, headers: { "X-115-Diag": errs.join(" | ").slice(0, 300) || "both empty" },
+    });
+  }
 
   const ttl = v115Ttl(target);
   if (ctx) ctx.waitUntil(cache.put(key, new Response(target, { headers: { "Cache-Control": `public, max-age=${ttl}` } })).catch(() => {}));
