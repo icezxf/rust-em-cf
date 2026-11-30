@@ -66,6 +66,7 @@ import {
   webActorsRefresh,
   webEditUser,
   webV115Browse,
+  webAlistBrowse,
 } from "./web";
 
 function systemInfo(): Response {
@@ -342,6 +343,7 @@ async function handleWeb(request: Request, env: Env, segments: string[]): Promis
   const method = request.method;
   const path = `/${segments.join("/")}`;
   if (path === "/api/login" && method === "POST") return webLogin(request, env);
+  if (path === "/api/alist/browse") return webAlistBrowse(request, env, new URL(request.url));
   if (path === "/api/115/browse") return webV115Browse(request, env, new URL(request.url));
   if (path === "/api/115/apps") return webV115Apps(request, env);
   if (path === "/api/115/status") return webV115Status(request, env);
