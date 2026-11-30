@@ -296,7 +296,12 @@ async function startV115() {
   $("v115-qr").textContent = "获取二维码…";
   const r = await japi("/api/115/auth/start", { method: "POST", body: JSON.stringify({ app_id: $("v115-app").value }) });
   if (!r.qrcode) { $("v115-qr").textContent = r.error || "失败"; return; }
-  $("v115-qr").innerHTML = `<p>用 115 App 扫码确认：</p><img src="https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(r.qrcode)}" style="width:200px;background:#fff;padding:8px;border-radius:8px">`;
+  $("v115-qr").innerHTML = `
+    <p>方式一：手机点下面的链接（推荐，国内可用）：</p>
+    <p><a href="${esc(r.qrcode)}" target="_blank" style="color:#60a5fa;word-break:break-all">${esc(r.qrcode)}</a></p>
+    <p class="hint">点开后如果没唤起 115 App，把链接复制到 115 App 里打开。</p>
+    <p>方式二：扫码（如图片加载失败请用方式一）：</p>
+    <img src="https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(r.qrcode)}" style="width:220px;background:#fff;padding:8px;border-radius:8px">`;
   if (window.v115t) clearInterval(window.v115t);
   let n = 0;
   window.v115t = setInterval(async () => {
