@@ -243,16 +243,14 @@ export async function getDirectUrl(token: V115Token, pickcode: string, ua = UA):
     token.refresh_token = fresh.refresh_token;
     return getDirectUrl(token, pickcode, ua);
   }
-  if (!j.state || !j.data || Object.keys(j.data).length === 0) {
-    throw new Error(`downurl code=${j.code} state=${j.state} msg=${(j as {message?:string}).message || ""}`);
-  }
+  if (!j.state || !j.data) return null;
   for (const v of Object.values(j.data)) {
     if (v.url?.url) return v.url.url;
   }
   return null;
 }
 
-/** 取视频播放链接（备用）：GET /open/video/play，token 走 Bearer 头 */
+/** 取视频播放链接（备用）：GET /open/video/play 返回 video_url 数组（m3u8） */
 export async function getVideoPlayUrl(token: V115Token, pickcode: string, ua = UA): Promise<string | null> {
   const q = new URLSearchParams({ pick_code: pickcode });
   const r = await fetch(`${OPEN_API}/open/video/play?${q}`, {
@@ -260,9 +258,28 @@ export async function getVideoPlayUrl(token: V115Token, pickcode: string, ua = U
     signal: AbortSignal.timeout(30000),
   });
   try {
-    const j = (await r.json()) as { data?: { url?: string } } & { url?: string };
-    return j.data?.url || j.url || null;
-  } catch { return null; }
+    const j = (await r.json()) as {
+      state?: boolean; code?: number; message?: string;
+      data?: { video_url?: { url?: string; definition?: number }[]; url?: string };
+    };
+    if (j.code === 40140126 || j.code === 40140125 || j.code === 40140124) {
+      const fresh = await refreshToken(token.refresh_token, token.app_id, token.uid);
+      token.access_token = fresh.access_token;
+      token.refresh_token = fresh.refresh_token;
+      return getVideoPlayUrl(token, pickcode, ua);
+    }
+    if (!j.state) {
+      throw new Error(`video/play code=${j.code} msg=${j.message || ""}`);
+    }
+    const list = j.data?.video_url || [];
+    if (!list.length) return j.data?.url || null;
+    // 取最高清（definition 最大）
+    const best = list.slice().sort((a, b) => (b.definition || 0) - (a.definition || 0))[0];
+    return best.url || null;
+  } catch (e) {
+    if (e instanceof Error && e.message.startsWith("video/play")) throw e;
+    return null;
+  }
 }
 
 /**
