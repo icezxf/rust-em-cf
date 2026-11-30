@@ -320,3 +320,26 @@ export const V115_APPS = [
   { id: "100195313", name: "CloudDrive" },
   { id: "100195125", name: "媒体播放器" },
 ];
+
+/** EdgeOne 中转取链：腾讯云出口 IP 未被 115 封，能拿到【原画】CDN 直链 */
+export const EDGEONE_115_RELAY = "https://eo115relay.edgeone.dev/api?op=downurl";
+
+/**
+ * 通过 EdgeOne 函数取 115 原画直链。
+ * Cloudflare 出口 IP 调 downurl 会被 115 拒（590031），腾讯云 IP 不会。
+ */
+export async function getDirectUrlViaEdgeOne(token: V115Token, pickcode: string): Promise<string | null> {
+  if (!pickcode) return null;
+  try {
+    const u = `${EDGEONE_115_RELAY}&pickcode=${encodeURIComponent(pickcode)}`;
+    const r = await fetch(u, {
+      headers: { "x-115-token": token.access_token, "User-Agent": UA },
+      signal: AbortSignal.timeout(30000),
+    });
+    const j = (await r.json()) as { ok?: boolean; direct?: string; host?: string };
+    if (j.ok && j.direct) return j.direct;
+    return null;
+  } catch {
+    return null;
+  }
+}
