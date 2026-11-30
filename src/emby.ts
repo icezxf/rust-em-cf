@@ -920,7 +920,7 @@ export async function embyLatest(env: Env, url: URL, user?: UserRow): Promise<Re
   return json(items);
 }
 
-export async function embyItemDetail(env: Env, id: string, token: string, origin: string, userId = 1, isAdmin = false): Promise<Response> {
+export async function embyItemDetail(env: Env, id: string, token: string, origin: string, userId = 1, isAdmin = false, ctx?: ExecutionContext, clientUa = ""): Promise<Response> {
   // 与 rust-em 一致：/Items/{person_xxx} 和 /Users/{uid}/Items/{person_xxx}
   // 也要能返回演员详情（客户端点演员会走这个路由，而不是 /Persons/...）
   let decodedId = id;
@@ -997,6 +997,8 @@ export async function embyItemDetail(env: Env, id: string, token: string, origin
     dto.MediaSources = [];
     dto.MediaSourceCount = 0;
   }
+  // 详情页预取：用户看详情时后台经 EdgeOne 解析原画直链，点播放时缓存已就绪
+  if (ctx) prefetchPlayback(row, env, ctx, userId, 0, clientUa);
   return json(dto);
 }
 
@@ -1340,10 +1342,30 @@ export function prefetchPlayback(
   ctx: ExecutionContext | undefined,
   userId: number,
   partIdx = 0,
+  clientUa = "",
 ): void {
   if (!ctx) return;
   try {
     const key = playCacheKey(userId, String(row.id), partIdx);
+    // 115 条目：用【客户端 UA】经 EdgeOne 预取原画直链，缓存 key 与 embyStream 保持一致
+    if (row.pick_code) {
+      const cua = clientUa || "Mozilla/5.0";
+      const uaKey = new Request(`${key.url}?ua=${shortHash(cua.slice(0, 48))}`);
+      (async () => {
+        const cache = (caches as unknown as { default: Cache }).default;
+        if (await cache.match(uaKey)) return;
+        const token = await loadV115Token(env);
+        if (!token) return;
+        const target = await getDirectUrlViaEdgeOne(token, String(row.pick_code), cua);
+        if (!target) return;
+        const ttl = Math.max(60, Math.min(v115Ttl(target), PLAY_CACHE_MAX_TTL));
+        await cache.put(uaKey, new Response(target, {
+          headers: { "Content-Type": "text/plain", "Cache-Control": `public, max-age=${ttl}` },
+        }));
+      })().catch(() => {});
+      ctx.waitUntil(Promise.resolve());
+      return;
+    }
     const ua = PLAY_RESOLVE_UA;
     (async () => {
       const cache = (caches as unknown as { default: Cache }).default;
