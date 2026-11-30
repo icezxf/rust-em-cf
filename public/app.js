@@ -331,24 +331,24 @@ async function showDebug() {
 }
 
 /* ---------- 事件 ---------- */
-$("login-btn").onclick = () => login().catch((e) => { $("login-error").textContent = e.message; });
-$("logout").onclick = logout;
-$("modal-close").onclick = () => hidden($("modal"), true);
+if ($("login-btn")) $("login-btn").onclick = () => login().catch((e) => { $("login-error").textContent = e.message; });
+if ($("logout")) $("logout").onclick = logout;
+if ($("modal-close")) $("modal-close").onclick = () => hidden($("modal"), true);
 document.querySelectorAll("[data-action]").forEach((b) => { b.onclick = () => triggerAction(b.dataset.action).catch((e) => { $("sync-state").textContent = e.message; }); });
-$("add-lib").onclick = () => addLibrary().catch((e) => { $("library-state").textContent = e.message; });
-$("browse-btn").onclick = () => browse("");
-$("add-user").onclick = () => addUser().catch((e) => { $("users-state").textContent = e.message; });
-$("sync-dirs-save").onclick = () => saveSyncDirs().catch((e) => { $("sync-dirs-state").textContent = e.message; });
-$("sync-dirs-reload").onclick = () => loadSyncDirs().catch((e) => { $("sync-dirs-state").textContent = e.message; });
-$("actors-load").onclick = () => loadActors().catch((e) => { $("actors-state").textContent = e.message; });
-$("actors-select-all").onclick = () => document.querySelectorAll("[data-aidx]").forEach((el) => { el.checked = true; });
-$("actors-select-meta").onclick = () => document.querySelectorAll("[data-aidx]").forEach((el) => { const a = actorsData[Number(el.dataset.aidx)]; el.checked = !a?.hasMeta; });
-$("actors-refresh-selected").onclick = () => refreshActors(true).catch((e) => { $("actors-state").textContent = e.message; });
-$("actors-refresh-all").onclick = () => refreshActors(false).catch((e) => { $("actors-state").textContent = e.message; });
-$("v115-start").onclick = () => startV115().catch((e) => { $("v115-poll").textContent = e.message; });
-$("v115-clear").onclick = () => clearV115().catch((e) => { $("v115-status").textContent = e.message; });
-$("debug-btn").onclick = () => showDebug().catch((e) => { $("debug-output").textContent = "诊断失败：" + e.message; });
-$("movie-more").onclick = () => loadGrid(false);
-$("tv-more").onclick = () => loadGrid(false);
+if ($("add-lib")) $("add-lib").onclick = () => addLibrary().catch((e) => { $("library-state").textContent = e.message; });
+if ($("browse-btn")) $("browse-btn").onclick = () => browse("");
+if ($("add-user")) $("add-user").onclick = () => addUser().catch((e) => { $("users-state").textContent = e.message; });
+if ($("sync-dirs-save")) $("sync-dirs-save").onclick = () => saveSyncDirs().catch((e) => { $("sync-dirs-state").textContent = e.message; });
+if ($("sync-dirs-reload")) $("sync-dirs-reload").onclick = () => loadSyncDirs().catch((e) => { $("sync-dirs-state").textContent = e.message; });
+if ($("actors-load")) $("actors-load").onclick = () => loadActors().catch((e) => { $("actors-state").textContent = e.message; });
+if ($("actors-select-all")) $("actors-select-all").onclick = () => document.querySelectorAll("[data-aidx]").forEach((el) => { el.checked = true; });
+if ($("actors-select-meta")) $("actors-select-meta").onclick = () => document.querySelectorAll("[data-aidx]").forEach((el) => { const a = actorsData[Number(el.dataset.aidx)]; el.checked = !a?.hasMeta; });
+if ($("actors-refresh-selected")) $("actors-refresh-selected").onclick = () => refreshActors(true).catch((e) => { $("actors-state").textContent = e.message; });
+if ($("actors-refresh-all")) $("actors-refresh-all").onclick = () => refreshActors(false).catch((e) => { $("actors-state").textContent = e.message; });
+if ($("v115-start")) $("v115-start").onclick = () => startV115().catch((e) => { $("v115-poll").textContent = e.message; });
+if ($("v115-clear")) $("v115-clear").onclick = () => clearV115().catch((e) => { $("v115-status").textContent = e.message; });
+if ($("debug-btn")) $("debug-btn").onclick = () => showDebug().catch((e) => { $("debug-output").textContent = "诊断失败：" + e.message; });
+if ($("movie-more")) $("movie-more").onclick = () => loadGrid(false);
+if ($("tv-more")) $("tv-more").onclick = () => loadGrid(false);
 
 if (state.token) showApp();
