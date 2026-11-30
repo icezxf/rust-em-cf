@@ -38,6 +38,41 @@ const MEDIA_IMG = /^(poster|fanart|thumb|logo|clearlogo|banner|backdrop|disc|fol
 const SKIP_DIRS = /^(云下载|最近接收)$/;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// 边跑边提交：文件太多一次跑不完，定时把已同步的内容推上去，避免超时全丢
+import { execFileSync } from 'node:child_process';
+const COMMIT_EVERY = (() => {
+  const i = process.argv.indexOf('--git-commit-every');
+  if (i >= 0) return Number(process.argv[i + 1]) || 0;
+  return process.env.CI ? 200 : 0;   // CI 默认每 200 个文件提交一次
+})();
+let sinceCommit = 0;
+
+function gitCommitPush(tag) {
+  if (!COMMIT_EVERY) return;
+  const run = (args) => execFileSync('git', args, { cwd: ROOT, stdio: 'pipe' });
+  try {
+    run(['add', 'strm/115']);
+    // 没有变化时 commit 会失败，忽略
+    try { run(['commit', '-m', `chore: 115 sync progress (${tag})`]); } catch { return; }
+    for (let i = 0; i < 3; i++) {
+      try {
+        try { run(['fetch', 'origin', 'main']); } catch { /* ignore */ }
+        try { run(['rebase', 'origin/main']); } catch { try { run(['rebase', '--abort']); } catch { /* ignore */ } }
+        run(['push']);
+        console.log(`  ✓ 已提交推送（${tag}）`);
+        return;
+      } catch { /* 重试 */ }
+    }
+    console.warn(`  ⚠️ 提交推送失败（${tag}），继续同步`);
+  } catch { /* ignore */ }
+}
+
+function tickCommit(label) {
+  if (!COMMIT_EVERY) return;
+  sinceCommit++;
+  if (sinceCommit >= COMMIT_EVERY) { sinceCommit = 0; gitCommitPush(label); }
+}
+
 // 从环境变量读 token（由 workflow 从 D1 导出注入）
 const ACCESS = process.env.V115_ACCESS_TOKEN || '';
 const REFRESH = process.env.V115_REFRESH_TOKEN || '';
@@ -172,7 +207,7 @@ const seenRel = new Set();
 let listFailed = false;
 
 async function walk(fid, relDir, depth = 0) {
-  if (depth > 12) { console.warn(`  跳过过深目录 ${relDir}`); return; }
+  if (depth > 25) { console.warn(`  跳过过深目录 ${relDir}`); return; }
   let entries;
   try { entries = await listDir(fid); }
   catch (e) { console.warn(`  列目录失败 ${relDir}: ${e.message}`); failed++; return; }
@@ -206,7 +241,7 @@ async function walk(fid, relDir, depth = 0) {
         fs.writeFileSync(localFile2, playUrl);
         seen.set(localRel2, { remoteDir: fid, pickcode: e.pickcode || '' });
         seenRel.add(localRel2);
-        downloaded++;
+        downloaded++; tickCommit('strm');
       }
       continue;
     }
@@ -229,7 +264,7 @@ async function walk(fid, relDir, depth = 0) {
       fs.writeFileSync(localFile, playUrl);
       seen.set(localRel, { remoteDir: fid, pickcode: e.pickcode });
       seenRel.add(localRel);
-      downloaded++;
+      downloaded++; tickCommit('strm');
       continue;
     }
 
@@ -240,10 +275,12 @@ async function walk(fid, relDir, depth = 0) {
       fs.mkdirSync(path.dirname(localFile), { recursive: true });
       fs.writeFileSync(localFile, buf);
       seenRel.add(localRel);
-      downloaded++;
+      downloaded++; tickCommit('sidecar');
     } catch (err) { console.warn(`  下载失败 ${localRel}: ${err.message}`); failed++; }
     await sleep(300);   // 限速，保护 115 API
   }
+
+  console.log(`  [${relDir || '/'}] 文件 ${entries.filter((x) => !x.is_dir).length}，子目录 ${entries.filter((x) => x.is_dir).length}（累计下载 ${downloaded}）`);
 
   // 再递归子目录
   for (const d of entries.filter((x) => x.is_dir)) {
@@ -257,6 +294,7 @@ async function walk(fid, relDir, depth = 0) {
 console.log(`115 OAuth 同步 -> strm/115/ （${FULL ? '全量' : '增量'}）`);
 await walk(ROOT_CID, ROOT_REL);
 console.log(`完成：下载 ${downloaded}，跳过 ${skipped}，失败 ${failed}，目录缓存命中 ${cacheHits}，API 调用 ${apiCalls}`);
+gitCommitPush('final');
 
 // --full 清理：删除网盘已不存在的本地文件（镜像语义）。
 // 安全阀：只要有任一目录列取失败，或本次没成功列到任何目录，就不清理。
