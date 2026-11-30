@@ -313,6 +313,12 @@ async function walk(fid, relDir, depth = 0) {
 
 console.log(`115 OAuth 同步 -> strm/115/ （${FULL ? '全量' : '增量'}，${PRUNE ? '自动清理' : '不清理'}）`);
 await walk(ROOT_CID, ROOT_REL);
+// 关键顺序：先写缓存文件，再提交；否则缓存永远不会被推到仓库，
+// CI 下次就没有缓存可用，每次都全量重新列目录（几小时）。
+if (Object.keys(dirCacheNext).length) {
+  try { fs.writeFileSync(DIR_CACHE_FILE, JSON.stringify(dirCacheNext)); } catch { /* ignore */ }
+}
+fs.writeFileSync(STATE_FILE, JSON.stringify({ token, refreshToken, uid: UID, appid: APPID, at: Math.floor(Date.now() / 1000) }));
 console.log(`完成：下载 ${downloaded}，跳过 ${skipped}，失败 ${failed}，目录缓存命中 ${cacheHits}，API 调用 ${apiCalls}`);
 gitCommitPush('final');
 
@@ -340,8 +346,4 @@ if (PRUNE) {
     if (pruned) console.log(`清理 ${pruned} 个 115 已不存在的本地文件`);
   }
 }
-// 只在有结果时写回缓存（避免异常运行把缓存清空）
-if (Object.keys(dirCacheNext).length) {
-  try { fs.writeFileSync(DIR_CACHE_FILE, JSON.stringify(dirCacheNext)); } catch { /* ignore */ }
-}
-fs.writeFileSync(STATE_FILE, JSON.stringify({ token, refreshToken, uid: UID, appid: APPID, at: Math.floor(Date.now() / 1000) }));
+
