@@ -1351,7 +1351,8 @@ export function prefetchPlayback(
     if (row.pick_code) {
       const cua = clientUa || "Mozilla/5.0";
       const uaKey = new Request(`${key.url}?ua=${shortHash(cua.slice(0, 48))}`);
-      (async () => {
+      // 关键：必须把任务传给 waitUntil，否则响应返回后 Worker 立即结束，预取不会执行
+      ctx.waitUntil((async () => {
         const cache = (caches as unknown as { default: Cache }).default;
         if (await cache.match(uaKey)) return;
         const token = await loadV115Token(env);
@@ -1362,12 +1363,11 @@ export function prefetchPlayback(
         await cache.put(uaKey, new Response(target, {
           headers: { "Content-Type": "text/plain", "Cache-Control": `public, max-age=${ttl}` },
         }));
-      })().catch(() => {});
-      ctx.waitUntil(Promise.resolve());
+      })().catch(() => {}));
       return;
     }
     const ua = PLAY_RESOLVE_UA;
-    (async () => {
+    ctx.waitUntil((async () => {
       const cache = (caches as unknown as { default: Cache }).default;
       if (await cache.match(key)) return;   // 已有缓存就不重复解析
       let url = partIdx > 0 && row.parts
@@ -1384,8 +1384,7 @@ export function prefetchPlayback(
           }));
         }
       }
-    })().catch(() => {});
-    ctx.waitUntil(Promise.resolve());
+    })().catch(() => {}));
   } catch { /* ignore */ }
 }
 
