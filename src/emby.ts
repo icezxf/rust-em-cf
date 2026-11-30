@@ -2665,12 +2665,27 @@ export async function embyViewsAsItems(env: Env, user: UserRow, _kind: string): 
 import { getDirectUrl, getDirectUrlViaEdgeOne, getVideoPlayUrl, loadToken as loadV115Token } from "./v115";
 
 /** 解析 115 签名 URL 的有效期（秒），用于缓存 TTL */
+/**
+ * 115 直链有效期（秒）：
+ *   t     = 绝对过期时间戳（Unix 秒），实测生成后 60 分钟
+ *   f=1   = CDN 绑定生成时的 User-Agent
+ *   c     = 并发连接数上限
+ *   s/us  = 限速
+ * 返回「距现在还剩多少秒」，并预留 60 秒安全余量。
+ */
 function v115Ttl(url: string): number {
+  const now = Math.floor(Date.now() / 1000);
   try {
     const q = new URL(url).searchParams;
-    for (const k of ["X-Amz-Expires", "expires", "Expire", "t"]) {
+    const t = Number(q.get("t"));
+    if (Number.isFinite(t) && t > 1_000_000_000) {
+      // 绝对值：剩余 = t - now - 余量
+      return Math.max(60, t - now - 60);
+    }
+    // 其余是相对有效期（秒）
+    for (const k of ["X-Amz-Expires", "expires", "Expire"]) {
       const v = Number(q.get(k));
-      if (Number.isFinite(v) && v > 0) return Math.max(60, Math.min(v - 60, 86400));
+      if (Number.isFinite(v) && v > 0) return Math.max(60, v - 60);
     }
   } catch { /* ignore */ }
   return 300;
