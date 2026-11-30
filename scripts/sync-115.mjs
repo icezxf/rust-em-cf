@@ -30,6 +30,10 @@ const ROOT_CID = cidArg >= 0 ? (process.argv[cidArg + 1] || '0') : '0';
 const relArg = process.argv.indexOf('--rel');
 const ROOT_REL = relArg >= 0 ? (process.argv[relArg + 1] || '') : '';
 const MAX_FILE_SIZE = 20 * 1024 * 1024;
+// 只下载媒体相关图片（避免把几千张杂图拉下来）
+const MEDIA_IMG = /^(poster|fanart|thumb|logo|clearlogo|banner|backdrop|disc|folder|cover|extrafanart)/i;
+// 明确跳过的大目录（AI换脸图集等非媒体内容）
+const SKIP_DIRS = /^(云下载|最近接收)$/;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // 从环境变量读 token（由 workflow 从 D1 导出注入）
@@ -138,6 +142,8 @@ async function walk(fid, relDir, depth = 0) {
       continue;
     }
     if (!['.strm', '.nfo', '.jpg', '.png', '.json', '.srt', '.ass', '.webp', '.jpeg'].includes(ext)) continue;
+    // 图片只保留媒体相关命名（poster/fanart/thumb/logo...），跳过杂图
+    if (['.jpg', '.png', '.webp', '.jpeg'].includes(ext) && !MEDIA_IMG.test(e.name)) { skipped++; continue; }
     if (e.size > MAX_FILE_SIZE) continue;
     const localRel = path.join(relDir, e.name).split(path.sep).join('/');
     const localFile = path.join(OUT_ROOT, localRel);
@@ -170,6 +176,7 @@ async function walk(fid, relDir, depth = 0) {
 
   // 再递归子目录
   for (const d of entries.filter((x) => x.is_dir)) {
+    if (SKIP_DIRS.test(d.name)) { console.log(`  跳过非媒体目录 ${d.name}`); continue; }
     const subRel = path.join(relDir, d.name).split(path.sep).join('/');
     await walk(d.fid, subRel, depth + 1);
     await sleep(500);   // 目录间限速
