@@ -144,10 +144,12 @@ export async function loadToken(env: Env): Promise<V115Token | null> {
   const row = await env.DB.prepare("SELECT * FROM v115_auth WHERE id = 1").first<{
     uid: string; app_id: string; access_token: string; refresh_token: string; expires_at: number;
   }>();
-  if (!row?.access_token) return null;
+  // 防御：历史 bug 曾把字符串 "undefined" 写进库，必须校验 token 形状
+  const valid = (v: unknown): v is string => typeof v === "string" && v.length > 30 && v !== "undefined" && v !== "null";
+  if (!row || !valid(row.access_token)) return null;
   const tok: V115Token = {
     uid: row.uid, app_id: row.app_id || DEFAULT_115_APPID,
-    access_token: row.access_token, refresh_token: row.refresh_token,
+    access_token: row.access_token, refresh_token: valid(row.refresh_token) ? row.refresh_token : "",
     expires_at: row.expires_at || 0,
   };
   // 提前 5 分钟刷新
