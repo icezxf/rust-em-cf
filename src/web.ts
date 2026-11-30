@@ -165,13 +165,9 @@ export async function webLibraries(request: Request, env: Env): Promise<Response
       `SELECT * FROM libraries WHERE id IN (${libs.map(() => "?").join(",")}) ORDER BY sort_order, id`,
     ).bind(...libs).all<LibraryRow>();
   }
-  // 每个库的条目数（首页卡片显示）
-  const counts = await env.DB.prepare("SELECT library_id, COUNT(*) n FROM items GROUP BY library_id").all<{ library_id: number; n: number }>();
-  const countMap = new Map(counts.results.map((c) => [Number(c.library_id), Number(c.n)]));
   const libraries = rows.results.map((l: any) => ({
     id: l.id, name: l.name, type: l.type,
     repoPath: l.local_dir || "", repoFullPath: l.path,
-    itemCount: countMap.get(Number(l.id)) || 0,
   }));
   return json({ libraries });
 }
@@ -304,74 +300,79 @@ export async function webItems(request: Request, env: Env): Promise<Response> {
 export async function webDebug(request: Request, env: Env): Promise<Response> {
   const user = await requireAdmin(request, env);
   if (!user) return json({ error: "forbidden" }, 403);
+  const now = Math.floor(Date.now() / 1000);
+
+  // 统计
   const libraries = await env.DB.prepare(
-    "SELECT l.*, (SELECT COUNT(*) FROM items i WHERE i.library_id = l.id) AS item_count FROM libraries l ORDER BY l.id",
-  ).all();
+    "SELECT l.id,l.name,l.type,l.path, (SELECT COUNT(*) FROM items i WHERE i.library_id=l.id) AS item_count FROM libraries l ORDER BY l.id",
+  ).all<{ id: number; name: string; type: string; path: string; item_count: number }>();
   const total = await env.DB.prepare("SELECT COUNT(*) AS c FROM items").first<{ c: number }>();
-  const jobs = await env.DB.prepare("SELECT * FROM scan_jobs ORDER BY id DESC LIMIT 5").all();
-  const sample = await env.DB.prepare(
-    `SELECT id, title, type, strm_path, strm_url, poster, plot, year
-       FROM items
-      ORDER BY (poster IS NULL AND plot IS NULL) ASC, id DESC
-      LIMIT 5`,
-  ).all();
-  const metaCount = await env.DB.prepare(
-    "SELECT COUNT(*) AS c FROM items WHERE poster IS NOT NULL OR plot IS NOT NULL",
-  ).first<{ c: number }>();
-  let posterCheck: Record<string, unknown> = {};
-  const withPoster = sample.results.find((item: any) => item.poster);
-  if (withPoster) {
-    try {
-      const client = await Alist.fromEnv(env);
-      const stat = await client.stat((withPoster as any).poster);
-      posterCheck = { ok: true, path: (withPoster as any).poster, size: stat.size };
-    } catch (e) {
-      posterCheck = { ok: false, path: (withPoster as any).poster, error: e instanceof Error ? e.message : String(e) };
-    }
-  }
+  const meta = await env.DB.prepare(
+    "SELECT COUNT(*) c, SUM(CASE WHEN poster IS NOT NULL AND poster!='' THEN 1 ELSE 0 END) p, SUM(CASE WHEN strm_url IS NOT NULL AND strm_url!='' THEN 1 ELSE 0 END) u FROM items",
+  ).first<{ c: number; p: number; u: number }>();
+  const persons = await env.DB.prepare(
+    "SELECT COUNT(*) c, SUM(CASE WHEN overview IS NOT NULL AND overview!='' THEN 1 ELSE 0 END) bio, SUM(CASE WHEN thumb IS NOT NULL AND thumb!='' THEN 1 ELSE 0 END) thumb FROM persons",
+  ).first<{ c: number; bio: number; thumb: number }>();
+  const d1 = { items: total?.c ?? 0, withPoster: meta?.p ?? 0, withUrl: meta?.u ?? 0,
+    persons: persons?.c ?? 0, personsWithBio: persons?.bio ?? 0, personsWithThumb: persons?.thumb ?? 0 };
+
+  // 115 授权状态
+  let v115: Record<string, unknown> = { ok: false };
+  try {
+    const tok = await loadToken(env);
+    v115 = tok
+      ? { ok: true, uid: tok.uid, appId: tok.app_id, expiresAt: tok.expires_at,
+          expired: tok.expires_at < now, minutesLeft: Math.round((tok.expires_at - now) / 60) }
+      : { ok: false, error: "未授权" };
+  } catch (e) { v115 = { ok: false, error: String(e instanceof Error ? e.message : e).slice(0, 120) }; }
+
+  // AList 连通性
   let alist: Record<string, unknown> = { ok: false };
   try {
     const client = await Alist.fromEnv(env);
-    const firstLibrary = libraries.results[0] as { path?: string } | undefined;
-    const path = firstLibrary?.path || "/";
-    const data = await client.list(path, 1, 50);
-    alist = {
-      ok: true,
-      path,
-      entries: data.entries.map((e) => ({ name: e.name, is_dir: e.is_dir })),
-    };
-  } catch (e) {
-    alist = { ok: false, error: e instanceof Error ? e.message : String(e) };
-  }
-  let streamCheck: Record<string, unknown> = {};
-  const withUrl = sample.results.find((item: any) => item.strm_url);
-  if (withUrl) {
+    const data = await client.list("/", 1, 5);
+    alist = { ok: true, base: client.getBase(), entries: (data.entries || []).map((x) => x.name) };
+  } catch (e) { alist = { ok: false, error: String(e instanceof Error ? e.message : e).slice(0, 120) }; }
+
+  // EdgeOne 取链中转可用性（只检查函数 ping，不消耗 115 取链）
+  let edgeone: Record<string, unknown> = { ok: false };
+  try {
+    const r = await fetch("https://eo115relay.edgeone.dev/api?op=ping", { signal: AbortSignal.timeout(12000) });
+    const j = await r.json() as { ok?: boolean; egressIp?: string };
+    edgeone = { ok: !!j.ok, egressIp: j.egressIp || "" };
+  } catch (e) { edgeone = { ok: false, error: String(e instanceof Error ? e.message : e).slice(0, 120) }; }
+
+  // 播放链路：取一个 strm_url 看是否 302
+  let playback: Record<string, unknown> = { ok: false };
+  const sample = await env.DB.prepare(
+    "SELECT id,title,strm_url FROM items WHERE strm_url IS NOT NULL AND strm_url!='' LIMIT 1",
+  ).first<{ id: number; title: string; strm_url: string }>();
+  if (sample) {
     try {
-      const response = await fetch((withUrl as any).strm_url, {
-        method: "HEAD",
-        redirect: "manual",
-        headers: { "User-Agent": "cfem/0.1" },
-      });
-      streamCheck = {
-        ok: response.status >= 200 && response.status < 400,
-        status: response.status,
-        location: response.headers.get("Location"),
-        contentType: response.headers.get("Content-Type"),
-      };
-    } catch (e) {
-      streamCheck = { ok: false, error: e instanceof Error ? e.message : String(e) };
-    }
+      const r = await fetch(sample.strm_url, { method: "GET", redirect: "manual", signal: AbortSignal.timeout(20000),
+        headers: { "User-Agent": "Mozilla/5.0 (diagnostic)" } });
+      const loc = r.headers.get("Location") || "";
+      playback = { ok: r.status >= 300 && r.status < 400, status: r.status,
+        host: loc ? (() => { try { return new URL(loc).host; } catch { return ""; } })() : "",
+        itemId: sample.id, title: sample.title };
+    } catch (e) { playback = { ok: false, error: String(e instanceof Error ? e.message : e).slice(0, 120) }; }
   }
+
+  const checks = [
+    { name: "D1 数据库", ok: (d1.items || 0) > 0, detail: `条目 ${d1.items}，媒体库 ${libraries.results.length}` },
+    { name: "AList 连通", ok: !!alist.ok, detail: alist.ok ? (alist.base as string) : String(alist.error) },
+    { name: "115 授权", ok: !!v115.ok && !v115.expired, detail: v115.ok ? `UID ${String(v115.uid).slice(0, 10)}… 剩余 ${v115.minutesLeft} 分钟` : String(v115.error) },
+    { name: "EdgeOne 中转", ok: !!edgeone.ok, detail: edgeone.ok ? `出口 ${edgeone.egressIp}` : String(edgeone.error) },
+    { name: "播放探活", ok: !!playback.ok, detail: playback.ok ? `${playback.status} → ${playback.host}` : String(playback.error) },
+    { name: "演员元数据", ok: (persons?.bio ?? 0) > 0, detail: `${persons?.bio ?? 0}/${persons?.c ?? 0} 有简介` },
+  ];
+  const healthy = checks.filter((c) => c.ok).length;
   return json({
-    openlist: "由仓库 config/openlist.yml 管理",
-    alist,
-    items: total?.c ?? 0,
-    metaItems: metaCount?.c ?? 0,
-    libraries: libraries.results,
-    jobs: jobs.results,
-    sampleItems: sample.results,
-    posterCheck,
-    streamCheck,
+    summary: { healthy, total: checks.length, ok: healthy === checks.length, text: `系统状态：${healthy}/${checks.length} 项正常` },
+    checks,
+    stats: { d1, libraries: libraries.results },
+    detail: { v115, alist, edgeone, playback },
+    generatedAt: new Date().toISOString(),
   });
 }
 
@@ -482,7 +483,6 @@ export async function webRepoList(request: Request, env: Env): Promise<Response>
 import {
   DEFAULT_115_APPID, clearToken as clearV115Token, exchangeToken,
   getQrCode, loadToken, qrStatus, pollTokenDirect, saveToken, V115_APPS,
-  listDir as v115ListDir,
 } from "./v115";
 
 /** 发起授权：生成二维码，verifier 暂存在 settings 表（等轮询/换token用） */
@@ -560,185 +560,4 @@ export async function webV115Clear(request: Request, env: Env): Promise<Response
   if (!await requireAdmin(request, env)) return json({ error: "unauthorized" }, 401);
   await clearV115Token(env);
   return json({ ok: true });
-}
-
-/* ============ 演员管理：库内演员列表 + 触发刷新 ============ */
-
-/** GET /api/actors?library_id=4,5 —— 列出媒体库内的演员（含元数据状态） */
-export async function webActors(request: Request, env: Env, url: URL): Promise<Response> {
-  if (!await requireAdmin(request, env)) return json({ error: "unauthorized" }, 401);
-  const libRaw = url.searchParams.get("library_id") || "";
-  const libIds = libRaw.split(",").map((x) => Number(x.trim())).filter((x) => Number.isFinite(x) && x > 0);
-
-  // 取媒体库列表（供筛选下拉）
-  const libs = await env.DB.prepare("SELECT id, name, type FROM libraries ORDER BY sort_order, id").all<{
-    id: number; name: string; type: string;
-  }>();
-
-  // 取范围内 items.actors
-  let rows: { actors: string }[] = [];
-  if (libIds.length) {
-    const marks = libIds.map(() => "?").join(",");
-    rows = await env.DB.prepare(
-      `SELECT actors FROM items WHERE actors IS NOT NULL AND actors != '' AND library_id IN (${marks})`,
-    ).bind(...libIds).all<{ actors: string }>().then((r) => r.results);
-  } else {
-    rows = await env.DB.prepare(
-      "SELECT actors FROM items WHERE actors IS NOT NULL AND actors != ''",
-    ).all<{ actors: string }>().then((r) => r.results);
-  }
-
-  // 去重演员名
-  const names = new Set<string>();
-  for (const r of rows) {
-    try {
-      const arr = JSON.parse(r.actors) as { name?: string }[];
-      for (const a of arr) if (a?.name) names.add(a.name);
-    } catch { /* ignore */ }
-  }
-
-  // persons 状态
-  const allPersons = await env.DB.prepare(
-    "SELECT id, name, overview, birthday, birthplace, thumb, gender, tmdb_id, imdb_id, production_year FROM persons",
-  ).all<Record<string, unknown>>().then((r) => r.results);
-  const byName = new Map<string, Record<string, unknown>>();
-  for (const p of allPersons) byName.set(String(p.name).toLowerCase().trim(), p);
-
-  const norm = (s: string) => s.toLowerCase().trim();
-  const hasMeta = (p: Record<string, unknown> | undefined) => !!(
-    p && (p.overview || p.birthday || p.birthplace || p.gender || p.tmdb_id || p.imdb_id || p.original_title)
-  );
-  const items = [...names].sort((a, b) => a.localeCompare(b, "zh")).map((name) => {
-    const p = byName.get(norm(name));
-    return {
-      name,
-      inPersons: !!p,
-      personId: p?.id || null,
-      hasMeta: hasMeta(p),
-      hasThumb: !!(p?.thumb),
-      overview: String(p?.overview || "").slice(0, 100),
-      birthday: p?.birthday || null,
-      gender: p?.gender || null,
-    };
-  });
-
-  return json({
-    libraries: libs.results,
-    selected: libIds,
-    total: items.length,
-    withMeta: items.filter((x) => x.hasMeta).length,
-    items,
-  });
-}
-
-/** POST /api/actors/refresh —— 触发演员刷新 workflow */
-export async function webActorsRefresh(request: Request, env: Env): Promise<Response> {
-  if (!await requireAdmin(request, env)) return json({ error: "forbidden" }, 403);
-  const token = env.GH_TOKEN;
-  if (!token) return json({ error: "GH_TOKEN 未配置" }, 400);
-  const body = await request.json().catch(() => ({})) as {
-    library_ids?: number[]; only_names?: string[]; mode?: string;
-  };
-  const inputs: Record<string, string> = {
-    mode: body.mode === "full" ? "full" : "incremental",
-  };
-  if (Array.isArray(body.library_ids) && body.library_ids.length) {
-    inputs.library_ids = body.library_ids.join(",");
-  }
-  if (Array.isArray(body.only_names) && body.only_names.length) {
-    inputs.only_names = body.only_names.join(",");
-  }
-  const r = await fetch(
-    `https://api.github.com/repos/${env.MEDIA_REPO || "icezxf/rust-em-cf"}/actions/workflows/actor-sync.yml/dispatches`,
-    {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${token}`,
-        Accept: "application/vnd.github+json",
-        "Content-Type": "application/json",
-        "User-Agent": "rust-em-cf",
-      },
-      body: JSON.stringify({ ref: "main", inputs }),
-      signal: AbortSignal.timeout(20000),
-    },
-  );
-  if (!r.ok) {
-    const t = await r.text().catch(() => "");
-    return json({ error: `触发失败 ${r.status}: ${t.slice(0, 200)}` }, 500);
-  }
-  return json({ ok: true, inputs });
-}
-
-/* ============ 同步目录配置（AList 分片 + 115 路径） ============ */
-async function readSyncDirs(env: Env): Promise<{ alist: string[]; v115: string[] }> {
-  const parse = (v: string | null): string[] => {
-    try { const a = JSON.parse(v || "[]"); return Array.isArray(a) ? a.map(String) : []; } catch { return []; }
-  };
-  return {
-    alist: parse(await getSetting(env, "sync_dirs_alist")),
-    v115: parse(await getSetting(env, "sync_dirs_115")),
-  };
-}
-
-export async function webSyncDirs(request: Request, env: Env): Promise<Response> {
-  if (!await requireAdmin(request, env)) return json({ error: "unauthorized" }, 401);
-  const saved = await readSyncDirs(env);
-  let alistOptions: string[] = [];
-  try {
-    const alist = await Alist.fromEnv(env);
-    const r = await fetch(`${alist.getBase()}/api/fs/list`, {
-      method: "POST",
-      headers: { Authorization: alist.tokenForApi(), "Content-Type": "application/json" },
-      body: JSON.stringify({ path: "/strm", password: "", page: 1, per_page: 100, refresh: false }),
-      signal: AbortSignal.timeout(20000),
-    });
-    const j = await r.json() as { code: number; data?: { content?: { name: string; is_dir: boolean }[] } };
-    if (j.code === 200) alistOptions = (j.data?.content || []).filter((x) => x.is_dir).map((x) => x.name);
-  } catch { /* ignore */ }
-  let v115Options: string[] = [];
-  try {
-    const tok = await loadToken(env);
-    if (tok) v115Options = (await v115ListDir(tok, "0")).filter((x: { is_dir: boolean }) => x.is_dir).map((x: { name: string }) => x.name);
-  } catch { /* ignore */ }
-  return json({ saved, options: { alist: alistOptions, v115: v115Options }, v115Authorized: Boolean(await loadToken(env).catch(() => null)) });
-}
-
-export async function webSyncDirsSave(request: Request, env: Env): Promise<Response> {
-  if (!await requireAdmin(request, env)) return json({ error: "unauthorized" }, 401);
-  const body = await request.json().catch(() => ({})) as { alist?: string[]; v115?: string[] };
-  const norm = (a?: string[]) => JSON.stringify((Array.isArray(a) ? a : []).map((x) => String(x).trim()).filter(Boolean));
-  await setSetting(env, "sync_dirs_alist", norm(body.alist));
-  await setSetting(env, "sync_dirs_115", norm(body.v115));
-  return json({ ok: true });
-}
-
-/** POST /api/users/:id/edit —— 管理员修改指定用户的用户名/密码 */
-export async function webEditUser(request: Request, env: Env, id: number): Promise<Response> {
-  const admin = await requireAdmin(request, env);
-  if (!admin) return json({ error: "forbidden" }, 403);
-  const body = await request.json().catch(() => ({})) as { username?: string; password?: string };
-  const name = (body.username || "").trim();
-  const pass = (body.password || "").trim();
-  if (!name && !pass) return json({ error: "没有要修改的内容" }, 400);
-  if (name && name.length < 2) return json({ error: "用户名至少 2 位" }, 400);
-  if (pass && pass.length < 4) return json({ error: "密码至少 4 位" }, 400);
-  const target = await env.DB.prepare("SELECT id, is_admin FROM users WHERE id = ?1").bind(id).first<{ id: number; is_admin: number }>();
-  if (!target) return json({ error: "用户不存在" }, 404);
-  // 主管理员（id=1）允许改密码，但不允许改用户名（避免锁死）
-  if (id === 1 && name && name !== "admin") return json({ error: "主管理员用户名固定为 admin" }, 400);
-  try {
-    if (name) await env.DB.prepare("UPDATE users SET username = ?1 WHERE id = ?2").bind(name, id).run();
-    if (pass) {
-      const hash = await sha256(pass);
-      await env.DB.prepare("UPDATE users SET password_hash = ?1 WHERE id = ?2").bind(hash, id).run();
-      // 改密码后撤销该用户所有 token，强制重新登录
-      await env.DB.batch([
-        env.DB.prepare("DELETE FROM tokens WHERE user_id = ?1").bind(id),
-        env.DB.prepare("DELETE FROM sessions WHERE user_id = ?1").bind(id),
-      ]);
-    }
-    return json({ ok: true });
-  } catch {
-    return json({ error: "用户名可能已存在" }, 400);
-  }
 }
