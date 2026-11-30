@@ -28,6 +28,7 @@
       <nav>
         <button class="nav-item active" data-tab="sync">同步与扫描</button>
         <button class="nav-item" data-tab="libraries">媒体库</button>
+        <button class="nav-item admin-only" data-tab="v115">115 授权</button>
         <button class="nav-item admin-only" data-tab="users">用户管理</button>
         <button class="nav-item" data-tab="account">我的账号</button>
         <button class="nav-item admin-only" data-tab="debug">诊断</button>
@@ -106,6 +107,27 @@
         <div class="card">
           <h3>现有媒体库</h3>
           <div id="library-list" class="library-list"></div>
+        </div>
+      </section>
+
+      <!-- 115 授权 -->
+      <section data-panel="v115" class="panel admin-only">
+        <h2>115 网盘授权（OAuth）</h2>
+        <p class="hint">扫码授权后可用官方 API 稳定访问 115，无需依赖 AList。与原有 OpenList 方式并存。</p>
+        <div class="card">
+          <h3>授权状态</h3>
+          <div id="v115-status" class="hint">加载中…</div>
+          <button id="v115-clear" class="ghost small">清除授权</button>
+        </div>
+        <div class="card">
+          <h3>发起授权</h3>
+          <div class="field">
+            <label>选择应用（任意公开 AppID 均可）</label>
+            <select id="v115-app"></select>
+          </div>
+          <button id="v115-start">获取二维码</button>
+          <div id="v115-qr" class="hint" style="margin-top:12px"></div>
+          <div id="v115-poll" class="hint"></div>
         </div>
       </section>
 
