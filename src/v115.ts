@@ -305,3 +305,11 @@ export async function pollTokenDirect(
   }
   return { token: null, pending: false, error: msg || `code=${j.code}` };
 }
+
+/** QMS 前端精选的 115 公开 AppID（用户可选，都是免申请的标准 OAuth 应用） */
+export const V115_APPS = [
+  { id: "100197303", name: "OpenList" },
+  { id: "100197847", name: "MoviePilot-115" },
+  { id: "100195313", name: "CloudDrive" },
+  { id: "100195125", name: "媒体播放器" },
+];
