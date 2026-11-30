@@ -112,27 +112,14 @@
         </div>
         <div class="card admin-only">
           <details>
-            <summary>👥 用户管理</summary>
-            <p class="hint">点击用户可编辑用户名/密码/授权库。</p>
+            <summary>👥 用户与账号</summary>
+            <p class="hint">点击任意用户（含自己）可编辑用户名/密码；管理员还能管理授权媒体库。</p>
             <div class="field"><label>用户名</label><input id="new-user-name" placeholder="至少 2 位"></div>
             <div class="field"><label>密码</label><input id="new-user-pass" type="password" placeholder="至少 4 位"></div>
             <button id="add-user">添加用户</button>
             <h4>用户列表</h4>
             <div id="users-list" class="library-list"></div>
             <div id="users-state" class="hint"></div>
-          </details>
-        </div>
-        <div class="card">
-          <details>
-            <summary>👤 我的账号</summary>
-            <div class="field"><label>新用户名（留空不改）</label><input id="new-username"></div>
-            <div class="field"><label>当前密码</label><input id="uname-old-pass" type="password"></div>
-            <button id="change-username" class="ghost">修改用户名</button>
-            <hr>
-            <div class="field"><label>当前密码</label><input id="old-password" type="password"></div>
-            <div class="field"><label>新密码</label><input id="new-password" type="password" placeholder="至少 4 位"></div>
-            <button id="change-password">修改密码</button>
-            <div id="account-state" class="hint"></div>
           </details>
         </div>
         <div class="card admin-only">
