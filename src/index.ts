@@ -56,6 +56,7 @@ import {
   webSetUserLibraries,
   webDebug,
   webV115Status,
+  webV115Apps,
   webV115AuthStart,
   webV115AuthPoll,
   webV115Clear,
@@ -335,6 +336,7 @@ async function handleWeb(request: Request, env: Env, segments: string[]): Promis
   const method = request.method;
   const path = `/${segments.join("/")}`;
   if (path === "/api/login" && method === "POST") return webLogin(request, env);
+  if (path === "/api/115/apps") return webV115Apps(request, env);
   if (path === "/api/115/status") return webV115Status(request, env);
   if (path === "/api/115/auth/start" && method === "POST") return webV115AuthStart(request, env);
   if (path === "/api/115/auth/poll") return webV115AuthPoll(request, env);
