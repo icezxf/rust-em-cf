@@ -10,7 +10,6 @@
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-  <!-- 登录 -->
   <div id="login" class="login">
     <h1><img src="/favicon.svg" alt="" class="logo"> Rust-Em CF</h1>
     <p class="hint">Cloudflare Worker + D1 的 Emby 兼容服务</p>
@@ -20,168 +19,143 @@
     <p id="login-error" class="error"></p>
   </div>
 
-  <div id="app" class="layout hidden">
-    <aside class="sidebar">
-      <div class="brand"><img src="/favicon.svg" alt="" class="logo"> Rust-Em CF</div>
-      <nav>
-        <button class="nav-item active" data-tab="library">媒体库</button>
-        <button class="nav-item" data-tab="browse">媒体浏览</button>
-        <button class="nav-item admin-only" data-tab="admin">管理</button>
-      </nav>
-      <div class="sidebar-foot">
-        <span id="whoami" class="badge"></span>
-        <button id="logout" class="ghost small">退出</button>
-      </div>
-    </aside>
+  <div id="app" class="app-shell hidden">
+    <!-- 顶栏 -->
+    <header class="topbar">
+      <div class="topbar-title"><img src="/favicon.svg" alt="" class="logo"> <span id="page-title">电影</span></div>
+      <div id="topbar-actions" class="topbar-actions"></div>
+    </header>
 
-    <main class="content">
-      <!-- 媒体库 -->
-      <section data-panel="library" class="panel visible">
-        <div class="page-head">
-          <h2>媒体库</h2>
-          <p class="hint">点媒体库卡片查看内容；管理（同步/扫描/新增）请到「管理」页。</p>
-        </div>
-        <div id="libraries" class="lib-cards"></div>
+    <!-- 主内容 -->
+    <main id="main" class="main-scroll">
+      <!-- 电影 / 剧集：顶部库 chips + 海报网格 -->
+      <section data-page="movies" class="page visible">
+        <div id="movie-libs" class="chips"></div>
+        <div id="movie-items" class="grid"></div>
+        <button id="movie-more" class="ghost hidden">加载更多</button>
+      </section>
+      <section data-page="tvshows" class="page">
+        <div id="tv-libs" class="chips"></div>
+        <div id="tv-items" class="grid"></div>
+        <button id="tv-more" class="ghost hidden">加载更多</button>
       </section>
 
-      <!-- 媒体浏览 -->
-      <section data-panel="browse" class="panel">
-        <div class="page-head"><h2>媒体浏览</h2></div>
-        <div id="browse-libraries" class="chips"></div>
-        <div id="items" class="grid"></div>
-        <button id="load-more" class="ghost hidden">加载更多</button>
-      </section>
-
-      <!-- 管理（聚合） -->
-      <section data-panel="admin" class="panel admin-only">
-        <div class="page-head"><h2>管理</h2><p class="hint">所有维护操作集中在此，按需要展开。</p></div>
-
-        <!-- 扫描同步 -->
-        <details class="card" open>
-          <summary>扫描与同步</summary>
-          <p class="hint">同步 = AList/115 → 仓库 <code>strm/</code>；扫描 = 仓库 → 数据库。</p>
-          <h4>同步 strm</h4>
-          <div class="btn-row">
-            <button data-action="sync-incremental">增量同步</button>
-            <button class="ghost" data-action="sync-full">全量同步</button>
-            <button class="ghost" data-action="sync-force">强制重下</button>
-          </div>
-          <h4>扫描入库</h4>
-          <div class="btn-row">
-            <button data-action="scan-incremental">增量扫描</button>
-            <button class="ghost" data-action="scan-full">全量扫描</button>
-            <button class="ghost" data-action="all">同步 + 扫描</button>
-          </div>
-          <div id="sync-state" class="hint"></div>
-        </details>
-
-        <!-- 同步目录 -->
-        <details class="card">
-          <summary>同步目录</summary>
-          <p class="hint">
-            AList 填 <code>/strm</code> 下相对路径；115 填 115 根目录下相对路径（支持 <code>片片/完成</code> 这样的层级）。
-            留空 = 自动发现 / 全量。
-          </p>
-          <div class="field">
-            <label>AList 同步目录（每行一个）</label>
-            <textarea id="sync-dirs-alist" rows="4" placeholder="移动/整理完成/电影"></textarea>
-            <div id="sync-dirs-alist-opts" class="hint"></div>
-          </div>
-          <div class="field">
-            <label>115 同步目录（每行一个）</label>
-            <textarea id="sync-dirs-115" rows="4" placeholder="片片/完成"></textarea>
-            <div id="sync-dirs-115-opts" class="hint"></div>
-          </div>
-          <div class="btn-row">
-            <button id="sync-dirs-save">保存同步目录</button>
-            <button id="sync-dirs-reload" class="ghost">重新读取</button>
-          </div>
-          <div id="sync-dirs-state" class="hint"></div>
-        </details>
-
-        <!-- 媒体库管理 -->
-        <details class="card">
-          <summary>媒体库管理</summary>
-          <div class="field"><label>名称</label><input id="lib-name" placeholder="如 电影"></div>
-          <div class="field">
-            <label>类型</label>
-            <select id="lib-type"><option value="movies">电影</option><option value="tvshows">剧集</option></select>
-          </div>
-          <div class="field">
-            <label>仓库目录</label>
-            <div class="inline"><input id="lib-path" placeholder="如 移动/整理完成/电影"><button id="browse-btn" class="ghost">浏览</button></div>
-          </div>
-          <button id="add-lib">添加媒体库</button>
-          <h4>现有媒体库</h4>
-          <div id="library-list" class="library-list"></div>
-          <div id="library-state" class="hint"></div>
-        </details>
-
-        <!-- 演员数据 -->
-        <details class="card">
-          <summary>演员数据</summary>
-          <p class="hint">从 actor-em 的 actors_all.json 刷新演员资料。全量刷新跳过已有元数据（只有头像的会刷新）。</p>
-          <div class="field"><label>媒体库筛选</label><div id="actors-libs" class="hint">加载中…</div></div>
+      <!-- 演员 -->
+      <section data-page="actors" class="page">
+        <div class="card">
+          <h3>筛选媒体库</h3>
+          <div id="actors-libs" class="hint">加载中…</div>
           <div class="btn-row">
             <button id="actors-load">加载演员</button>
             <button id="actors-select-all" class="ghost">全选</button>
             <button id="actors-select-meta" class="ghost">选无Meta的</button>
           </div>
           <div id="actors-stat" class="hint"></div>
-          <div id="actors-list" style="max-height:360px;overflow:auto"></div>
+        </div>
+        <div class="card"><div id="actors-list" style="max-height:50vh;overflow:auto"></div></div>
+        <div class="card">
           <div class="btn-row">
             <button id="actors-refresh-selected">刷新选中演员</button>
             <button id="actors-refresh-all" class="ghost">全量刷新</button>
           </div>
           <div id="actors-state" class="hint"></div>
-        </details>
+        </div>
+      </section>
 
-        <!-- 用户管理 -->
-        <details class="card">
-          <summary>用户管理</summary>
-          <p class="hint">点击用户行可直接修改用户名/密码、授权媒体库；也可以新增用户。</p>
-          <h4>新增用户</h4>
-          <div class="field"><label>用户名</label><input id="new-user-name" placeholder="至少 2 位"></div>
-          <div class="field"><label>密码</label><input id="new-user-pass" type="password" placeholder="至少 4 位"></div>
-          <button id="add-user">添加用户</button>
-          <h4>用户列表（点击行编辑）</h4>
-          <div id="users-list" class="library-list"></div>
-          <div id="users-state" class="hint"></div>
-        </details>
-
-        <!-- 我的账号 -->
-        <details class="card">
-          <summary>我的账号</summary>
-          <div class="field"><label>新用户名</label><input id="new-username" placeholder="留空不改"></div>
-          <div class="field"><label>当前密码</label><input id="uname-old-pass" type="password" placeholder="改用户名时验证"></div>
-          <button id="change-username" class="ghost">修改用户名</button>
-          <hr>
-          <div class="field"><label>当前密码</label><input id="old-password" type="password"></div>
-          <div class="field"><label>新密码</label><input id="new-password" type="password" placeholder="至少 4 位"></div>
-          <button id="change-password">修改密码</button>
-          <div id="account-state" class="hint"></div>
-        </details>
-
-        <!-- 115 授权 -->
-        <details class="card">
-          <summary>115 授权</summary>
-          <p class="hint">扫码授权后用 115 官方 API 同步，与 AList 方式并存。</p>
-          <div id="v115-status" class="hint">加载中…</div>
-          <button id="v115-clear" class="ghost small">清除授权</button>
-          <div class="field"><label>应用</label><select id="v115-app"></select></div>
-          <button id="v115-start">获取二维码</button>
-          <div id="v115-qr" class="hint" style="margin-top:12px"></div>
-          <div id="v115-poll" class="hint"></div>
-        </details>
-
-        <!-- 系统诊断 -->
-        <details class="card">
-          <summary>系统诊断</summary>
-          <button id="debug-btn" class="ghost">运行诊断</button>
-          <pre id="debug-output" class="hint" style="white-space:pre-wrap;max-height:400px;overflow:auto"></pre>
-        </details>
+      <!-- 设置 -->
+      <section data-page="settings" class="page">
+        <div class="card" id="set-debug">
+          <details>
+            <summary>🔍 系统诊断</summary>
+            <button id="debug-btn" class="ghost">运行诊断</button>
+            <div id="debug-output" class="hint"></div>
+          </details>
+        </div>
+        <div class="card admin-only">
+          <details>
+            <summary>🔄 扫描与同步</summary>
+            <p class="hint">同步 = AList/115 → 仓库；扫描 = 仓库 → 数据库。</p>
+            <div class="btn-row">
+              <button data-action="sync-incremental">增量同步</button>
+              <button class="ghost" data-action="sync-full">全量同步</button>
+              <button class="ghost" data-action="sync-force">强制重下</button>
+            </div>
+            <div class="btn-row">
+              <button data-action="scan-incremental">增量扫描</button>
+              <button class="ghost" data-action="scan-full">全量扫描</button>
+              <button class="ghost" data-action="all">同步+扫描</button>
+            </div>
+            <div id="sync-state" class="hint"></div>
+          </details>
+        </div>
+        <div class="card admin-only">
+          <details>
+            <summary>📁 同步目录</summary>
+            <p class="hint">AList 填 /strm 下路径；115 填 115 根目录下路径（支持 片片/完成）。留空=全量。</p>
+            <div class="field"><label>AList（每行一个）</label><textarea id="sync-dirs-alist" rows="3"></textarea><div id="sync-dirs-alist-opts" class="hint"></div></div>
+            <div class="field"><label>115（每行一个）</label><textarea id="sync-dirs-115" rows="3"></textarea><div id="sync-dirs-115-opts" class="hint"></div></div>
+            <div class="btn-row"><button id="sync-dirs-save">保存</button><button id="sync-dirs-reload" class="ghost">重新读取</button></div>
+            <div id="sync-dirs-state" class="hint"></div>
+          </details>
+        </div>
+        <div class="card admin-only">
+          <details>
+            <summary>📚 媒体库管理</summary>
+            <div class="field"><label>名称</label><input id="lib-name" placeholder="如 电影"></div>
+            <div class="field"><label>类型</label><select id="lib-type"><option value="movies">电影</option><option value="tvshows">剧集</option></select></div>
+            <div class="field"><label>仓库目录</label><div class="inline"><input id="lib-path" placeholder="移动/整理完成/电影"><button id="browse-btn" class="ghost">浏览</button></div></div>
+            <button id="add-lib">添加媒体库</button>
+            <h4>现有媒体库</h4>
+            <div id="library-list" class="library-list"></div>
+            <div id="library-state" class="hint"></div>
+          </details>
+        </div>
+        <div class="card admin-only">
+          <details>
+            <summary>👥 用户管理</summary>
+            <p class="hint">点击用户可编辑用户名/密码/授权库。</p>
+            <div class="field"><label>用户名</label><input id="new-user-name" placeholder="至少 2 位"></div>
+            <div class="field"><label>密码</label><input id="new-user-pass" type="password" placeholder="至少 4 位"></div>
+            <button id="add-user">添加用户</button>
+            <h4>用户列表</h4>
+            <div id="users-list" class="library-list"></div>
+            <div id="users-state" class="hint"></div>
+          </details>
+        </div>
+        <div class="card">
+          <details>
+            <summary>👤 我的账号</summary>
+            <div class="field"><label>新用户名（留空不改）</label><input id="new-username"></div>
+            <div class="field"><label>当前密码</label><input id="uname-old-pass" type="password"></div>
+            <button id="change-username" class="ghost">修改用户名</button>
+            <hr>
+            <div class="field"><label>当前密码</label><input id="old-password" type="password"></div>
+            <div class="field"><label>新密码</label><input id="new-password" type="password" placeholder="至少 4 位"></div>
+            <button id="change-password">修改密码</button>
+            <div id="account-state" class="hint"></div>
+          </details>
+        </div>
+        <div class="card admin-only">
+          <details>
+            <summary>🔑 115 授权</summary>
+            <div id="v115-status" class="hint">加载中…</div>
+            <button id="v115-clear" class="ghost small">清除授权</button>
+            <div class="field"><label>应用</label><select id="v115-app"></select></div>
+            <button id="v115-start">获取二维码</button>
+            <div id="v115-qr" class="hint"></div>
+            <div id="v115-poll" class="hint"></div>
+          </details>
+        </div>
       </section>
     </main>
+
+    <!-- 底部导航 -->
+    <nav class="bottom-nav">
+      <button data-nav="movies" class="active"><span class="ico">🎬</span><span>电影</span></button>
+      <button data-nav="tvshows"><span class="ico">📺</span><span>剧集</span></button>
+      <button data-nav="actors"><span class="ico">👤</span><span>演员</span></button>
+      <button data-nav="settings"><span class="ico">⚙️</span><span>设置</span></button>
+    </nav>
   </div>
 
   <div id="modal" class="modal hidden">
@@ -190,7 +164,6 @@
       <div id="modal-body"></div>
     </div>
   </div>
-
   <script src="/app.js"></script>
 </body>
 </html>
