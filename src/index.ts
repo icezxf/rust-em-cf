@@ -414,7 +414,7 @@ async function dispatch(request: Request, env: Env, segments: string[], ctx?: Ex
   const url = new URL(request.url);
     if (segments[0] === "api") return handleWeb(request, env, segments);
     if (segments[0] === "emby") return handleEmby(request, env, segments.slice(1), ctx);
-    if (["System", "Users", "Items", "Videos", "videos", "Shows", "Sessions", "Genres", "Tags", "Years", "Studios", "OfficialRatings", "Library", "Auth", "DisplayPreferences", "ScheduledTasks"].includes(segments[0])) {
+    if (["115", "System", "Users", "Items", "Videos", "videos", "Shows", "Sessions", "Genres", "Tags", "Years", "Studios", "OfficialRatings", "Library", "Auth", "DisplayPreferences", "ScheduledTasks"].includes(segments[0])) {
       return handleEmby(request, env, segments, ctx);
     }
     return env.ASSETS.fetch(request);
