@@ -173,26 +173,31 @@ export async function clearToken(env: Env): Promise<void> {
   await env.DB.prepare("DELETE FROM v115_auth WHERE id = 1").run();
 }
 
-/** 调 115 开放平台 API（自动带 access_token，带简单重试） */
-async function openApi<T>(token: V115Token, path: string, params: Record<string, string> = {}): Promise<T> {
+/** 调 115 开放平台 API：token 放 Authorization: Bearer 头；不同端点 GET/POST 不同 */
+async function openApi<T>(
+  token: V115Token, path: string, params: Record<string, string> = {}, method: "GET" | "POST" = "GET",
+): Promise<T> {
   for (let attempt = 0; attempt < 3; attempt++) {
-    const body = new URLSearchParams({ ...params, access_token: token.access_token }).toString();
-    const r = await fetch(`${OPEN_API}${path}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded", "User-Agent": UA },
-      body,
+    const q = new URLSearchParams(params);
+    const isGet = method === "GET";
+    const url = isGet ? `${OPEN_API}${path}?${q}` : `${OPEN_API}${path}`;
+    const init: RequestInit = {
+      method,
+      headers: { "Authorization": `Bearer ${token.access_token}`, "User-Agent": UA, ...(isGet ? {} : { "Content-Type": "application/x-www-form-urlencoded" }) },
       signal: AbortSignal.timeout(30000),
-    });
+    };
+    if (!isGet) init.body = q.toString();
+    const r = await fetch(url, init);
     const j = (await r.json()) as ApiResp<T>;
-    if (j.code === 200 || j.state === true || j.state === 1) return j.data as T;
-    // token 过期 → 刷新后用新 token 重建 body 重试
+    // 115 成功：state===true/1，或 code===200
+    if (j.state === true || j.state === 1 || j.code === 200) return j.data as T;
+    // token 过期 → 刷新重试
     if (j.code === 40140126 || j.code === 40140125 || j.code === 40140124) {
       const fresh = await refreshToken(token.refresh_token, token.app_id, token.uid);
       token.access_token = fresh.access_token;
       token.refresh_token = fresh.refresh_token;
       continue;
     }
-    // 限流 770004 / 406 → 退避
     if (j.code === 770004 || j.code === 406) {
       await new Promise((resolve) => setTimeout(resolve, 3000 * (attempt + 1)));
       continue;
@@ -202,71 +207,54 @@ async function openApi<T>(token: V115Token, path: string, params: Record<string,
   throw new Error(`115 API ${path} 重试失败`);
 }
 
-/** 列目录：POST /open/ufile/files，cid=父目录id（根为 "0"） */
+/** 列目录：GET /open/ufile/files，cid=父目录id（根 "0"）；返回 fn/fid/fc/pc/upt */
 export async function listDir(token: V115Token, cid: string): Promise<V115Entry[]> {
-  type Raw = {
-    fid?: string;
-    file_id?: string;
-    file_name?: string;
-    is_dir?: boolean | number;
-    file_category?: string;
-    size?: number | string;
-    file_size?: number | string;
-    pick_code?: string;
-    mtime?: number;
-  };
-  const data = await openApi<{ data?: Raw[] } | Raw[]>(token, "/open/ufile/files", {
+  type Raw = { fn?: string; fid?: string; fc?: string; pc?: string; upt?: number };
+  const data = await openApi<Raw[]>(token, "/open/ufile/files", {
     cid, show_dir: "1", limit: "1000", offset: "0",
-  });
-  const arr = Array.isArray(data) ? data : ((data as { data?: Raw[] }).data || []);
-  return arr.map((e) => {
-    const isDir = e.is_dir === true || e.is_dir === 1 || e.file_category === "0";
-    return {
-      name: e.file_name || "",
-      is_dir: isDir,
-      size: Number(e.file_size || e.size) || 0,
-      pickcode: e.pick_code || "",
-      fid: e.fid || e.file_id || "",
-      mtime: Number(e.mtime) || 0,
-    };
-  }).filter((e) => e.name);
+  }, "GET");
+  const arr = Array.isArray(data) ? data : [];
+  return arr.map((e) => ({
+    name: e.fn || "",
+    is_dir: e.fc === "0",
+    size: 0,
+    pickcode: e.pc || "",
+    fid: e.fid || "",
+    mtime: Number(e.upt) || 0,
+  })).filter((e) => e.name);
 }
 
-/** 取播放直链：POST /open/ufile/downurl（返回 data[file_id].url.url） */
+/** 取播放直链：POST /open/ufile/downurl，返回 data[file_id].url.url */
 export async function getDirectUrl(token: V115Token, pickcode: string, ua = UA): Promise<string | null> {
   if (!pickcode) return null;
-  const body = new URLSearchParams({ pick_code: pickcode, access_token: token.access_token }).toString();
   const r = await fetch(`${OPEN_API}/open/ufile/downurl`, {
     method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded", "User-Agent": ua },
-    body,
+    headers: { "Authorization": `Bearer ${token.access_token}`, "Content-Type": "application/x-www-form-urlencoded", "User-Agent": ua },
+    body: new URLSearchParams({ pick_code: pickcode }).toString(),
     signal: AbortSignal.timeout(30000),
   });
   const j = (await r.json()) as {
-    state?: boolean; code?: number; message?: string;
+    state?: boolean; code?: number;
     data?: Record<string, { url?: { url?: string }; pick_code?: string }>;
   };
-  if (!j.state || !j.data) {
-    // token 过期则刷新一次重试
-    if (j.code === 40140126 || j.code === 40140125 || j.code === 40140124) {
-      const fresh = await refreshToken(token.refresh_token, token.app_id, token.uid);
-      token.access_token = fresh.access_token;
-      token.refresh_token = fresh.refresh_token;
-      return getDirectUrl(token, pickcode, ua);
-    }
-    return null;
+  if (j.code === 40140126 || j.code === 40140125 || j.code === 40140124) {
+    const fresh = await refreshToken(token.refresh_token, token.app_id, token.uid);
+    token.access_token = fresh.access_token;
+    token.refresh_token = fresh.refresh_token;
+    return getDirectUrl(token, pickcode, ua);
   }
+  if (!j.state || !j.data) return null;
   for (const v of Object.values(j.data)) {
     if (v.url?.url) return v.url.url;
   }
   return null;
 }
 
-/** 取视频播放链接（备用）：GET /open/video/play */
+/** 取视频播放链接（备用）：GET /open/video/play，token 走 Bearer 头 */
 export async function getVideoPlayUrl(token: V115Token, pickcode: string, ua = UA): Promise<string | null> {
-  const q = new URLSearchParams({ pick_code: pickcode, access_token: token.access_token });
+  const q = new URLSearchParams({ pick_code: pickcode });
   const r = await fetch(`${OPEN_API}/open/video/play?${q}`, {
-    headers: { "User-Agent": ua },
+    headers: { "Authorization": `Bearer ${token.access_token}`, "User-Agent": ua },
     signal: AbortSignal.timeout(30000),
   });
   try {
