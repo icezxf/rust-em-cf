@@ -208,7 +208,7 @@ jobs:
 
   # ③ 所有分片完成后触发扫描
   notify:
-    needs: sync
+    needs: [sync, sync115]
     if: always() && needs.sync.result != 'cancelled'
     runs-on: ubuntu-24.04
     steps:
@@ -224,3 +224,16 @@ jobs:
             "https://api.github.com/repos/$REPO/actions/workflows/scan.yml/dispatches" \
             -d '{"ref":"main","inputs":{"full":"false"}}' \
             && echo "scan workflow 已触发" || echo "触发失败（可手动运行 Scan Media and Deploy）"
+
+      - name: Trigger OneDrive mirror workflow
+        env:
+          GH_TOKEN: ${{ secrets.GH_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          curl -sf -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            -H "Content-Type: application/json" \
+            "https://api.github.com/repos/$REPO/actions/workflows/onedrive-mirror.yml/dispatches" \
+            -d '{"ref":"main"}' \
+            && echo "OneDrive 镜像已触发" || echo "触发失败（可手动运行 Mirror strm to OneDrive）"
