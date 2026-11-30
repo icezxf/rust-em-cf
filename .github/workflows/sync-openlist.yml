@@ -30,6 +30,25 @@ jobs:
       shards: ${{ steps.list.outputs.shards }}
     steps:
       - uses: actions/checkout@v4
+      - name: Read sync dirs from D1
+        id: dirs
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CF_D1_DATABASE_ID: ${{ secrets.CF_D1_DATABASE_ID }}
+        run: |
+          OUT=$(npx wrangler d1 execute "$CF_D1_DATABASE_ID" --remote --json \
+                --command "SELECT key,value FROM settings WHERE key IN ('sync_dirs_alist','sync_dirs_115')" 2>/dev/null || echo '[]')
+          node -e '
+            const fs=require("fs");
+            let j=[];try{j=JSON.parse(process.argv[1])}catch{}
+            const rows=(j[0]&&j[0].results)||[];
+            const get=(k)=>{const r=rows.find(x=>x.key===k);if(!r||!r.value)return "";try{const a=JSON.parse(r.value);return Array.isArray(a)?a.join(","):""}catch{return ""}};
+            fs.appendFileSync(process.env.GITHUB_ENV, `SYNC_DIRS_ALIST=${get("sync_dirs_alist")}\nSYNC_DIRS_115=${get("sync_dirs_115")}\n`);
+            console.log("AList 分片配置:", get("sync_dirs_alist")||"(未配置，用动态发现)");
+            console.log("115 顶层配置:", get("sync_dirs_115")||"(未配置，全量)");
+          ' "$OUT"
+
       - id: list
         env:
           OPENLIST_URL: ${{ secrets.OPENLIST_URL }}
@@ -41,6 +60,10 @@ jobs:
           unset ALIST_STRM_ROOT
           if [ -n "${{ github.event.inputs.shard }}" ]; then
             echo "shards=[\"${{ github.event.inputs.shard }}\"]" >> $GITHUB_OUTPUT
+          elif [ -n "$SYNC_DIRS_ALIST" ]; then
+            JSON=$(node -e 'console.log(JSON.stringify(process.argv[1].split(",").map(x=>x.trim()).filter(Boolean)))' "$SYNC_DIRS_ALIST")
+            echo "shards=$JSON" >> $GITHUB_OUTPUT
+            echo "分片清单(页面配置): $JSON"
           else
             # 动态列 AList /strm 顶层目录 —— /strm 下有什么就同步什么，不再靠手维护清单。
             # 先尝试用 config/openlist.yml 的账号密码登录（和同步脚本一致），拿不到 token 就用 secrets。
