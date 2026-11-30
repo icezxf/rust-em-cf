@@ -297,11 +297,21 @@ async function startV115() {
   const r = await japi("/api/115/auth/start", { method: "POST", body: JSON.stringify({ app_id: $("v115-app").value }) });
   if (!r.qrcode) { $("v115-qr").textContent = r.error || "失败"; return; }
   $("v115-qr").innerHTML = `
-    <p>方式一：手机点下面的链接（推荐，国内可用）：</p>
-    <p><a href="${esc(r.qrcode)}" target="_blank" style="color:#60a5fa;word-break:break-all">${esc(r.qrcode)}</a></p>
-    <p class="hint">点开后如果没唤起 115 App，把链接复制到 115 App 里打开。</p>
-    <p>方式二：扫码（如图片加载失败请用方式一）：</p>
-    <img src="https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(r.qrcode)}" style="width:220px;background:#fff;padding:8px;border-radius:8px">`;
+    <p>用 115 App 扫码确认：</p>
+    <canvas id="v115-qr-canvas" width="220" height="220" style="background:#fff;padding:8px;border-radius:8px"></canvas>
+    <p class="hint">扫不出来？<a href="${esc(r.qrcode)}" target="_blank" style="color:#60a5fa">点此打开授权链接</a></p>`;
+  // 本地 canvas 生成二维码（不依赖国外图片服务，国内可用）
+  try {
+    const canvas = $("v115-qr-canvas");
+    if (canvas && window.QRCode) {
+      await window.QRCode.toCanvas(canvas, r.qrcode, {
+        width: 220, margin: 2, errorCorrectionLevel: "M",
+        color: { dark: "#1f2937", light: "#ffffff" },
+      });
+    }
+  } catch (e) {
+    $("v115-qr").innerHTML += `<p class="hint" style="color:#f87171">二维码生成失败：${esc(String(e.message || e))}</p>`;
+  }
   if (window.v115t) clearInterval(window.v115t);
   let n = 0;
   window.v115t = setInterval(async () => {
