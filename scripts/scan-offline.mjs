@@ -255,10 +255,10 @@ function upsertItem(libId, v) {
     if (!set) { set = new Set(); keptTvPaths.set(libId, set); }
     if (v.strmPath) set.add(v.strmPath);
   }
-  const cols = ['library_id','title','type','strm_path','strm_url','strm_content','poster','fanart','plot','year','genres','tags','runtime','size','mtime','series_id','season_number','episode_number','parent_id','updated_at',
+  const cols = ['library_id','title','type','strm_path','strm_url','strm_content','pick_code','poster','fanart','plot','year','genres','tags','runtime','size','mtime','series_id','season_number','episode_number','parent_id','updated_at',
     'logo_path','thumb_path','banner_path','rating','mpaa','directors','actors','num','premiered','tagline','studios','tmdb_id','imdb_id','series','label','set_name',
     'original_title','sort_title','country','language','writers','trailer','releasedate','media_streams','date_created','primary_image_aspect_ratio','stills','parts'];
-  const base = [libId, v.title, v.type, v.strmPath, v.strmUrl || '', v.strmContent || '', v.poster || '', v.fanart || '', v.plot || '', v.year || '', v.genres || '', v.tags || '', v.runtime || 0, v.size || 0, v.mtime || 0, v.seriesId || '', v.seasonNumber || '', v.episodeNumber || '', v.parentId || '', v.mtime || 0,
+  const base = [libId, v.title, v.type, v.strmPath, v.strmUrl || '', v.strmContent || '', v.pickCode || '', v.poster || '', v.fanart || '', v.plot || '', v.year || '', v.genres || '', v.tags || '', v.runtime || 0, v.size || 0, v.mtime || 0, v.seriesId || '', v.seasonNumber || '', v.episodeNumber || '', v.parentId || '', v.mtime || 0,
     v.logo || '', v.thumb || '', v.banner || '', v.rating || 0, v.mpaa || '', v.directors || '', v.actors || '', v.num || '', v.premiered || '', v.tagline || '', v.studios || '', v.tmdbId || '', v.imdbId || '', v.series || '', v.label || '', v.setName || '',
     v.originalTitle || '', v.sortTitle || '', v.country || '', v.language || '', v.writers || '', v.trailer || '', v.releasedate || '', v.mediaStreams || '', v.dateCreated || v.mtime || 0, v.aspectRatio || 0, v.stills || '', v.parts || ''];
   const colList = v.id ? ['id', ...cols] : cols;
@@ -583,7 +583,9 @@ async function scanLibrary(lib, existing) {
           mergedStreams = JSON.stringify(arr);
         } catch { /* ignore */ }
       }
-      const common = { strmPath: web, strmUrl: url, strmContent, poster, fanart, plot: meta.plot,
+      let pickCode = '';
+      try { pickCode = new URL(url).searchParams.get('pickcode') || ''; } catch { /* ignore */ }
+      const common = { strmPath: web, strmUrl: url, strmContent, pickCode, poster, fanart, plot: meta.plot,
         year: meta.year || yearFromName(name), genres: meta.genres, tags: meta.tags,
         parts: partsList.length > 1 ? JSON.stringify(partsList) : '',
         runtime: (mi && mi.runtime) || meta.runtime,
