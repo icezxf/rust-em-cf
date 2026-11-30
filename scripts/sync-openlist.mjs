@@ -33,6 +33,8 @@ const FULL = process.argv.includes('--full');
 // 是否重下已有文件由 --force 单独控制（默认跳过已有且大小一致的文件，
 // 否则全量同步每次都要重拉 500+ 文件，慢且浪费网盘配额）。
 const FORCE = process.argv.includes('--force');
+// 默认每次同步都清理网盘已删除的本地文件；--no-prune 关闭
+const PRUNE = !process.argv.includes('--no-prune');
 // 借鉴 QMS ExpandDirectoryScan：大目录拆成子任务分片跑，单次只处理一个分片
 // 用法: node scripts/sync-openlist.mjs --shard "电影"
 const shardArg = (() => {
@@ -79,8 +81,7 @@ if (!manifest.files) manifest.files = {};
 const manifestTouched = new Set();
 // 本次运行确认存在的文件（用于 --full 时清理仓库里已失效的旧文件）
 const seenThisRun = new Set();
-// 本次是否有目录列取失败：有失败就【禁止清理】，防止把临时失败的目录当成"网盘已删除"误删本地文件
-let listFailed = false;
+let listFailed = false;   // 任一目录列取失败就禁止清理（防止误删）
 
 /** 标记清单状态 */
 function markFile(rel, status, size, src) {
@@ -289,7 +290,7 @@ async function collectDirs(remoteDir, localDir, out = [], depth = 0) {
     consecFail = 0;
   } catch (e) {
     consecFail++;
-    listFailed = true;   // 任何目录列取失败都标记，禁止后续清理
+    listFailed = true;
     console.warn(`  列目录失败 ${remoteDir}: ${e.message}`);
     if (consecFail >= MAX_CONSEC_FAIL) {
       console.error(`连续失败 ${consecFail} 次，判定 AList 侧异常，中止本次同步（检查 /strm 挂载与网盘限流）`);
@@ -530,9 +531,9 @@ async function retryPending() {
   // --full 时清理该分片范围内、AList 已不再列出的本地文件。
   // 保留集的依据必须是「AList 实际返回的条目」（dirs 里每个目录的 entries），
   // 而不是"本次下载/跳过过哪些"——后者会漏掉所有已存在但没走 markFile 的文件（例如 .strm 本身）。
-  if (FULL && listFailed) {
-    console.warn('⚠️ 本次有目录列取失败，跳过清理（防止把临时失败误判为网盘已删除而误删本地文件）');
-  } else if (FULL && dirs.length > 0) {
+  if (PRUNE && listFailed) {
+    console.warn('⚠️ 本次有目录列取失败，跳过清理（防止把临时失败误判为网盘已删除）');
+  } else if (PRUNE && dirs.length > 0) {
     const keep = new Set();
     for (const d of dirs) {
       for (const e of d.entries || []) {
@@ -553,9 +554,9 @@ async function retryPending() {
         if (!keep.has(rel)) { try { fs.unlinkSync(path.join(localDir, e.name)); pruned++; } catch { /* ignore */ } }
       }
     }
-    if (pruned) console.log(`全量模式：清理 ${pruned} 个 AList 已不存在的本地文件`);
+    if (pruned) console.log(`清理 ${pruned} 个 AList 已不存在的本地文件`);
   }
 
-  console.log(`完成：下载 ${downloads}，跳过 ${skipped}，失败 ${failed}，API 调用 ${apiCalls}`);
+  console.log(`完成：下载 ${downloads}，跳过 ${skipped}，失败 ${failed}，API 调用 ${apiCalls}（${PRUNE ? '自动清理' : '不清理'}）`);
   if (failed > 0 && downloads === 0) process.exit(1);
 })().catch((e) => { console.error(e); process.exit(1); });
