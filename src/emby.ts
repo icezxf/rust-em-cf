@@ -1749,7 +1749,9 @@ export async function embyStream(request: Request, env: Env, id: string, ctx?: E
     const token = await loadV115Token(env);
     if (!token) return new Response("115 not authorized", { status: 503 });
     let target: string | null = null;
-    try { target = await getDirectUrl(token, pc, "QMediaSync-GoClient/1.0"); } catch { /* fallback */ }
+    // 优先 EdgeOne 中转（原画）；失败再试本机 downurl / HLS
+    try { target = await getDirectUrlViaEdgeOne(token, pc); } catch { /* ignore */ }
+    if (!target) { try { target = await getDirectUrl(token, pc, "QMediaSync-GoClient/1.0"); } catch { /* fallback */ } }
     if (!target) { try { target = await getVideoPlayUrl(token, pc, "QMediaSync-GoClient/1.0"); } catch { /* ignore */ } }
     if (!target) return new Response("115 resolve failed", { status: 502 });
     const ttl2 = Math.max(60, Math.min(v115Ttl(target), PLAY_CACHE_MAX_TTL));
@@ -2642,7 +2644,7 @@ export async function embyViewsAsItems(env: Env, user: UserRow, _kind: string): 
 }
 
 /* ============ 115 官方 API 播放（OAuth，pickcode 直链）============ */
-import { getDirectUrl, getVideoPlayUrl, loadToken as loadV115Token } from "./v115";
+import { getDirectUrl, getDirectUrlViaEdgeOne, getVideoPlayUrl, loadToken as loadV115Token } from "./v115";
 
 /** 解析 115 签名 URL 的有效期（秒），用于缓存 TTL */
 function v115Ttl(url: string): number {
@@ -2686,7 +2688,12 @@ export async function embyV115Video(request: Request, env: Env, ctx?: ExecutionC
   let target: string | null = null;
   let via = "downurl";
   const errs: string[] = [];
-  try { target = await getDirectUrl(token, pickcode, ua); } catch (e) {
+  // 1) EdgeOne（腾讯云 IP）→ 能拿【原画】，CF 出口 IP 被 115 封（590031）
+  try { target = await getDirectUrlViaEdgeOne(token, pickcode); if (target) via = "edgeone"; } catch (e) {
+    errs.push("eo:" + String(e instanceof Error ? e.message : e).slice(0, 40));
+  }
+  // 2) 本机直连 downurl（若哪天 CF 不再被封）
+  if (!target) try { target = await getDirectUrl(token, pickcode, ua); } catch (e) {
     errs.push("downurl:" + String(e instanceof Error ? e.message : e).slice(0, 60));
   }
   if (!target) {
