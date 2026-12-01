@@ -978,8 +978,14 @@ export async function embyItemDetail(env: Env, id: string, token: string, origin
   if (t === "Season" || t === "Episode") {
     const sid = Number(row.series_id) || 0;
     if (sid) {
-      const se = await env.DB.prepare("SELECT fanart, logo_path FROM items WHERE id = ?1")
-        .bind(sid).first<{ fanart: string | null; logo_path: string | null }>();
+      const se = await env.DB.prepare(
+        "SELECT fanart, logo_path, poster, genres, studios, mpaa, tmdb_id FROM items WHERE id = ?1",
+      ).bind(sid).first<{
+        fanart: string | null; logo_path: string | null; poster: string | null;
+        genres: string | null; studios: string | null; mpaa: string | null;
+        tmdb_id: string | null;
+      }>();
+      // 背景
       const seriesBackdrop = se?.fanart ? [`backdrop_${sid}_${shortHash(se.fanart)}`] : [];
       dto.ParentBackdropItemId = String(sid);
       dto.ParentBackdropImageTags = seriesBackdrop;
@@ -987,12 +993,50 @@ export async function embyItemDetail(env: Env, id: string, token: string, origin
       if (!own.length && seriesBackdrop.length) {
         dto.BackdropImageTags = [`backdrop_${row.id}_inherit`];
       }
-      if (t === "Season") {
+      // 海报（标准 Emby：子项用 SeriesPrimaryImageTag 显示剧集海报）
+      if (se?.poster) {
+        const stag = `tag_${sid}_${shortHash(se.poster)}`;
+        dto.SeriesPrimaryImageTag = stag;
+        dto.ParentPrimaryImageItemId = String(sid);
+        dto.ParentPrimaryImageTag = stag;
+      }
+      // logo（标准 Emby：子项靠 ParentLogoItemId / ParentLogoImageTag 显示剧集 logo）
+      if (se?.logo_path) {
+        const ltag = `logo_${sid}`;
+        dto.ParentLogoItemId = String(sid);
+        dto.ParentLogoImageTag = ltag;
         const tags = (dto.ImageTags || {}) as Record<string, string>;
-        if (se?.logo_path && !tags.Logo) {
-          tags.Logo = `logo_${row.id}_inherit`;
+        if (!tags.Logo) {
+          tags.Logo = t === "Season" ? `logo_${row.id}_inherit` : ltag;
           dto.ImageTags = tags;
         }
+      }
+      // 类型 / 分级 / 片厂：单集自己没抓到时继承剧集
+      const dtoGenres = (dto.Genres as string[]) || [];
+      if (!dtoGenres.length && se?.genres) {
+        const g = String(se.genres).split(" / ").map((x) => x.trim()).filter(Boolean);
+        if (g.length) { dto.Genres = g; dto.GenreItems = g.map((n) => ({ Name: n })); }
+      }
+      if (!dto.OfficialRating && se?.mpaa) dto.OfficialRating = se.mpaa;
+      // 单集的 TMDB 链接要指向剧集的 season/episode，不能落到 /movie/<id>
+      if (t === "Episode" && se?.tmdb_id) {
+        const urls = ((dto.ExternalUrls as Record<string, string>[]) || []).filter((u) => u.Name !== "TheMovieDb");
+        const sn = Number(row.season_number) || 1;
+        const en = Number(row.episode_number) || 0;
+        urls.unshift({
+          Name: "TheMovieDb",
+          Url: en
+            ? `https://www.themoviedb.org/tv/${se.tmdb_id}/season/${sn}/episode/${en}`
+            : `https://www.themoviedb.org/tv/${se.tmdb_id}/season/${sn}`,
+        });
+        dto.ExternalUrls = urls;
+      }
+      const dtoStudios = (dto.Studios as unknown[]) || [];
+      if (!dtoStudios.length && se?.studios) {
+        try {
+          const st = JSON.parse(String(se.studios));
+          if (Array.isArray(st) && st.length) { dto.Studios = st; dto.Studio = String(st[0]?.Name || ""); }
+        } catch { /* ignore */ }
       }
     }
   }
@@ -1247,8 +1291,58 @@ const LANG_ZH: Record<string, string> = {
   swe: "瑞典语", tur: "土耳其语", ukr: "乌克兰语",
   und: "未知",
 };
+/** 语言码 → 英文名，用来去掉 Title 里重复的语言前缀（"German EAC3 5.1" + 中文「德语」） */
+const LANG_EN: Record<string, string> = {
+  eng: "English", en: "English", ger: "German", deu: "German", de: "German",
+  jpn: "Japanese", ja: "Japanese", chi: "Chinese", zho: "Chinese", zh: "Chinese",
+  kor: "Korean", ko: "Korean", fre: "French", fra: "French", fr: "French",
+  spa: "Spanish", es: "Spanish", ita: "Italian", it: "Italian", rus: "Russian", ru: "Russian",
+  por: "Portuguese", pt: "Portuguese", tha: "Thai", th: "Thai", vie: "Vietnamese", vi: "Vietnamese",
+  hin: "Hindi", ara: "Arabic", tur: "Turkish", dut: "Dutch", nld: "Dutch", swe: "Swedish",
+  pol: "Polish", cze: "Czech", hun: "Hungarian", gre: "Greek", heb: "Hebrew", ind: "Indonesian",
+};
 
-function normalizeStreams(raw: string | null | undefined, estBitrate: number): Record<string, unknown>[] {
+
+/** 3840x2160 → "16:9"；除不尽就退化成 "2.39:1" */
+function aspectRatioStr(w: number, h: number): string {
+  if (!w || !h) return "";
+  const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
+  const d = gcd(w, h);
+  const rw = w / d, rh = h / d;
+  if (rw <= 40 && rh <= 40) return `${rw}:${rh}`;
+  return `${(w / h).toFixed(2)}:1`;
+}
+
+/** Emby 的音轨标题用中文声道名：stereo → 立体声 */
+function channelLayoutZh(layout: string, channels: number): string {
+  const l = layout.toLowerCase().replace(/\s+/g, "");
+  if (l === "stereo") return "立体声";
+  if (l === "mono") return "单声道";
+  if (l === "quad") return "4.0";
+  if (l.startsWith("5.1")) return "5.1";
+  if (l.startsWith("7.1")) return "7.1";
+  if (l) return layout;
+  if (channels === 1) return "单声道";
+  if (channels === 2) return "立体声";
+  if (channels > 2) return `${channels}声道`;
+  return "";
+}
+
+/** "25/1" / 25 / "23.976" → 数值帧率 */
+function parseFrameRate(v: unknown): number {
+  if (typeof v === "number") return Number.isFinite(v) ? v : 0;
+  const str = String(v ?? "").trim();
+  if (!str) return 0;
+  const m = str.match(/^(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)$/);
+  if (m) {
+    const den = Number(m[2]);
+    return den ? Number(m[1]) / den : 0;
+  }
+  const n = Number(str);
+  return Number.isFinite(n) ? n : 0;
+}
+
+function normalizeStreams(raw: string | null | undefined, estBitrate: number, runTimeTicks = 0): Record<string, unknown>[] {
   let arr: any[] = [];
   try { const p = raw ? JSON.parse(raw) : []; if (Array.isArray(p)) arr = p; } catch { /* ignore */ }
   // 没有 mediainfo 就返回空数组，不伪造编码/分辨率（否则客户端会显示不存在的 "1080p H264"）
@@ -1276,7 +1370,7 @@ function normalizeStreams(raw: string | null | undefined, estBitrate: number): R
     if (typeof o.IsHDR !== "boolean") o.IsHDR = false;
     if (!o.Protocol) o.Protocol = "File";
     if (typeof o.BitRate !== "number") o.BitRate = Number(o.BitRate) || 0;
-    if (typeof o.RunTimeTicks !== "number") o.RunTimeTicks = 0;
+    if (typeof o.RunTimeTicks !== "number" || !o.RunTimeTicks) o.RunTimeTicks = runTimeTicks || 0;
     if (typeof o.StartTimeTicks !== "number") o.StartTimeTicks = 0;
     if (!o.TimeBase) o.TimeBase = "1/1000";
     // 按类型补必填字段（rust-em 同款）+ 中文 DisplayLanguage
@@ -1289,6 +1383,12 @@ function normalizeStreams(raw: string | null | undefined, estBitrate: number): R
       for (const k of ["PixelFormat","Profile","ColorSpace","ColorTransfer","ColorPrimaries","ColorRange","AspectRatio"]) if (!o[k]) o[k] = "";
       if (!o.VideoRange) o.VideoRange = "SDR";
       if (!o.VideoRangeType) o.VideoRangeType = "SDR";
+      if (typeof o.IsInterlaced !== "boolean") o.IsInterlaced = false;
+      if (!o.CodecTag) o.CodecTag = "";
+      // 源里常见 AvgFrameRate="25/1"，之前一直留 0，客户端媒体信息里帧率是空的
+      if (!Number(o.RealFrameRate)) o.RealFrameRate = parseFrameRate(o.RealFrameRate) || parseFrameRate(o.AvgFrameRate);
+      if (!Number(o.AverageFrameRate)) o.AverageFrameRate = Number(o.RealFrameRate) || parseFrameRate(o.AvgFrameRate);
+      if (!o.AspectRatio) o.AspectRatio = aspectRatioStr(Number(o.Width) || 0, Number(o.Height) || 0);
     } else if (o.Type === "Audio") {
       if (!o.Language) o.Language = "";
       if (!o.DisplayLanguage) o.DisplayLanguage = "";
@@ -1323,9 +1423,22 @@ function normalizeStreams(raw: string | null | undefined, estBitrate: number): R
       // 即使 IsDefault=false 也会优先选它。把 SDH 标记去掉，避免覆盖我们的中文默认。
       let safeTitle = srcTitle;
       if (/^sdh$/i.test(safeTitle) || /^dub\s*\|\s*stripped_sdh$/i.test(safeTitle)) safeTitle = "";
+      // Title 里常带英文语言名（"German EAC3 5.1"），中文界面再拼「德语」就重复了，去掉前缀
+      if (safeTitle && dl && dl !== "未知") {
+        const en = LANG_EN[lang];
+        if (en) safeTitle = safeTitle.replace(new RegExp(`^${en}[\\s:_-]*`, "i"), "").trim();
+      }
       // Title 里有有效描述（Simplified/Traditional/Brazilian/HiFi无损声...）就保留
       if (safeTitle && !/^(eng|chi|jpn|und|subrip)$/i.test(safeTitle)) parts.push(safeTitle);
       parts.push(code);
+      // 音轨补声道和码率，否则界面上只有个 "AAC"，看不出立体声还是 5.1
+      if (o.Type === "Audio") {
+        const cl = channelLayoutZh(String(o.ChannelLayout || ""), Number(o.Channels) || 0);
+        const br = Number(o.BitRate) || 0;
+        // 源 Title 已经写明声道（如 "EAC3 5.1"）时不再重复
+        if (cl && !/5\.1|7\.1|立体声|单声道/.test(safeTitle)) parts.push(cl);
+        if (br > 0) parts.push(`${Math.round(br / 1000)}kbps`);
+      }
       o.DisplayTitle = [...new Set(parts)].join(" ").trim() || codec;
     }
     return o;
@@ -1385,7 +1498,7 @@ function fullMediaSource(row: ItemRow, token: string, origin: string, playSessio
     origin,
   ).toString();
   // 优先用数据库里 mediainfo 生成的真实媒体流（对齐 rust-em：只补缺失字段，不覆盖）
-  const mediaStreams = normalizeStreams(row.media_streams, estBitrate);
+  const mediaStreams = normalizeStreams(row.media_streams, estBitrate, runTimeTicks);
   // 关键：客户端（尤其 Yamby/爆米花）常忽略 DefaultSubtitleStreamIndex，
   // 而是按每个流的 IsDefault 决定默认音轨/字幕。把我们选中的默认流打上 IsDefault=true，
   // 否则源数据里全是 false 时客户端会选第一条字幕（英语 SDH）。
@@ -1446,6 +1559,9 @@ function fullMediaSource(row: ItemRow, token: string, origin: string, playSessio
     IgnoreDts: false,
     IgnoreIndex: false,
     GenPtsInput: false,
+    // 标准 Emby 的 Formats 是 "hevc,mp4" 这种，媒体信息页会显示
+    Formats: [String(mediaStreams.find((x) => x.Type === "Video")?.Codec || ""), containerFromUrl(row.strm_url)]
+      .filter(Boolean).join(","),
     MediaStreams: mediaStreams,
   };
 }
