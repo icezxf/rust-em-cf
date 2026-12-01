@@ -113,6 +113,9 @@ details.card[open] > summary::after { transform: rotate(-90deg); }
 details.card > summary::-webkit-details-marker { display: none; }
 details.card > *:not(summary) { padding-left: 16px; padding-right: 16px; }
 details.card > *:last-child { padding-bottom: 14px; }
+.repo-list { max-height: 46vh; overflow: auto; margin: 8px 0; }
+.repo-row { cursor: pointer; }
+.repo-row:hover { background: #1b1f27; }
 #debug-output { white-space: pre-wrap; font-size: 11px; line-height: 1.6; }
 #debug-output:empty { display: none; }
 details.card h4 {

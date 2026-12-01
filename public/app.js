@@ -669,13 +669,28 @@ async function addLibrary() {
 }
 async function browse(sub = "") {
   const d = await japi(`/api/repo/list?path=${encodeURIComponent(sub)}`);
-  let picked = sub;
-  $("modal-body").innerHTML = `<h3>浏览: ${esc(sub || "/")}</h3>` +
-    (d.items || []).map((x) => `<div class="row" data-repo="${esc(x.path)}">${x.dir ? "📁" : "📄"} ${esc(x.name)}</div>`).join("") +
-    '<button id="repo-pick">选择当前目录</button>';
+  const entries = d.entries || d.items || [];
+  const picked = sub;
+  const up = sub.includes("/") ? sub.split("/").slice(0, -1).join("/") : "";
+  $("modal-body").innerHTML = `
+    <h3>浏览：${esc(sub ? "/" + sub : "/")}</h3>
+    ${d.error ? `<p class="hint">❌ ${esc(d.error)}</p>` : ""}
+    ${d.note ? `<p class="hint">${esc(d.note)}</p>` : ""}
+    <div class="repo-list">
+      ${sub ? `<div class="row repo-row" data-repo="${esc(up)}">⬆️ 上一级</div>` : ""}
+      ${entries.map((x) => `<div class="row repo-row" data-repo="${esc(x.path)}">📁 ${esc(x.name)}</div>`).join("")}
+    </div>
+    ${!entries.length && !d.error ? '<p class="hint">（这个目录下没有子目录）</p>' : ""}
+    <div class="btn-row">
+      <button id="repo-pick">选择当前目录</button>
+      <button id="repo-close" class="ghost">关闭</button>
+    </div>`;
   hidden($("modal"), false);
-  $("modal-body").querySelectorAll("[data-repo]").forEach((el) => { el.onclick = () => browse(el.dataset.repo); });
-  $("repo-pick").onclick = () => { $("lib-path").value = picked; hidden($("modal"), true); };
+  $("modal-body").querySelectorAll("[data-repo]").forEach((el) => { el.onclick = () => browse(el.dataset.repo).catch(() => {}); });
+  const pick = $("repo-pick");
+  if (pick) pick.onclick = () => { $("lib-path").value = picked; hidden($("modal"), true); };
+  const close = $("repo-close");
+  if (close) close.onclick = () => hidden($("modal"), true);
 }
 async function loadUsers() {
   const d = await japi("/api/users");
