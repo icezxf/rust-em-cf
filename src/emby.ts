@@ -920,7 +920,7 @@ export async function embyLatest(env: Env, url: URL, user?: UserRow): Promise<Re
   return json(items);
 }
 
-export async function embyItemDetail(env: Env, id: string, token: string, origin: string, userId = 1, isAdmin = false, ctx?: ExecutionContext, clientUa = ""): Promise<Response> {
+export async function embyItemDetail(env: Env, id: string, token: string, origin: string, userId = 1, isAdmin = false): Promise<Response> {
   // 与 rust-em 一致：/Items/{person_xxx} 和 /Users/{uid}/Items/{person_xxx}
   // 也要能返回演员详情（客户端点演员会走这个路由，而不是 /Persons/...）
   let decodedId = id;
@@ -972,19 +972,27 @@ export async function embyItemDetail(env: Env, id: string, token: string, origin
     dto.UserData = u;
     dto.UnplayedItemCount = Number(un?.n) || 0;
   }
-  // 季没有自己的背景/logo 时继承所属剧集（标准 Emby 行为：季页显示剧集背景和 logo）
-  if (t === "Season") {
+  // 季/集没有自己的背景时继承所属剧集的 fanart。
+  // 标准 Emby 里子项靠 ParentBackdropItemId + ParentBackdropImageTags 让客户端去取剧集背景，
+  // 只塞自己的 BackdropImageTags 有些客户端（官方 App / Infuse）不认。
+  if (t === "Season" || t === "Episode") {
     const sid = Number(row.series_id) || 0;
     if (sid) {
       const se = await env.DB.prepare("SELECT fanart, logo_path FROM items WHERE id = ?1")
         .bind(sid).first<{ fanart: string | null; logo_path: string | null }>();
-      const tags = (dto.ImageTags || {}) as Record<string, string>;
-      if (se?.fanart && !((dto.BackdropImageTags as string[]) || []).length) {
+      const seriesBackdrop = se?.fanart ? [`backdrop_${sid}_${shortHash(se.fanart)}`] : [];
+      dto.ParentBackdropItemId = String(sid);
+      dto.ParentBackdropImageTags = seriesBackdrop;
+      const own = (dto.BackdropImageTags as string[]) || [];
+      if (!own.length && seriesBackdrop.length) {
         dto.BackdropImageTags = [`backdrop_${row.id}_inherit`];
       }
-      if (se?.logo_path && !tags.Logo) {
-        tags.Logo = `logo_${row.id}_inherit`;
-        dto.ImageTags = tags;
+      if (t === "Season") {
+        const tags = (dto.ImageTags || {}) as Record<string, string>;
+        if (se?.logo_path && !tags.Logo) {
+          tags.Logo = `logo_${row.id}_inherit`;
+          dto.ImageTags = tags;
+        }
       }
     }
   }
@@ -997,8 +1005,6 @@ export async function embyItemDetail(env: Env, id: string, token: string, origin
     dto.MediaSources = [];
     dto.MediaSourceCount = 0;
   }
-  // 详情页预取：用户看详情时后台经 EdgeOne 解析原画直链，点播放时缓存已就绪
-  if (ctx) prefetchPlayback(row, env, ctx, userId, 0, clientUa);
   return json(dto);
 }
 
@@ -1342,32 +1348,12 @@ export function prefetchPlayback(
   ctx: ExecutionContext | undefined,
   userId: number,
   partIdx = 0,
-  clientUa = "",
 ): void {
   if (!ctx) return;
   try {
     const key = playCacheKey(userId, String(row.id), partIdx);
-    // 115 条目：用【客户端 UA】经 EdgeOne 预取原画直链，缓存 key 与 embyStream 保持一致
-    if (row.pick_code) {
-      const cua = clientUa || "Mozilla/5.0";
-      const uaKey = new Request(`${key.url}?ua=${shortHash(cua.slice(0, 48))}`);
-      // 关键：必须把任务传给 waitUntil，否则响应返回后 Worker 立即结束，预取不会执行
-      ctx.waitUntil((async () => {
-        const cache = (caches as unknown as { default: Cache }).default;
-        if (await cache.match(uaKey)) return;
-        const token = await loadV115Token(env);
-        if (!token) return;
-        const target = await getDirectUrlViaEdgeOne(token, String(row.pick_code), cua);
-        if (!target) return;
-        const ttl = Math.max(60, Math.min(v115Ttl(target), PLAY_CACHE_MAX_TTL));
-        await cache.put(uaKey, new Response(target, {
-          headers: { "Content-Type": "text/plain", "Cache-Control": `public, max-age=${ttl}` },
-        }));
-      })().catch(() => {}));
-      return;
-    }
     const ua = PLAY_RESOLVE_UA;
-    ctx.waitUntil((async () => {
+    (async () => {
       const cache = (caches as unknown as { default: Cache }).default;
       if (await cache.match(key)) return;   // 已有缓存就不重复解析
       let url = partIdx > 0 && row.parts
@@ -1384,7 +1370,8 @@ export function prefetchPlayback(
           }));
         }
       }
-    })().catch(() => {}));
+    })().catch(() => {});
+    ctx.waitUntil(Promise.resolve());
   } catch { /* ignore */ }
 }
 
@@ -1767,35 +1754,15 @@ export async function embyStream(request: Request, env: Env, id: string, ctx?: E
     try { pc = new URL(url).searchParams.get("pickcode") || ""; } catch { /* ignore */ }
     if (!pc && row.pick_code) pc = row.pick_code;
     if (!pc) return new Response("115 pickcode missing", { status: 404 });
-    // 115 直链绑定 UA：缓存 key 必须带 UA（先查一次，命中直接 302）
-    const cua0 = request.headers.get("User-Agent") || "Mozilla/5.0";
-    const uaEarly = new Request(`${playKey.url}?ua=${shortHash(cua0.slice(0, 48))}`);
-    try {
-      const hitUa = await cache.match(uaEarly);
-      if (hitUa) {
-        const cachedTarget = await hitUa.text();
-        if (cachedTarget) {
-          return new Response(null, {
-            status: 302,
-            headers: { Location: cachedTarget, "Cache-Control": "private, max-age=60", "X-Play-Cache": "hit" },
-          });
-        }
-      }
-    } catch { /* ignore */ }
     const token = await loadV115Token(env);
     if (!token) return new Response("115 not authorized", { status: 503 });
     let target: string | null = null;
-    // 客户端真实 UA（115 直链 f=1 绑定 UA，必须用它生成）
-    const cua = request.headers.get("User-Agent") || "Mozilla/5.0";
-    try { target = await getDirectUrlViaEdgeOne(token, pc, cua); } catch { /* ignore */ }
-    if (!target) { try { target = await getDirectUrl(token, pc, cua); } catch { /* fallback */ } }
-    if (!target) { try { target = await getVideoPlayUrl(token, pc, cua); } catch { /* ignore */ } }
+    try { target = await getDirectUrl(token, pc, "QMediaSync-GoClient/1.0"); } catch { /* fallback */ }
+    if (!target) { try { target = await getVideoPlayUrl(token, pc, "QMediaSync-GoClient/1.0"); } catch { /* ignore */ } }
     if (!target) return new Response("115 resolve failed", { status: 502 });
     const ttl2 = Math.max(60, Math.min(v115Ttl(target), PLAY_CACHE_MAX_TTL));
-    // 115 直链绑定 UA，缓存 key 必须含 UA，否则其他客户端命中会 403
-    const uaKey = new Request(`${playKey.url}?ua=${shortHash(cua.slice(0, 48))}`);
     try {
-      const put2 = cache.put(uaKey, new Response(target, {
+      const put2 = cache.put(playKey, new Response(target, {
         headers: { "Content-Type": "text/plain", "Cache-Control": `public, max-age=${ttl2}` },
       }));
       if (ctx) ctx.waitUntil(put2.catch(() => {}));
@@ -2683,30 +2650,15 @@ export async function embyViewsAsItems(env: Env, user: UserRow, _kind: string): 
 }
 
 /* ============ 115 官方 API 播放（OAuth，pickcode 直链）============ */
-import { getDirectUrl, getDirectUrlViaEdgeOne, getVideoPlayUrl, loadToken as loadV115Token } from "./v115";
+import { getDirectUrl, getVideoPlayUrl, loadToken as loadV115Token } from "./v115";
 
 /** 解析 115 签名 URL 的有效期（秒），用于缓存 TTL */
-/**
- * 115 直链有效期（秒）：
- *   t     = 绝对过期时间戳（Unix 秒），实测生成后 60 分钟
- *   f=1   = CDN 绑定生成时的 User-Agent
- *   c     = 并发连接数上限
- *   s/us  = 限速
- * 返回「距现在还剩多少秒」，并预留 60 秒安全余量。
- */
 function v115Ttl(url: string): number {
-  const now = Math.floor(Date.now() / 1000);
   try {
     const q = new URL(url).searchParams;
-    const t = Number(q.get("t"));
-    if (Number.isFinite(t) && t > 1_000_000_000) {
-      // 绝对值：剩余 = t - now - 余量
-      return Math.max(60, t - now - 60);
-    }
-    // 其余是相对有效期（秒）
-    for (const k of ["X-Amz-Expires", "expires", "Expire"]) {
+    for (const k of ["X-Amz-Expires", "expires", "Expire", "t"]) {
       const v = Number(q.get(k));
-      if (Number.isFinite(v) && v > 0) return Math.max(60, v - 60);
+      if (Number.isFinite(v) && v > 0) return Math.max(60, Math.min(v - 60, 86400));
     }
   } catch { /* ignore */ }
   return 300;
@@ -2720,8 +2672,8 @@ function v115Ttl(url: string): number {
 export async function embyV115Video(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
   const url = new URL(request.url);
   const pickcode = url.searchParams.get("pickcode") || "";
-  // 115 签名直链 f=1 绑定 UA：必须用【客户端 UA】生成，客户端才能播
-  const ua = request.headers.get("User-Agent") || "Mozilla/5.0";
+  // 115 downurl 对 UA 敏感：用固定 UA（QMS 同款），不用客户端 UA
+  const ua = "QMediaSync-GoClient/1.0";
   if (!pickcode) return new Response("missing pickcode", { status: 400 });
 
   const cache = (caches as unknown as { default: Cache }).default;
@@ -2742,12 +2694,7 @@ export async function embyV115Video(request: Request, env: Env, ctx?: ExecutionC
   let target: string | null = null;
   let via = "downurl";
   const errs: string[] = [];
-  // 1) EdgeOne（腾讯云 IP）→ 能拿【原画】，CF 出口 IP 被 115 封（590031）
-  try { target = await getDirectUrlViaEdgeOne(token, pickcode, ua); if (target) via = "edgeone"; } catch (e) {
-    errs.push("eo:" + String(e instanceof Error ? e.message : e).slice(0, 40));
-  }
-  // 2) 本机直连 downurl（若哪天 CF 不再被封）
-  if (!target) try { target = await getDirectUrl(token, pickcode, ua); } catch (e) {
+  try { target = await getDirectUrl(token, pickcode, ua); } catch (e) {
     errs.push("downurl:" + String(e instanceof Error ? e.message : e).slice(0, 60));
   }
   if (!target) {
