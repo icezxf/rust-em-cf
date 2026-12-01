@@ -67,7 +67,8 @@ function switchPage(page) {
   state.page = page;
   document.querySelectorAll("[data-nav]").forEach((b) => b.classList.toggle("active", b.dataset.nav === page));
   document.querySelectorAll("[data-page]").forEach((p) => p.classList.toggle("visible", p.dataset.page === page));
-  if (page === "movies" || page === "tvshows") openHome(page);
+  if (page === "movies") openFirstLib("movies");
+  if (page === "tvshows") openFirstLib("tvshows");
   if (page === "actors") initActors().catch(() => {});
   if (page === "settings") {
     loadLibraryAdmin().catch(() => {}); loadUsers().catch(() => {});
@@ -75,42 +76,104 @@ function switchPage(page) {
   }
 }
 
-/* 首页按「类型」组织：电影页 = 所有 movies 类库，剧集页 = 所有 tvshows 类库。
-   媒体库是动态增减的，所以这里全部从 state.libraries 现算，不写死任何库。 */
+/* 电影/剧集：顶部按库切换（媒体库是动态增减的，全部现算），筛选在库内做 类型/标签/年份/评分 */
 const HOME_PREFIX = { movies: "m", tvshows: "t" };
-let homeLib = 0;      // 0 = 该类型全部库
-let homeGenre = "";   // "" = 全部类型
+const homeGenres = new Set();
+const homeTags = new Set();
+const homeYears = new Set();
+const homeRatings = new Set();
 let homeSort = "recent";
-let homeRaw = [];     // 后端原始列表（未筛选）
+let homeRaw = [];
 
-function openHome(page) {
-  homeLib = 0; homeGenre = ""; homeSort = "recent";
-  state.nav = [];
-  const p = HOME_PREFIX[page];
-  if (p) {
-    const sel = $(p + "-sort");
-    if (sel) sel.value = "recent";
-    const panel = $(p + "-fpanel");
-    if (panel) hidden(panel, true);
+function libsOf(type) {
+  return (state.libraries || []).filter((l) => l.type === type);
+}
+
+function renderLibChips(type) {
+  const box = $(type === "movies" ? "movie-libs" : "tv-libs");
+  if (!box) return;
+  const libs = libsOf(type);
+  box.innerHTML = libs.map((l) =>
+    `<button class="chip ${l.id === state.libId ? "active" : ""}" data-lib="${l.id}">${esc(l.name)} <span class="hint">${l.itemCount ?? 0}</span></button>`
+  ).join("") || '<span class="hint">（还没有该类型的媒体库，去设置里添加）</span>';
+  box.querySelectorAll("[data-lib]").forEach((el) => {
+    el.onclick = () => {
+      state.libId = Number(el.dataset.lib);
+      state.nav = [];
+      resetHomeFilters();
+      renderLibChips(type);
+      renderTvBreadcrumb();
+      loadGrid(true).catch(() => {});
+    };
+  });
+}
+
+function openFirstLib(type) {
+  const libs = libsOf(type);
+  const rowsId = type === "movies" ? "movie-rows" : "tv-rows";
+  if (!libs.length) {
+    if ($(rowsId)) $(rowsId).innerHTML = '<p class="hint">（还没有该类型的媒体库）</p>';
+    return;
   }
+  if (!libs.some((l) => l.id === state.libId)) { state.libId = libs[0].id; state.nav = []; }
+  renderLibChips(type);
+  resetHomeFilters();
   renderTvBreadcrumb();
   loadGrid(true).catch(() => {});
+}
+
+function resetHomeFilters() {
+  homeGenres.clear(); homeTags.clear(); homeYears.clear(); homeRatings.clear();
+  homeSort = "recent";
+  const p = HOME_PREFIX[state.page];
+  if (!p) return;
+  const sel = $(p + "-sort");
+  if (sel) sel.value = "recent";
+  const panel = $(p + "-fpanel");
+  if (panel) hidden(panel, true);
+}
+
+/** 多选 chip：value="" 是「全部」，点了清空该组 */
+function fpChipsMulti(containerId, opts, activeSet, onChange) {
+  const box = $(containerId);
+  if (!box) return;
+  box.innerHTML = opts.map((o) => {
+    const on = o.value === "" ? activeSet.size === 0 : activeSet.has(String(o.value));
+    return `<button class="fchip ${on ? "active" : ""}" data-v="${esc(String(o.value))}">${esc(o.label)}</button>`;
+  }).join("");
+  box.querySelectorAll("[data-v]").forEach((el) => {
+    el.onclick = () => {
+      const v = el.dataset.v;
+      if (v === "") activeSet.clear();
+      else if (activeSet.has(v)) activeSet.delete(v);
+      else activeSet.add(v);
+      onChange();
+    };
+  });
 }
 
 function renderHomeFilters() {
   const page = state.page;
   const p = HOME_PREFIX[page];
   if (!p) return;
-  const libs = (state.libraries || []).filter((l) => l.type === page);
-  fpChips(p + "f-libs",
-    [{ value: "0", label: "全部" }, ...libs.map((l) => ({ value: String(l.id), label: l.name }))],
-    String(homeLib),
-    (v) => { homeLib = Number(v); renderHomeFilters(); applyHomeFilters(); });
-  const genres = [...new Set(homeRaw.flatMap((x) => x.genres || []))].sort((a, b) => a.localeCompare(b, "zh"));
-  fpChips(p + "f-genres",
-    [{ value: "", label: "全部" }, ...genres.map((g) => ({ value: g, label: g }))],
-    homeGenre,
-    (v) => { homeGenre = v; renderHomeFilters(); applyHomeFilters(); });
+  const tally = (pick) => {
+    const m = new Map();
+    for (const it of homeRaw) for (const v of pick(it) || []) if (v) m.set(v, (m.get(v) || 0) + 1);
+    return [...m.entries()].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0]), "zh"));
+  };
+  const genres = tally((x) => x.genres).slice(0, 30);
+  const tags = tally((x) => x.tags).slice(0, 30);
+  const years = [...new Set(homeRaw.map((x) => String(x.year || "")).filter(Boolean))].sort().reverse().slice(0, 15);
+
+  fpChipsMulti(p + "f-genres", [{ value: "", label: "全部" }, ...genres.map(([g, n]) => ({ value: g, label: `${g} ${n}` }))],
+    homeGenres, () => { renderHomeFilters(); applyHomeFilters(); });
+  fpChipsMulti(p + "f-tags", [{ value: "", label: "全部" }, ...tags.map(([g, n]) => ({ value: g, label: `${g} ${n}` }))],
+    homeTags, () => { renderHomeFilters(); applyHomeFilters(); });
+  fpChipsMulti(p + "f-years", [{ value: "", label: "全部" }, ...years.map((y) => ({ value: y, label: y }))],
+    homeYears, () => { renderHomeFilters(); applyHomeFilters(); });
+  fpChipsMulti(p + "f-rating",
+    [{ value: "", label: "全部" }, { value: "8", label: "★8+" }, { value: "7", label: "★7+" }, { value: "6", label: "★6+" }],
+    homeRatings, () => { renderHomeFilters(); applyHomeFilters(); });
 }
 
 function applyHomeFilters() {
@@ -118,15 +181,23 @@ function applyHomeFilters() {
   const p = HOME_PREFIX[page];
   if (!p) return;
   const rowsId = page === "movies" ? "movie-rows" : "tv-rows";
-  let items = homeRaw.slice();
-  if (homeLib) items = items.filter((x) => x.libraryId === homeLib);
-  if (homeGenre) items = items.filter((x) => (x.genres || []).includes(homeGenre));
+  const gSel = [...homeGenres], tSel = [...homeTags], ySel = [...homeYears], rSel = [...homeRatings].map(Number);
+  let items = homeRaw.filter((x) => {
+    const g = x.genres || [];
+    const t = x.tags || [];
+    // 不同类型之间 AND；同一类型：标签 AND，其余 OR
+    if (gSel.length && !gSel.some((v) => g.includes(v))) return false;
+    if (tSel.length && !tSel.every((v) => t.includes(v))) return false;
+    if (ySel.length && !ySel.includes(String(x.year || ""))) return false;
+    if (rSel.length && !rSel.some((v) => (x.rating || 0) >= v)) return false;
+    return true;
+  });
   if (homeSort === "title") items.sort((a, b) => a.title.localeCompare(b.title, "zh"));
   else if (homeSort === "year") items.sort((a, b) => String(b.year || "").localeCompare(String(a.year || "")) || a.title.localeCompare(b.title, "zh"));
   else if (homeSort === "rating") items.sort((a, b) => (b.rating || 0) - (a.rating || 0) || a.title.localeCompare(b.title, "zh"));
   state.items = items;
 
-  const n = (homeLib ? 1 : 0) + (homeGenre ? 1 : 0);
+  const n = homeGenres.size + homeTags.size + homeYears.size + homeRatings.size;
   const badge = $(p + "-fbadge");
   if (badge) { badge.textContent = String(n); hidden(badge, n === 0); }
   const cnt = $(p + "-count");
@@ -164,7 +235,7 @@ async function loadGrid(reset = true) {
   if (reset) { state.offset = 0; state.items = []; homeRaw = []; }
   const parent = state.nav.length ? state.nav[state.nav.length - 1] : null;
   const pid = parent ? `&parent_id=${parent.id}` : "";
-  const d = await japi(`/api/home?type=${type}&limit=500${pid}`);
+  const d = await japi(`/api/home?library_id=${state.libId}&limit=500${pid}`);
   state.total = d.total || 0;
   state.level = d.level || "library";
   state.parentTitle = d.parentTitle || "";
@@ -905,7 +976,7 @@ for (const [page, p] of Object.entries(HOME_PREFIX)) {
   const freset = $(p + "f-reset");
   if (freset) freset.onclick = () => {
     if (state.page !== page) return;
-    homeLib = 0; homeGenre = ""; homeSort = "recent";
+    homeGenres.clear(); homeTags.clear(); homeYears.clear(); homeRatings.clear(); homeSort = "recent";
     const sel = $(p + "-sort");
     if (sel) sel.value = "recent";
     renderHomeFilters(); applyHomeFilters();

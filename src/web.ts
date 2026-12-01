@@ -1049,6 +1049,7 @@ export async function webHome(request: Request, env: Env, url: URL): Promise<Res
     id: r.id, title: r.title, type: r.type, year: r.year || "",
     rating: Number(r.rating) || 0,
     genres: String(r.genres || "").split(" / ").map((x) => x.trim()).filter(Boolean),
+    tags: (() => { try { const t = JSON.parse(String(r.tags || "[]")); return Array.isArray(t) ? t.map(String) : []; } catch { return []; } })(),
     overview: r.plot || "",
     runtime: Number(r.runtime) || 0,
     libraryId: Number(r.library_id) || 0,
