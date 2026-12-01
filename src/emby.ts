@@ -160,7 +160,15 @@ function realPathOf(row: ItemRow | Record<string, unknown>): string {
   return String(row.strm_path || "");
 }
 
-function itemDto(row: ItemRow, ud?: UserDataMap): Record<string, unknown> {
+/** 解析 ?Fields=MediaSources,MediaStreams 这类参数（Emby 标准） */
+function wantsMediaStreams(url: URL | null | undefined): boolean {
+  if (!url) return false;
+  const raw = (url.searchParams.get("Fields") || "").toLowerCase();
+  if (!raw) return false;
+  return raw.split(",").map((x) => x.trim()).some((f) => f === "mediasources" || f === "mediastreams" || f === "all");
+}
+
+function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolean } = {}): Record<string, unknown> {
   const ticks = Math.max(0, row.runtime) * 10_000_000;
   const rawType = row.type || "";
   const type = itemType(rawType);
@@ -311,6 +319,10 @@ function itemDto(row: ItemRow, ud?: UserDataMap): Record<string, unknown> {
       Type: "Default",
       Name: row.title,
       RunTimeTicks: ticks,
+      // 标准 Emby：只有客户端带 Fields=MediaSources/MediaStreams 时才给流信息
+      ...(opts.streams && row.media_streams
+        ? { MediaStreams: normalizeStreams(row.media_streams, 0, ticks) }
+        : {}),
     }] : [],
     UserData: {
       ItemId: String(row.id),
@@ -790,7 +802,8 @@ export async function embyItems(env: Env, url: URL, user: UserRow): Promise<Resp
     `SELECT * FROM items WHERE ${where} ORDER BY ${sortFields.join(", ")}, id DESC LIMIT ? OFFSET ?`,
   ).bind(...params, limit, start).all<ItemRow>();
   const udMap = await loadUserData(env, rows.results.map((r) => r.id), user.id);
-  const items = rows.results.map((r) => itemDto(r, udMap.get(String(r.id))));
+  const opts = { streams: wantsMediaStreams(url) };
+  const items = rows.results.map((r) => itemDto(r, udMap.get(String(r.id)), opts));
   await fillSeriesCounts(env, items);
   return json({ Items: items, TotalRecordCount: totalRow?.c ?? 0 });
 }
@@ -915,7 +928,8 @@ export async function embyLatest(env: Env, url: URL, user?: UserRow): Promise<Re
     `SELECT * FROM items WHERE ${where} ORDER BY COALESCE(mtime,0) DESC, id DESC LIMIT ?`,
   ).bind(...params, limit).all<ItemRow>();
   const udMap = await loadUserData(env, rows.results.map((r) => r.id), userId);
-  const items = rows.results.map((r) => itemDto(r, udMap.get(String(r.id))));
+  const opts = { streams: wantsMediaStreams(url) };
+  const items = rows.results.map((r) => itemDto(r, udMap.get(String(r.id)), opts));
   await fillSeriesCounts(env, items, userId);
   return json(items);
 }
@@ -1103,8 +1117,9 @@ export async function embyEpisodes(env: Env, seriesId: string, url: URL, userId 
   const seriesRow = await env.DB.prepare("SELECT title FROM items WHERE id = ?1").bind(sid).first<{ title: string }>();
   const seriesName = seriesRow?.title || "";
   const udMap = await loadUserData(env, rows.results.map((r) => r.id), userId);
+  const opts = { streams: wantsMediaStreams(url) };
   const all = rows.results.map((row) => {
-    const dto = itemDto(row, udMap.get(String(row.id)));
+    const dto = itemDto(row, udMap.get(String(row.id)), opts);
     dto.SeriesName = seriesName;
     dto.SeriesId = String(sid);
     return dto;
@@ -2256,7 +2271,7 @@ export async function embyPersonItems(env: Env, rawId: string, url: URL): Promis
         return Array.isArray(arr) && arr.some((a: any) => a?.name === realName);
       } catch { return false; }
     })
-    .map((r) => itemDto(r));
+    .map((r) => itemDto(r, undefined, { streams: wantsMediaStreams(url) }));
   return json({ Items: items, TotalRecordCount: items.length });
 }
 
@@ -2373,7 +2388,8 @@ export async function embyResume(env: Env, userId: number, url: URL): Promise<Re
       ORDER BY ud.last_played_date DESC LIMIT ?`,
   ).bind(userId, ...params, limit).all<ItemRow>();
   const udMap = await loadUserData(env, rows.results.map((r) => r.id), userId);
-  const items = rows.results.map((r) => itemDto(r, udMap.get(String(r.id))));
+  const opts = { streams: wantsMediaStreams(url) };
+  const items = rows.results.map((r) => itemDto(r, udMap.get(String(r.id)), opts));
   return json({ Items: items, TotalRecordCount: items.length });
 }
 
@@ -2506,8 +2522,9 @@ export async function embySimilar(env: Env, id: string, url: URL): Promise<Respo
       `SELECT * FROM items WHERE type = 'Season' AND series_id = ?1 ${row.type === "Season" ? "AND id != ?2" : ""}
         ORDER BY season_number ASC, id ASC LIMIT 8`,
     ).bind(sid, ...(row.type === "Season" ? [Number(row.id)] : [])).all<ItemRow>();
+    const sOpts = { streams: wantsMediaStreams(url) };
     const items = seasons.results.map((r) => {
-      const dto = itemDto(r);
+      const dto = itemDto(r, undefined, sOpts);
       dto.SeriesId = String(sid);
       return dto;
     });
@@ -2529,7 +2546,8 @@ export async function embySimilar(env: Env, id: string, url: URL): Promise<Respo
       "SELECT * FROM items WHERE id != ? AND type = ? ORDER BY COALESCE(rating,0) DESC LIMIT ?",
     ).bind(Number(id), wantType, limit).all<ItemRow>();
   }
-  return json({ Items: rows.results.map((r) => itemDto(r)), TotalRecordCount: rows.results.length });
+  const simOpts = { streams: wantsMediaStreams(url) };
+  return json({ Items: rows.results.map((r) => itemDto(r, undefined, simOpts)), TotalRecordCount: rows.results.length });
 }
 
 /** 接下来播放：每个剧集第一个未看完/未播的单集 */
@@ -2583,8 +2601,9 @@ export async function embyNextUp(env: Env, userId: number, url: URL): Promise<Re
     }
   }
   const ud = await loadUserData(env, ordered.map((r) => r.id), userId);
+  const nuOpts = { streams: wantsMediaStreams(url) };
   const items = ordered.map((r) => {
-    const dto = itemDto(r, ud.get(String(r.id)));
+    const dto = itemDto(r, ud.get(String(r.id)), nuOpts);
     const sid = Number(r.series_id) || 0;
     if (sid) { dto.SeriesId = String(sid); dto.SeriesName = seriesMap.get(sid) || null; }
     return dto;
