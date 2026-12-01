@@ -123,3 +123,16 @@ button.small { padding: 6px 10px; font-size: 12px; }
 .item-title { font-size:12px; margin-top:5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 details.card summary { cursor:pointer; font-weight:600; padding:2px 0; }
 details.card > summary::-webkit-details-marker { display:none; }
+/* 演员头像平铺 */
+.actor-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(100px,1fr)); gap:10px; }
+.actor-card { position:relative; text-align:center; cursor:pointer; }
+.actor-card img, .actor-card .noimg { width:100%; aspect-ratio:2/3; object-fit:cover; border-radius:8px; background:#1b1f27; display:flex; align-items:center; justify-content:center; color:#5a6474; font-size:11px; }
+.actor-name { font-size:12px; margin-top:4px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.actor-status { font-size:10px; color:#8b95a5; }
+/* 紧凑演员工具栏（单行） */
+.actor-toolbar { display:flex; flex-wrap:nowrap; align-items:center; gap:6px; margin-bottom:10px; overflow-x:auto; }
+.actor-toolbar select { max-width:120px; }
+.actor-toolbar input { flex:1; min-width:90px; }
+.actor-toolbar .hint { white-space:nowrap; font-size:11px; }
+/* 主区不再给顶栏留位置 */
+.main-scroll { padding-top:10px; }
