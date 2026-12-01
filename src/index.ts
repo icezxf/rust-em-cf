@@ -62,6 +62,7 @@ import {
   webV115Clear,
   webSyncDirs,
   webSyncDirsSave,
+  webActorDetail,
   webActors,
   webActorsRefresh,
   webEditUser,
@@ -355,6 +356,7 @@ async function handleWeb(request: Request, env: Env, segments: string[]): Promis
   if (path === "/api/sync-dirs" && method === "GET") return webSyncDirs(request, env);
   if (path === "/api/sync-dirs" && method === "POST") return webSyncDirsSave(request, env);
   if (path === "/api/actors" && method === "GET") return webActors(request, env, new URL(request.url));
+  if (path === "/api/actor" && method === "GET") return webActorDetail(request, env, new URL(request.url));
   if (path === "/api/actors/refresh" && method === "POST") return webActorsRefresh(request, env);
   if (path === "/api/user/password" && method === "POST") return webChangePassword(request, env);
   // 多用户管理

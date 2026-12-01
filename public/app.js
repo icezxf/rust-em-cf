@@ -303,58 +303,167 @@ async function openItem(id) {
 function play(id) { window.open(`/emby/Videos/${id}/stream`, "_blank"); }
 
 /* ---------- 演员 ---------- */
-let actorsData = [];
 let selAlist = [];
 let selV115 = [];
-let actorAll = [];
+let actorsAll = [];
+let actorsView = [];
+let actorFilter = "all";
+let actorShown = 0;
+const ACTOR_PAGE = 120;
+const ACTOR_FILTERS = [
+  { key: "all", label: "全部" },
+  { key: "works", label: "有作品" },
+  { key: "meta", label: "有资料" },
+  { key: "thumb", label: "仅头像" },
+  { key: "empty", label: "空壳" },
+];
+
+function actorState(a) {
+  if (a.hasMeta) return "meta";
+  if (a.hasThumb) return "thumb";
+  return "empty";
+}
+
+function actorPhoto(a, w = 240) {
+  return a.hasThumb ? `/emby/Items/person_${encodeURIComponent(a.name)}/Images/Primary?maxWidth=${w}` : "";
+}
+
 async function initActors() {
+  if (actorsAll.length) { renderActorFilters(); applyActorFilters(); return; }
   const d = await japi("/api/actors");
-  actorAll = d.items || [];
-  const sel = $("actors-lib-select");
-  sel.innerHTML = '<option value="">全部媒体库</option>' + (d.libraries || []).map((l) => `<option value="${l.id}">${esc(l.name)}</option>`).join("");
-  filterActors();
+  actorsAll = d.items || [];
+  renderActorFilters();
+  applyActorFilters();
 }
-function filterActors() {
-  const lib = $("actors-lib-select")?.value || "";
+
+function renderActorFilters() {
+  const box = $("actor-filters");
+  if (!box) return;
+  const counts = { all: actorsAll.length, works: 0, meta: 0, thumb: 0, empty: 0 };
+  for (const a of actorsAll) {
+    if (a.workCount > 0) counts.works++;
+    counts[actorState(a)]++;
+  }
+  box.innerHTML = ACTOR_FILTERS.map((f) =>
+    `<button class="chip ${actorFilter === f.key ? "active" : ""}" data-afilter="${f.key}">${f.label} <span class="hint">${counts[f.key]}</span></button>`
+  ).join("");
+  box.querySelectorAll("[data-afilter]").forEach((el) => {
+    el.onclick = () => { actorFilter = el.dataset.afilter; renderActorFilters(); applyActorFilters(); };
+  });
+}
+
+function applyActorFilters() {
   const kw = ($("actors-search")?.value || "").trim().toLowerCase();
-  actorsData = actorAll.filter((a) => {
-    // lib 筛选在 API 层已做，这里只做关键字；如需按库需保存 a.libraryIds（暂不做）
-    return !kw || a.name.toLowerCase().includes(kw);
+  const sort = $("actors-sort")?.value || "works";
+  actorsView = actorsAll.filter((a) => {
+    if (kw && !a.name.toLowerCase().includes(kw)) return false;
+    if (actorFilter === "works") return a.workCount > 0;
+    if (actorFilter === "meta") return a.hasMeta;
+    if (actorFilter === "thumb") return actorState(a) === "thumb";
+    if (actorFilter === "empty") return actorState(a) === "empty";
+    return true;
   });
-  $("actors-stat").textContent = `${actorsData.length} 位演员`;
-  renderActors();
+  if (sort === "works") actorsView.sort((a, b) => (b.workCount - a.workCount) || a.name.localeCompare(b.name, "zh"));
+  else if (sort === "birthday") actorsView.sort((a, b) => String(b.birthday || "").localeCompare(String(a.birthday || "")));
+  else actorsView.sort((a, b) => a.name.localeCompare(b.name, "zh"));
+
+  actorShown = 0;
+  const box = $("actor-grid");
+  if (box) box.innerHTML = "";
+  const stat = $("actors-stat");
+  if (stat) stat.textContent = `${actorsView.length} 位演员`;
+  loadMoreActors();
 }
 
-function renderActors() {
-  const box = $("actors-list");
-  if (!actorsData.length) { box.textContent = "（无演员）"; return; }
-  box.innerHTML = `<div class="actor-grid">${actorsData.map((a, i) => `
-    <div class="actor-card" data-aidx="${i}">
-      ${a.hasThumb
-        ? `<img src="/emby/Items/person_${encodeURIComponent(a.name)}/Images/Primary?maxWidth=200" loading="lazy">`
-        : '<div class="noimg">无头像</div>'}
-      <div class="actor-name">${esc(a.name)}</div>
-      <div class="actor-status">${a.hasMeta ? '<span style="color:#4ade80">Meta</span>' : a.hasThumb ? '<span style="color:#fbbf24">仅头像</span>' : '<span style="color:#f87171">空壳</span>'}</div>
-      <input type="checkbox" data-acheck="${i}" ${a.hasMeta ? "" : "checked"} style="position:absolute;top:4px;left:4px">
-    </div>`).join("")}</div>`;
-  box.querySelectorAll("[data-acheck]").forEach((el) => {
-    el.onclick = (e) => { e.stopPropagation(); };
-  });
+function actorCardHtml(a) {
+  const t = actorPhoto(a);
+  const st = actorState(a);
+  return `
+    <div class="actor-tile" data-aname="${esc(a.name)}">
+      <div class="actor-photo">
+        ${t ? `<img src="${esc(t)}" loading="lazy" alt="${esc(a.name)}">` : '<div class="noimg">无头像</div>'}
+        ${a.workCount ? `<span class="actor-works">${a.workCount}</span>` : ""}
+        <span class="actor-dot ${st === "meta" ? "ok" : st === "thumb" ? "warn" : "bad"}"></span>
+      </div>
+      <div class="actor-tile-name">${esc(a.name)}</div>
+      <div class="actor-tile-sub">${a.birthday ? esc(String(a.birthday).slice(0, 4)) : a.workCount ? a.workCount + " 部作品" : "—"}</div>
+    </div>`;
 }
 
-async function refreshActors(selectedOnly) {
-  const ids = []; document.querySelectorAll("[data-alib]").forEach((el) => { if (el.checked) ids.push(Number(el.dataset.alib)); });
-  const body = { library_ids: ids, mode: "incremental" };
-  if (selectedOnly) {
-    const names = [];
-    document.querySelectorAll("[data-acheck]").forEach((el) => { if (el.checked) names.push(actorsData[Number(el.dataset.acheck)].name); });
-    if (!names.length) { $("actors-state").textContent = "请先勾选演员"; return; }
+function loadMoreActors() {
+  const box = $("actor-grid");
+  if (!box) return;
+  if (!actorsView.length) { box.innerHTML = '<p class="hint">没有匹配的演员</p>'; hidden($("actor-more-wrap"), true); return; }
+  const next = actorsView.slice(actorShown, actorShown + ACTOR_PAGE);
+  actorShown += next.length;
+  box.insertAdjacentHTML("beforeend", next.map(actorCardHtml).join(""));
+  box.querySelectorAll(".actor-tile").forEach((el) => {
+    if (el.dataset.bound) return;
+    el.dataset.bound = "1";
+    el.onclick = () => openActor(el.dataset.aname).catch(() => {});
+  });
+  hidden($("actor-more-wrap"), actorShown >= actorsView.length);
+}
+
+async function openActor(name) {
+  const d = await japi(`/api/actor?name=${encodeURIComponent(name)}`);
+  if (d.error) throw new Error(d.error);
+  const photo = `/emby/Items/person_${encodeURIComponent(d.name)}/Images/Primary?maxWidth=500`;
+  const facts = [];
+  if (d.birthday) facts.push(`🎂 ${esc(d.birthday)}`);
+  if (d.birthplace) facts.push(`📍 ${esc(d.birthplace)}`);
+  if (d.heightCm) facts.push(`📏 ${d.heightCm}cm`);
+  if (d.weightKg) facts.push(`⚖️ ${d.weightKg}kg`);
+  if (d.measurements) facts.push(`📐 ${esc(d.measurements)}`);
+  if (d.cupSize) facts.push(`${esc(d.cupSize)}`);
+  const works = d.works || [];
+  $("modal-body").innerHTML = `
+    <div class="actor-detail">
+      <div class="actor-hero" style="background-image:url('${esc(photo)}')">
+        <div class="actor-hero-mask"></div>
+        <div class="actor-hero-in">
+          <img class="actor-hero-photo" src="${esc(photo)}" alt="">
+          <div class="actor-hero-txt">
+            <h2>${esc(d.name)}</h2>
+            ${facts.length ? `<div class="actor-facts">${facts.map((f) => `<span>${f}</span>`).join("")}</div>` : ""}
+          </div>
+        </div>
+      </div>
+      ${d.overview ? `<p class="detail-overview">${esc(d.overview)}</p>` : ""}
+      <h3 class="sec-title">作品 <span class="hint">${works.length}</span></h3>
+      ${works.length ? `<div class="hscroll">${works.map((w) => `
+        <div class="poster-card" data-work="${w.id}">
+          <div class="poster-wrap">
+            ${w.poster ? `<img src="${esc(w.poster)}" loading="lazy">` : '<div class="noimg">无海报</div>'}
+            ${w.rating ? `<span class="poster-rating">★ ${w.rating}</span>` : ""}
+          </div>
+          <div class="poster-title">${esc(w.title)}</div>
+          <div class="poster-sub">${esc(w.year)}</div>
+        </div>`).join("")}</div>` : '<p class="hint">（暂无作品）</p>'}
+      <div class="btn-row"><button id="modal-close3" class="ghost">关闭</button></div>
+    </div>`;
+  hidden($("modal"), false);
+  $("modal-body").querySelectorAll("[data-work]").forEach((el) => {
+    el.onclick = () => openItem(el.dataset.work).catch(() => {});
+  });
+  const c = $("modal-close3");
+  if (c) c.onclick = () => hidden($("modal"), true);
+}
+
+async function refreshActors(mode) {
+  const body = { mode: "incremental" };
+  if (mode === "missing") {
+    const names = actorsAll.filter((a) => !a.hasMeta).map((a) => a.name);
+    if (!names.length) { $("actors-state").textContent = "没有缺资料的演员 🎉"; return; }
     body.only_names = names;
+    $("actors-state").textContent = `正在刷新 ${names.length} 位缺资料的演员…`;
+  } else {
+    body.mode = "full";
+    $("actors-state").textContent = "正在全量刷新…";
   }
   const r = await japi("/api/actors/refresh", { method: "POST", body: JSON.stringify(body) });
-  $("actors-state").textContent = r.ok ? "✅ 已触发刷新" : `❌ ${r.error || "失败"}`;
+  $("actors-state").textContent = r.ok ? "✅ 已触发刷新任务，稍后自动更新" : `❌ ${r.error || "失败"}`;
 }
-
 /* ---------- 设置各部分 ---------- */
 async function triggerAction(action) {
   const r = await japi("/api/trigger", { method: "POST", body: JSON.stringify({ action }) });
@@ -587,12 +696,11 @@ if ($("sync-dirs-save")) $("pick-alist").onclick = () => openDirPicker("alist").
 $("pick-v115").onclick = () => openDirPicker("v115").catch((e) => { $("sync-dirs-state").textContent = e.message; });
 $("sync-dirs-save").onclick = () => saveSyncDirs().catch((e) => { $("sync-dirs-state").textContent = e.message; });
 if ($("sync-dirs-reload")) $("sync-dirs-reload").onclick = () => loadSyncDirs().catch((e) => { $("sync-dirs-state").textContent = e.message; });
-if ($("actors-load")) $("actors-lib-select").onchange = () => { japi(`/api/actors?library_id=${$("actors-lib-select").value}`).then((d) => { actorAll = d.items || []; filterActors(); }).catch(() => {}); };
-$("actors-search").oninput = () => filterActors();
-if ($("actors-select-all")) $("actors-select-all").onclick = () => document.querySelectorAll("[data-acheck]").forEach((el) => { el.checked = true; });
-if ($("actors-select-meta")) $("actors-select-meta").onclick = () => document.querySelectorAll("[data-acheck]").forEach((el) => { const a = actorsData[Number(el.dataset.acheck)]; el.checked = !a?.hasMeta; });
-if ($("actors-refresh-selected")) $("actors-refresh-selected").onclick = () => refreshActors(true).catch((e) => { $("actors-state").textContent = e.message; });
-if ($("actors-refresh-all")) $("actors-refresh-all").onclick = () => refreshActors(false).catch((e) => { $("actors-state").textContent = e.message; });
+if ($("actors-search")) $("actors-search").oninput = () => applyActorFilters();
+if ($("actors-sort")) $("actors-sort").onchange = () => applyActorFilters();
+if ($("actor-more")) $("actor-more").onclick = () => loadMoreActors();
+if ($("actors-refresh-missing")) $("actors-refresh-missing").onclick = () => refreshActors("missing").catch((e) => { $("actors-state").textContent = e.message; });
+if ($("actors-refresh-all")) $("actors-refresh-all").onclick = () => refreshActors("full").catch((e) => { $("actors-state").textContent = e.message; });
 if ($("v115-start")) $("v115-start").onclick = () => startV115().catch((e) => { $("v115-poll").textContent = e.message; });
 if ($("v115-clear")) $("v115-clear").onclick = () => clearV115().catch((e) => { $("v115-status").textContent = e.message; });
 if ($("debug-btn")) $("debug-btn").onclick = () => showDebug().catch((e) => { $("debug-output").textContent = "诊断失败：" + e.message; });

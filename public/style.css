@@ -123,17 +123,47 @@ button.small { padding: 6px 10px; font-size: 12px; }
 .item-title { font-size:12px; margin-top:5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 details.card summary { cursor:pointer; font-weight:600; padding:2px 0; }
 details.card > summary::-webkit-details-marker { display:none; }
-/* 演员头像平铺 */
-.actor-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(100px,1fr)); gap:10px; }
-.actor-card { position:relative; text-align:center; cursor:pointer; }
-.actor-card img, .actor-card .noimg { width:100%; aspect-ratio:2/3; object-fit:cover; border-radius:8px; background:#1b1f27; display:flex; align-items:center; justify-content:center; color:#5a6474; font-size:11px; }
-.actor-name { font-size:12px; margin-top:4px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.actor-status { font-size:10px; color:#8b95a5; }
-/* 紧凑演员工具栏（单行） */
-.actor-toolbar { display:flex; flex-wrap:nowrap; align-items:center; gap:6px; margin-bottom:10px; overflow-x:auto; }
-.actor-toolbar select { max-width:120px; }
-.actor-toolbar input { flex:1; min-width:90px; }
-.actor-toolbar .hint { white-space:nowrap; font-size:11px; }
+/* ===== 演员页（仿流媒体 cast 页） ===== */
+.actor-bar { display:flex; gap:8px; align-items:center; margin-bottom:8px; }
+.actor-bar input { flex:1; min-width:0; }
+.actor-bar select { flex:0 0 auto; max-width:118px; }
+.actor-meta-row { margin:2px 0 10px; }
+.actor-meta-row .hint { font-size:11px; }
+
+.actor-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(104px,1fr)); gap:12px 10px; }
+.actor-tile { cursor:pointer; min-width:0; }
+.actor-photo { position:relative; border-radius:10px; overflow:hidden; background:#1b1f27; }
+.actor-photo img, .actor-photo .noimg {
+  width:100%; aspect-ratio:2/3; object-fit:cover; display:block;
+  color:#5a6474; font-size:11px;
+}
+.actor-photo .noimg { display:flex; align-items:center; justify-content:center; }
+.actor-tile:hover .actor-photo img { transform:scale(1.04); }
+.actor-photo img { transition:transform .22s ease; }
+.actor-works {
+  position:absolute; left:6px; bottom:6px; min-width:20px; text-align:center;
+  background:rgba(0,0,0,.74); color:#e5e7eb; font-size:11px; line-height:16px;
+  padding:0 6px; border-radius:9px; backdrop-filter:blur(2px);
+}
+.actor-dot { position:absolute; top:6px; right:6px; width:7px; height:7px; border-radius:50%; box-shadow:0 0 0 2px rgba(0,0,0,.55); }
+.actor-dot.ok { background:#4ade80; }
+.actor-dot.warn { background:#fbbf24; }
+.actor-dot.bad { background:#f87171; }
+.actor-tile-name { font-size:12px; margin-top:6px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.actor-tile-sub { font-size:11px; color:#8b95a5; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+.actor-admin { margin-top:16px; }
+.actor-admin .btn-row { margin:8px 0 6px; }
+
+/* 演员详情弹层 */
+.actor-hero { position:relative; border-radius:12px; overflow:hidden; background-size:cover; background-position:center 22%; min-height:180px; display:flex; align-items:flex-end; }
+.actor-hero-mask { position:absolute; inset:0; background:linear-gradient(180deg,rgba(10,12,18,.25) 0%,rgba(10,12,18,.82) 62%,rgba(10,12,18,.97) 100%); }
+.actor-hero-in { position:relative; display:flex; gap:12px; align-items:flex-end; padding:14px; width:100%; }
+.actor-hero-photo { width:88px; flex:0 0 88px; aspect-ratio:2/3; object-fit:cover; border-radius:9px; box-shadow:0 6px 18px rgba(0,0,0,.5); }
+.actor-hero-txt { min-width:0; padding-bottom:2px; }
+.actor-hero-txt h2 { margin:0 0 6px; font-size:19px; line-height:1.25; }
+.actor-facts { display:flex; flex-wrap:wrap; gap:6px 10px; font-size:12px; color:#cbd5e1; }
+.sec-title { font-size:14px; margin:16px 0 8px; }
 /* 主区不再给顶栏留位置 */
 .main-scroll { padding-top:10px; }
 /* 紧凑库选择工具条（不占整行导航） */

@@ -641,25 +641,124 @@ export async function webActors(request: Request, env: Env, url: URL): Promise<R
   const libRaw = url.searchParams.get("library_id") || "";
   const libIds = libRaw.split(",").map((x) => Number(x.trim())).filter((x) => Number.isFinite(x) && x > 0);
   const libs = await env.DB.prepare("SELECT id, name, type FROM libraries ORDER BY sort_order, id").all<{ id: number; name: string; type: string }>();
-  let rows: { actors: string }[] = [];
+  type ActorRow = { id: number; type: string; series_id: number; actors: string };
+  let rows: ActorRow[] = [];
   if (libIds.length) {
-    rows = await env.DB.prepare(`SELECT actors FROM items WHERE actors IS NOT NULL AND actors != '' AND library_id IN (${libIds.map(() => "?").join(",")})`).bind(...libIds).all<{ actors: string }>().then((r) => r.results);
+    rows = await env.DB.prepare(`SELECT id, type, series_id, actors FROM items WHERE actors IS NOT NULL AND actors != '' AND library_id IN (${libIds.map(() => "?").join(",")})`).bind(...libIds).all<ActorRow>().then((r) => r.results);
   } else {
-    rows = await env.DB.prepare("SELECT actors FROM items WHERE actors IS NOT NULL AND actors != ''").all<{ actors: string }>().then((r) => r.results);
+    rows = await env.DB.prepare("SELECT id, type, series_id, actors FROM items WHERE actors IS NOT NULL AND actors != ''").all<ActorRow>().then((r) => r.results);
   }
   const names = new Set<string>();
+  const workSets = new Map<string, Set<string>>();
   for (const r of rows) {
-    try { for (const a of JSON.parse(r.actors) as { name?: string }[]) if (a?.name) names.add(a.name); } catch { /* ignore */ }
+    let list: { name?: string }[] = [];
+    try { list = JSON.parse(r.actors) as { name?: string }[]; } catch { continue; }
+    // 单集折叠成剧集：同一个剧里的 40 集只算 1 部作品
+    const workKey = r.type === "Episode" && Number(r.series_id) ? `s${r.series_id}` : `i${r.id}`;
+    const seen = new Set<string>();
+    for (const a of list) {
+      if (!a?.name) continue;
+      names.add(a.name);
+      // 同一部作品里既当演员又当导演只算一部
+      const k = a.name.toLowerCase().trim();
+      if (seen.has(k)) continue;
+      seen.add(k);
+      let set = workSets.get(k);
+      if (!set) { set = new Set<string>(); workSets.set(k, set); }
+      set.add(workKey);
+    }
   }
-  const persons = await env.DB.prepare("SELECT id, name, overview, birthday, birthplace, thumb, gender, tmdb_id, imdb_id, production_year FROM persons").all<Record<string, unknown>>().then((r) => r.results);
+  const persons = await env.DB.prepare(
+    "SELECT id, name, overview, birthday, deathday, birthplace, thumb, gender, tmdb_id, imdb_id, production_year, height_cm, weight_kg, measurements, cup_size, known_for_department FROM persons",
+  ).all<Record<string, unknown>>().then((r) => r.results);
   const byName = new Map<string, Record<string, unknown>>();
   for (const p of persons) byName.set(String(p.name).toLowerCase().trim(), p);
   const hasMeta = (p: Record<string, unknown> | undefined) => !!(p && (p.overview || p.birthday || p.birthplace || p.gender || p.tmdb_id || p.imdb_id));
   const items = [...names].sort((a, b) => a.localeCompare(b, "zh")).map((name) => {
     const p = byName.get(name.toLowerCase().trim());
-    return { name, inPersons: !!p, personId: p?.id || null, hasMeta: hasMeta(p), hasThumb: !!(p?.thumb), overview: String(p?.overview || "").slice(0, 100), birthday: p?.birthday || null };
+    return {
+      name,
+      inPersons: !!p,
+      personId: p?.id || null,
+      hasMeta: hasMeta(p),
+      hasThumb: !!(p?.thumb),
+      overview: String(p?.overview || "").slice(0, 100),
+      birthday: p?.birthday || null,
+      birthplace: p?.birthplace || null,
+      gender: p?.gender ?? null,
+      heightCm: p?.height_cm || null,
+      weightKg: p?.weight_kg || null,
+      measurements: p?.measurements || null,
+      cupSize: p?.cup_size || null,
+      workCount: workSets.get(name.toLowerCase().trim())?.size || 0,
+    };
   });
   return json({ libraries: libs.results, selected: libIds, total: items.length, withMeta: items.filter((x) => x.hasMeta).length, items });
+}
+
+export async function webActorDetail(request: Request, env: Env, url: URL): Promise<Response> {
+  if (!await requireUser(request, env)) return json({ error: "forbidden" }, 403);
+  const name = (url.searchParams.get("name") || "").trim();
+  if (!name) return json({ error: "name required" }, 400);
+  const p = await env.DB.prepare(
+    `SELECT id, name, overview, birthday, deathday, birthplace, gender, height_cm, weight_kg,
+            measurements, cup_size, known_for_department, tmdb_id, imdb_id
+       FROM persons WHERE lower(trim(name)) = lower(trim(?1)) LIMIT 1`,
+  ).bind(name).first<Record<string, unknown>>();
+  const rows = await env.DB.prepare(
+    `SELECT id, title, type, year, poster, rating, series_id, series FROM items
+      WHERE actors LIKE ?1 ORDER BY COALESCE(year,'') DESC, title LIMIT 300`,
+  ).bind(`%"name":"${name}"%`).all<{
+    id: number; title: string; type: string; year: string;
+    poster: string | null; rating: number; series_id: number; series: string | null;
+  }>();
+  // 单集折叠回剧集：演员页的「作品」应该显示剧/电影，而不是几十集
+  const seriesIds = new Set<number>();
+  for (const r of rows.results) {
+    if (r.type === "Episode" && Number(r.series_id)) seriesIds.add(Number(r.series_id));
+  }
+  const sMap = new Map<number, { id: number; title: string; year: string; poster: string | null; rating: number }>();
+  if (seriesIds.size) {
+    const ids = [...seriesIds];
+    const sRows = await env.DB.prepare(
+      `SELECT id, title, year, poster, rating FROM items WHERE id IN (${ids.map(() => "?").join(",")})`,
+    ).bind(...ids).all<{ id: number; title: string; year: string; poster: string | null; rating: number }>();
+    for (const s of sRows.results) sMap.set(Number(s.id), s);
+  }
+  const seen = new Set<number>();
+  const works: { id: number; title: string; type: string; year: string; rating: number; poster: string }[] = [];
+  for (const r of rows.results) {
+    const isEp = r.type === "Episode" && Number(r.series_id);
+    const id = isEp ? Number(r.series_id) : Number(r.id);
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const s = isEp ? sMap.get(id) : undefined;
+    const hasPoster = isEp ? !!s?.poster : !!r.poster;
+    works.push({
+      id,
+      title: isEp ? (s?.title || r.series || r.title) : r.title,
+      type: isEp ? "Series" : r.type,
+      year: (isEp ? s?.year : r.year) || "",
+      rating: Number(isEp ? s?.rating : r.rating) || 0,
+      poster: hasPoster ? `/emby/Items/${id}/Images/Primary?maxWidth=300&quality=90` : "",
+    });
+  }
+  return json({
+    name: String(p?.name || name),
+    personId: p?.id || null,
+    overview: String(p?.overview || ""),
+    birthday: String(p?.birthday || ""),
+    deathday: String(p?.deathday || ""),
+    birthplace: String(p?.birthplace || ""),
+    gender: p?.gender ?? null,
+    heightCm: p?.height_cm || null,
+    weightKg: p?.weight_kg || null,
+    measurements: String(p?.measurements || ""),
+    cupSize: String(p?.cup_size || ""),
+    department: String(p?.known_for_department || ""),
+    works,
+    total: works.length,
+  });
 }
 
 export async function webActorsRefresh(request: Request, env: Env): Promise<Response> {

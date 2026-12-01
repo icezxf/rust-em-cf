@@ -38,21 +38,26 @@
 
       <!-- 演员 -->
       <section data-page="actors" class="page">
-        <div class="actor-toolbar">
-          <select id="actors-lib-select"><option value="">全部媒体库</option></select>
-          <input id="actors-search" placeholder="搜索演员…">
-          <button id="actors-select-all" class="ghost small">全选</button>
-          <button id="actors-select-meta" class="ghost small">选无Meta</button>
-          <span id="actors-stat" class="hint"></span>
+        <div class="actor-bar">
+          <input id="actors-search" placeholder="搜索演员名字…">
+          <select id="actors-sort">
+            <option value="works">作品最多</option>
+            <option value="name">按姓名</option>
+            <option value="birthday">按生日</option>
+          </select>
         </div>
-        <div class="card"><div id="actors-list" style="max-height:50vh;overflow:auto"></div></div>
-        <div class="card">
+        <div id="actor-filters" class="chips"></div>
+        <div class="actor-meta-row"><span id="actors-stat" class="hint"></span></div>
+        <div id="actor-grid" class="actor-grid"></div>
+        <div id="actor-more-wrap" class="hidden"><button id="actor-more" class="ghost">加载更多</button></div>
+        <details class="card actor-admin">
+          <summary>演员数据管理</summary>
           <div class="btn-row">
-            <button id="actors-refresh-selected">刷新选中演员</button>
-            <button id="actors-refresh-all" class="ghost">全量刷新</button>
+            <button id="actors-refresh-missing" class="ghost small">刷新缺资料</button>
+            <button id="actors-refresh-all" class="ghost small">全量刷新</button>
           </div>
-          <div id="actors-state" class="hint"></div>
-        </div>
+          <div id="actors-state" class="hint">缺资料的演员会从 TMDB/StashDB 补简介、生日、身高等。</div>
+        </details>
       </section>
 
       <!-- 设置 -->
