@@ -135,13 +135,24 @@ async function handleEmby(request: Request, env: Env, segments: string[], ctx?: 
   const user = await requireUser(request, env);
   if (!user) return json({ error: "Unauthorized" }, 401);
 
+  // Emby 客户端用 /Users/Me 拿当前登录用户
+  if (path === "/Users/Me") return embyUser(env, String(user.id));
+
   // 与 rust-em effective_user 一致：/Users/{id}/... 只能访问自己，
-  // 管理员可访问他人。防止普通用户越权读写别人的收藏/进度/媒体。
+  // 管理员可访问他人（之前只放行 id===1，导致其它管理员看自己以外的库会 403）。
   if (segments[0] === "Users" && segments.length >= 2 && /^\d+$/.test(segments[1])) {
     const targetUid = Number(segments[1]);
-    if (targetUid !== user.id && user.id !== 1) {
+    if (targetUid !== user.id && user.is_admin !== 1) {
       return json({ error: "Forbidden" }, 403);
     }
+  }
+
+  // Emby 标准接口：/UserViews?UserId=xxx 与 /Users/{id}/Views 等价
+  if (path === "/UserViews") {
+    const q = new URL(request.url);
+    const uid = Number(q.searchParams.get("UserId") || 0) || user.id;
+    if (uid !== user.id && user.is_admin !== 1) return json({ error: "Forbidden" }, 403);
+    return embyViews(env, String(uid), user.is_admin === 1);
   }
 
   if (path === "/Sessions" && method === "GET") return embySessions(env, user);
