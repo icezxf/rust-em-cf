@@ -268,7 +268,7 @@ async function handleEmby(request: Request, env: Env, segments: string[], ctx?: 
     if (segments[3].startsWith("boxset_")) {
       return embyBoxSetDetail(env, decodeURIComponent(segments[3]), user);
     }
-    return embyItemDetail(env, segments[3], tokenFromRequest(request) || "", new URL(request.url).origin, user.id, user.is_admin === 1);
+    return embyItemDetail(env, segments[3], tokenFromRequest(request) || "", new URL(request.url).origin, user.id, user.is_admin === 1, request.headers.get("user-agent") || "");
   }
   // /Users/{uid}/Items -> 列表。必须严格限定 3 段：
   // 未知子路径（如 /Users/1/Items/14506/UserData）若落到这里会吐整个库（几百 KB）。
@@ -328,7 +328,7 @@ async function handleEmby(request: Request, env: Env, segments: string[], ctx?: 
   if (segments[0] === "BoxSets" && segments.length >= 2) {
     return embyBoxSetDetail(env, decodeURIComponent(segments[1]), user);
   }
-  if (segments[0] === "Items" && segments.length === 2) return embyItemDetail(env, segments[1], tokenFromRequest(request) || "", new URL(request.url).origin, user.id, user.is_admin === 1);
+  if (segments[0] === "Items" && segments.length === 2) return embyItemDetail(env, segments[1], tokenFromRequest(request) || "", new URL(request.url).origin, user.id, user.is_admin === 1, request.headers.get("user-agent") || "");
   // 客户端探测型子接口：返回空，避免 404 卡住客户端（Ancestors/Similar 单独实现）
   if (segments[0] === "Items" && segments.length >= 3) {
     const sub = segments[2];

@@ -1140,7 +1140,7 @@ export async function embyLocalTrailers(env: Env, id: string): Promise<Response>
   }]);
 }
 
-export async function embyItemDetail(env: Env, id: string, token: string, origin: string, userId = 1, isAdmin = false): Promise<Response> {
+export async function embyItemDetail(env: Env, id: string, token: string, origin: string, userId = 1, isAdmin = false, clientUa = ""): Promise<Response> {
   // 与 rust-em 一致：/Items/{person_xxx} 和 /Users/{uid}/Items/{person_xxx}
   // 也要能返回演员详情（客户端点演员会走这个路由，而不是 /Persons/...）
   let decodedId = id;
@@ -1262,7 +1262,7 @@ export async function embyItemDetail(env: Env, id: string, token: string, origin
   }
   // 详情也带完整 MediaSources：Hills 等客户端直接从详情取 DirectStreamUrl，不走 PlaybackInfo
   if (t === "Movie" || t === "Episode") {
-    dto.MediaSources = [fullMediaSource(row, token, origin, crypto.randomUUID())];
+    dto.MediaSources = [await fullMediaSource(row, env, clientUa, token, origin, crypto.randomUUID())];
     dto.MediaSourceCount = 1;
     dto.Container = containerFromUrl(row.strm_url);
   } else {
@@ -1711,7 +1711,69 @@ export function prefetchPlayback(
   } catch { /* ignore */ }
 }
 
-function fullMediaSource(row: ItemRow, token: string, origin: string, playSessionId: string, partIdx = 0): Record<string, unknown> {
+/** 并行跑多个来源，取第一个非空结果（谁快用谁） */
+function firstNonEmpty(tasks: Promise<string>[]): Promise<string> {
+  return new Promise((resolve) => {
+    let done = false;
+    let left = tasks.length;
+    const finish = (v: string) => { if (!done) { done = true; resolve(v); } };
+    if (!left) { finish(""); return; }
+    for (const t of tasks) {
+      t.then((v) => {
+        if (done) return;
+        if (v) { finish(v); return; }
+        if (--left === 0) finish("");
+      }).catch(() => { if (!done && --left === 0) finish(""); });
+    }
+  });
+}
+
+/** 直链内存缓存（isolate 内），避免每次 PlaybackInfo 都重新解析 5 秒 */
+const directLinkCache = new Map<string, { url: string; exp: number }>();
+
+/**
+ * 解析出「客户端可以直接播的网盘 CDN 直链」。
+ * 用户要求：客户端播放永远走 CDN 直链，不经过我们中转。
+ * 115 直链签名绑定 UA，所以必须用客户端自己的 UA 生成。
+ */
+async function resolveClientDirectLink(env: Env, row: ItemRow, clientUa: string): Promise<string> {
+  const src = String(row.strm_url || "");
+  if (!src) return "";
+  try {
+    if (/\/115\/url\/video/i.test(src)) {
+      let pc = row.pick_code || "";
+      if (!pc) { try { pc = new URL(src).searchParams.get("pickcode") || ""; } catch { /* ignore */ } }
+      if (!pc) return "";
+      const token = await loadV115Token(env);
+      if (!token) return "";
+      const ua = clientUa || "QMediaSync-GoClient/1.0";
+      const ck = `${pc}:${shortHash(ua.slice(0, 48))}`;
+      const now = Date.now();
+      const hitCached = directLinkCache.get(ck);
+      if (hitCached && hitCached.exp > now) return hitCached.url;
+      // 中转和直连并行，谁先返回用谁（两者都只做解析，不转发视频流量）
+      const link = await firstNonEmpty([
+        getDirectUrlViaEdgeOne(token, pc, ua, env.EDGEONE_RELAY || "").then((v) => v || "").catch(() => ""),
+        getDirectUrl(token, pc, ua).then((v) => v || "").catch(() => ""),
+      ]);
+      if (link) {
+        const ttl = Math.max(60, Math.min(v115Ttl(link) - 60, 300));  // 最多缓存 5 分钟
+        directLinkCache.set(ck, { url: link, exp: now + ttl * 1000 });
+        if (directLinkCache.size > 500) {
+          for (const [k, v] of directLinkCache) if (v.exp <= now) directLinkCache.delete(k);
+        }
+      }
+      return link;
+    }
+    if (isOpenlistDirectUrl(src, env)) {
+      const d = await resolveOpenlistDirect(src, env, clientUa);
+      if (d) return d;
+    }
+  } catch { /* 解析失败就回落到自己的 stream 地址 */ }
+  return "";
+}
+
+async function fullMediaSource(row: ItemRow, env: Env, clientUa: string, token: string, origin: string, playSessionId: string, partIdx = 0): Promise<Record<string, unknown>> {
   const runTimeTicks = Math.max(0, row.runtime) * 10_000_000;
   const size = row.size || 0;
   const estBitrate = size > 0 && runTimeTicks > 0 ? Math.floor((size * 8) / (runTimeTicks / 10_000_000)) : 0;
@@ -1721,6 +1783,12 @@ function fullMediaSource(row: ItemRow, token: string, origin: string, playSessio
     origin,
   ).toString();
   // 优先用数据库里 mediainfo 生成的真实媒体流（对齐 rust-em：只补缺失字段，不覆盖）
+  // 客户端播放地址：优先直接用网盘 CDN 直链（用户要求，不经中转）。
+  // 解析可能要调 115/AList，给 4 秒预算；超时就用我们自己的 stream 地址（它只做 302，不转发流量）。
+  const directLink = await Promise.race([
+    resolveClientDirectLink(env, row, clientUa),
+    new Promise<string>((r) => setTimeout(() => r(""), 4000)),
+  ]).catch(() => "");
   const mediaStreams = normalizeStreams(row.media_streams, estBitrate, runTimeTicks);
   // 关键：客户端（尤其 Yamby/爆米花）常忽略 DefaultSubtitleStreamIndex，
   // 而是按每个流的 IsDefault 决定默认音轨/字幕。把我们选中的默认流打上 IsDefault=true，
@@ -1757,7 +1825,7 @@ function fullMediaSource(row: ItemRow, token: string, origin: string, playSessio
     ItemId: String(row.id),
     PlaySessionId: playSessionId,
     Path: sourcePath,
-    DirectStreamUrl: streamUrl,
+    DirectStreamUrl: directLink || streamUrl,
     Protocol: "Http",
     Container: containerFromUrl(row.strm_url),
     Name: row.title,
@@ -1806,7 +1874,7 @@ export async function embyPlaybackInfo(env: Env, id: string, token: string, orig
     const p = row.parts ? JSON.parse(row.parts) : [];
     if (Array.isArray(p) && p.length > 1) partCount = p.length;
   } catch { /* ignore */ }
-  const sources = Array.from({ length: partCount }, (_, i) => fullMediaSource(row, token, origin, playSessionId, i));
+  const sources = await Promise.all(Array.from({ length: partCount }, (_, i) => fullMediaSource(row, env, clientUa, token, origin, playSessionId, i)));
   // 后台预解析直链写入缓存：客户端收到 PlaybackInfo 后紧接着请求 stream，此时缓存多半已就绪。
   for (let i = 0; i < partCount; i++) prefetchPlayback(row, env, ctx, userId, i, clientUa);
   return json({ MediaSources: sources, PlaySessionId: playSessionId });
