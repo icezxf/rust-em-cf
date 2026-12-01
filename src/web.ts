@@ -167,11 +167,21 @@ export async function webLibraries(request: Request, env: Env): Promise<Response
   }
   const counts = await env.DB.prepare("SELECT library_id, COUNT(*) n FROM items GROUP BY library_id").all<{ library_id: number; n: number }>();
   const countMap = new Map(counts.results.map((c) => [Number(c.library_id), Number(c.n)]));
-  const libraries = rows.results.map((l: any) => ({
-    id: l.id, name: l.name, type: l.type,
-    repoPath: l.local_dir || "", repoFullPath: l.path,
-    itemCount: countMap.get(Number(l.id)) || 0,
-  }));
+  const libraries = rows.results.map((l: any) => {
+    let paths: string[] = [];
+    try {
+      const arr = JSON.parse(String(l.paths || "[]"));
+      if (Array.isArray(arr)) paths = arr.map((x) => String(x)).filter(Boolean);
+    } catch { /* ignore */ }
+    if (!paths.length) paths = [l.path];
+    return {
+      id: l.id, name: l.name, type: l.type,
+      repoPath: l.local_dir || "", repoFullPath: l.path,
+      repoPaths: paths.map((x: string) => x.replace(/^strm\//, "")),
+      paths,
+      itemCount: countMap.get(Number(l.id)) || 0,
+    };
+  });
   return json({ libraries });
 }
 
@@ -397,14 +407,17 @@ export async function webCreateLibrary(request: Request, env: Env): Promise<Resp
   const admin = await requireAdmin(request, env);
   if (!admin) return json({ error: "forbidden" }, 403);
   const b = (await request.json().catch(() => ({}))) as {
-    name?: string; type?: string; repoPath?: string;
+    name?: string; type?: string; repoPath?: string; repoPaths?: string[];
   };
   const name = (b.name || "").trim();
   const type = b.type === "tvshows" ? "tvshows" : "movies";
   // repoPath 是仓库 strm/ 下的相对目录，如 "电影" / "寒战 (2012)"
-  const localDir = (b.repoPath || "").replace(/^\/+|\/+$/g, "");
+  const rawPaths = Array.isArray(b.repoPaths) && b.repoPaths.length ? b.repoPaths : [b.repoPath || ""];
+  const repoPaths = [...new Set(rawPaths.map((x) => String(x ?? "").replace(/^\/+|\/+$/g, "")).filter(Boolean))];
+  const localDir = repoPaths[0] || "";
   if (!name) return json({ error: "请填写媒体库名称" }, 400);
-  if (!localDir) return json({ error: "请选择仓库 strm 下的目录" }, 400);
+  if (!repoPaths.length) return json({ error: "请选择仓库 strm 下的目录" }, 400);
+  const pathsJson = JSON.stringify(repoPaths.map((x) => `strm/${x}`));
   const sortOrder = (await env.DB.prepare("SELECT COALESCE(MAX(sort_order),0)+1 AS n FROM libraries")
     .first<{ n: number }>())?.n ?? 1;
   // 如果这个路径之前被删过，复用它的旧 ID —— 否则客户端缓存的 lib_X 会全部失效
@@ -421,38 +434,45 @@ export async function webCreateLibrary(request: Request, env: Env): Promise<Resp
   try {
     if (reuseId > 0) {
       await env.DB.prepare(
-        `INSERT INTO libraries (id, name, type, path, local_dir, created_at, sort_order)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)`,
-      ).bind(reuseId, name, type, `strm/${localDir}`, localDir, nowSec(), sortOrder).run();
+        `INSERT INTO libraries (id, name, type, path, local_dir, created_at, sort_order, paths)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)`,
+      ).bind(reuseId, name, type, `strm/${localDir}`, localDir, nowSec(), sortOrder, pathsJson).run();
     } else {
       await env.DB.prepare(
-        `INSERT INTO libraries (name, type, path, local_dir, created_at, sort_order)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6)`,
-      ).bind(name, type, `strm/${localDir}`, localDir, nowSec(), sortOrder).run();
+        `INSERT INTO libraries (name, type, path, local_dir, created_at, sort_order, paths)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)`,
+      ).bind(name, type, `strm/${localDir}`, localDir, nowSec(), sortOrder, pathsJson).run();
     }
   } catch (e) {
     return json({ error: String(e) }, 400);
   }
   const row = await env.DB.prepare("SELECT id FROM libraries WHERE local_dir = ?1").bind(localDir).first<{ id: number }>();
-  return json({ status: "ok", id: row?.id ?? 0, localDir });
+  return json({ status: "ok", id: row?.id ?? 0, localDir, repoPaths });
 }
 
 export async function webUpdateLibrary(request: Request, env: Env, id: number): Promise<Response> {
   const admin = await requireAdmin(request, env);
   if (!admin) return json({ error: "forbidden" }, 403);
   const b = (await request.json().catch(() => ({}))) as {
-    name?: string; type?: string; repoPath?: string;
+    name?: string; type?: string; repoPath?: string; repoPaths?: string[];
   };
-  const cur = await env.DB.prepare("SELECT name, type, path, local_dir FROM libraries WHERE id = ?1").bind(id)
-    .first<{ name: string; type: string; path: string; local_dir: string | null }>();
+  const cur = await env.DB.prepare("SELECT name, type, path, local_dir, paths FROM libraries WHERE id = ?1").bind(id)
+    .first<{ name: string; type: string; path: string; local_dir: string | null; paths: string | null }>();
   if (!cur) return json({ error: "媒体库不存在" }, 404);
   const name = (b.name || cur.name).trim();
   const type = b.type ? (b.type === "tvshows" ? "tvshows" : "movies") : cur.type;
-  const repoPath = (b.repoPath || cur.local_dir || "").replace(/^\/+|\/+$/g, "");
+  const curPaths = (() => {
+    try { const a = JSON.parse(String(cur.paths || "[]")); if (Array.isArray(a) && a.length) return a.map((x) => String(x).replace(/^strm\//, "")); } catch { /* ignore */ }
+    return [cur.local_dir || ""].filter(Boolean);
+  })();
+  const rawPaths = Array.isArray(b.repoPaths) && b.repoPaths.length ? b.repoPaths : curPaths;
+  const repoPaths = [...new Set(rawPaths.map((x) => String(x ?? "").replace(/^\/+|\/+$/g, "")).filter(Boolean))];
+  const repoPath = repoPaths[0] || "";
   const path = `strm/${repoPath}`;
-  await env.DB.prepare("UPDATE libraries SET name = ?1, type = ?2, path = ?3, local_dir = ?5 WHERE id = ?4")
-    .bind(name, type, path, id, repoPath).run();
-  const needsRescan = type !== cur.type || repoPath !== (cur.local_dir || "");
+  const pathsJson = JSON.stringify(repoPaths.map((x) => `strm/${x}`));
+  await env.DB.prepare("UPDATE libraries SET name = ?1, type = ?2, path = ?3, local_dir = ?5, paths = ?6 WHERE id = ?4")
+    .bind(name, type, path, id, repoPath, pathsJson).run();
+  const needsRescan = type !== cur.type || JSON.stringify(repoPaths) !== JSON.stringify(curPaths);
   if (needsRescan) {
     await env.DB.prepare("DELETE FROM items WHERE library_id = ?1").bind(id).run();
   }

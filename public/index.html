@@ -158,13 +158,14 @@
               <input id="lib-name" placeholder="如 电影">
               <select id="lib-type"><option value="movies">电影</option><option value="tvshows">剧集</option></select>
             </div>
-            <div class="frow">
+            <div class="frow frow-top">
               <label>目录</label>
-              <input id="lib-path" placeholder="移动/整理完成/电影">
-              <button id="browse-btn" class="ghost small">浏览</button>
+              <div id="lib-paths" class="chips grow"></div>
+              <button id="browse-btn" class="ghost small">+ 浏览</button>
             </div>
             <div class="frow">
               <button id="add-lib" class="small">添加</button>
+              <button id="lib-edit-cancel" class="ghost small hidden">取消</button>
               <button class="ghost small" data-action="scan-incremental">增量扫描</button>
               <button class="ghost small" data-action="scan-full">全量扫描</button>
               <span id="library-scan-state" class="hint grow"></span>

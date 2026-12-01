@@ -21,6 +21,9 @@ export interface LibraryRow {
   name: string;
   type: string;
   path: string;
+  local_dir?: string | null;
+  /** 多目录：JSON 字符串数组，如 ["strm/a","strm/b"]；为空时回落到 path */
+  paths?: string | null;
 }
 
 export interface ItemRow {

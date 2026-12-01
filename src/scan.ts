@@ -390,10 +390,18 @@ export async function createScan(env: Env, libraryId: number): Promise<number> {
   const library = await env.DB.prepare("SELECT * FROM libraries WHERE id = ?1")
     .bind(libraryId).first<LibraryRow>();
   if (!library) throw new Error("媒体库不存在");
+  // 多目录：paths 里有多少个目录就排多少个初始任务
+  let paths: string[] = [];
+  try {
+    const arr = JSON.parse(String(library.paths || "[]"));
+    if (Array.isArray(arr)) paths = arr.map((x) => String(x)).filter(Boolean);
+  } catch { /* 不是 JSON 就走单目录 */ }
+  if (!paths.length) paths = [library.path];
+  const queue = paths.map((p) => ({ path: p, skip: 0 }));
   const job = await env.DB.prepare(
     `INSERT INTO scan_jobs (library_id, queue, status, scanned, total, updated_at)
      VALUES (?1, ?2, 'running', 0, 0, ?3)`,
-  ).bind(libraryId, JSON.stringify([{ path: library.path, skip: 0 }]), nowSec()).run();
+  ).bind(libraryId, JSON.stringify(queue), nowSec()).run();
   return job.meta.last_row_id;
 }
 

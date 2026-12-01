@@ -718,11 +718,64 @@ async function triggerAction(action) {
   const box = action.startsWith("scan") || action === "all" ? ($("library-scan-state") || $("sync-state")) : $("sync-state");
   if (box) box.textContent = r.error ? `❌ ${r.error}` : "✅ 已触发，可在 GitHub Actions 查看进度。";
 }
+let libDraftPaths = [];
+let libEditId = 0;
+
+function renderLibDraft() {
+  const box = $("lib-paths");
+  if (box) {
+    box.innerHTML = libDraftPaths.length
+      ? libDraftPaths.map((p, i) =>
+          `<span class="chip-dir">${esc(p)}<button class="chip-x" data-delpath="${i}" title="移除">×</button></span>`).join("")
+      : '<span class="hint">还没选目录，点右边「+ 浏览」可加多个</span>';
+    box.querySelectorAll("[data-delpath]").forEach((b) => {
+      b.onclick = () => { libDraftPaths.splice(Number(b.dataset.delpath), 1); renderLibDraft(); };
+    });
+  }
+  const btn = $("add-lib");
+  if (btn) btn.textContent = libEditId ? "保存修改" : "添加";
+  const cancel = $("lib-edit-cancel");
+  if (cancel) hidden(cancel, !libEditId);
+}
+
+function resetLibForm() {
+  libEditId = 0;
+  libDraftPaths = [];
+  if ($("lib-name")) $("lib-name").value = "";
+  if ($("lib-type")) $("lib-type").value = "movies";
+  renderLibDraft();
+}
+
 async function loadLibraryAdmin() {
   const d = await japi("/api/libraries");
-  $("library-list").innerHTML = (d.libraries || []).map((l) => `
-    <div class="row"><span><b>${esc(l.name)}</b> <span class="hint">[${l.type}] ${esc(l.path || "")}</span></span>
-    <button class="ghost small" data-dellib="${l.id}">删除</button></div>`).join("") || "（无）";
+  $("library-list").innerHTML = (d.libraries || []).map((l) => {
+    const ps = (l.repoPaths && l.repoPaths.length) ? l.repoPaths : [];
+    return `
+    <div class="row lib-row">
+      <span class="lib-row-main">
+        <b>${esc(l.name)}</b>
+        <span class="hint">${l.type === "tvshows" ? "剧集" : "电影"} · ${l.itemCount ?? 0} 条</span>
+        <span class="lib-row-paths">${ps.map((x) => `<span class="path-tag">${esc(x)}</span>`).join("") || '<span class="hint">无目录</span>'}</span>
+      </span>
+      <span class="lib-row-act">
+        <button class="ghost small" data-editlib="${l.id}">编辑</button>
+        <button class="ghost small" data-dellib="${l.id}">删除</button>
+      </span>
+    </div>`;
+  }).join("") || "（无）";
+  $("library-list").querySelectorAll("[data-editlib]").forEach((b) => {
+    b.onclick = () => {
+      const l = (d.libraries || []).find((x) => x.id === Number(b.dataset.editlib));
+      if (!l) return;
+      libEditId = l.id;
+      $("lib-name").value = l.name;
+      $("lib-type").value = l.type;
+      libDraftPaths = (l.repoPaths || []).slice();
+      renderLibDraft();
+      const el = document.querySelector('.admin-only details[open]');
+      void el;
+    };
+  });
   $("library-list").querySelectorAll("[data-dellib]").forEach((b) => {
     b.onclick = async () => {
       if (!confirm("删除此媒体库？")) return;
@@ -732,11 +785,18 @@ async function loadLibraryAdmin() {
   });
 }
 async function addLibrary() {
-  const r = await japi("/api/libraries", { method: "POST", body: JSON.stringify({
-    name: $("lib-name").value.trim(), type: $("lib-type").value, path: $("lib-path").value.trim(),
-  }) });
-  $("library-state").textContent = r.error ? `❌ ${r.error}` : "✅ 已添加";
-  $("lib-name").value = ""; $("lib-path").value = "";
+  const body = {
+    name: $("lib-name").value.trim(),
+    type: $("lib-type").value,
+    repoPaths: libDraftPaths.slice(),
+  };
+  const editing = libEditId > 0;
+  const r = await japi(editing ? `/api/libraries/${libEditId}` : "/api/libraries", {
+    method: editing ? "PUT" : "POST",
+    body: JSON.stringify(body),
+  });
+  $("library-state").textContent = r.error ? `❌ ${r.error}` : (editing ? "✅ 已保存" : "✅ 已添加");
+  if (!r.error) resetLibForm();
   loadLibraryAdmin().catch(() => {}); loadLibraries().catch(() => {});
 }
 async function browse(sub = "") {
@@ -760,7 +820,11 @@ async function browse(sub = "") {
   hidden($("modal"), false);
   $("modal-body").querySelectorAll("[data-repo]").forEach((el) => { el.onclick = () => browse(el.dataset.repo).catch(() => {}); });
   const pick = $("repo-pick");
-  if (pick) pick.onclick = () => { $("lib-path").value = picked; hidden($("modal"), true); };
+  if (pick) pick.onclick = () => {
+    if (picked && !libDraftPaths.includes(picked)) libDraftPaths.push(picked);
+    renderLibDraft();
+    hidden($("modal"), true);
+  };
   const close = $("repo-close");
   if (close) close.onclick = () => hidden($("modal"), true);
 }
@@ -953,6 +1017,7 @@ if ($("logout")) $("logout").onclick = logout;
 if ($("modal-close")) $("modal-close").onclick = () => hidden($("modal"), true);
 document.querySelectorAll("[data-action]").forEach((b) => { b.onclick = () => triggerAction(b.dataset.action).catch((e) => { $("sync-state").textContent = e.message; }); });
 if ($("add-lib")) $("add-lib").onclick = () => addLibrary().catch((e) => { $("library-state").textContent = e.message; });
+if ($("lib-edit-cancel")) $("lib-edit-cancel").onclick = () => resetLibForm();
 if ($("browse-btn")) $("browse-btn").onclick = () => browse("");
 if ($("add-user")) $("add-user").onclick = () => addUser().catch((e) => { $("users-state").textContent = e.message; });
 if ($("sync-dirs-save")) $("pick-alist").onclick = () => openDirPicker("alist").catch((e) => { $("sync-dirs-state").textContent = e.message; });

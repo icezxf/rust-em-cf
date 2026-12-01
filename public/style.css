@@ -123,14 +123,6 @@ details.card h4 {
   color: #8b95a5; text-transform: none; letter-spacing: .2px;
 }
 button.small { padding: 6px 10px; font-size: 12px; }
-@media (max-width: 700px) {
-  .layout { flex-direction: column; }
-  .sidebar { width: auto; flex: none; height: auto; position: static; flex-direction: row;
-    overflow-x: auto; padding: 10px; border-right: 0; border-bottom: 1px solid #23262e; }
-  .sidebar .brand, .sidebar-foot { display: none; }
-  .sidebar nav { flex-direction: row; }
-  .content { padding: 14px; max-width: none; }
-}
 
 /* 登录页 logo（与 rust-em 同款 favicon） */
 .logo {
@@ -156,8 +148,6 @@ button.small { padding: 6px 10px; font-size: 12px; }
 .item img, .item .noimg { width:100%; aspect-ratio:2/3; object-fit:cover; border-radius:8px; background:#1b1f27; display:block; }
 .item .noimg { display:flex; align-items:center; justify-content:center; color:#5a6474; font-size:12px; }
 .item-title { font-size:12px; margin-top:5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-details.card summary { cursor:pointer; font-weight:600; padding:2px 0; }
-details.card > summary::-webkit-details-marker { display:none; }
 /* ===== 演员页（仿流媒体 cast 页） ===== */
 .actor-bar { display:flex; gap:6px; align-items:center; margin-bottom:8px; flex-wrap:nowrap; }
 .actor-bar input { flex:1 1 auto; min-width:0; }
@@ -312,3 +302,140 @@ details.card > summary::-webkit-details-marker { display:none; }
 .detail-overview { font-size:13px; line-height:1.6; color:#aab3c0; }
 .detail-people { display:flex; flex-wrap:wrap; gap:6px; margin:10px 0; }
 .detail-streams { font-size:12px; color:#aab3c0; border-top:1px solid #2c3340; padding-top:10px; margin-top:10px; line-height:1.8; }
+
+/* ============================================================
+   移动端适配 + 统一排版（追加在最末，作为最终覆盖层）
+   ============================================================ */
+:root {
+  --bg0: #0f1115;
+  --bg1: #16191f;
+  --bg2: #1b1f27;
+  --line: #262d38;
+  --line2: #2b3543;
+  --txt: #e5e7eb;
+  --txt2: #9ca3af;
+  --txt3: #6b7280;
+  --accent: #3b82f6;
+  --danger: #f87171;
+  --ok: #4ade80;
+  --r1: 8px; --r2: 12px; --r3: 14px;
+}
+
+html { -webkit-text-size-adjust: 100%; }
+body { font-size: 14px; line-height: 1.5; }
+
+/* 统一触控尺寸：手机上按钮/输入不低于 36px */
+input, select, button { font-size: 14px; border-radius: var(--r1); min-height: 36px; }
+button.small, .chip, .fchip { font-size: 13px; }
+.hint { font-size: 12px; color: var(--txt2); }
+error, .error { font-size: 12px; }
+
+/* 卡片圆角与间距统一 */
+.card { border-radius: var(--r2); border-color: var(--line); }
+
+/* 折叠头（真正生效的那份） */
+details.card > summary {
+  font-size: 14px; padding: 13px 14px; min-height: 46px;
+}
+details.card > *:not(summary) { padding-left: 14px; padding-right: 14px; }
+details.card h4 { font-size: 12px; margin: 14px 0 8px; color: var(--txt2); }
+
+/* ---------- 多目录媒体库 ---------- */
+.frow-top { align-items: flex-start; }
+.frow-top > label { padding-top: 9px; }
+#lib-paths { min-height: 34px; align-items: center; }
+.chip-dir {
+  display: inline-flex; align-items: center; gap: 4px; max-width: 100%;
+  background: var(--bg2); border: 1px solid var(--line2); border-radius: 999px;
+  padding: 2px 4px 2px 10px; font-size: 12px; color: var(--txt);
+}
+.chip-dir .chip-x {
+  min-height: 0; width: 18px; height: 18px; padding: 0; line-height: 1;
+  border: none; border-radius: 50%; background: var(--line2); color: #cbd5e1; font-size: 12px;
+}
+.lib-row { display: flex; align-items: flex-start; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.lib-row:last-child { border-bottom: none; }
+.lib-row-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.lib-row-main b { font-size: 14px; }
+.lib-row-paths { display: flex; flex-wrap: wrap; gap: 4px; }
+.path-tag {
+  font-size: 11px; color: var(--txt2); background: var(--bg2);
+  border: 1px solid var(--line2); border-radius: 6px; padding: 1px 6px;
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.lib-row-act { flex: 0 0 auto; display: flex; gap: 6px; }
+
+/* ---------- 手机：≤700px ---------- */
+@media (max-width: 700px) {
+  .main-scroll { padding: 10px 12px 88px; }
+  .card { padding: 12px 14px; margin-bottom: 12px; }
+  details.card > summary { padding: 12px 14px; }
+  details.card > *:not(summary) { padding-left: 14px; padding-right: 14px; }
+  .poster-grid { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 12px 8px; }
+  .actor-grid { grid-template-columns: repeat(auto-fill, minmax(94px, 1fr)); gap: 10px 8px; }
+  .ep-grid { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px; }
+  .modal-box { max-height: 92vh; }
+  .topbar { padding: 10px 14px; }
+  .topbar-title { font-size: 16px; }
+}
+
+/* ---------- 小屏：≤480px ---------- */
+@media (max-width: 480px) {
+  body { font-size: 13.5px; }
+  input, select, button { font-size: 13px; min-height: 34px; }
+  button.small, .chip, .fchip { font-size: 12px; min-height: 29px; }
+
+  /* 工具条允许换行，不再挤成一条 */
+  .lib-bar { flex-wrap: wrap; gap: 6px; }
+  .lib-bar select { width: 86px; }
+  .lib-bar .hint { font-size: 11px; }
+
+  /* 弹层改成底部抽屉 */
+  .modal { padding: 0; align-items: flex-end; }
+  .modal-box {
+    max-width: none; width: 100%; max-height: 90vh;
+    border-radius: 16px 16px 0 0; border-bottom: none;
+    padding: 16px 14px calc(16px + env(safe-area-inset-bottom));
+  }
+  .modal-box .close { position: sticky; top: 0; float: right; }
+
+  /* 底部导航适配安全区 */
+  .bottom-nav {
+    height: auto; min-height: 56px;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .bottom-nav button { font-size: 10px; padding: 6px 0 4px; }
+  .bottom-nav .ico { font-size: 19px; }
+
+  .poster-grid { grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 10px 7px; }
+  .poster-title, .poster-sub, .actor-tile-name { font-size: 11px; }
+  .actor-tile-sub { font-size: 10px; }
+
+  /* 单行表单缩小标签宽，保证仍是一行 */
+  .frow { gap: 6px; }
+  .frow > label { min-width: 34px; font-size: 11px; }
+  .frow .hint { font-size: 10.5px; }
+  .actor-bar select, .lib-bar select { width: 80px; }
+
+  /* 详情弹层 */
+  .actor-hero-photo { width: 78px; }
+  .actor-hero-txt h2 { font-size: 17px; }
+  .actor-facts { font-size: 11.5px; gap: 5px 8px; }
+  .detail-crumb { font-size: 11px; }
+
+  #debug-output { font-size: 10.5px; }
+}
+
+/* ---------- 超小屏：≤380px ---------- */
+@media (max-width: 380px) {
+  .poster-grid { grid-template-columns: repeat(auto-fill, minmax(80px, 1fr)); }
+  .actor-grid { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); }
+  .bottom-nav button { font-size: 9.5px; }
+  .lib-bar select { width: 74px; }
+}
+
+/* 横滑条滚动条更细，触屏不占位 */
+.hscroll::-webkit-scrollbar, .chips::-webkit-scrollbar, .repo-list::-webkit-scrollbar { height: 6px; width: 6px; }
+.hscroll::-webkit-scrollbar-thumb, .chips::-webkit-scrollbar-thumb, .repo-list::-webkit-scrollbar-thumb {
+  background: #2b3543; border-radius: 3px;
+}
