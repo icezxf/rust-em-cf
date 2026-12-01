@@ -655,8 +655,9 @@ function hideActorMenu() {
 }
 
 async function refreshOneActor(name) {
-  toast(`正在提交「${name}」…`);
-  const r = await japi("/api/actors/refresh", { method: "POST", body: JSON.stringify({ only_names: [name], mode: "incremental" }) });
+  // 手动刷新就是「不信旧数据，整条重拉」，所以固定用 full 覆盖
+  toast(`正在重新拉取「${name}」…`);
+  const r = await japi("/api/actors/refresh", { method: "POST", body: JSON.stringify({ only_names: [name], mode: "full" }) });
   const ok = !r.error;
   toast(ok ? `已提交「${name}」，几分钟后点「重新载入」` : `提交失败：${r.error || "未知错误"}`, ok ? "ok" : "err");
 }
@@ -773,7 +774,7 @@ async function refreshSelectedActors() {
   if (!names.length) { toast("还没有勾选演员", "err"); return; }
   toast(`正在提交 ${names.length} 位演员…`);
   if (st) st.textContent = `正在提交 ${names.length} 位演员…`;
-  const r = await japi("/api/actors/refresh", { method: "POST", body: JSON.stringify({ only_names: names, mode: "incremental" }) });
+  const r = await japi("/api/actors/refresh", { method: "POST", body: JSON.stringify({ only_names: names, mode: "full" }) });
   const ok = !r.error;
   const msg = ok
     ? `已提交 ${names.length} 位，Actions 跑完点「重新载入」`

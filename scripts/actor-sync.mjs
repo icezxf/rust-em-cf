@@ -229,7 +229,7 @@ async function main() {
       } catch { /* ignore */ }
     }
   }
-  const persons = d1Query('SELECT id, name, overview, birthday, birthplace, home_page_url, gender, tmdb_id, imdb_id, original_title, taglines FROM persons');
+  const persons = d1Query('SELECT id, name, overview, birthday, birthplace, home_page_url, gender, tmdb_id, imdb_id, original_title, taglines, provider_ids FROM persons');
   const byName = new Map();
   const canonical = new Map();
   for (const p of persons) {
@@ -244,6 +244,9 @@ async function main() {
   // 只有 tmdb_id / 头像 不算「已有资料」，否则这些演员永远补不到简介和生日
   const hasMeta = (p) => !!(nonEmpty(p.overview) || nonEmpty(p.birthday) || nonEmpty(p.birthplace)
     || nonEmpty(p.measurements) || Number(p.height_cm) > 0);
+  // 关键：带 provider_ids 才说明这份数据确实是 actor-em 写的。
+  // 没有 provider_ids 的（早先错误匹配来的）必须覆盖，否则错数据永远留着。
+  const fromSource = (p) => nonEmpty(p.provider_ids).length > 2;
 
   // 4) 遍历匹配
   let matched = 0, inserted = 0, updated = 0, skippedMeta = 0, skippedNoFields = 0, skippedOut = 0, fieldsWritten = 0;
@@ -280,7 +283,7 @@ async function main() {
       inserted++;
       continue;
     }
-    if (!FULL && hasMeta(p)) { skippedMeta++; continue; }
+    if (!FULL && hasMeta(p) && fromSource(p)) { skippedMeta++; continue; }
     if (samples.length < 8) {
       samples.push({ name: a.name, matched_key: key, fields: values.map(([f]) => f).join(',') });
     }
