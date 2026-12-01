@@ -263,6 +263,10 @@ async function handleEmby(request: Request, env: Env, segments: string[], ctx?: 
   if (path.startsWith("/Users/") && segments.length === 2) return embyUser(env, segments[1]);
   // /Users/{uid}/Items/{itemId} 详情（必须排在列表之前）
   if (path.startsWith("/Users/") && segments.length === 4 && segments[2] === "Items") {
+    // 合集不是数字 id，走 itemDetail 会 Number() 成 NaN 直接 404 —— 客户端打开合集就报错
+    if (segments[3].startsWith("boxset_")) {
+      return embyBoxSetDetail(env, decodeURIComponent(segments[3]), user);
+    }
     return embyItemDetail(env, segments[3], tokenFromRequest(request) || "", new URL(request.url).origin, user.id, user.is_admin === 1);
   }
   // /Users/{uid}/Items -> 列表。必须严格限定 3 段：
