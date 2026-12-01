@@ -117,44 +117,117 @@ function clearGrid(type) {
 async function loadGrid(reset = true) {
   const type = state.page;
   if (type !== "movies" && type !== "tvshows") return;
-  const gridId = type === "movies" ? "movie-items" : "tv-items";
-  const moreId = type === "movies" ? "movie-more" : "tv-more";
-  if (reset) { state.offset = 0; state.items = []; $(gridId).innerHTML = ""; }
+  const heroId = type === "movies" ? "movie-hero" : "tv-hero";
+  const rowsId = type === "movies" ? "movie-rows" : "tv-rows";
+  if (reset) { state.offset = 0; state.items = []; }
   if (type === "movies") state.parentId = 0;
   const pid = state.parentId ? `&parent_id=${state.parentId}` : "";
-  const d = await japi(`/api/items?library_id=${state.libId}&limit=60&offset=${state.offset}${pid}`);
-  state.items = state.items.concat(d.items || d.Items || []);
-  state.total = d.total ?? d.TotalRecordCount ?? 0;
-  $(gridId).innerHTML = state.items.map((it) => `
-    <div class="item" data-id="${it.Id}">
-      ${(it.poster || it.PrimaryImageTag) ? `<img src="/emby/Items/${it.id || it.Id}/Images/Primary?maxWidth=300&quality=90" loading="lazy">` : '<div class="noimg">无海报</div>'}
-      <div class="item-title">${esc(it.title || it.Name || "")}</div>
-    </div>`).join("") || '<p class="hint">（无内容）</p>';
-  $(gridId).querySelectorAll("[data-id]").forEach((el) => {
+  const d = await japi(`/api/home?library_id=${state.libId}&limit=120&offset=${state.offset}${pid}`);
+  state.items = (d.items || []).slice();
+  state.total = d.total || 0;
+
+  // 有 backdrop 的取前几个做轮播
+  const banners = state.items.filter((x) => x.backdrop).slice(0, 5);
+  renderHero(heroId, banners.length ? banners : state.items.slice(0, 1));
+  // 分类横滑行：按类型分组 + 全部
+  const groups = { "全部": state.items };
+  for (const it of state.items) {
+    for (const g of it.genres || []) {
+      (groups[g] = groups[g] || []).push(it);
+    }
+  }
+  renderRows(rowsId, groups);
+}
+
+function renderHero(id, banners) {
+  const box = $(id);
+  if (!box) return;
+  if (!banners.length) { box.innerHTML = ""; return; }
+  // 只用第一张做主 banner（背景 + 文字叠加），多张可左右切换
+  const b = banners[0];
+  box.innerHTML = `
+    <div class="hero-banner" style="background-image:linear-gradient(90deg,rgba(10,12,18,.96) 0%,rgba(10,12,18,.75) 45%,rgba(10,12,18,.1) 100%),url('${esc(b.backdrop)}')">
+      <div class="hero-info">
+        <div class="hero-badge">${esc(b.type === "Series" ? "剧集" : "电影")}</div>
+        <h2>${esc(b.title)}</h2>
+        <div class="hero-meta">
+          ${b.rating ? `<span class="hero-rating">★ ${b.rating}</span>` : ""}
+          <span>${esc(b.year)}</span>
+          <span>${esc((b.genres || []).slice(0, 3).join(" · "))}</span>
+          ${b.seasonCount ? `<span>${b.seasonCount} 季</span>` : ""}
+        </div>
+        <p class="hero-overview">${esc((b.overview || "").slice(0, 160))}</p>
+        <div class="btn-row">
+          <button data-hero-play="${b.id}">▶ 播放</button>
+          <button class="ghost" data-hero-detail="${b.id}">详情</button>
+        </div>
+      </div>
+    </div>`;
+  box.querySelectorAll("[data-hero-play]").forEach((el) => { el.onclick = () => play(Number(el.dataset.heroPlay)); });
+  box.querySelectorAll("[data-hero-detail]").forEach((el) => { el.onclick = () => openItem(el.dataset.heroDetail).catch(() => {}); });
+}
+
+function renderRows(containerId, groups) {
+  const box = $(containerId);
+  if (!box) return;
+  const entries = Object.entries(groups).filter(([, items]) => items && items.length);
+  box.innerHTML = entries.map(([name, items]) => `
+    <div class="row-section">
+      <h3>${esc(name)} <span class="hint">${items.length}</span></h3>
+      <div class="hscroll">${items.map((it) => `
+        <div class="poster-card" data-id="${it.id}" data-title="${esc(it.title)}">
+          <div class="poster-wrap">
+            ${it.poster ? `<img src="${esc(it.poster)}" loading="lazy">` : '<div class="noimg">无海报</div>'}
+            ${it.rating ? `<span class="poster-rating">★ ${it.rating}</span>` : ""}
+          </div>
+          <div class="poster-title">${esc(it.title)}</div>
+          <div class="poster-sub">${esc(it.year)}${it.seasonCount ? ` · ${it.seasonCount}季` : ""}</div>
+        </div>`).join("")}</div>
+    </div>`).join("");
+  box.querySelectorAll("[data-id]").forEach((el) => {
     el.onclick = () => {
       const item = state.items.find((x) => String(x.id) === el.dataset.id);
-      if (type === "tvshows" && !state.parentId && item?.type === "Series") {
-        state.parentId = Number(el.dataset.id);
-        state.offset = 0; state.items = [];
-        renderTvBreadcrumb();
-        loadGrid(true).catch(() => {});
+      if (state.page === "tvshows" && !state.parentId && item?.type === "Series") {
+        state.parentId = Number(el.dataset.id); state.offset = 0; state.items = [];
+        renderTvBreadcrumb(); loadGrid(true).catch(() => {});
       } else openItem(el.dataset.id).catch(() => {});
     };
   });
-  hidden($(moreId), state.items.length >= state.total);
 }
 
 async function openItem(id) {
   const d = await japi(`/emby/Items/${id}`);
   const ms = (d.MediaSources || [])[0];
+  const streams = (ms?.MediaStreams || []);
+  const v = streams.find((s) => s.Type === "Video");
+  const audios = streams.filter((s) => s.Type === "Audio");
+  const subs = streams.filter((s) => s.Type === "Subtitle");
+  const people = (d.People || []).slice(0, 12);
   $("modal-body").innerHTML = `
-    <h3>${esc(d.Name || d.title || "")}</h3>
-    <p class="hint">${d.ProductionYear || d.year || ""} ${esc((d.Overview || d.plot || "").slice(0, 300))}</p>
-    ${ms ? `<p class="hint">${esc(ms.Container || "-")} · ${((ms.Size || 0) / 1048576).toFixed(0)} MB</p>` : ""}
-    <div class="btn-row"><button id="modal-play">▶ 播放</button></div>`;
+    <div class="detail">
+      <div class="detail-cover" style="background-image:url('${esc(d.BackdropImageTags?.length ? `/emby/Items/${id}/Images/Backdrop?maxWidth=900` : `/emby/Items/${id}/Images/Primary?maxWidth=400`)}')"></div>
+      <h2>${esc(d.Name || "")}</h2>
+      <div class="detail-meta">
+        ${d.CommunityRating ? `<span class="hero-rating">★ ${d.CommunityRating}</span>` : ""}
+        <span>${esc(d.ProductionYear || "")}</span>
+        <span>${esc((d.Genres || []).slice(0, 4).join(" · "))}</span>
+        ${d.RunTimeTicks ? `<span>${Math.round(d.RunTimeTicks / 6e8)} 分钟</span>` : ""}
+      </div>
+      <p class="detail-overview">${esc(d.Overview || "")}</p>
+      ${people.length ? `<div class="detail-people">${people.map((p) => `<span class="chip">${esc(p.Name)}<span class="hint"> ${esc(p.Type === "Director" ? "导演" : "演员")}</span></span>`).join("")}</div>` : ""}
+      ${v || audios.length || subs.length ? `<div class="detail-streams">
+        ${v ? `<div>视频：${esc(v.DisplayTitle || v.Codec || "-")}</div>` : ""}
+        ${audios.length ? `<div>音轨：${audios.map((a) => esc(a.DisplayLanguage || a.Language || a.Codec || "")).join(" / ")}</div>` : ""}
+        ${subs.length ? `<div>字幕：${subs.map((x) => esc(x.DisplayLanguage || x.Language || "")).join(" / ")}</div>` : ""}
+      </div>` : ""}
+      <div class="btn-row"><button id="modal-play">▶ 播放</button><button id="modal-close2" class="ghost">关闭</button></div>
+    </div>`;
   hidden($("modal"), false);
-  $("modal-play").onclick = () => { window.open(`/emby/Videos/${id}/stream`, "_blank"); hidden($("modal"), true); };
+  $("modal-play").onclick = () => { play(id); hidden($("modal"), true); };
+  $("modal-close2").onclick = () => hidden($("modal"), true);
 }
+
+function play(id) { window.open(`/emby/Videos/${id}/stream`, "_blank"); }
 
 /* ---------- 演员 ---------- */
 let actorsData = [];
