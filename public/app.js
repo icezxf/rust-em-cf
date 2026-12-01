@@ -66,9 +66,6 @@ function switchPage(page) {
   state.page = page;
   document.querySelectorAll("[data-nav]").forEach((b) => b.classList.toggle("active", b.dataset.nav === page));
   document.querySelectorAll("[data-page]").forEach((p) => p.classList.toggle("visible", p.dataset.page === page));
-  const titles = { movies: "电影", tvshows: "剧集", actors: "演员", settings: "设置" };
-  $("page-title").textContent = titles[page] || page;
-  $("topbar-actions").innerHTML = "";
   if (page === "movies") { renderLibChips("movies", "movie-libs"); openFirstLib("movies"); }
   if (page === "tvshows") { renderLibChips("tvshows", "tv-libs"); openFirstLib("tvshows"); }
   if (page === "actors") initActors().catch(() => {});
@@ -87,7 +84,9 @@ function renderLibChips(type, containerId) {
   box.querySelectorAll("[data-lib]").forEach((el) => {
     el.onclick = () => {
       state.libId = Number(el.dataset.lib);
+      state.parentId = 0;
       renderLibChips(type, containerId);
+      renderTvBreadcrumb();
       loadGrid(true);
     };
   });
@@ -100,6 +99,14 @@ function openFirstLib(type) {
   loadGrid(true);
 }
 
+function renderTvBreadcrumb() {
+  const box = $("tv-breadcrumb");
+  if (!box) return;
+  if (!state.parentId) { box.innerHTML = ""; return; }
+  const series = state.items.find((x) => Number(x.id) === state.parentId);
+  box.innerHTML = `<button class="chip" id="tv-back">← 返回全部剧集</button><span class="hint">${esc(series?.title || "剧集")}</span>`;
+  $("tv-back").onclick = () => { state.parentId = 0; state.offset = 0; state.items = []; renderTvBreadcrumb(); loadGrid(true).catch(() => {}); };
+}
 function clearGrid(type) {
   const gridId = type === "movies" ? "movie-items" : "tv-items";
   const moreId = type === "movies" ? "movie-more" : "tv-more";
@@ -113,7 +120,9 @@ async function loadGrid(reset = true) {
   const gridId = type === "movies" ? "movie-items" : "tv-items";
   const moreId = type === "movies" ? "movie-more" : "tv-more";
   if (reset) { state.offset = 0; state.items = []; $(gridId).innerHTML = ""; }
-  const d = await japi(`/api/items?library_id=${state.libId}&limit=60&offset=${state.offset}`);
+  if (type === "movies") state.parentId = 0;
+  const pid = state.parentId ? `&parent_id=${state.parentId}` : "";
+  const d = await japi(`/api/items?library_id=${state.libId}&limit=60&offset=${state.offset}${pid}`);
   state.items = state.items.concat(d.items || d.Items || []);
   state.total = d.total ?? d.TotalRecordCount ?? 0;
   $(gridId).innerHTML = state.items.map((it) => `
@@ -121,7 +130,17 @@ async function loadGrid(reset = true) {
       ${(it.poster || it.PrimaryImageTag) ? `<img src="/emby/Items/${it.id || it.Id}/Images/Primary?maxWidth=300&quality=90" loading="lazy">` : '<div class="noimg">无海报</div>'}
       <div class="item-title">${esc(it.title || it.Name || "")}</div>
     </div>`).join("") || '<p class="hint">（无内容）</p>';
-  $(gridId).querySelectorAll("[data-id]").forEach((el) => { el.onclick = () => openItem(el.dataset.id).catch(() => {}); });
+  $(gridId).querySelectorAll("[data-id]").forEach((el) => {
+    el.onclick = () => {
+      const item = state.items.find((x) => String(x.id) === el.dataset.id);
+      if (type === "tvshows" && !state.parentId && item?.type === "Series") {
+        state.parentId = Number(el.dataset.id);
+        state.offset = 0; state.items = [];
+        renderTvBreadcrumb();
+        loadGrid(true).catch(() => {});
+      } else openItem(el.dataset.id).catch(() => {});
+    };
+  });
   hidden($(moreId), state.items.length >= state.total);
 }
 
@@ -141,15 +160,25 @@ async function openItem(id) {
 let actorsData = [];
 let selAlist = [];
 let selV115 = [];
+let actorAll = [];
 async function initActors() {
   const d = await japi("/api/actors");
-  $("actors-libs").innerHTML = (d.libraries || []).map((l) =>
-    `<label style="display:inline-block;margin-right:12px"><input type="checkbox" data-alib="${l.id}" checked> ${esc(l.name)}</label>`
-  ).join("");
-  actorsData = d.items || [];
-  $("actors-stat").textContent = `共 ${d.total || 0} 个演员，${d.withMeta || 0} 个已有元数据`;
+  actorAll = d.items || [];
+  const sel = $("actors-lib-select");
+  sel.innerHTML = '<option value="">全部媒体库</option>' + (d.libraries || []).map((l) => `<option value="${l.id}">${esc(l.name)}</option>`).join("");
+  filterActors();
+}
+function filterActors() {
+  const lib = $("actors-lib-select")?.value || "";
+  const kw = ($("actors-search")?.value || "").trim().toLowerCase();
+  actorsData = actorAll.filter((a) => {
+    // lib 筛选在 API 层已做，这里只做关键字；如需按库需保存 a.libraryIds（暂不做）
+    return !kw || a.name.toLowerCase().includes(kw);
+  });
+  $("actors-stat").textContent = `${actorsData.length} 位演员`;
   renderActors();
 }
+
 function renderActors() {
   const box = $("actors-list");
   if (!actorsData.length) { box.textContent = "（无演员）"; return; }
@@ -167,13 +196,6 @@ function renderActors() {
   });
 }
 
-async function loadActors() {
-  const ids = []; document.querySelectorAll("[data-alib]").forEach((el) => { if (el.checked) ids.push(el.dataset.alib); });
-  const d = await japi(`/api/actors?library_id=${ids.join(",")}`);
-  actorsData = d.items || [];
-  $("actors-stat").textContent = `共 ${d.total || 0} 个演员，${d.withMeta || 0} 个已有元数据`;
-  renderActors();
-}
 async function refreshActors(selectedOnly) {
   const ids = []; document.querySelectorAll("[data-alib]").forEach((el) => { if (el.checked) ids.push(Number(el.dataset.alib)); });
   const body = { library_ids: ids, mode: "incremental" };
@@ -419,7 +441,8 @@ if ($("sync-dirs-save")) $("pick-alist").onclick = () => openDirPicker("alist").
 $("pick-v115").onclick = () => openDirPicker("v115").catch((e) => { $("sync-dirs-state").textContent = e.message; });
 $("sync-dirs-save").onclick = () => saveSyncDirs().catch((e) => { $("sync-dirs-state").textContent = e.message; });
 if ($("sync-dirs-reload")) $("sync-dirs-reload").onclick = () => loadSyncDirs().catch((e) => { $("sync-dirs-state").textContent = e.message; });
-if ($("actors-load")) $("actors-load").onclick = () => loadActors().catch((e) => { $("actors-state").textContent = e.message; });
+if ($("actors-load")) $("actors-lib-select").onchange = () => { japi(`/api/actors?library_id=${$("actors-lib-select").value}`).then((d) => { actorAll = d.items || []; filterActors(); }).catch(() => {}); };
+$("actors-search").oninput = () => filterActors();
 if ($("actors-select-all")) $("actors-select-all").onclick = () => document.querySelectorAll("[data-acheck]").forEach((el) => { el.checked = true; });
 if ($("actors-select-meta")) $("actors-select-meta").onclick = () => document.querySelectorAll("[data-acheck]").forEach((el) => { const a = actorsData[Number(el.dataset.acheck)]; el.checked = !a?.hasMeta; });
 if ($("actors-refresh-selected")) $("actors-refresh-selected").onclick = () => refreshActors(true).catch((e) => { $("actors-state").textContent = e.message; });
