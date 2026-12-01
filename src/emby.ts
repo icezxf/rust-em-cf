@@ -238,10 +238,16 @@ function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolean } = {
   if (row.tmdb_id) providerIds.Tmdb = String(row.tmdb_id);
   if (row.imdb_id) providerIds.Imdb = String(row.imdb_id);
   const taglines = row.tagline ? [row.tagline] : [];
+  // 番号（NFO 的 <num>）：Emby 没有专门字段，客户端只有 Name 一定显示，
+  // 所以把番号拼在标题前面；标题里已经含番号时不重复添加。
+  const numStr = String(row.num || "").trim();
+  const displayName = numStr && !row.title.toUpperCase().includes(numStr.toUpperCase())
+    ? `${numStr} ${row.title}`
+    : row.title;
   const aspectRatio = type === "Episode" ? 1.7777777777777777 : 0.6666666666666666;
 
   return {
-    Name: row.title,
+    Name: displayName,
     Id: String(row.id),
     ServerId: "rust-em-server",
     ParentId: parentIdOut,
@@ -1176,6 +1182,18 @@ export async function embyItemDetail(env: Env, id: string, token: string, origin
   try { decodedId = decodeURIComponent(id); } catch { /* 保留原值 */ }
   if (decodedId.startsWith("person_")) {
     return embyPerson(env, decodedId);
+  }
+  // 媒体库本身也是「条目」：客户端点库走 /Users/{uid}/Items/lib_4，
+  // 之前这里不认 lib_ 前缀 -> 404 -> 客户端进库全报错
+  if (decodedId.startsWith("lib_")) {
+    const libId = Number(decodedId.slice(4));
+    const lib = await env.DB.prepare("SELECT * FROM libraries WHERE id = ?1").bind(libId).first<LibraryRow>();
+    if (!lib) return json({ error: "not found" }, 404);
+    const libs = await allowedLibs(env, userId, isAdmin);
+    if (libs !== null && !libs.includes(libId)) return json({ error: "not found" }, 404);
+    const cnt = await env.DB.prepare("SELECT COUNT(*) AS c FROM items WHERE library_id = ?1")
+      .bind(libId).first<{ c: number }>();
+    return json(viewDto(lib, Number(cnt?.c || 0), true));
   }
   const row = await env.DB.prepare("SELECT * FROM items WHERE id = ?1").bind(Number(id)).first<ItemRow>();
   if (!row) return json({ error: "not found" }, 404);

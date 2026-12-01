@@ -282,6 +282,26 @@ export async function webAuthLog(request: Request, env: Env): Promise<Response> 
   }
 }
 
+/** 临时排查：最近的 Emby 请求流水（含未返回的） */
+export async function webReqLog(request: Request, env: Env): Promise<Response> {
+  const user = await requireAdmin(request, env);
+  if (!user) return json({ error: "forbidden" }, 403);
+  try {
+    const limit = Math.min(200, Number(new URL(request.url).searchParams.get("limit") || 60));
+    const rows = await env.DB.prepare(
+      "SELECT id, ts, method, path, query, status, token FROM req_log ORDER BY id DESC LIMIT ?1",
+    ).bind(limit).all();
+    return json({
+      Items: (rows.results as Record<string, unknown>[]).map((r) => ({
+        ...r,
+        time: new Date(Number(r.ts) * 1000).toISOString().slice(11, 19),
+      })),
+    });
+  } catch (e) {
+    return json({ error: e instanceof Error ? e.message : String(e) }, 500);
+  }
+}
+
 /** 临时工具：由 Worker 代为上传 Git blob（本机到 GitHub 的大请求会被中间层丢弃） */
 export async function webGhBlob(request: Request, env: Env): Promise<Response> {
   const user = await requireAdmin(request, env);

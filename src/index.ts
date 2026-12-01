@@ -77,6 +77,7 @@ import {
   webHome,
   webAuthLog,
   webGhBlob,
+  webReqLog,
 } from "./web";
 
 function systemInfo(): Response {
@@ -171,6 +172,41 @@ function embyWebAsset(path: string): Response {
   return new Response("", { status: 404 });
 }
 
+/**
+ * 临时排查：记录每个 Emby 请求的开始/结束（含卡住不返回的），
+ * 用于定位官方客户端登录后一直转圈。
+ */
+async function tracedEmby(request: Request, env: Env, segments: string[], ctx?: ExecutionContext): Promise<Response> {
+  const t0 = Date.now();
+  let rowId = 0;
+  try {
+    const u = new URL(request.url);
+    const tk = (request.headers.get("X-Emby-Token") || request.headers.get("X-MediaBrowser-Token") || "").slice(0, 8);
+    const r = await env.DB.prepare(
+      "INSERT INTO req_log (ts, method, path, query, status, token) VALUES (?1,?2,?3,?4,0,?5)",
+    ).bind(
+      Math.floor(t0 / 1000),
+      request.method,
+      u.pathname.slice(0, 200),
+      (u.search || "").slice(0, 300),
+      tk,
+    ).run();
+    rowId = Number((r.meta as { last_row_id?: number })?.last_row_id || 0);
+  } catch { /* ignore */ }
+  try {
+    const res = await handleEmby(request, env, segments, ctx);
+    if (rowId) {
+      try { await env.DB.prepare("UPDATE req_log SET status=?1 WHERE id=?2").bind(res.status, rowId).run(); } catch { /* ignore */ }
+    }
+    return res;
+  } catch (e) {
+    if (rowId) {
+      try { await env.DB.prepare("UPDATE req_log SET status=-1 WHERE id=?1").bind(rowId).run(); } catch { /* ignore */ }
+    }
+    throw e;
+  }
+}
+
 async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx?: ExecutionContext): Promise<Response> {
   const method = request.method;
   // Web 客户端资源（公开，免鉴权）：官方客户端 WebView 会先请求这些
@@ -190,6 +226,10 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
   if (path === "/Auth/Keys") return json({ Items: [], TotalRecordCount: 0 });
   if (path === "/115/url/video" && method === "GET") return embyV115Video(request, env, ctx);
   if (path === "/Sessions/Logout" && method === "POST") return embyLogout(request, env);
+  // 客户端能力上报 / 离线同步：官方安卓客户端会调，没有返回会显示错误
+  if (path.startsWith("/Sessions/Capabilities")) return new Response(null, { status: 204 });
+  if (path === "/Sync/Items/Ready") return json({ Items: [], TotalRecordCount: 0 });
+  if (path === "/Sync/data") return json({});
   if (path.startsWith("/DisplayPreferences/")) return json({
     Id: "default", ViewType: "Poster", SortBy: "SortName",
     PrimaryImageHeight: 250, PrimaryImageWidth: 250, ScrollDirection: "Horizontal",
@@ -491,6 +531,7 @@ async function handleWeb(request: Request, env: Env, segments: string[]): Promis
   if (path === "/api/trigger" && method === "POST") return webTrigger(request, env);
   if (path === "/api/auth-log") return webAuthLog(request, env);
   if (path === "/api/gh-blob" && method === "POST") return webGhBlob(request, env);
+  if (path === "/api/req-log") return webReqLog(request, env);
   if (path === "/api/debug") return webDebug(request, env);
   if (path === "/api/items") return webItems(request, env);
   if (path === "/api/home") return webHome(request, env, new URL(request.url));
@@ -544,9 +585,9 @@ export default {
 async function dispatch(request: Request, env: Env, segments: string[], ctx?: ExecutionContext): Promise<Response> {
   const url = new URL(request.url);
     if (segments[0] === "api") return handleWeb(request, env, segments);
-    if (segments[0] === "emby") return handleEmby(request, env, segments.slice(1), ctx);
+    if (segments[0] === "emby") return tracedEmby(request, env, segments.slice(1), ctx);
     if (["115", "System", "Users", "Items", "Videos", "videos", "Shows", "Sessions", "Genres", "Tags", "Years", "Studios", "OfficialRatings", "Library", "Auth", "DisplayPreferences", "ScheduledTasks"].includes(segments[0])) {
-      return handleEmby(request, env, segments, ctx);
+      return tracedEmby(request, env, segments, ctx);
     }
     return env.ASSETS.fetch(request);
 }
