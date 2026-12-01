@@ -4,6 +4,7 @@ import { createScan, stepScan } from "./scan";
 import type { Env, ItemRow, LibraryRow, UserRow } from "./types";
 import { json, nowSec, sha256, tokenFromRequest } from "./util";
 import { allowedLibs } from "./perms";
+import { getDirectUrl, getDirectUrlViaEdgeOne, loadToken as loadV115Token } from "./v115";
 
 async function requireUser(request: Request, env: Env): Promise<UserRow | null> {
   const token = tokenFromRequest(request);
@@ -367,19 +368,33 @@ export async function webDebug(request: Request, env: Env): Promise<Response> {
     edgeone = { ok: !!j.ok, egressIp: j.egressIp || "" };
   } catch (e) { edgeone = { ok: false, error: String(e instanceof Error ? e.message : e).slice(0, 120) }; }
 
-  // 播放链路：取一个 strm_url 看是否 302
+  // 播放链路：直接在本进程解析一条 115 直链。
+  // 注意不能 fetch 自己的域名（Worker 自请求会失败，之前一直误报 FAIL）
   let playback: Record<string, unknown> = { ok: false };
   const sample = await env.DB.prepare(
-    "SELECT id,title,strm_url FROM items WHERE strm_url IS NOT NULL AND strm_url!='' LIMIT 1",
-  ).first<{ id: number; title: string; strm_url: string }>();
+    "SELECT id,title,pick_code FROM items WHERE COALESCE(pick_code,'')!='' LIMIT 1",
+  ).first<{ id: number; title: string; pick_code: string }>();
   if (sample) {
     try {
-      const r = await fetch(sample.strm_url, { method: "GET", redirect: "manual", signal: AbortSignal.timeout(20000),
-        headers: { "User-Agent": "Mozilla/5.0 (diagnostic)" } });
-      const loc = r.headers.get("Location") || "";
-      playback = { ok: r.status >= 300 && r.status < 400, status: r.status,
-        host: loc ? (() => { try { return new URL(loc).host; } catch { return ""; } })() : "",
-        itemId: sample.id, title: sample.title };
+      const token = await loadV115Token(env);
+      if (!token) {
+        playback = { ok: false, error: "115 未授权" };
+      } else {
+        const ua = "Mozilla/5.0 (diagnostic)";
+        const tries = await Promise.allSettled([
+          getDirectUrlViaEdgeOne(token, sample.pick_code, ua),
+          getDirectUrl(token, sample.pick_code, ua),
+        ]);
+        let link = "";
+        for (const t of tries) if (t.status === "fulfilled" && t.value) { link = t.value; break; }
+        if (link) {
+          let host = "";
+          try { host = new URL(link).host; } catch { /* ignore */ }
+          playback = { ok: !!host, status: "直链", host, itemId: sample.id, title: sample.title };
+        } else {
+          playback = { ok: false, error: "解析返回空（115 拒绝或文件已删除）" };
+        }
+      }
     } catch (e) { playback = { ok: false, error: String(e instanceof Error ? e.message : e).slice(0, 120) }; }
   }
 
