@@ -586,6 +586,53 @@ async function openActor(name) {
   if (ac) ac.onclick = () => hidden($("actor-avatar-panel"), true);
 }
 
+/** 独立的换头像弹层：不从详情页走，避免"点了长按菜单却跳到详情页"的困惑 */
+async function openAvatarPicker(name) {
+  const body = $("modal-body");
+  if (!body) return;
+  body.innerHTML = `
+    <div class="dir-wrap">
+      <div class="dir-head"><span class="dir-crumb">给「${esc(name)}」换头像</span></div>
+      <p class="hint" id="avp-state">正在从 actor-em 拉候选图…</p>
+      <div id="avp-grid" class="avatar-grid"></div>
+      <div class="dir-foot"><button id="avp-close" class="ghost block-btn">关闭</button></div>
+    </div>`;
+  hidden($("modal"), false);
+  const close = $("avp-close");
+  if (close) close.onclick = () => hidden($("modal"), true);
+
+  const st = $("avp-state");
+  const grid = $("avp-grid");
+  const d = await japi(`/api/actor/avatars?name=${encodeURIComponent(name)}`);
+  if (d.error) { if (st) st.textContent = `❌ ${d.error}`; return; }
+  const cands = d.candidates || [];
+  if (!cands.length) {
+    if (st) st.textContent = d.key
+      ? "这位演员在 StashDB / JavStash 里没有候选图"
+      : "这位演员没有 JavStash/StashDB/TPDB ID，定位不到 actor-em 的记录";
+    return;
+  }
+  if (st) st.textContent = `${cands.length} 张候选 · 点一张设为头像`;
+  grid.innerHTML = cands.map((c, i) => `
+    <div class="avatar-cand" data-i="${i}">
+      <img src="${esc(c.url)}" loading="lazy" alt="">
+      <span class="avatar-cand-site">${esc(c.site)}</span>
+    </div>`).join("");
+  grid.querySelectorAll(".avatar-cand").forEach((el) => {
+    el.onclick = () => applyAvatarFromPicker(name, cands[Number(el.dataset.i)].url).catch(() => {});
+  });
+}
+
+async function applyAvatarFromPicker(name, url) {
+  const st = $("avp-state");
+  if (st) st.textContent = "正在保存…";
+  const r = await japi("/api/actor/avatar", { method: "POST", body: JSON.stringify({ name, url }) });
+  if (r.error) { if (st) st.textContent = `❌ ${r.error}`; return; }
+  hidden($("modal"), true);
+  toast(r.dispatched ? "头像已更新，并已同步给 actor-em" : `头像已更新（actor-em 未同步：${r.error || "未知"}）`, r.dispatched ? "ok" : "err");
+  bumpActorTileThumb(name, url);
+}
+
 async function pickActorAvatar(name) {
   const panel = $("actor-avatar-panel");
   const grid = $("actor-avatar-grid");
@@ -649,6 +696,13 @@ function bumpActorTileThumb(name, url) {
 let lpTimer = null;
 let lpFired = false;
 
+/** 菜单关闭后短时间内吞掉一次 click，避免穿透到下面的卡片 */
+function swallowNextClick(ms = 600) {
+  const stop = (e) => { e.preventDefault(); e.stopPropagation(); };
+  document.addEventListener("click", stop, { capture: true, once: true });
+  setTimeout(() => document.removeEventListener("click", stop, true), ms);
+}
+
 function hideActorMenu() {
   const el = document.getElementById("actor-menu");
   if (el) el.remove();
@@ -691,12 +745,10 @@ function showActorMenu(name, x, y) {
       e.stopPropagation();
       const act = b.dataset.act;
       hideActorMenu();
+      swallowNextClick();
       if (act === "refresh") { await refreshOneActor(name); return; }
       if (act === "detail") { await openActor(name).catch(() => {}); return; }
-      if (act === "avatar") {
-        await openActor(name).catch(() => {});
-        await pickActorAvatar(name).catch(() => {});
-      }
+      if (act === "avatar") { await openAvatarPicker(name).catch((e) => toast(e.message, "err")); }
     });
   });
 
