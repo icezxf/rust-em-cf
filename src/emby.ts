@@ -978,8 +978,13 @@ export async function embyItems(env: Env, url: URL, user: UserRow): Promise<Resp
     else if (key === "isfavorite") where += " AND id IN (SELECT CAST(item_id AS INTEGER) FROM user_data WHERE user_id = " + user.id + " AND is_favorite > 0)";
   }
   if (search) {
-    where += " AND title LIKE ?";
-    params.push(`%${search}%`);
+    // 覆盖 标题 / 番号(num) / 原名 / 排序名：之前只查 title，搜番号永远 0 命中
+    where += " AND (title LIKE ? OR COALESCE(num,'') LIKE ? OR REPLACE(COALESCE(num,''),'-','') LIKE ?"
+      + " OR COALESCE(original_title,'') LIKE ? OR COALESCE(sort_title,'') LIKE ?)";
+    const like = `%${search}%`;
+    // 番号常被写成 MEYD951（不带横线），两边都去掉横线再比
+    const nodash = `%${search.replace(/-/g, "")}%`;
+    params.push(like, like, nodash, like, like);
   }
 
   const totalRow = await env.DB.prepare(`SELECT COUNT(*) AS c FROM items WHERE ${where}`)
@@ -2498,27 +2503,62 @@ export function emptyResult(): Response {
   return json({ Items: [], TotalRecordCount: 0 });
 }
 
-/** 搜索提示（对齐 rust-em emby_search_hints） */
-export async function searchHints(env: Env, url: URL): Promise<Response> {
+/**
+ * /Search/Hints —— Emby 的搜索联想。
+ * 标准行为：按用户可见库过滤，支持 IncludeItemTypes / StartIndex / Limit，
+ * TotalRecordCount 是真实总数（不是本次返回条数）。
+ * 搜索字段覆盖 标题 / 番号(num) / 原名 / 排序名 —— 之前只查标题，搜番号 0 命中。
+ */
+export async function searchHints(env: Env, url: URL, user?: UserRow): Promise<Response> {
   const term = (url.searchParams.get("SearchTerm") || "").trim();
   if (!term) return json({ SearchHints: [], TotalRecordCount: 0 });
-  const limit = Math.min(50, Math.max(1, Number(url.searchParams.get("Limit")) || 20));
+  const limit = Math.min(50, Math.max(1, intParam(url, "Limit", 20)));
+  const start = Math.max(0, intParam(url, "StartIndex", 0));
+  const incTypes = (url.searchParams.get("IncludeItemTypes") || url.searchParams.get("Type") || "")
+    .split(",").map((x) => x.trim()).filter(Boolean).map((x) => itemType(x));
+
+  let where = "(title LIKE ? OR COALESCE(num,'') LIKE ? OR REPLACE(COALESCE(num,''),'-','') LIKE ?"
+    + " OR COALESCE(original_title,'') LIKE ? OR COALESCE(sort_title,'') LIKE ?)";
+  const like = `%${term}%`;
+  const nodash = `%${term.replace(/-/g, "")}%`;
+  const params: unknown[] = [like, like, nodash, like, like];
+  if (user) {
+    const libs = await allowedLibs(env, user.id, user.is_admin);
+    const f = libFilterClause(libs);
+    if (f.clause) { where += f.clause; params.push(...f.params); }
+  }
+  if (incTypes.length) {
+    where += ` AND type IN (${incTypes.map(() => "?").join(",")})`;
+    params.push(...incTypes);
+  }
+
+  const totalRow = await env.DB.prepare(`SELECT COUNT(*) AS c FROM items WHERE ${where}`)
+    .bind(...params).first<{ c: number }>();
   const rows = await env.DB.prepare(
-    "SELECT id, title, type, year, poster FROM items WHERE title LIKE ?1 ORDER BY id DESC LIMIT ?2",
-  ).bind(`%${term}%`, limit).all<{ id: number; title: string; type: string; year: string | null; poster: string | null }>();
+    `SELECT id, title, type, year, poster, runtime, num, original_title FROM items WHERE ${where} ORDER BY id DESC LIMIT ? OFFSET ?`,
+  ).bind(...params, limit, start).all<{
+    id: number; title: string; type: string; year: string | null; poster: string | null;
+    runtime: number; num: string | null; original_title: string | null;
+  }>();
+
   const hints = rows.results.map((r) => {
     const type = itemType(r.type);
     const hasPoster = Boolean(r.poster);
     const tag = hasPoster ? `tag_${r.id}_${shortHash(r.poster || "")}` : "";
+    const numStr = String(r.num || "").trim();
+    const name = numStr && !r.title.toUpperCase().includes(numStr.toUpperCase()) ? `${numStr} ${r.title}` : r.title;
     return {
-      ItemId: String(r.id), Id: String(r.id), Name: r.title, Type: type,
+      ItemId: String(r.id), Id: String(r.id), Name: name,
+      MatchedTerm: term,
+      Type: type, MediaType: "Video",
       ProductionYear: Number(r.year) || 0,
+      RunTimeTicks: Math.max(0, Number(r.runtime) || 0) * 10_000_000,
       ImageTags: hasPoster ? { Primary: tag } : {},
       PrimaryImageTag: hasPoster ? tag : "",
-      MatchedTerm: term,
+      OriginalTitle: r.original_title || undefined,
     };
   });
-  return json({ SearchHints: hints, TotalRecordCount: hints.length });
+  return json({ SearchHints: hints, TotalRecordCount: Number(totalRow?.c || 0) });
 }
 
 export async function embyLogout(request: Request, env: Env): Promise<Response> {
@@ -2893,44 +2933,76 @@ async function embyHideFromResumeInner(env: Env, userId: number, itemId: string)
 /* ---------- 补齐 rust-em 的客户端接口 ---------- */
 
 /** 相似推荐：同库内共享类型的前 N 部（排除自己） */
-export async function embySimilar(env: Env, id: string, url: URL): Promise<Response> {
-  const limit = Math.min(50, Math.max(1, intParam(url, "Limit", 12)));
+export async function embySimilar(env: Env, id: string, url: URL, user?: UserRow): Promise<Response> {
+  const limit = Math.min(50, Math.max(1, intParam(url, "Limit", 20)));
   const row = await env.DB.prepare("SELECT * FROM items WHERE id = ?1").bind(Number(id)).first<ItemRow>();
   if (!row) return json({ Items: [], TotalRecordCount: 0 });
 
-  // 与 rust-em 一致：季/集详情的"相似"只在【本剧范围内】返回其它季，绝不混入电影/其它剧
+  // 库权限过滤：之前完全没做，受限用户能通过「相似」看到未授权库的条目
+  let libClause = "";
+  const libParams: unknown[] = [];
+  if (user) {
+    const libs = await allowedLibs(env, user.id, user.is_admin);
+    const f = libFilterClause(libs);
+    libClause = f.clause;
+    libParams.push(...f.params);
+  }
+  const opts = { streams: wantsMediaStreams(url) };
+
+  // 季/集：相似项在【本剧范围内】。
+  // Emby 对集的相似项返回同剧其它集，不是「其它季」——之前返回季是错的。
   if (row.type === "Season" || row.type === "Episode") {
-    const sid = Number(row.series_id) || Number(row.id);
+    const sid = Number(row.series_id) || Number(row.parent_id) || Number(row.id);
+    if (row.type === "Episode") {
+      const eps = await env.DB.prepare(
+        `SELECT * FROM items WHERE type = 'Episode' AND series_id = ?1 AND id != ?2
+           ORDER BY season_number ASC, episode_number ASC LIMIT ?3`,
+      ).bind(sid, Number(row.id), limit).all<ItemRow>();
+      const items = eps.results.map((r) => {
+        const dto = itemDto(r, undefined, opts);
+        dto.SeriesId = String(sid);
+        return dto;
+      });
+      return json({ Items: items, TotalRecordCount: items.length });
+    }
     const seasons = await env.DB.prepare(
-      `SELECT * FROM items WHERE type = 'Season' AND series_id = ?1 ${row.type === "Season" ? "AND id != ?2" : ""}
-        ORDER BY season_number ASC, id ASC LIMIT 8`,
-    ).bind(sid, ...(row.type === "Season" ? [Number(row.id)] : [])).all<ItemRow>();
-    const sOpts = { streams: wantsMediaStreams(url) };
+      `SELECT * FROM items WHERE type = 'Season' AND series_id = ?1 AND id != ?2
+         ORDER BY season_number ASC, id ASC LIMIT ?3`,
+    ).bind(sid, Number(row.id), limit).all<ItemRow>();
     const items = seasons.results.map((r) => {
-      const dto = itemDto(r, undefined, sOpts);
+      const dto = itemDto(r, undefined, opts);
       dto.SeriesId = String(sid);
       return dto;
     });
     return json({ Items: items, TotalRecordCount: items.length });
   }
 
-  const genres = (row.genres || "").split(" / ").map((g) => g.trim()).filter(Boolean);
+  // 电影/剧集：同类型 + 类型(genre) 相同的条目。
+  // 之前用 LIKE '%genre%' 会误命中（「巨乳」命中「超巨乳」），改成 ' / ' 包裹的精确词匹配，
+  // 并按命中个数排序（命中越多越相似），同分再按评分。
+  const genres = (row.genres || "").split(" / ").map((g) => g.trim()).filter(Boolean).slice(0, 8);
   const wantType = row.type === "Series" || row.type === "tvshows" ? "Series"
     : row.type === "Movie" || row.type === "movies" ? "Movie" : row.type;
-  let rows: { results: ItemRow[] };
+  let sql: string;
+  const params: unknown[] = [Number(id), wantType];
   if (genres.length) {
-    const like = genres.map(() => "genres LIKE ?").join(" OR ");
-    // 全部用匿名占位符，避免 ?1/?2 与 ? 混用导致参数错位
-    rows = await env.DB.prepare(
-      `SELECT * FROM items WHERE id != ? AND type = ? AND (${like}) ORDER BY COALESCE(rating,0) DESC LIMIT ?`,
-    ).bind(Number(id), wantType, ...genres.map((g) => `%${g}%`), limit).all<ItemRow>();
-  } else {
-    rows = await env.DB.prepare(
-      "SELECT * FROM items WHERE id != ? AND type = ? ORDER BY COALESCE(rating,0) DESC LIMIT ?",
-    ).bind(Number(id), wantType, limit).all<ItemRow>();
+    const hits = genres
+      .map(() => "CASE WHEN INSTR(' / ' || COALESCE(genres,'') || ' / ', ?) > 0 THEN 1 ELSE 0 END")
+      .join(" + ");
+    sql = `SELECT *, (${hits}) AS genre_hits FROM items
+            WHERE id != ? AND type = ? ${libClause}
+            ORDER BY genre_hits DESC, COALESCE(rating,0) DESC, id DESC LIMIT ?`;
+    // 参数顺序：先 hits 里的短语，再 id/type/lib，最后 limit
+    const hitParams = genres.map((g) => ` / ${g} / `);
+    const ordered: unknown[] = [...hitParams, Number(id), wantType, ...libParams, limit];
+    const res = await env.DB.prepare(sql).bind(...ordered).all<ItemRow & { genre_hits: number }>();
+    const items = res.results.filter((r) => Number(r.genre_hits) > 0).map((r) => itemDto(r, undefined, opts));
+    return json({ Items: items, TotalRecordCount: items.length });
   }
-  const simOpts = { streams: wantsMediaStreams(url) };
-  return json({ Items: rows.results.map((r) => itemDto(r, undefined, simOpts)), TotalRecordCount: rows.results.length });
+  sql = `SELECT * FROM items WHERE id != ? AND type = ? ${libClause}
+          ORDER BY COALESCE(rating,0) DESC, id DESC LIMIT ?`;
+  const res = await env.DB.prepare(sql).bind(Number(id), wantType, ...libParams, limit).all<ItemRow>();
+  return json({ Items: res.results.map((r) => itemDto(r, undefined, opts)), TotalRecordCount: res.results.length });
 }
 
 /** 接下来播放：每个剧集第一个未看完/未播的单集 */

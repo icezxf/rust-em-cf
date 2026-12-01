@@ -252,7 +252,7 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
   if (path === "/Years") return facetCache(() => filterFacet(env, "year", "year", new URL(request.url)));
   // 该库无 studios/mpaa 列，返回空数组兜底（客户端可接受）
   if (path === "/Studios" || path === "/OfficialRatings") return emptyResult();
-  if (path === "/Search/Hints") return edgeJson(request, ctx, user.id, 60, () => searchHints(env, new URL(request.url)));
+  if (path === "/Search/Hints") return edgeJson(request, ctx, user.id, 60, () => searchHints(env, new URL(request.url), user));
   if (path === "/Items/Counts") return edgeJson(request, ctx, user.id, 60, () => embyCounts(env, new URL(request.url), user));
   if (path === "/Branding/Configuration") return edgeJson(request, ctx, 0, 3600, async () => json({ LoginDisclaimer: "", CustomCss: "", SplashscreenEnabled: false }));
   if (path === "/System/Configuration") {
@@ -413,10 +413,10 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
   if (segments[0] === "Items" && segments.length >= 3) {
     const sub = segments[2];
     if (["ThumbnailSet", "LocalTrailers", "SpecialFeatures", "ThemeMedia", "Refresh"].includes(sub)) return emptyResult();
-    if (sub === "Similar") return embySimilar(env, segments[1], new URL(request.url));
+    if (sub === "Similar") return embySimilar(env, segments[1], new URL(request.url), user);
     if (sub === "Ancestors") return embyAncestorsFull(env, segments[1]);
   }
-  if ((segments[0] === "Shows" || segments[0] === "Movies") && segments.length >= 3 && segments[2] === "Similar") return embySimilar(env, segments[1], new URL(request.url));
+  if ((segments[0] === "Shows" || segments[0] === "Movies") && segments.length >= 3 && segments[2] === "Similar") return embySimilar(env, segments[1], new URL(request.url), user);
   if (segments[0] === "Shows" && segments.length >= 3 && segments[2] === "Intros") return emptyResult();
 
   if (segments[0] === "Shows" && segments[2] === "Seasons") {
