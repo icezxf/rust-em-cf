@@ -67,6 +67,7 @@ import {
   webEditUser,
   webV115Browse,
   webAlistBrowse,
+  webHome,
 } from "./web";
 
 function systemInfo(): Response {
