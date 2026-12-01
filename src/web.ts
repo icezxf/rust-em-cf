@@ -165,9 +165,12 @@ export async function webLibraries(request: Request, env: Env): Promise<Response
       `SELECT * FROM libraries WHERE id IN (${libs.map(() => "?").join(",")}) ORDER BY sort_order, id`,
     ).bind(...libs).all<LibraryRow>();
   }
+  const counts = await env.DB.prepare("SELECT library_id, COUNT(*) n FROM items GROUP BY library_id").all<{ library_id: number; n: number }>();
+  const countMap = new Map(counts.results.map((c) => [Number(c.library_id), Number(c.n)]));
   const libraries = rows.results.map((l: any) => ({
     id: l.id, name: l.name, type: l.type,
     repoPath: l.local_dir || "", repoFullPath: l.path,
+    itemCount: countMap.get(Number(l.id)) || 0,
   }));
   return json({ libraries });
 }
@@ -288,13 +291,25 @@ export async function webItems(request: Request, env: Env): Promise<Response> {
   const libraryId = Number(url.searchParams.get("library_id") || 0);
   const limit = Math.min(120, Math.max(1, Number(url.searchParams.get("limit") || 60)));
   const offset = Math.max(0, Number(url.searchParams.get("offset") || 0));
-  const where = libraryId ? "library_id = ?1" : "1=1";
+  const parentId = Number(url.searchParams.get("parent_id") || 0);
+  let where = libraryId ? "library_id = ?1" : "1=1";
   const params: unknown[] = libraryId ? [libraryId] : [];
+  if (parentId) {
+    // 点进某部剧 → 显示它的季
+    where += (params.length ? " AND" : " WHERE") + " series_id = ?" + (params.length + 1);
+    params.push(parentId);
+    where += " AND type = 'Season'";
+  } else if (libraryId) {
+    const lib = await env.DB.prepare("SELECT type FROM libraries WHERE id = ?1").bind(libraryId).first<{ type: string }>();
+    // 剧集库顶层只显示 Series，电影库显示 Movie
+    const wantType = lib?.type === "tvshows" ? "Series" : "Movie";
+    where += " AND type = '" + wantType + "'";
+  }
   const total = await env.DB.prepare(`SELECT COUNT(*) AS c FROM items WHERE ${where}`).bind(...params).first<{ c: number }>();
   const rows = await env.DB.prepare(
     `SELECT * FROM items WHERE ${where} ORDER BY title LIMIT ? OFFSET ?`,
   ).bind(...params, limit, offset).all<ItemRow>();
-  return json({ items: rows.results, total: total?.c ?? 0 });
+  return json({ items: rows.results, total: total?.c ?? 0, parentId });
 }
 
 export async function webDebug(request: Request, env: Env): Promise<Response> {
