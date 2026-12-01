@@ -383,6 +383,7 @@ async function handleWeb(request: Request, env: Env, segments: string[]): Promis
   if (path === "/api/trigger" && method === "POST") return webTrigger(request, env);
   if (path === "/api/debug") return webDebug(request, env);
   if (path === "/api/items") return webItems(request, env);
+  if (path === "/api/home") return webHome(request, env, new URL(request.url));
   return json({ error: "not found" }, 404);
 }
 
