@@ -20,11 +20,6 @@
   </div>
 
   <div id="app" class="app-shell hidden">
-    <!-- 顶栏 -->
-    <header class="topbar">
-      <div class="topbar-title"><img src="/favicon.svg" alt="" class="logo"> <span id="page-title">电影</span></div>
-      <div id="topbar-actions" class="topbar-actions"></div>
-    </header>
 
     <!-- 主内容 -->
     <main id="main" class="main-scroll">
@@ -35,6 +30,7 @@
         <button id="movie-more" class="ghost hidden">加载更多</button>
       </section>
       <section data-page="tvshows" class="page">
+        <div id="tv-breadcrumb" class="chips"></div>
         <div id="tv-libs" class="chips"></div>
         <div id="tv-items" class="grid"></div>
         <button id="tv-more" class="ghost hidden">加载更多</button>
@@ -42,15 +38,12 @@
 
       <!-- 演员 -->
       <section data-page="actors" class="page">
-        <div class="card">
-          <h3>筛选媒体库</h3>
-          <div id="actors-libs" class="hint">加载中…</div>
-          <div class="btn-row">
-            <button id="actors-load">加载演员</button>
-            <button id="actors-select-all" class="ghost">全选</button>
-            <button id="actors-select-meta" class="ghost">选无Meta的</button>
-          </div>
-          <div id="actors-stat" class="hint"></div>
+        <div class="actor-toolbar">
+          <select id="actors-lib-select"><option value="">全部媒体库</option></select>
+          <input id="actors-search" placeholder="搜索演员…">
+          <button id="actors-select-all" class="ghost small">全选</button>
+          <button id="actors-select-meta" class="ghost small">选无Meta</button>
+          <span id="actors-stat" class="hint"></span>
         </div>
         <div class="card"><div id="actors-list" style="max-height:50vh;overflow:auto"></div></div>
         <div class="card">
