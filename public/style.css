@@ -128,6 +128,24 @@ details.card > summary::-webkit-details-marker { display:none; }
 .actor-bar input { flex:1; min-width:0; }
 .actor-bar select { flex:0 0 auto; max-width:118px; }
 .actor-meta-row { margin:2px 0 10px; }
+.actor-selbar {
+  display:flex; align-items:center; gap:8px; flex-wrap:wrap;
+  padding:8px 10px; margin-bottom:10px; border-radius:10px;
+  background:#151922; border:1px solid #26303d;
+  position:sticky; top:0; z-index:6;
+}
+.actor-selbar .hint { flex:1 1 auto; font-size:12px; white-space:nowrap; }
+.actor-selbar button[disabled] { opacity:.45; }
+.actor-check {
+  position:absolute; top:6px; left:6px; width:18px; height:18px; border-radius:50%;
+  border:2px solid rgba(255,255,255,.8); background:rgba(0,0,0,.45);
+}
+.actor-check.on { background:#3b82f6; border-color:#3b82f6; }
+.actor-check.on::after {
+  content:"✓"; position:absolute; inset:0; display:flex; align-items:center;
+  justify-content:center; font-size:12px; line-height:1; color:#fff;
+}
+.actor-tile.selected .actor-photo { outline:2px solid #3b82f6; outline-offset:1px; }
 .actor-meta-row .hint { font-size:11px; }
 
 .actor-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(104px,1fr)); gap:12px 10px; }

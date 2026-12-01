@@ -45,18 +45,25 @@
             <option value="name">按姓名</option>
             <option value="birthday">按生日</option>
           </select>
+          <button id="actors-select" class="ghost small">选择</button>
         </div>
         <div id="actor-filters" class="chips"></div>
+        <div id="actor-selbar" class="actor-selbar hidden">
+          <span id="actor-selcount" class="hint">已选 0 位</span>
+          <button id="actor-sel-page" class="ghost small">选中本页</button>
+          <button id="actor-sel-clear" class="ghost small">清空</button>
+          <button id="actor-sel-refresh" class="small" disabled>刷新选中</button>
+        </div>
         <div class="actor-meta-row"><span id="actors-stat" class="hint"></span></div>
         <div id="actor-grid" class="actor-grid"></div>
         <div id="actor-more-wrap" class="hidden"><button id="actor-more" class="ghost">加载更多</button></div>
         <details class="card actor-admin">
           <summary>演员数据管理</summary>
           <div class="btn-row">
-            <button id="actors-refresh-missing" class="ghost small">刷新缺资料</button>
-            <button id="actors-refresh-all" class="ghost small">全量刷新</button>
+            <button id="actors-reload" class="ghost small">重新载入</button>
+            <button id="actors-refresh-all" class="ghost small">全部刷新</button>
           </div>
-          <div id="actors-state" class="hint">缺资料的演员会从 TMDB/StashDB 补简介、生日、身高等。</div>
+          <div id="actors-state" class="hint">点「选择」勾选演员后，只刷新勾选的那些。</div>
         </details>
       </section>
 

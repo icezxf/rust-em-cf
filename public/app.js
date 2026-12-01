@@ -309,6 +309,9 @@ let actorsAll = [];
 let actorsView = [];
 let actorFilter = "all";
 let actorShown = 0;
+let actorSelectMode = false;
+const actorSel = new Set();
+let actorsMap = new Map();
 const ACTOR_PAGE = 120;
 const ACTOR_FILTERS = [
   { key: "all", label: "全部" },
@@ -370,6 +373,7 @@ function applyActorFilters() {
   else if (sort === "birthday") actorsView.sort((a, b) => String(b.birthday || "").localeCompare(String(a.birthday || "")));
   else actorsView.sort((a, b) => a.name.localeCompare(b.name, "zh"));
 
+  actorsMap = new Map(actorsView.map((a) => [a.name, a]));
   actorShown = 0;
   const box = $("actor-grid");
   if (box) box.innerHTML = "";
@@ -381,12 +385,14 @@ function applyActorFilters() {
 function actorCardHtml(a) {
   const t = actorPhoto(a);
   const st = actorState(a);
+  const on = actorSel.has(a.name);
   return `
-    <div class="actor-tile" data-aname="${esc(a.name)}">
+    <div class="actor-tile ${on ? "selected" : ""}" data-aname="${esc(a.name)}">
       <div class="actor-photo">
         ${t ? `<img src="${esc(t)}" loading="lazy" alt="${esc(a.name)}">` : '<div class="noimg">无头像</div>'}
         ${a.workCount ? `<span class="actor-works">${a.workCount}</span>` : ""}
         <span class="actor-dot ${st === "profile" ? "ok" : st === "thumb" ? "warn" : "bad"}"></span>
+        ${actorSelectMode ? `<span class="actor-check ${on ? "on" : ""}"></span>` : ""}
       </div>
       <div class="actor-tile-name">${esc(a.name)}</div>
       <div class="actor-tile-sub">${a.birthday ? esc(String(a.birthday).slice(0, 4)) : a.workCount ? a.workCount + " 部作品" : "—"}</div>
@@ -403,7 +409,11 @@ function loadMoreActors() {
   box.querySelectorAll(".actor-tile").forEach((el) => {
     if (el.dataset.bound) return;
     el.dataset.bound = "1";
-    el.onclick = () => openActor(el.dataset.aname).catch(() => {});
+    el.onclick = () => {
+      const name = el.dataset.aname;
+      if (actorSelectMode) { toggleActorSelect(name); return; }
+      openActor(name).catch(() => {});
+    };
   });
   hidden($("actor-more-wrap"), actorShown >= actorsView.length);
 }
@@ -451,6 +461,76 @@ async function openActor(name) {
   });
   const c = $("modal-close3");
   if (c) c.onclick = () => hidden($("modal"), true);
+}
+
+function toggleActorSelect(name) {
+  if (actorSel.has(name)) actorSel.delete(name); else actorSel.add(name);
+  const box = $("actor-grid");
+  if (box) {
+    box.querySelectorAll(".actor-tile").forEach((el) => {
+      if (el.dataset.aname !== name) return;
+      const on = actorSel.has(name);
+      el.classList.toggle("selected", on);
+      const c = el.querySelector(".actor-check");
+      if (c) c.classList.toggle("on", on);
+    });
+  }
+  renderActorSelBar();
+}
+
+function renderActorSelBar() {
+  const bar = $("actor-selbar");
+  if (!bar) return;
+  hidden(bar, !actorSelectMode);
+  const cnt = $("actor-selcount");
+  if (cnt) cnt.textContent = `已选 ${actorSel.size} 位`;
+  const btn = $("actor-sel-refresh");
+  if (btn) btn.disabled = actorSel.size === 0;
+}
+
+function setActorSelectMode(on) {
+  actorSelectMode = on;
+  const btn = $("actors-select");
+  if (btn) { btn.textContent = on ? "完成" : "选择"; btn.classList.toggle("active", on); }
+  const box = $("actor-grid");
+  if (box) {
+    box.querySelectorAll(".actor-tile").forEach((el) => {
+      const name = el.dataset.aname;
+      const photo = el.querySelector(".actor-photo");
+      let c = el.querySelector(".actor-check");
+      if (on && !c && photo) {
+        photo.insertAdjacentHTML("beforeend", `<span class="actor-check ${actorSel.has(name) ? "on" : ""}"></span>`);
+      } else if (!on && c) {
+        c.remove();
+      }
+      el.classList.toggle("selected", on && actorSel.has(name));
+    });
+  }
+  renderActorSelBar();
+}
+
+async function refreshSelectedActors() {
+  const names = [...actorSel];
+  const st = $("actors-state");
+  if (!names.length) { if (st) st.textContent = "还没有勾选演员"; return; }
+  if (st) st.textContent = `正在提交 ${names.length} 位演员…`;
+  const r = await japi("/api/actors/refresh", { method: "POST", body: JSON.stringify({ only_names: names, mode: "incremental" }) });
+  if (st) {
+    st.textContent = r.ok
+      ? `✅ 已提交 ${names.length} 位，Actions 跑完后点「重新载入」看结果`
+      : `❌ ${r.error || "失败"}`;
+  }
+}
+
+async function reloadActors() {
+  const st = $("actors-state");
+  if (st) st.textContent = "正在重新载入…";
+  const d = await japi("/api/actors");
+  actorsAll = d.items || [];
+  actorSel.clear();
+  renderActorFilters();
+  applyActorFilters();
+  if (st) st.textContent = `✅ 已载入 ${actorsAll.length} 位，其中 ${d.withProfile ?? "-"} 位有档案`;
 }
 
 async function refreshActors(mode) {
@@ -702,8 +782,15 @@ if ($("sync-dirs-reload")) $("sync-dirs-reload").onclick = () => loadSyncDirs().
 if ($("actors-search")) $("actors-search").oninput = () => applyActorFilters();
 if ($("actors-sort")) $("actors-sort").onchange = () => applyActorFilters();
 if ($("actor-more")) $("actor-more").onclick = () => loadMoreActors();
-if ($("actors-refresh-missing")) $("actors-refresh-missing").onclick = () => refreshActors("missing").catch((e) => { $("actors-state").textContent = e.message; });
 if ($("actors-refresh-all")) $("actors-refresh-all").onclick = () => refreshActors("full").catch((e) => { $("actors-state").textContent = e.message; });
+if ($("actors-reload")) $("actors-reload").onclick = () => reloadActors().catch((e) => { $("actors-state").textContent = e.message; });
+if ($("actors-select")) $("actors-select").onclick = () => setActorSelectMode(!actorSelectMode);
+if ($("actor-sel-clear")) $("actor-sel-clear").onclick = () => { actorSel.clear(); setActorSelectMode(true); };
+if ($("actor-sel-page")) $("actor-sel-page").onclick = () => {
+  for (const a of actorsView.slice(0, actorShown)) actorSel.add(a.name);
+  setActorSelectMode(true);
+};
+if ($("actor-sel-refresh")) $("actor-sel-refresh").onclick = () => refreshSelectedActors().catch((e) => { const st = $("actors-state"); if (st) st.textContent = e.message; });
 if ($("v115-start")) $("v115-start").onclick = () => startV115().catch((e) => { $("v115-poll").textContent = e.message; });
 if ($("v115-clear")) $("v115-clear").onclick = () => clearV115().catch((e) => { $("v115-status").textContent = e.message; });
 if ($("debug-btn")) $("debug-btn").onclick = () => showDebug().catch((e) => { $("debug-output").textContent = "诊断失败：" + e.message; });

@@ -780,7 +780,11 @@ export async function webActorsRefresh(request: Request, env: Env): Promise<Resp
   const body = await request.json().catch(() => ({})) as { library_ids?: number[]; only_names?: string[]; mode?: string };
   const inputs: Record<string, string> = { mode: body.mode === "full" ? "full" : "incremental" };
   if (Array.isArray(body.library_ids) && body.library_ids.length) inputs.library_ids = body.library_ids.join(",");
-  if (Array.isArray(body.only_names) && body.only_names.length) inputs.only_names = body.only_names.join(",");
+  if (Array.isArray(body.only_names) && body.only_names.length) {
+    const names = body.only_names.map((x) => String(x).trim()).filter((x) => x && !x.includes(","));
+    if (names.length > 400) return json({ error: "一次最多 400 位，请分批刷新" }, 400);
+    if (names.length) inputs.only_names = names.join(",");
+  }
   const r = await fetch(`https://api.github.com/repos/${env.MEDIA_REPO || "icezxf/rust-em-cf"}/actions/workflows/actor-sync.yml/dispatches`, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "Content-Type": "application/json", "User-Agent": "rust-em-cf" },
