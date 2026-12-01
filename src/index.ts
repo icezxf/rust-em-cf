@@ -75,6 +75,8 @@ import {
   webV115Browse,
   webAlistBrowse,
   webHome,
+  webAuthLog,
+  webGhBlob,
 } from "./web";
 
 function systemInfo(): Response {
@@ -102,8 +104,81 @@ function publicInfo(): Response {
   });
 }
 
-async function handleEmby(request: Request, env: Env, segments: string[], ctx?: ExecutionContext): Promise<Response> {
+/**
+ * Emby 服务端是 ASP.NET，路由**大小写不敏感**。
+ * 官方安卓客户端请求的是 /emby/system/info/public（全小写），
+ * 我们按 PascalCase 精确比较 -> 匹配不到 -> 落到需鉴权的兜底分支 -> 登录前就 401，
+ * 客户端表现为「unauthorized」。
+ * 只归一「路由词」，id 段（数字、folder_/tag_/person_ 前缀）保持原样。
+ */
+const EMBY_ROUTE_CANON: Record<string, string> = {
+  system: "System", info: "Info", public: "Public", ping: "Ping",
+  users: "Users", me: "Me", views: "Views", userviews: "UserViews",
+  items: "Items", counts: "Counts", filters: "Filters", filters2: "Filters2",
+  latest: "Latest", resume: "Resume", root: "Root", children: "Children",
+  shows: "Shows", seasons: "Seasons", episodes: "Episodes", nextup: "NextUp",
+  persons: "Persons", genres: "Genres", tags: "Tags", years: "Years",
+  studios: "Studios", officialratings: "OfficialRatings",
+  sessions: "Sessions", playing: "Playing", progress: "Progress", stopped: "Stopped",
+  images: "Images", primary: "Primary", backdrop: "Backdrop", logo: "Logo",
+  thumb: "Thumb", banner: "Banner", videos: "Videos", stream: "stream",
+  subtitles: "Subtitles", download: "Download", file: "File",
+  favoriteitems: "FavoriteItems", playeditems: "PlayedItems", playingitems: "PlayingItems",
+  userdata: "UserData", hidefromresume: "HideFromResume",
+  auth: "Auth", keys: "Keys", branding: "Branding", configuration: "Configuration",
+  css: "Css", displaypreferences: "DisplayPreferences", library: "Library",
+  mediafolders: "MediaFolders", virtualfolders: "VirtualFolders",
+  scheduledtasks: "ScheduledTasks", activitylog: "ActivityLog", entries: "Entries",
+  plugins: "Plugins", packages: "Packages", quickconnect: "QuickConnect",
+  enabled: "Enabled", similar: "Similar", ancestors: "Ancestors",
+  localtrailers: "LocalTrailers", playbackinfo: "PlaybackInfo",
+  authenticatebyname: "AuthenticateByName", boxsets: "BoxSets", intros: "Intros",
+  movies: "Movies", refreshlibrary: "RefreshLibrary", running: "Running",
+  search: "Search", hints: "Hints", logout: "Logout", refresh: "Refresh",
+  remoteimages: "RemoteImages", remotesearch: "RemoteSearch", apply: "Apply",
+  mediasegments: "MediaSegments", endpoint: "Endpoint", groupingoptions: "GroupingOptions",
+  activeencodings: "ActiveEncodings", trickplay: "Trickplay", master: "master",
+};
+
+/**
+ * 官方 Emby 安卓/桌面客户端是 WebView 外壳，连服务器前会先拉服务端的 Web 客户端资源
+ * （/web/index.html、/web/manifest.json、/web/strings/en-US.json）。
+ * 这些是公开静态资源，不能走鉴权；我们没有完整的 Emby Web 客户端，
+ * 就把它指到本服务自带的网页端，至少让 WebView 能落到一个可用的界面。
+ */
+function embyWebAsset(path: string): Response {
+  if (path.startsWith("/web/strings/") || path === "/web/config.json") {
+    return new Response("{}", {
+      headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "public, max-age=600" },
+    });
+  }
+  if (path === "/web/manifest.json") {
+    return new Response(JSON.stringify({
+      name: "Rust-Em", short_name: "Rust-Em", start_url: "/", display: "standalone",
+      background_color: "#101418", theme_color: "#101418", icons: [],
+    }), { headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "public, max-age=3600" } });
+  }
+  if (path === "/web/index.html" || path === "/web" || path === "/web/") {
+    return new Response(
+      `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">` +
+      `<meta name="viewport" content="width=device-width,initial-scale=1">` +
+      `<title>Rust-Em</title></head><body style="background:#101418;color:#e8ecf1;font:15px/1.6 system-ui;padding:24px">` +
+      `<p>Rust-Em 媒体服务器</p><p><a style="color:#4ea1ff" href="/">进入网页端</a></p>` +
+      `<script>location.replace("/");</script></body></html>`,
+      { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=60" } },
+    );
+  }
+  return new Response("", { status: 404 });
+}
+
+async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx?: ExecutionContext): Promise<Response> {
   const method = request.method;
+  // Web 客户端资源（公开，免鉴权）：官方客户端 WebView 会先请求这些
+  if (/^\/web(\/|$)/i.test(`/${rawSegments.join("/")}`)) {
+    return embyWebAsset(`/${rawSegments.join("/").toLowerCase()}`);
+  }
+  // 路由词大小写归一（id 段保持原样）
+  const segments = rawSegments.map((seg) => EMBY_ROUTE_CANON[seg.toLowerCase()] ?? seg);
   const path = `/${segments.join("/")}`;
 
   if (path === "/System/Info/Public") return edgeJson(request, ctx, 0, 3600, async () => publicInfo());
@@ -414,6 +489,8 @@ async function handleWeb(request: Request, env: Env, segments: string[]): Promis
   }
   // 扫描已移到 GitHub Actions；保留只读列表，禁用在线扫描/改库
   if (path === "/api/trigger" && method === "POST") return webTrigger(request, env);
+  if (path === "/api/auth-log") return webAuthLog(request, env);
+  if (path === "/api/gh-blob" && method === "POST") return webGhBlob(request, env);
   if (path === "/api/debug") return webDebug(request, env);
   if (path === "/api/items") return webItems(request, env);
   if (path === "/api/home") return webHome(request, env, new URL(request.url));

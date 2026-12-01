@@ -263,6 +263,48 @@ export async function webDeleteLibrary(request: Request, env: Env, id: number): 
   return json({ status: "ok" });
 }
 
+/** 管理员查看最近的 Emby 登录尝试（排查客户端兼容性用，不含密码） */
+export async function webAuthLog(request: Request, env: Env): Promise<Response> {
+  const user = await requireAdmin(request, env);
+  if (!user) return json({ error: "forbidden" }, 403);
+  try {
+    const rows = await env.DB.prepare(
+      "SELECT id, ts, path, ua, auth_hdr, body_keys, username, ok, note FROM auth_log ORDER BY id DESC LIMIT 30",
+    ).all();
+    return json({
+      Items: (rows.results as Record<string, unknown>[]).map((r) => ({
+        ...r,
+        time: new Date(Number(r.ts) * 1000).toISOString(),
+      })),
+    });
+  } catch (e) {
+    return json({ error: e instanceof Error ? e.message : String(e) }, 500);
+  }
+}
+
+/** 临时工具：由 Worker 代为上传 Git blob（本机到 GitHub 的大请求会被中间层丢弃） */
+export async function webGhBlob(request: Request, env: Env): Promise<Response> {
+  const user = await requireAdmin(request, env);
+  if (!user) return json({ error: "forbidden" }, 403);
+  const token = env.GH_TOKEN || "";
+  const repo = env.MEDIA_REPO || "icezxf/rust-em-cf";
+  if (!token) return json({ error: "no GH_TOKEN" }, 500);
+  const body = (await request.json().catch(() => ({}))) as { path?: string; content?: string };
+  if (!body.path || !body.content) return json({ error: "bad request" }, 400);
+  const r = await fetch(`https://api.github.com/repos/${repo}/git/blobs`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: "application/vnd.github+json",
+      "Content-Type": "application/json",
+      "User-Agent": "rust-em-cf",
+    },
+    body: JSON.stringify({ content: body.content, encoding: "base64" }),
+  });
+  const j = (await r.json().catch(() => ({}))) as { sha?: string; message?: string };
+  return json({ ok: !!j.sha, sha: j.sha || "", status: r.status, msg: j.message || "" });
+}
+
 export async function webItems(request: Request, env: Env): Promise<Response> {
   const user = await requireAdmin(request, env);
   if (!user) return json({ error: "forbidden" }, 403);

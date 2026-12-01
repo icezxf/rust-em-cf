@@ -550,11 +550,29 @@ async function bodyJson(request: Request): Promise<Record<string, unknown>> {
 
 export async function embyAuthenticate(request: Request, env: Env): Promise<Response> {
   const body = await bodyJson(request);
+  // 客户端兼容排查：把每次登录尝试记一行（绝不存密码内容）
+  const logAuth = async (ok: boolean, note = "") => {
+    try {
+      await env.DB.prepare(
+        "INSERT INTO auth_log (ts, path, ua, auth_hdr, body_keys, username, ok, note) VALUES (?1,?2,?3,?4,?5,?6,?7,?8)",
+      ).bind(
+        nowSec(),
+        new URL(request.url).pathname + (new URL(request.url).search || ""),
+        String(request.headers.get("User-Agent") || "").slice(0, 180),
+        String(request.headers.get("Authorization") || request.headers.get("X-Emby-Authorization") || "").slice(0, 200),
+        Object.keys(body).join(","),
+        String(body.Username || body.username || "").slice(0, 40),
+        ok ? 1 : 0,
+        note.slice(0, 80),
+      ).run();
+    } catch { /* 日志失败不影响登录 */ }
+  };
   const qs = new URL(request.url).searchParams;
   const username = String(body.Username || body.username || qs.get("Username") || qs.get("username") || "");
   const password = String(body.Pw || body.Password || body.password || qs.get("Pw") || qs.get("Password") || qs.get("password") || "");
   const user = await authenticate(env, username, password);
   if (!user) {
+    await logAuth(false, `u=${username.length} p=${password.length}`);
     // 诊断头：暴露收到的 body 字段名（不含密码值），供排查客户端兼容性
     return json(
       { error: "Invalid credentials" },
@@ -565,6 +583,7 @@ export async function embyAuthenticate(request: Request, env: Env): Promise<Resp
     );
   }
   const info = clientInfo(request.headers);
+  await logAuth(true, `${info.client}/${info.device}`);
   const sessionId = await createSession(env, user, info.client, info.device);
   const token = await createToken(env, user, sessionId);
   return json({
@@ -2495,7 +2514,31 @@ export async function embyLogout(request: Request, env: Env): Promise<Response> 
 
 export async function requireUser(request: Request, env: Env): Promise<UserRow | null> {
   const token = tokenFromRequest(request);
-  return token ? await userByToken(env, token) : null;
+  const user = token ? await userByToken(env, token) : null;
+  if (!user) {
+    // 客户端兼容排查：任何被拒的请求都记一行，能看出客户端到底发了哪些头和 token
+    try {
+      const u = new URL(request.url);
+      await env.DB.prepare(
+        "INSERT INTO auth_log (ts, path, ua, auth_hdr, body_keys, username, ok, note) VALUES (?1,?2,?3,?4,?5,?6,?7,?8)",
+      ).bind(
+        nowSec(),
+        (u.pathname + (u.search || "")).slice(0, 160),
+        String(request.headers.get("User-Agent") || "").slice(0, 180),
+        [
+          request.headers.get("Authorization") ? "Authorization" : "",
+          request.headers.get("X-Emby-Token") ? "X-Emby-Token" : "",
+          request.headers.get("X-MediaBrowser-Token") ? "X-MediaBrowser-Token" : "",
+          request.headers.get("X-Emby-Authorization") ? "X-Emby-Authorization" : "",
+        ].filter(Boolean).join(",") || "无鉴权头",
+        request.method,
+        token ? `token=${token.slice(0, 8)}…` : "无 token",
+        0,
+        "401",
+      ).run();
+    } catch { /* ignore */ }
+  }
+  return user;
 }
 
 /* ---------- 演员（Persons） ---------- */
