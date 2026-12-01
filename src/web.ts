@@ -641,15 +641,16 @@ export async function webActors(request: Request, env: Env, url: URL): Promise<R
   const libRaw = url.searchParams.get("library_id") || "";
   const libIds = libRaw.split(",").map((x) => Number(x.trim())).filter((x) => Number.isFinite(x) && x > 0);
   const libs = await env.DB.prepare("SELECT id, name, type FROM libraries ORDER BY sort_order, id").all<{ id: number; name: string; type: string }>();
-  type ActorRow = { id: number; type: string; series_id: number; actors: string };
+  type ActorRow = { id: number; type: string; series_id: number; library_id: number; actors: string };
   let rows: ActorRow[] = [];
   if (libIds.length) {
-    rows = await env.DB.prepare(`SELECT id, type, series_id, actors FROM items WHERE actors IS NOT NULL AND actors != '' AND library_id IN (${libIds.map(() => "?").join(",")})`).bind(...libIds).all<ActorRow>().then((r) => r.results);
+    rows = await env.DB.prepare(`SELECT id, type, series_id, library_id, actors FROM items WHERE actors IS NOT NULL AND actors != '' AND library_id IN (${libIds.map(() => "?").join(",")})`).bind(...libIds).all<ActorRow>().then((r) => r.results);
   } else {
-    rows = await env.DB.prepare("SELECT id, type, series_id, actors FROM items WHERE actors IS NOT NULL AND actors != ''").all<ActorRow>().then((r) => r.results);
+    rows = await env.DB.prepare("SELECT id, type, series_id, library_id, actors FROM items WHERE actors IS NOT NULL AND actors != ''").all<ActorRow>().then((r) => r.results);
   }
   const names = new Set<string>();
   const workSets = new Map<string, Set<string>>();
+  const libSets = new Map<string, Set<number>>();
   for (const r of rows) {
     let list: { name?: string }[] = [];
     try { list = JSON.parse(r.actors) as { name?: string }[]; } catch { continue; }
@@ -666,6 +667,9 @@ export async function webActors(request: Request, env: Env, url: URL): Promise<R
       let set = workSets.get(k);
       if (!set) { set = new Set<string>(); workSets.set(k, set); }
       set.add(workKey);
+      let ls = libSets.get(k);
+      if (!ls) { ls = new Set<number>(); libSets.set(k, ls); }
+      ls.add(Number(r.library_id));
     }
   }
   const persons = await env.DB.prepare(
@@ -696,6 +700,7 @@ export async function webActors(request: Request, env: Env, url: URL): Promise<R
       measurements: p?.measurements || null,
       cupSize: p?.cup_size || null,
       workCount: workSets.get(name.toLowerCase().trim())?.size || 0,
+      libraryIds: [...(libSets.get(name.toLowerCase().trim()) || [])].sort((a, b) => a - b),
     };
   });
   return json({

@@ -307,20 +307,14 @@ let selAlist = [];
 let selV115 = [];
 let actorsAll = [];
 let actorsView = [];
-let actorFilter = "all";
+let fpLib = 0;        // 0 = 全部媒体库
+let fpAvatar = "";    // "" | yes | no
+let fpProfile = "";   // "" | yes | no
 let actorShown = 0;
 let actorSelectMode = false;
 const actorSel = new Set();
 let actorsMap = new Map();
 const ACTOR_PAGE = 120;
-const ACTOR_FILTERS = [
-  { key: "all", label: "全部" },
-  { key: "works", label: "有作品" },
-  { key: "profile", label: "有档案" },
-  { key: "provider", label: "有TMDB" },
-  { key: "thumb", label: "仅头像" },
-  { key: "empty", label: "空壳" },
-];
 
 function actorState(a) {
   if (a.hasProfile) return "profile";
@@ -342,21 +336,29 @@ async function initActors() {
   applyActorFilters();
 }
 
-function renderActorFilters() {
-  const box = $("actor-filters");
+function fpChips(containerId, opts, active, onPick) {
+  const box = $(containerId);
   if (!box) return;
-  const counts = { all: actorsAll.length, works: 0, profile: 0, provider: 0, thumb: 0, empty: 0 };
-  for (const a of actorsAll) {
-    if (a.workCount > 0) counts.works++;
-    if (a.hasProvider) counts.provider++;
-    counts[actorState(a)]++;
-  }
-  box.innerHTML = ACTOR_FILTERS.map((f) =>
-    `<button class="chip ${actorFilter === f.key ? "active" : ""}" data-afilter="${f.key}">${f.label} <span class="hint">${counts[f.key]}</span></button>`
+  box.innerHTML = opts.map((o) =>
+    `<button class="fchip ${String(active) === String(o.value) ? "active" : ""}" data-v="${esc(String(o.value))}">${esc(o.label)}</button>`
   ).join("");
-  box.querySelectorAll("[data-afilter]").forEach((el) => {
-    el.onclick = () => { actorFilter = el.dataset.afilter; renderActorFilters(); applyActorFilters(); };
+  box.querySelectorAll("[data-v]").forEach((el) => {
+    el.onclick = () => onPick(el.dataset.v);
   });
+}
+
+function renderActorFilters() {
+  const libs = state.libraries || [];
+  fpChips("fp-libs", [{ value: "0", label: "全部" }, ...libs.map((l) => ({ value: String(l.id), label: l.name }))],
+    String(fpLib), (v) => { fpLib = Number(v); renderActorFilters(); applyActorFilters(); });
+  fpChips("fp-avatar", [{ value: "", label: "全部" }, { value: "yes", label: "有头像" }, { value: "no", label: "无头像" }],
+    fpAvatar, (v) => { fpAvatar = v; renderActorFilters(); applyActorFilters(); });
+  fpChips("fp-profile", [{ value: "", label: "全部" }, { value: "yes", label: "有档案" }, { value: "no", label: "无档案" }],
+    fpProfile, (v) => { fpProfile = v; renderActorFilters(); applyActorFilters(); });
+}
+
+function actorFilterCount() {
+  return (fpLib ? 1 : 0) + (fpAvatar ? 1 : 0) + (fpProfile ? 1 : 0);
 }
 
 function applyActorFilters() {
@@ -364,23 +366,27 @@ function applyActorFilters() {
   const sort = $("actors-sort")?.value || "works";
   actorsView = actorsAll.filter((a) => {
     if (kw && !a.name.toLowerCase().includes(kw)) return false;
-    if (actorFilter === "works") return a.workCount > 0;
-    if (actorFilter === "profile") return a.hasProfile;
-    if (actorFilter === "provider") return a.hasProvider;
-    if (actorFilter === "thumb") return actorState(a) === "thumb";
-    if (actorFilter === "empty") return actorState(a) === "empty";
+    if (fpLib && !(a.libraryIds || []).includes(fpLib)) return false;
+    if (fpAvatar === "yes" && !a.hasThumb) return false;
+    if (fpAvatar === "no" && a.hasThumb) return false;
+    if (fpProfile === "yes" && !a.hasProfile) return false;
+    if (fpProfile === "no" && a.hasProfile) return false;
     return true;
   });
   if (sort === "works") actorsView.sort((a, b) => (b.workCount - a.workCount) || a.name.localeCompare(b.name, "zh"));
   else if (sort === "birthday") actorsView.sort((a, b) => String(b.birthday || "").localeCompare(String(a.birthday || "")));
   else actorsView.sort((a, b) => a.name.localeCompare(b.name, "zh"));
 
+  const n = actorFilterCount();
+  const badge = $("actor-fbadge");
+  if (badge) { badge.textContent = String(n); hidden(badge, n === 0); }
+  const fc = $("fp-count");
+  if (fc) fc.textContent = `${actorsAll.length} 位 → 筛出 ${actorsView.length} 位`;
+
   actorsMap = new Map(actorsView.map((a) => [a.name, a]));
   actorShown = 0;
   const box = $("actor-grid");
   if (box) box.innerHTML = "";
-  const stat = $("actors-stat");
-  if (stat) stat.textContent = `${actorsView.length} 位演员`;
   loadMoreActors();
 }
 
@@ -863,6 +869,15 @@ if ($("actor-more")) $("actor-more").onclick = () => loadMoreActors();
 if ($("actors-refresh-all")) $("actors-refresh-all").onclick = () => refreshActors("full").catch((e) => { $("actors-state").textContent = e.message; });
 if ($("actors-reload")) $("actors-reload").onclick = () => reloadActors().catch((e) => { $("actors-state").textContent = e.message; });
 if ($("actors-select")) $("actors-select").onclick = () => setActorSelectMode(!actorSelectMode);
+if ($("actors-filter")) $("actors-filter").onclick = () => {
+  const p = $("actor-filter-panel");
+  if (p) hidden(p, !p.classList.contains("hidden"));
+};
+if ($("fp-done")) $("fp-done").onclick = () => hidden($("actor-filter-panel"), true);
+if ($("fp-reset")) $("fp-reset").onclick = () => {
+  fpLib = 0; fpAvatar = ""; fpProfile = "";
+  renderActorFilters(); applyActorFilters();
+};
 if ($("actor-sel-clear")) $("actor-sel-clear").onclick = () => { actorSel.clear(); setActorSelectMode(true); };
 if ($("actor-sel-page")) $("actor-sel-page").onclick = () => {
   for (const a of actorsView.slice(0, actorShown)) actorSel.add(a.name);
