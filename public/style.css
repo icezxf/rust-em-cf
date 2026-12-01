@@ -439,3 +439,42 @@ details.card h4 { font-size: 12px; margin: 14px 0 8px; color: var(--txt2); }
 .hscroll::-webkit-scrollbar-thumb, .chips::-webkit-scrollbar-thumb, .repo-list::-webkit-scrollbar-thumb {
   background: #2b3543; border-radius: 3px;
 }
+
+/* ---------- 媒体库表单（竖排全宽，参考 rust-em） ---------- */
+.form-block { margin-bottom: 14px; }
+.flabel { display: block; font-size: 12px; color: var(--txt2); margin-bottom: 6px; }
+.block-btn { display: block; width: 100%; min-height: 42px; margin-bottom: 8px; }
+.block-btn.primary { font-weight: 600; font-size: 15px; letter-spacing: .02em; }
+.block-btn:disabled { opacity: .45; cursor: not-allowed; }
+.lib-scan-row { align-items: center; margin-top: 0; }
+#lib-paths { gap: 6px; margin-bottom: 10px; min-height: 0; }
+#lib-paths:empty { display: none; }
+
+/* ---------- 目录浏览弹层（手机可点选） ---------- */
+.dir-wrap { display: flex; flex-direction: column; gap: 10px; }
+.dir-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.dir-crumb { font-size: 12px; color: var(--txt2); word-break: break-all; line-height: 1.4; }
+.dir-list {
+  display: flex; flex-direction: column; gap: 6px;
+  max-height: 50vh; overflow: auto; -webkit-overflow-scrolling: touch;
+}
+.dir-item {
+  display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 0 12px;
+  background: var(--bg2); border: 1px solid var(--line2); border-radius: 10px; cursor: pointer;
+}
+.dir-item:active { background: #232936; }
+.dir-ico { font-size: 17px; flex: 0 0 auto; }
+.dir-name { flex: 1 1 auto; min-width: 0; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dir-arrow { color: var(--txt3); font-size: 18px; flex: 0 0 auto; }
+.dir-foot { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
+
+/* 现有媒体库卡片 */
+.library-list { gap: 0; }
+.lib-row { padding: 12px 0; }
+.lib-row-act button { min-height: 32px; padding: 4px 10px; font-size: 12px; }
+
+@media (max-width: 480px) {
+  .dir-list { max-height: 44vh; }
+  .dir-item { min-height: 48px; }
+  .block-btn { min-height: 44px; }
+}

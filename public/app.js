@@ -71,6 +71,7 @@ function switchPage(page) {
   if (page === "tvshows") openFirstLib("tvshows");
   if (page === "actors") initActors().catch(() => {});
   if (page === "settings") {
+    renderLibDraft();
     loadLibraryAdmin().catch(() => {}); loadUsers().catch(() => {});
     loadSyncDirs().catch(() => {}); loadV115().catch(() => {});
   }
@@ -733,7 +734,7 @@ function renderLibDraft() {
     });
   }
   const btn = $("add-lib");
-  if (btn) btn.textContent = libEditId ? "保存修改" : "添加";
+  if (btn) btn.textContent = libEditId ? "保存修改" : "添加媒体库";
   const cancel = $("lib-edit-cancel");
   if (cancel) hidden(cancel, !libEditId);
 }
@@ -803,22 +804,39 @@ async function browse(sub = "") {
   const d = await japi(`/api/repo/list?path=${encodeURIComponent(sub)}`);
   const entries = d.entries || d.items || [];
   const picked = sub;
-  const up = sub.includes("/") ? sub.split("/").slice(0, -1).join("/") : "";
+  const parts = sub ? sub.split("/") : [];
+  const up = parts.length ? parts.slice(0, -1).join("/") : "";
+  const crumb = ["strm", ...parts].join(" / ");
   $("modal-body").innerHTML = `
-    <h3>浏览：${esc(sub ? "/" + sub : "/")}</h3>
-    ${d.error ? `<p class="hint">❌ ${esc(d.error)}</p>` : ""}
-    ${d.note ? `<p class="hint">${esc(d.note)}</p>` : ""}
-    <div class="repo-list">
-      ${sub ? `<div class="row repo-row" data-repo="${esc(up)}">⬆️ 上一级</div>` : ""}
-      ${entries.map((x) => `<div class="row repo-row" data-repo="${esc(x.path)}">📁 ${esc(x.name)}</div>`).join("")}
-    </div>
-    ${!entries.length && !d.error ? '<p class="hint">（这个目录下没有子目录）</p>' : ""}
-    <div class="btn-row">
-      <button id="repo-pick">选择当前目录</button>
-      <button id="repo-close" class="ghost">关闭</button>
+    <div class="dir-wrap">
+      <div class="dir-head">
+        ${sub ? '<button id="dir-up" class="ghost small">⬆️ 上一级</button>' : ""}
+        <span class="dir-crumb">${esc(crumb)}</span>
+      </div>
+      ${d.error ? `<p class="hint">❌ ${esc(d.error)}</p>` : ""}
+      ${d.note ? `<p class="hint">${esc(d.note)}</p>` : ""}
+      <div class="dir-list">
+        ${entries.map((x) => `
+          <div class="dir-item" data-repo="${esc(x.path)}">
+            <span class="dir-ico">📁</span>
+            <span class="dir-name">${esc(x.name)}</span>
+            <span class="dir-arrow">›</span>
+          </div>`).join("")}
+      </div>
+      ${!entries.length && !d.error ? '<p class="hint">这个目录下没有子目录</p>' : ""}
+      <div class="dir-foot">
+        <button id="repo-pick" class="block-btn primary"${picked ? "" : " disabled"}>
+          ${picked ? `选择「${esc(parts[parts.length - 1] || "")}」` : "请先进入一个目录"}
+        </button>
+        <button id="repo-close" class="ghost block-btn">关闭</button>
+      </div>
     </div>`;
   hidden($("modal"), false);
-  $("modal-body").querySelectorAll("[data-repo]").forEach((el) => { el.onclick = () => browse(el.dataset.repo).catch(() => {}); });
+  const upBtn = $("dir-up");
+  if (upBtn) upBtn.onclick = () => browse(up).catch(() => {});
+  $("modal-body").querySelectorAll("[data-repo]").forEach((el) => {
+    el.onclick = () => browse(el.dataset.repo).catch(() => {});
+  });
   const pick = $("repo-pick");
   if (pick) pick.onclick = () => {
     if (picked && !libDraftPaths.includes(picked)) libDraftPaths.push(picked);

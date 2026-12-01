@@ -502,7 +502,7 @@ export async function webRepoList(request: Request, env: Env): Promise<Response>
         },
       },
     );
-    if (r.status === 404) return json({ path: sub, entries: [], note: "仓库里还没有这个目录（先跑一次 strm 同步）" });
+    if (r.status === 404) return json({ path: sub, entries: [], note: "这个目录在仓库里不存在，可能还没同步过 strm" });
     if (!r.ok) return json({ error: `GitHub API HTTP ${r.status}` }, 502);
     const list = (await r.json()) as { name: string; type: string }[];
     const entries = list
