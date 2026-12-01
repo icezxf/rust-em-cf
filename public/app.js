@@ -120,15 +120,12 @@ function goUpTv() {
 
 function clearGrid(type) {
   const rowsId = type === "movies" ? "movie-rows" : "tv-rows";
-  const heroId = type === "movies" ? "movie-hero" : "tv-hero";
   if ($(rowsId)) $(rowsId).innerHTML = '<p class="hint">（无内容）</p>';
-  if ($(heroId)) $(heroId).innerHTML = "";
 }
 
 async function loadGrid(reset = true) {
   const type = state.page;
   if (type !== "movies" && type !== "tvshows") return;
-  const heroId = type === "movies" ? "movie-hero" : "tv-hero";
   const rowsId = type === "movies" ? "movie-rows" : "tv-rows";
   if (reset) { state.offset = 0; state.items = []; }
   if (type === "movies") state.nav = [];
@@ -140,12 +137,6 @@ async function loadGrid(reset = true) {
   state.level = d.level || "library";
   state.parentTitle = d.parentTitle || "";
 
-  // 大 banner 只在媒体库一级出现；下钻后收起，页面更紧凑
-  if (state.level === "library") {
-    const banners = state.items.filter((x) => x.backdrop).slice(0, 5);
-    renderHero(heroId, banners.length ? banners : state.items.slice(0, 1));
-  } else if ($(heroId)) $(heroId).innerHTML = "";
-
   if (state.level === "episodes") { renderEpisodes(rowsId, state.items); return; }
 
   // 分类横滑行：按类型分组 + 全部
@@ -156,35 +147,6 @@ async function loadGrid(reset = true) {
     }
   }
   renderRows(rowsId, groups);
-}
-
-function renderHero(id, banners) {
-  const box = $(id);
-  if (!box) return;
-  if (!banners.length) { box.innerHTML = ""; return; }
-  // 只用第一张做主 banner（背景 + 文字叠加），多张可左右切换
-  const b = banners[0];
-  const kind = b.type === "Series" ? "剧集" : "电影";
-  box.innerHTML = `
-    <div class="hero-banner" style="background-image:linear-gradient(90deg,rgba(10,12,18,.96) 0%,rgba(10,12,18,.75) 45%,rgba(10,12,18,.1) 100%),url('${esc(b.backdrop)}')">
-      <div class="hero-info">
-        <div class="hero-badge">${esc(kind)}</div>
-        <h2>${esc(b.title)}</h2>
-        <div class="hero-meta">
-          ${b.rating ? `<span class="hero-rating">★ ${b.rating}</span>` : ""}
-          ${b.year ? `<span>${esc(b.year)}</span>` : ""}
-          ${(b.genres || []).length ? `<span>${esc((b.genres || []).slice(0, 3).join(" · "))}</span>` : ""}
-          ${b.seasonCount ? `<span>${b.seasonCount} 季</span>` : ""}
-        </div>
-        <p class="hero-overview">${esc((b.overview || "").slice(0, 160))}</p>
-        <div class="btn-row">
-          <button data-hero-play="${b.id}">▶ 播放</button>
-          <button class="ghost" data-hero-detail="${b.id}">详情</button>
-        </div>
-      </div>
-    </div>`;
-  box.querySelectorAll("[data-hero-play]").forEach((el) => { el.onclick = () => play(Number(el.dataset.heroPlay)); });
-  box.querySelectorAll("[data-hero-detail]").forEach((el) => { el.onclick = () => openItem(el.dataset.heroDetail).catch(() => {}); });
 }
 
 function posterSub(it) {
