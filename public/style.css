@@ -616,3 +616,16 @@ select.sort-sel:focus { outline: none; border-color: var(--accent); }
 .poster-grid .poster-wrap { width: 100%; height: auto; aspect-ratio: 2/3; }
 /* 弹层作品：108 宽 -> 162 高 */
 .modal-box .poster-wrap { width: 108px; height: 162px; }
+
+/* ---------- 移动端：弹层作品封面收一档，一屏多露一张 ---------- */
+@media (max-width: 480px) {
+  .modal-box .poster-card { flex: 0 0 96px; }
+  .modal-box .poster-wrap { width: 96px; height: 144px; }
+  .modal-box .hscroll { gap: 7px; }
+  .modal-box .poster-title { font-size: 11px; }
+  .modal-box .poster-sub { font-size: 10.5px; }
+}
+@media (max-width: 380px) {
+  .modal-box .poster-card { flex: 0 0 88px; }
+  .modal-box .poster-wrap { width: 88px; height: 132px; }
+}
