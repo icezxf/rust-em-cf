@@ -212,15 +212,19 @@ async function main() {
   console.log(`索引键 ${best.size}，低质量过滤 ${filtered}`);
 
   // 3) 本地演员与媒体库范围
-  const scope = new Set();
-  if (LIB_IDS.length) {
+  const scope = new Map(); // 归一化名 -> 媒体里的原始写法
+  {
+    // 不指定媒体库时也要扫全库，否则库里没有的演员永远进不了 persons
     const inList = LIB_IDS.map((x) => String(x)).join(',');
-    const rows = d1Query(`SELECT actors FROM items WHERE actors IS NOT NULL AND actors != '' AND library_id IN (${inList})`);
+    const rows = LIB_IDS.length
+      ? d1Query(`SELECT actors FROM items WHERE actors IS NOT NULL AND actors != '' AND library_id IN (${inList})`)
+      : d1Query("SELECT actors FROM items WHERE actors IS NOT NULL AND actors != ''");
     for (const r of rows) {
       try {
         for (const a of JSON.parse(r.actors)) {
-          const k = normName(a.name || a.Name);
-          if (k) scope.add(k);
+          const raw = nonEmpty(a.name || a.Name);
+          const k = normName(raw);
+          if (k && !scope.has(k)) scope.set(k, raw);
         }
       } catch { /* ignore */ }
     }
@@ -237,14 +241,20 @@ async function main() {
   }
   console.log(`本地演员 ${persons.length}，媒体库范围内 ${byName.size}`);
 
-  // 只有头像不算"已有元数据"——需要刷新（对齐 rust-em）
-  const hasMeta = (p) => !!(p.overview || p.birthday || p.birthplace || p.home_page_url || p.gender || p.tmdb_id || p.imdb_id || p.original_title || p.taglines);
+  // 只有 tmdb_id / 头像 不算「已有资料」，否则这些演员永远补不到简介和生日
+  const hasMeta = (p) => !!(nonEmpty(p.overview) || nonEmpty(p.birthday) || nonEmpty(p.birthplace)
+    || nonEmpty(p.measurements) || Number(p.height_cm) > 0);
 
   // 4) 遍历匹配
   let matched = 0, inserted = 0, updated = 0, skippedMeta = 0, skippedNoFields = 0, skippedOut = 0, fieldsWritten = 0;
   const statements = [];
   const samples = [];
-  for (const [key, p] of byName) {
+  // 范围内的所有演员都要处理：库里已有就 UPDATE，库里没有就 INSERT
+  const existingKeys = new Set(canonical.keys());
+  const targetKeys = ONLY_NAMES.size
+    ? [...ONLY_NAMES]
+    : scope.size ? [...scope.keys()] : [...byName.keys()];
+  for (const key of targetKeys) {
     // 指定演员模式：只处理勾选的
     if (ONLY_NAMES.size && !ONLY_NAMES.has(key)) continue;
     const idx = best.get(key);
@@ -253,6 +263,23 @@ async function main() {
     const values = actorValues(a);
     if (!values.length) { skippedNoFields++; continue; }
     matched++;
+    const p = byName.get(key);
+    if (!p) {
+      // 库里还没有这个人 → 新建。名字用媒体里的写法，保证 /api/actors 能按名匹配到
+      const display = nonEmpty(scope.get(key)) || nonEmpty(a.name) || key;
+      const nk = normName(display);
+      if (existingKeys.has(nk)) { skippedMeta++; continue; }
+      existingKeys.add(nk);
+      if (samples.length < 8) {
+        samples.push({ name: display, matched_key: key, fields: `INSERT ${values.map(([f]) => f).join(',')}` });
+      }
+      const cols = values.map(([f]) => f).join(', ');
+      const vals = values.map(([, v]) => esc(v)).join(', ');
+      statements.push(`INSERT INTO persons (name, ${cols}) VALUES (${esc(display)}, ${vals})`);
+      fieldsWritten += values.length;
+      inserted++;
+      continue;
+    }
     if (!FULL && hasMeta(p)) { skippedMeta++; continue; }
     if (samples.length < 8) {
       samples.push({ name: a.name, matched_key: key, fields: values.map(([f]) => f).join(',') });
@@ -261,11 +288,11 @@ async function main() {
     const sets = values.map(([f, v]) => `${f}=${esc(v)}`).join(', ');
     statements.push(`UPDATE persons SET ${sets} WHERE id = ${p.id}`);
     fieldsWritten += values.length;
-    if (p.tmdb_id) updated++; else inserted++;
+    updated++;
   }
 
   console.log(`匹配 ${matched}，范围外 ${skippedOut}，无字段 ${skippedNoFields}，已有元数据跳过 ${skippedMeta}`);
-  console.log(`将写 ${statements.length} 条 UPDATE，字段 ${fieldsWritten} 个`);
+  console.log(`将写 ${statements.length} 条（新增 ${inserted} / 更新 ${updated}），字段 ${fieldsWritten} 个`);
   if (samples.length) {
     console.log('样例:');
     for (const s of samples) console.log(`  ${s.name} ← ${s.matched_key} : ${s.fields}`);
