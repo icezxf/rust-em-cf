@@ -731,3 +731,53 @@ export async function webAlistBrowse(request: Request, env: Env, url: URL): Prom
     return json({ error: String(e instanceof Error ? e.message : e).slice(0, 200) }, 500);
   }
 }
+
+/** GET /api/home?library_id=N —— 网页版首页数据（含可直接用的图片URL） */
+export async function webHome(request: Request, env: Env, url: URL): Promise<Response> {
+  const user = await requireUser(request, env);
+  if (!user) return json({ error: "forbidden" }, 403);
+  const libId = Number(url.searchParams.get("library_id") || 0);
+  const parentId = Number(url.searchParams.get("parent_id") || 0);
+  const limit = Math.min(120, Math.max(1, Number(url.searchParams.get("limit") || 60)));
+  const offset = Math.max(0, Number(url.searchParams.get("offset") || 0));
+
+  // 图片代理路径（Worker 的 embyImage 可直接读仓库相对路径 / TMDB）
+  const posterUrl = (p: string | null, id: number) =>
+    p ? `/emby/Items/${id}/Images/Primary?maxWidth=400&quality=90` : "";
+  const backdropUrl = (f: string | null, id: number) =>
+    f ? `/emby/Items/${id}/Images/Backdrop?maxWidth=1200&quality=85` : "";
+
+  let where = "library_id = ?1";
+  const params: unknown[] = [libId];
+  let typeFilter = "";
+  if (parentId) {
+    where += " AND series_id = ?2 AND type = 'Season'"; params.push(parentId);
+    typeFilter = "season";
+  } else {
+    const lib = await env.DB.prepare("SELECT type FROM libraries WHERE id = ?1").bind(libId).first<{ type: string }>();
+    typeFilter = lib?.type === "tvshows" ? "series" : "movie";
+    where += ` AND type = '${typeFilter === "series" ? "Series" : "Movie"}'`;
+  }
+  const total = await env.DB.prepare(`SELECT COUNT(*) AS c FROM items WHERE ${where}`).bind(...params).first<{ c: number }>();
+  const rows = await env.DB.prepare(`SELECT * FROM items WHERE ${where} ORDER BY title LIMIT ? OFFSET ?`)
+    .bind(...params, limit, offset).all<ItemRow>();
+  const items = rows.results.map((r) => ({
+    id: r.id, title: r.title, type: r.type, year: r.year || "",
+    rating: Number(r.rating) || 0,
+    genres: String(r.genres || "").split(" / ").map((x) => x.trim()).filter(Boolean),
+    overview: r.plot || "",
+    poster: posterUrl(r.poster, Number(r.id)),
+    backdrop: backdropUrl(r.fanart, Number(r.id)),
+    seasonCount: 0,
+  }));
+  // Series 补季数
+  if (typeFilter === "series" && items.length) {
+    const ids = items.map((x) => x.id);
+    const counts = await env.DB.prepare(
+      `SELECT series_id, COUNT(*) n FROM items WHERE series_id IN (${ids.map(() => "?").join(",")}) AND type='Season' GROUP BY series_id`,
+    ).bind(...ids).all<{ series_id: number; n: number }>();
+    const cmap = new Map(counts.results.map((c) => [Number(c.series_id), Number(c.n)]));
+    items.forEach((x) => { x.seasonCount = cmap.get(x.id) || 0; });
+  }
+  return json({ items, total: total?.c ?? 0, libraryId: libId, parentId, type: typeFilter });
+}
