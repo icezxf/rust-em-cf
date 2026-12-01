@@ -1669,7 +1669,7 @@ function normalizeStreams(raw: string | null | undefined, estBitrate: number, ru
 /** 构造完整的 Emby MediaSource（详情和 PlaybackInfo 共用；Hills 等客户端直接从详情取 DirectStreamUrl 播放） */
 /** 播放直链缓存 key：不含 UA（UA 只影响后端解析请求，不该让不同客户端各缓存一份） */
 function playCacheKey(userId: number, id: string, part: number): Request {
-  return new Request(`https://play-cache.internal/u${userId}/${encodeURIComponent(id)}/${part}`);
+  return new Request(`https://play-cache.internal/v2/u${userId}/${encodeURIComponent(id)}/${part}`);
 }
 
 /**
@@ -2095,8 +2095,11 @@ export async function embyStream(request: Request, env: Env, id: string, ctx?: E
     const token = await loadV115Token(env);
     if (!token) return new Response("115 not authorized", { status: 503 });
     let target: string | null = null;
-    try { target = await getDirectUrl(token, pc, "QMediaSync-GoClient/1.0"); } catch { /* fallback */ }
-    if (!target) { try { target = await getVideoPlayUrl(token, pc, "QMediaSync-GoClient/1.0"); } catch { /* ignore */ } }
+    // 只要直链：先 CF 直连 115，再走 EdgeOne 中转（不用 HLS）
+    // 与 /115/url/video 一致：HLS 优先（直链签名绑生成侧 IP，客户端取会 403）
+    try { target = await getVideoPlayUrl(token, pc, "QMediaSync-GoClient/1.0"); } catch { /* fallback */ }
+    if (!target) { try { target = await getDirectUrl(token, pc, "QMediaSync-GoClient/1.0"); } catch { /* ignore */ } }
+    if (!target) { try { target = await getDirectUrlViaEdgeOne(token, pc, "QMediaSync-GoClient/1.0", env.EDGEONE_RELAY || ""); } catch { /* ignore */ } }
     if (!target) return new Response("115 resolve failed", { status: 502 });
     const ttl2 = Math.max(60, Math.min(v115Ttl(target), PLAY_CACHE_MAX_TTL));
     try {
@@ -3052,7 +3055,7 @@ export async function embyV115Video(request: Request, env: Env, ctx?: ExecutionC
   if (!pickcode) return new Response("missing pickcode", { status: 400 });
 
   const cache = (caches as unknown as { default: Cache }).default;
-  const key = new Request(`https://v115-play.internal/${encodeURIComponent(pickcode)}/${shortHash(ua.slice(0, 48))}`);
+  const key = new Request(`https://v115-play.internal/v2/${encodeURIComponent(pickcode)}/${shortHash(ua.slice(0, 48))}`);
   try {
     const hit = await cache.match(key);
     if (hit) {
@@ -3069,24 +3072,30 @@ export async function embyV115Video(request: Request, env: Env, ctx?: ExecutionC
   let target: string | null = null;
   let via = "downurl";
   const errs: string[] = [];
-  try { target = await getDirectUrl(token, pickcode, ua); } catch (e) {
+  // 115 的签名直链（f=1）会绑定生成侧的 IP：CF/EdgeOne 生成、客户端在不同 IP 取 -> 403 invalid signature。
+  // 实测客户端只有 HLS（原文件封装，不转码）能直接播，所以顺序改成 HLS 优先。
+  try { target = await getVideoPlayUrl(token, pickcode, ua); if (target) via = "hls"; } catch (e) {
+    errs.push("play:" + String(e instanceof Error ? e.message : e).slice(0, 60));
+  }
+  if (!target) try { target = await getDirectUrl(token, pickcode, ua); via = "downurl"; } catch (e) {
     errs.push("downurl:" + String(e instanceof Error ? e.message : e).slice(0, 60));
   }
+  // 直连拿不到 -> EdgeOne 中转（注意：中转生成的直链签名绑定中转侧 IP，客户端多半用不了）
+  if (!target) {
+    via = "relay";
+    try {
+      const relayUrl = await getDirectUrlViaEdgeOne(token, pickcode, ua, env.EDGEONE_RELAY || "");
+      if (relayUrl) { target = relayUrl; errs.push("relay:ip-bound"); }
+      else errs.push("relay:empty");
+    } catch (e) {
+      errs.push("relay:" + String(e instanceof Error ? e.message : e).slice(0, 60));
+    }
+  }
+  // 最后兜底：115 的 HLS（原文件封装，不转码，画质无损）。这是目前客户端唯一能直接播的形态
   if (!target) {
     via = "hls";
     try { target = await getVideoPlayUrl(token, pickcode, ua); } catch (e) {
       errs.push("play:" + String(e instanceof Error ? e.message : e).slice(0, 60));
-    }
-  }
-  // 最后兜底：EdgeOne 中转（腾讯出口，115 不拦）。免费预览域名会过期，仅作兜底
-  if (!target) {
-    via = "relay";
-    try {
-      const relayUrl = await getDirectUrlViaEdgeOne(token, pickcode, ua);
-      if (relayUrl) target = relayUrl;
-      else errs.push("relay:empty");
-    } catch (e) {
-      errs.push("relay:" + String(e instanceof Error ? e.message : e).slice(0, 60));
     }
   }
   if (!target) {

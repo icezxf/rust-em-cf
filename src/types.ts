@@ -7,6 +7,7 @@ export interface Env {
   MEDIA_REPO?: string;
   MEDIA_BRANCH?: string;
   ACTOR_REPO?: string;
+  EDGEONE_RELAY?: string;
 }
 
 export interface UserRow {
