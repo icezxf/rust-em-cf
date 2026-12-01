@@ -67,8 +67,7 @@ function switchPage(page) {
   state.page = page;
   document.querySelectorAll("[data-nav]").forEach((b) => b.classList.toggle("active", b.dataset.nav === page));
   document.querySelectorAll("[data-page]").forEach((p) => p.classList.toggle("visible", p.dataset.page === page));
-  if (page === "movies") { renderLibChips("movies", "movie-libs"); openFirstLib("movies"); }
-  if (page === "tvshows") { renderLibChips("tvshows", "tv-libs"); openFirstLib("tvshows"); }
+  if (page === "movies" || page === "tvshows") openHome(page);
   if (page === "actors") initActors().catch(() => {});
   if (page === "settings") {
     loadLibraryAdmin().catch(() => {}); loadUsers().catch(() => {});
@@ -76,28 +75,67 @@ function switchPage(page) {
   }
 }
 
-function renderLibChips(type, containerId) {
-  const libs = state.libraries.filter((l) => l.type === type);
-  const box = $(containerId);
-  box.innerHTML = libs.map((l) =>
-    `<button class="chip ${l.id === state.libId ? "active" : ""}" data-lib="${l.id}">${esc(l.name)} <span class="hint">${l.itemCount ?? 0}</span></button>`
-  ).join("") || '<span class="hint">（无该类型媒体库）</span>';
-  box.querySelectorAll("[data-lib]").forEach((el) => {
-    el.onclick = () => {
-      state.libId = Number(el.dataset.lib);
-      state.nav = [];
-      renderLibChips(type, containerId);
-      renderTvBreadcrumb();
-      loadGrid(true);
-    };
-  });
+/* 首页按「类型」组织：电影页 = 所有 movies 类库，剧集页 = 所有 tvshows 类库。
+   媒体库是动态增减的，所以这里全部从 state.libraries 现算，不写死任何库。 */
+const HOME_PREFIX = { movies: "m", tvshows: "t" };
+let homeLib = 0;      // 0 = 该类型全部库
+let homeGenre = "";   // "" = 全部类型
+let homeSort = "recent";
+let homeRaw = [];     // 后端原始列表（未筛选）
+
+function openHome(page) {
+  homeLib = 0; homeGenre = ""; homeSort = "recent";
+  state.nav = [];
+  const p = HOME_PREFIX[page];
+  if (p) {
+    const sel = $(p + "-sort");
+    if (sel) sel.value = "recent";
+    const panel = $(p + "-fpanel");
+    if (panel) hidden(panel, true);
+  }
+  renderTvBreadcrumb();
+  loadGrid(true).catch(() => {});
 }
 
-function openFirstLib(type) {
-  const libs = state.libraries.filter((l) => l.type === type);
-  if (!libs.length) { clearGrid(type); return; }
-  if (!libs.some((l) => l.id === state.libId)) { state.libId = libs[0].id; state.nav = []; }
-  loadGrid(true);
+function renderHomeFilters() {
+  const page = state.page;
+  const p = HOME_PREFIX[page];
+  if (!p) return;
+  const libs = (state.libraries || []).filter((l) => l.type === page);
+  fpChips(p + "f-libs",
+    [{ value: "0", label: "全部" }, ...libs.map((l) => ({ value: String(l.id), label: l.name }))],
+    String(homeLib),
+    (v) => { homeLib = Number(v); renderHomeFilters(); applyHomeFilters(); });
+  const genres = [...new Set(homeRaw.flatMap((x) => x.genres || []))].sort((a, b) => a.localeCompare(b, "zh"));
+  fpChips(p + "f-genres",
+    [{ value: "", label: "全部" }, ...genres.map((g) => ({ value: g, label: g }))],
+    homeGenre,
+    (v) => { homeGenre = v; renderHomeFilters(); applyHomeFilters(); });
+}
+
+function applyHomeFilters() {
+  const page = state.page;
+  const p = HOME_PREFIX[page];
+  if (!p) return;
+  const rowsId = page === "movies" ? "movie-rows" : "tv-rows";
+  let items = homeRaw.slice();
+  if (homeLib) items = items.filter((x) => x.libraryId === homeLib);
+  if (homeGenre) items = items.filter((x) => (x.genres || []).includes(homeGenre));
+  if (homeSort === "title") items.sort((a, b) => a.title.localeCompare(b.title, "zh"));
+  else if (homeSort === "year") items.sort((a, b) => String(b.year || "").localeCompare(String(a.year || "")) || a.title.localeCompare(b.title, "zh"));
+  else if (homeSort === "rating") items.sort((a, b) => (b.rating || 0) - (a.rating || 0) || a.title.localeCompare(b.title, "zh"));
+  state.items = items;
+
+  const n = (homeLib ? 1 : 0) + (homeGenre ? 1 : 0);
+  const badge = $(p + "-fbadge");
+  if (badge) { badge.textContent = String(n); hidden(badge, n === 0); }
+  const cnt = $(p + "-count");
+  if (cnt) cnt.textContent = `${items.length} 部`;
+  const fc = $(p + "f-count");
+  if (fc) fc.textContent = `${homeRaw.length} 项 → 筛出 ${items.length} 项`;
+
+  renderHomeFilters();
+  renderGrid(rowsId, items);
 }
 
 function renderTvBreadcrumb() {
@@ -118,35 +156,48 @@ function goUpTv() {
   loadGrid(true).catch(() => {});
 }
 
-function clearGrid(type) {
-  const rowsId = type === "movies" ? "movie-rows" : "tv-rows";
-  if ($(rowsId)) $(rowsId).innerHTML = '<p class="hint">（无内容）</p>';
-}
-
 async function loadGrid(reset = true) {
   const type = state.page;
   if (type !== "movies" && type !== "tvshows") return;
   const rowsId = type === "movies" ? "movie-rows" : "tv-rows";
-  if (reset) { state.offset = 0; state.items = []; }
-  if (type === "movies") state.nav = [];
+  const p = HOME_PREFIX[type];
+  if (reset) { state.offset = 0; state.items = []; homeRaw = []; }
   const parent = state.nav.length ? state.nav[state.nav.length - 1] : null;
   const pid = parent ? `&parent_id=${parent.id}` : "";
-  const d = await japi(`/api/home?library_id=${state.libId}&limit=200&offset=${state.offset}${pid}`);
-  state.items = (d.items || []).slice();
+  const d = await japi(`/api/home?type=${type}&limit=500${pid}`);
   state.total = d.total || 0;
   state.level = d.level || "library";
   state.parentTitle = d.parentTitle || "";
 
-  if (state.level === "episodes") { renderEpisodes(rowsId, state.items); return; }
+  // 只在库一级显示筛选工具条；下钻到季/集时收起
+  const bar = document.querySelector(`[data-page="${type}"] .lib-bar`);
+  if (bar) hidden(bar, state.level !== "library");
+  const panel = $(p + "-fpanel");
+  if (panel && state.level !== "library") hidden(panel, true);
 
-  // 分类横滑行：按类型分组 + 全部
-  const groups = { "全部": state.items };
-  for (const it of state.items) {
-    for (const g of it.genres || []) {
-      (groups[g] = groups[g] || []).push(it);
-    }
+  if (state.level === "episodes") {
+    state.items = d.items || [];
+    renderEpisodes(rowsId, state.items);
+    renderTvBreadcrumb();
+    return;
   }
-  renderRows(rowsId, groups);
+  if (state.level === "seasons") {
+    state.items = d.items || [];
+    renderGrid(rowsId, state.items);
+    renderTvBreadcrumb();
+    return;
+  }
+  homeRaw = d.items || [];
+  applyHomeFilters();
+  renderTvBreadcrumb();
+}
+
+function renderGrid(containerId, items) {
+  const box = $(containerId);
+  if (!box) return;
+  if (!items.length) { box.innerHTML = '<p class="hint">（没有匹配的内容）</p>'; return; }
+  box.innerHTML = `<div class="poster-grid">${items.map(posterCard).join("")}</div>`;
+  bindCards(box);
 }
 
 function posterSub(it) {
@@ -169,18 +220,6 @@ function posterCard(it) {
       <div class="poster-title">${esc(it.title)}</div>
       <div class="poster-sub">${posterSub(it)}</div>
     </div>`;
-}
-
-function renderRows(containerId, groups) {
-  const box = $(containerId);
-  if (!box) return;
-  const entries = Object.entries(groups).filter(([, items]) => items && items.length);
-  box.innerHTML = entries.map(([name, items]) => `
-    <div class="row-section">
-      <h3>${esc(name)} <span class="hint">${items.length}</span></h3>
-      <div class="hscroll">${items.map(posterCard).join("")}</div>
-    </div>`).join("");
-  bindCards(box);
 }
 
 function bindCards(box) {
@@ -854,6 +893,31 @@ if ($("actors-sort")) $("actors-sort").onchange = () => applyActorFilters();
 if ($("actor-more")) $("actor-more").onclick = () => loadMoreActors();
 if ($("actors-refresh-all")) $("actors-refresh-all").onclick = () => refreshActors("full").catch((e) => { $("actors-state").textContent = e.message; });
 if ($("actors-reload")) $("actors-reload").onclick = () => reloadActors().catch((e) => { $("actors-state").textContent = e.message; });
+/* 电影/剧集：筛选按钮 + 排序 */
+for (const [page, p] of Object.entries(HOME_PREFIX)) {
+  const fbtn = $(p + "-filter");
+  if (fbtn) fbtn.onclick = () => {
+    const panel = $(p + "-fpanel");
+    if (panel) hidden(panel, !panel.classList.contains("hidden"));
+  };
+  const fdone = $(p + "f-done");
+  if (fdone) fdone.onclick = () => hidden($(p + "-fpanel"), true);
+  const freset = $(p + "f-reset");
+  if (freset) freset.onclick = () => {
+    if (state.page !== page) return;
+    homeLib = 0; homeGenre = ""; homeSort = "recent";
+    const sel = $(p + "-sort");
+    if (sel) sel.value = "recent";
+    renderHomeFilters(); applyHomeFilters();
+  };
+  const selsort = $(p + "-sort");
+  if (selsort) selsort.onchange = () => {
+    if (state.page !== page) return;
+    homeSort = selsort.value;
+    applyHomeFilters();
+  };
+}
+
 if ($("actors-select")) $("actors-select").onclick = () => setActorSelectMode(!actorSelectMode);
 if ($("actors-filter")) $("actors-filter").onclick = () => {
   const p = $("actor-filter-panel");

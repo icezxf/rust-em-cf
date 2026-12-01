@@ -25,12 +25,48 @@
     <main id="main" class="main-scroll">
       <!-- 电影 / 剧集：爱奇艺式首页 -->
       <section data-page="movies" class="page visible home-page">
-        <div id="movie-libs" class="chips"></div>
+        <div class="lib-bar">
+          <button id="m-filter" class="ghost small">筛选<span id="m-fbadge" class="fbadge hidden">0</span></button>
+          <select id="m-sort">
+            <option value="recent">最近添加</option>
+            <option value="title">名称</option>
+            <option value="year">年份</option>
+            <option value="rating">评分</option>
+          </select>
+          <span id="m-count" class="hint grow"></span>
+        </div>
+        <div id="m-fpanel" class="filter-panel hidden">
+          <div class="fp-group"><span class="fp-label">媒体库</span><div class="fp-opts" id="mf-libs"></div></div>
+          <div class="fp-group"><span class="fp-label">类型</span><div class="fp-opts" id="mf-genres"></div></div>
+          <div class="fp-foot">
+            <span id="mf-count" class="hint"></span>
+            <button id="mf-reset" class="ghost small">重置</button>
+            <button id="mf-done" class="small">完成</button>
+          </div>
+        </div>
         <div id="movie-rows" class="rows"></div>
       </section>
       <section data-page="tvshows" class="page home-page">
         <div id="tv-breadcrumb" class="chips"></div>
-        <div id="tv-libs" class="chips"></div>
+        <div class="lib-bar">
+          <button id="t-filter" class="ghost small">筛选<span id="t-fbadge" class="fbadge hidden">0</span></button>
+          <select id="t-sort">
+            <option value="recent">最近添加</option>
+            <option value="title">名称</option>
+            <option value="year">年份</option>
+            <option value="rating">评分</option>
+          </select>
+          <span id="t-count" class="hint grow"></span>
+        </div>
+        <div id="t-fpanel" class="filter-panel hidden">
+          <div class="fp-group"><span class="fp-label">媒体库</span><div class="fp-opts" id="tf-libs"></div></div>
+          <div class="fp-group"><span class="fp-label">类型</span><div class="fp-opts" id="tf-genres"></div></div>
+          <div class="fp-foot">
+            <span id="tf-count" class="hint"></span>
+            <button id="tf-reset" class="ghost small">重置</button>
+            <button id="tf-done" class="small">完成</button>
+          </div>
+        </div>
         <div id="tv-rows" class="rows"></div>
       </section>
 

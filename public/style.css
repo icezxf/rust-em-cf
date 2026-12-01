@@ -270,6 +270,15 @@ details.card > summary::-webkit-details-marker { display:none; }
 .hero-meta { display:flex; flex-wrap:wrap; gap:10px; font-size:13px; color:#cbd5e1; margin-bottom:10px; }
 .hero-rating { color:#fbbf24; }
 .hero-overview { font-size:13px; color:#aab3c0; line-height:1.5; margin:0 0 12px; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+/* 库页面工具条（筛选 + 排序 + 计数） */
+.lib-bar { display:flex; align-items:center; gap:8px; margin-bottom:10px; flex-wrap:nowrap; }
+.lib-bar select { flex:0 0 auto; width:92px; padding:6px 4px; }
+.lib-bar .grow { flex:1 1 auto; min-width:0; }
+.lib-bar .hint { font-size:11px; white-space:nowrap; }
+/* 海报网格（对标 Emby 客户端的库视图） */
+.poster-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(104px,1fr)); gap:14px 10px; }
+.poster-grid .poster-card { flex:none; min-width:0; }
+.poster-grid .poster-wrap img, .poster-grid .poster-wrap .noimg { width:100%; }
 .rows .row-section { margin-bottom:18px; }
 .rows h3 { font-size:15px; margin:0 0 8px; }
 .hscroll { display:flex; gap:10px; overflow-x:auto; padding-bottom:6px; }

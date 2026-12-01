@@ -977,7 +977,6 @@ export async function webAlistBrowse(request: Request, env: Env, url: URL): Prom
 export async function webHome(request: Request, env: Env, url: URL): Promise<Response> {
   const user = await requireUser(request, env);
   if (!user) return json({ error: "forbidden" }, 403);
-  const libId = Number(url.searchParams.get("library_id") || 0);
   const parentId = Number(url.searchParams.get("parent_id") || 0);
   const limit = Math.min(500, Math.max(1, Number(url.searchParams.get("limit") || 60)));
   const offset = Math.max(0, Number(url.searchParams.get("offset") || 0));
@@ -988,11 +987,26 @@ export async function webHome(request: Request, env: Env, url: URL): Promise<Res
   const backdropUrl = (f: string | null | undefined, id: number) =>
     f ? `/emby/Items/${id}/Images/Backdrop?maxWidth=1200&quality=85` : "";
 
+  // 页面按「类型」组织：电影页 = 所有 movies 类型的库，剧集页 = 所有 tvshows 类型的库。
+  // 传了 library_id 就只查那几个库（筛选面板里切具体库时用）。
+  const libRaw = url.searchParams.get("library_id") || "";
+  const libIds = libRaw.split(",").map((x) => Number(x.trim())).filter((n) => Number.isFinite(n) && n > 0);
+  const kindParam = url.searchParams.get("type") || "";
+  const allLibs = await env.DB.prepare("SELECT id, name, type FROM libraries ORDER BY sort_order, id")
+    .all<{ id: number; name: string; type: string }>();
+  const scope = libIds.length
+    ? libIds
+    : allLibs.results.filter((l) => !kindParam || l.type === kindParam).map((l) => l.id);
+  if (!scope.length) {
+    return json({ items: [], total: 0, level: "library", parentId, parentTitle: "", libraryId: 0, libraryIds: [], type: kindParam });
+  }
+  const kind = kindParam || allLibs.results.find((l) => scope.includes(l.id))?.type || "movies";
+
   // 三层：library（电影/剧集列表）→ seasons（季）→ episodes（集）
   let level = "library";
-  let where = "library_id = ?1";
-  const params: unknown[] = [libId];
-  let orderBy = "title";
+  const params: unknown[] = [...scope];
+  let where = `library_id IN (${scope.map(() => "?").join(",")})`;
+  let orderBy = "COALESCE(NULLIF(updated_at, 0), 0) DESC, title";
   let parentTitle = "";
   let fbPoster: string | null = null;
   let fbFanart: string | null = null;
@@ -1004,9 +1018,11 @@ export async function webHome(request: Request, env: Env, url: URL): Promise<Res
       id: number; title: string; type: string; series_id: number;
       poster: string | null; fanart: string | null;
     }>();
+    params.push(parentId);
+    const pi = params.length;
     if (pRow?.type === "Season") {
       level = "episodes";
-      where += " AND parent_id = ?2 AND type = 'Episode'";
+      where += ` AND parent_id = ?${pi} AND type = 'Episode'`;
       orderBy = "episode_number, id";
       const sRow = await env.DB.prepare("SELECT title, poster, fanart FROM items WHERE id = ?1")
         .bind(Number(pRow.series_id) || -1)
@@ -1016,18 +1032,14 @@ export async function webHome(request: Request, env: Env, url: URL): Promise<Res
       parentTitle = sRow?.title ? `${sRow.title} · ${pRow.title}` : pRow.title;
     } else {
       level = "seasons";
-      where += " AND series_id = ?2 AND type = 'Season'";
+      where += ` AND series_id = ?${pi} AND type = 'Season'`;
       orderBy = "season_number, id";
       parentTitle = pRow?.title || "";
       fbPoster = pRow?.poster || null;
       fbFanart = pRow?.fanart || null;
     }
-    params.push(parentId);
   } else {
-    const lib = await env.DB.prepare("SELECT type FROM libraries WHERE id = ?1").bind(libId).first<{ type: string }>();
-    const isTv = lib?.type === "tvshows";
-    where += ` AND type = '${isTv ? "Series" : "Movie"}'`;
-    orderBy = isTv ? "title" : "COALESCE(NULLIF(updated_at, 0), 0) DESC, title";
+    where += ` AND type = '${kind === "tvshows" ? "Series" : "Movie"}'`;
   }
 
   const total = await env.DB.prepare(`SELECT COUNT(*) AS c FROM items WHERE ${where}`).bind(...params).first<{ c: number }>();
@@ -1039,6 +1051,7 @@ export async function webHome(request: Request, env: Env, url: URL): Promise<Res
     genres: String(r.genres || "").split(" / ").map((x) => x.trim()).filter(Boolean),
     overview: r.plot || "",
     runtime: Number(r.runtime) || 0,
+    libraryId: Number(r.library_id) || 0,
     poster: posterUrl(r.poster || fbPoster, Number(r.id)),
     backdrop: backdropUrl(r.fanart || r.poster || fbFanart || fbPoster, Number(r.id)),
     seriesId: Number(r.series_id) || 0,
@@ -1066,5 +1079,8 @@ export async function webHome(request: Request, env: Env, url: URL): Promise<Res
     const emap = new Map(counts.results.map((c) => [Number(c.parent_id), Number(c.n)]));
     items.forEach((x) => { x.episodeCount = emap.get(x.id) || 0; });
   }
-  return json({ items, total: total?.c ?? 0, libraryId: libId, parentId, level, parentTitle });
+  return json({
+    items, total: total?.c ?? 0, level, parentId, parentTitle,
+    libraryId: scope[0] || 0, libraryIds: scope, type: kind,
+  });
 }
