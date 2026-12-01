@@ -23,6 +23,20 @@ async function api(path, options = {}) {
   if (r.status === 401) { logout(); throw new Error("登录已过期"); }
   return r;
 }
+/** 轻提示：操作结果必须看得见，不能只写进折叠面板 */
+function toast(msg, tone = "info") {
+  let el = document.getElementById("toast");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "toast";
+    document.body.appendChild(el);
+  }
+  el.textContent = msg;
+  el.className = "toast show " + tone;
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => { el.className = "toast"; }, 3800);
+}
+
 async function japi(path, options = {}) {
   const r = await api(path, options);
   const t = await r.text();
@@ -678,40 +692,48 @@ function setActorSelectMode(on) {
 async function refreshSelectedActors() {
   const names = [...actorSel];
   const st = $("actors-state");
-  if (!names.length) { if (st) st.textContent = "还没有勾选演员"; return; }
+  if (!names.length) { toast("还没有勾选演员", "err"); return; }
+  toast(`正在提交 ${names.length} 位演员…`);
   if (st) st.textContent = `正在提交 ${names.length} 位演员…`;
   const r = await japi("/api/actors/refresh", { method: "POST", body: JSON.stringify({ only_names: names, mode: "incremental" }) });
-  if (st) {
-    st.textContent = r.ok
-      ? `✅ 已提交 ${names.length} 位，Actions 跑完后点「重新载入」看结果`
-      : `❌ ${r.error || "失败"}`;
-  }
+  const ok = !r.error;
+  const msg = ok
+    ? `已提交 ${names.length} 位，Actions 跑完点「重新载入」`
+    : `提交失败：${r.error || "未知错误"}`;
+  if (st) st.textContent = (ok ? "✅ " : "❌ ") + msg;
+  toast(msg, ok ? "ok" : "err");
 }
 
 async function reloadActors() {
   const st = $("actors-state");
+  toast("正在重新载入演员数据…");
   if (st) st.textContent = "正在重新载入…";
   const d = await japi("/api/actors");
   actorsAll = d.items || [];
   actorSel.clear();
   renderActorFilters();
   applyActorFilters();
-  if (st) st.textContent = `✅ 已载入 ${actorsAll.length} 位，其中 ${d.withProfile ?? "-"} 位有档案`;
+  const msg = `已载入 ${actorsAll.length} 位，其中 ${d.withProfile ?? "-"} 位有档案`;
+  if (st) st.textContent = "✅ " + msg;
+  toast(msg, "ok");
 }
 
 async function refreshActors(mode) {
   const body = { mode: "incremental" };
   if (mode === "missing") {
     const names = actorsAll.filter((a) => !a.hasProfile).map((a) => a.name);
-    if (!names.length) { $("actors-state").textContent = "没有缺资料的演员 🎉"; return; }
+    if (!names.length) { $("actors-state").textContent = "没有缺资料的演员 🎉"; toast("没有缺资料的演员", "ok"); return; }
     body.only_names = names;
-    $("actors-state").textContent = `正在刷新 ${names.length} 位缺资料的演员…`;
   } else {
     body.mode = "full";
-    $("actors-state").textContent = "正在全量刷新…";
   }
+  $("actors-state").textContent = "正在提交刷新任务…";
+  toast("正在提交刷新任务…");
   const r = await japi("/api/actors/refresh", { method: "POST", body: JSON.stringify(body) });
-  $("actors-state").textContent = r.ok ? "✅ 已触发刷新任务，稍后自动更新" : `❌ ${r.error || "失败"}`;
+  const ok = !r.error;
+  const msg = ok ? "已触发刷新任务，稍后点「重新载入」" : `提交失败：${r.error || "未知错误"}`;
+  $("actors-state").textContent = (ok ? "✅ " : "❌ ") + msg;
+  toast(msg, ok ? "ok" : "err");
 }
 /* ---------- 设置各部分 ---------- */
 async function triggerAction(action) {
@@ -1087,6 +1109,7 @@ if ($("actor-sel-page")) $("actor-sel-page").onclick = () => {
   for (const a of actorsView.slice(0, actorShown)) actorSel.add(a.name);
   setActorSelectMode(true);
 };
+if ($("actor-sel-reload")) $("actor-sel-reload").onclick = () => reloadActors().catch((e) => toast(e.message, "err"));
 if ($("actor-sel-refresh")) $("actor-sel-refresh").onclick = () => refreshSelectedActors().catch((e) => { const st = $("actors-state"); if (st) st.textContent = e.message; });
 if ($("v115-start")) $("v115-start").onclick = () => startV115().catch((e) => { $("v115-poll").textContent = e.message; });
 if ($("v115-clear")) $("v115-clear").onclick = () => clearV115().catch((e) => { $("v115-status").textContent = e.message; });

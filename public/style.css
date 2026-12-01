@@ -478,3 +478,16 @@ details.card h4 { font-size: 12px; margin: 14px 0 8px; color: var(--txt2); }
   .dir-item { min-height: 48px; }
   .block-btn { min-height: 44px; }
 }
+
+/* ---------- 轻提示 ---------- */
+.toast {
+  position: fixed; left: 50%; bottom: calc(78px + env(safe-area-inset-bottom));
+  transform: translate(-50%, 12px); max-width: min(92vw, 520px);
+  padding: 10px 16px; border-radius: 12px; font-size: 13px; line-height: 1.45;
+  background: #1f2632; color: #e5e7eb; border: 1px solid #2f3a4a;
+  box-shadow: 0 10px 28px rgba(0,0,0,.5); opacity: 0; pointer-events: none;
+  transition: opacity .18s ease, transform .18s ease; z-index: 200; text-align: center;
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+.toast.ok { border-color: #2f6b45; background: #16281f; }
+.toast.err { border-color: #6b2f2f; background: #2a1717; }
