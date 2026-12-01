@@ -304,7 +304,8 @@ function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolean } = {
     BackdropImageTags: hasFanart ? [`backdrop_${row.id}_${shortHash(row.fanart || "")}`] : [],
     // 预告片：扫描时把 trailers/ 里的地址挂到 items.trailer（标准 Emby 的 RemoteTrailers）
     // Emby 标准字段补齐（客户端会读这些）
-    Etag: `${row.id}-${row.mtime || 0}`,
+    // Etag 带上预告片/标签摘要：否则客户端缓存住旧 DTO，新加的预告片看不到
+    Etag: `${row.id}-${row.mtime || 0}-${shortHash(`${row.trailer || ""}|${row.tags || ""}`)}`,
     CriticRating: 0,
     PlayAccess: "Full",
     IsPlaceHolder: false,
@@ -384,13 +385,6 @@ function externalUrls(itemType: string, tmdbId: string, imdbId: string, name = "
   if (imdb && imdb !== "0" && imdb.startsWith("tt")) {
     const path = itemType === "Person" ? "name" : "title";
     urls.push({ Name: "IMDb", Url: `https://www.imdb.com/${path}/${imdb}` });
-  }
-  // 豆瓣：源数据没有 douban id，用片名搜索页（影视条目才有意义）
-  if (name && itemType !== "Person") {
-    urls.push({
-      Name: "豆瓣",
-      Url: `https://search.douban.com/movie/subject_search?search_text=${encodeURIComponent(name)}`,
-    });
   }
   for (const [key, label, tmpl] of [
     ["JavStash", "JavStash", "https://javstash.org/performers/{}"],
@@ -1113,6 +1107,37 @@ export async function embyLatest(env: Env, url: URL, user?: UserRow): Promise<Re
   const items = rows.results.map((r) => itemDto(r, udMap.get(String(r.id)), opts));
   await fillSeriesCounts(env, items, userId);
   return json(items);
+}
+
+/** /Items/{id}/LocalTrailers：Emby 客户端详情页的「预告片」入口会先问这个 */
+export async function embyLocalTrailers(env: Env, id: string): Promise<Response> {
+  const row = await env.DB.prepare("SELECT id, title, trailer, runtime FROM items WHERE id = ?1")
+    .bind(Number(id)).first<{ id: number; title: string; trailer: string | null; runtime: number }>();
+  const url = String(row?.trailer || "");
+  if (!url || !/^https?:\/\//i.test(url)) return json([]);
+  return json([{
+    Name: `${row?.title || "预告片"} - 预告片`,
+    Id: `${row!.id}-trailer`,
+    ServerId: "rust-em-server",
+    Type: "Trailer",
+    MediaType: "Video",
+    IsFolder: false,
+    RunTimeTicks: 0,
+    MediaSources: [{
+      Id: `${row!.id}-trailer`,
+      Path: url,
+      Protocol: "Http",
+      Type: "Default",
+      Container: "mp4",
+      SupportsDirectPlay: true,
+      SupportsDirectStream: true,
+      SupportsTranscoding: false,
+      IsRemote: true,
+      MediaStreams: [],
+    }],
+    ImageTags: {}, BackdropImageTags: [], ProviderIds: {},
+    UserData: { PlaybackPositionTicks: 0, PlayCount: 0, IsFavorite: false, Played: false },
+  }]);
 }
 
 export async function embyItemDetail(env: Env, id: string, token: string, origin: string, userId = 1, isAdmin = false): Promise<Response> {
