@@ -535,6 +535,8 @@ async function openActor(name) {
   if (d.weightKg) facts.push(`⚖️ ${d.weightKg}kg`);
   if (d.measurements) facts.push(`📐 ${esc(d.measurements)}`);
   if (d.cupSize) facts.push(`${esc(d.cupSize)}`);
+  if (d.productionYear) facts.push(`🎬 ${d.productionYear} 出道`);
+  if (d.gender) facts.push(d.gender === "female" ? "♀ 女" : d.gender === "male" ? "♂ 男" : esc(d.gender));
   const works = d.works || [];
   $("modal-body").innerHTML = `
     <div class="actor-detail">
@@ -547,6 +549,7 @@ async function openActor(name) {
           </div>
           <div class="actor-hero-txt">
             <h2>${esc(d.name)}</h2>
+            ${d.originalTitle && d.originalTitle !== d.name ? `<div class="actor-orig">${esc(d.originalTitle)}</div>` : ""}
             ${facts.length ? `<div class="actor-facts">${facts.map((f) => `<span>${f}</span>`).join("")}</div>` : ""}
           </div>
         </div>
@@ -558,7 +561,9 @@ async function openActor(name) {
         </div>
         <div id="actor-avatar-grid" class="avatar-grid"></div>
       </div>
+      ${(d.tags || []).length ? `<div class="actor-tags">${d.tags.slice(0, 20).map((t) => `<span class="fchip">${esc(t)}</span>`).join("")}</div>` : ""}
       ${d.overview ? `<p class="detail-overview">${esc(d.overview)}</p>` : (!facts.length ? '<p class="hint">这位演员还没有简介、生日等资料。</p>' : "")}
+      ${(d.links || []).length ? `<div class="actor-links">${d.links.map((l) => `<a class="fchip" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.name)} ↗</a>`).join("")}</div>` : ""}
       <h3 class="sec-title">作品 <span class="hint">${works.length}</span></h3>
       ${works.length ? `<div class="hscroll">${works.map((w) => `
         <div class="poster-card" data-work="${w.id}">

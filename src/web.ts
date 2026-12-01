@@ -739,8 +739,9 @@ export async function webActorDetail(request: Request, env: Env, url: URL): Prom
   const name = (url.searchParams.get("name") || "").trim();
   if (!name) return json({ error: "name required" }, 400);
   const p = await env.DB.prepare(
-    `SELECT id, name, overview, birthday, deathday, birthplace, gender, height_cm, weight_kg,
-            measurements, cup_size, known_for_department, tmdb_id, imdb_id, thumb
+    `SELECT id, name, original_title, overview, birthday, deathday, birthplace, gender,
+            height_cm, weight_kg, measurements, cup_size, known_for_department,
+            tmdb_id, imdb_id, thumb, tags, production_year, home_page_url, provider_ids, taglines
        FROM persons WHERE lower(trim(name)) = lower(trim(?1)) LIMIT 1`,
   ).bind(name).first<Record<string, unknown>>();
   const rows = await env.DB.prepare(
@@ -794,6 +795,29 @@ export async function webActorDetail(request: Request, env: Env, url: URL): Prom
     measurements: String(p?.measurements || ""),
     cupSize: String(p?.cup_size || ""),
     department: String(p?.known_for_department || ""),
+    originalTitle: String(p?.original_title || ""),
+    productionYear: Number(p?.production_year) || 0,
+    tags: (() => { try { const t = JSON.parse(String(p?.tags || "[]")); return Array.isArray(t) ? t.map(String) : []; } catch { return []; } })(),
+    homepage: String(p?.home_page_url || ""),
+    links: (() => {
+      const out: { name: string; url: string }[] = [];
+      let pids: Record<string, string> = {};
+      try { pids = p?.provider_ids ? JSON.parse(String(p.provider_ids)) as Record<string, string> : {}; } catch { /* ignore */ }
+      const add = (name: string, url: string) => { if (url && !out.some((x) => x.url === url)) out.push({ name, url }); };
+      const jv = String(pids.JavStash || "").trim();
+      const sd = String(pids.StashDB || "").trim();
+      const tp = String(pids.TPDB || "").trim();
+      if (jv) add("JavStash", `https://javstash.org/performers/${jv}`);
+      if (sd) add("StashDB", `https://stashdb.org/performers/${sd}`);
+      if (tp) add("TPDB", `https://theporndb.net/performers/${tp}`);
+      const home = String(p?.home_page_url || "").trim();
+      if (home) add("主页", home);
+      const wp = String(pids.Wikipedia || "").trim();
+      if (wp) add("Wikipedia", wp.startsWith("http") ? wp : `https://${wp}`);
+      const wd = String(pids.Wikidata || "").trim();
+      if (wd) add("Wikidata", `https://www.wikidata.org/wiki/${wd}`);
+      return out;
+    })(),
     thumb: String(p?.thumb || ""),
     thumbTag: p?.thumb ? shortTag(String(p.thumb)) : "",
     works,

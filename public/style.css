@@ -562,3 +562,9 @@ select.sort-sel:focus { outline: none; border-color: var(--accent); }
 .ctx-menu .ctx-title { max-width: 100%; }
 /* 演员工具条同款收紧 */
 .actor-bar > button { padding: 5px 9px; }
+
+/* 演员详情：原名 / 标签 / 外链 */
+.actor-orig { font-size: 12px; color: var(--txt2); margin: -2px 0 6px; }
+.actor-tags, .actor-links { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+.actor-links a.fchip { text-decoration: none; color: #93c5fd; border-color: #2f4a6b; }
+.actor-links a.fchip:active { background: #232936; }
