@@ -136,3 +136,6 @@ details.card > summary::-webkit-details-marker { display:none; }
 .actor-toolbar .hint { white-space:nowrap; font-size:11px; }
 /* 主区不再给顶栏留位置 */
 .main-scroll { padding-top:10px; }
+/* 紧凑库选择工具条（不占整行导航） */
+.grid-toolbar { display:flex; align-items:center; justify-content:flex-end; gap:8px; min-height:28px; }
+.lib-select { max-width:150px; padding:4px 8px; font-size:12px; }
