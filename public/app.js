@@ -652,6 +652,10 @@ let lpFired = false;
 function hideActorMenu() {
   const el = document.getElementById("actor-menu");
   if (el) el.remove();
+  if (hideActorMenu._closer) {
+    document.removeEventListener("pointerdown", hideActorMenu._closer, true);
+    hideActorMenu._closer = null;
+  }
 }
 
 async function refreshOneActor(name) {
@@ -673,13 +677,17 @@ function showActorMenu(name, x, y) {
     <button data-act="detail">👤 查看资料</button>
     <button data-act="avatar">📷 换头像</button>`;
   document.body.appendChild(el);
+
   const w = 180, h = 190;
   const left = Math.min(Math.max(8, x - w / 2), window.innerWidth - w - 8);
   const top = Math.min(Math.max(8, y - h - 10), window.innerHeight - h - 8);
   el.style.left = left + "px";
-  el.style.top = Math.max(8, top) + "px";
+  el.style.top = top + "px";
+
+  // 用 pointerdown 而不是 click：长按之后部分安卓浏览器不会再派发 click
   el.querySelectorAll("button").forEach((b) => {
-    b.onclick = async (e) => {
+    b.addEventListener("pointerdown", async (e) => {
+      e.preventDefault();
       e.stopPropagation();
       const act = b.dataset.act;
       hideActorMenu();
@@ -689,14 +697,17 @@ function showActorMenu(name, x, y) {
         await openActor(name).catch(() => {});
         await pickActorAvatar(name).catch(() => {});
       }
-    };
+    });
   });
+
   requestAnimationFrame(() => el.classList.add("show"));
-  setTimeout(() => {
-    document.addEventListener("pointerdown", (ev) => {
-      if (!el.contains(ev.target)) hideActorMenu();
-    }, { once: true });
-  }, 0);
+  // 点外面关闭：capture 阶段监听，点菜单内部不受影响
+  const closer = (ev) => {
+    if (!el.contains(ev.target)) hideActorMenu();
+  };
+  hideActorMenu._closer = closer;
+  setTimeout(() => document.addEventListener("pointerdown", closer, true), 0);
+  window.addEventListener("scroll", hideActorMenu, { once: true, capture: true });
 }
 
 /** 给一张演员卡挂上 右键 / 长按 */
@@ -714,7 +725,7 @@ function bindActorContext(el, name) {
     lpTimer = setTimeout(() => {
       lpFired = true;
       showActorMenu(name, t.clientX, t.clientY);
-    }, 500);
+    }, 1200);   // 1.2 秒，避免轻划被误判成长按
   }, { passive: true });
   const cancel = () => clearTimeout(lpTimer);
   el.addEventListener("touchend", cancel);
