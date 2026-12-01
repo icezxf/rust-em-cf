@@ -112,7 +112,8 @@ function itemType(type: string): string {
 }
 
 function isFolder(type: string): boolean {
-  return type === "movies" || type === "tvshows" || type === "Series" || type === "Season";
+  // 与 rust-em 的 dto::is_folder 一致：只有剧集/季才算文件夹
+  return type === "tvshows" || type === "Series" || type === "Season";
 }
 
 /** 用户观看状态（user_data 表） */
@@ -624,6 +625,26 @@ export async function embyItems(env: Env, url: URL, user: UserRow): Promise<Resp
   const incTypes = (url.searchParams.get("IncludeItemTypes") || url.searchParams.get("Type") || "").toLowerCase();
   const listIds = url.searchParams.get("ListItemIds") || "";
   if (listIds.startsWith("boxset_")) return embyBoxSetDetail(env, listIds, user);
+  // 客户端打开影片详情时会用 ListItemIds=<条目id> 拉「所属合集」
+  if (/^\d+$/.test(listIds)) {
+    const row = await env.DB.prepare("SELECT set_name FROM items WHERE id = ?1").bind(Number(listIds))
+      .first<{ set_name: string | null }>();
+    const names = String(row?.set_name || "").split(" / ").map((x) => x.trim()).filter(Boolean);
+    const out = [];
+    for (const name of names) {
+      const id = await boxsetId(name);
+      const fav = await env.DB.prepare(
+        "SELECT 1 AS x FROM boxset_favorites WHERE user_id = ?1 AND boxset_id = ?2",
+      ).bind(user.id, id).first<{ x: number }>();
+      out.push({
+        Name: name, Id: id, ServerId: "rust-em-server", Type: "BoxSet",
+        IsFolder: true, MediaType: "Video",
+        ImageTags: { Primary: `${id}_cover` }, BackdropImageTags: [],
+        UserData: { PlaybackPositionTicks: 0, PlayCount: 0, IsFavorite: !!fav, Played: false },
+      });
+    }
+    return json({ Items: out, TotalRecordCount: out.length });
+  }
   if (incTypes.includes("boxset")) return embyBoxSets(env, url, user);
   // 类型 / 标签 / 年份 / 分级：客户端在库页顶部当文件夹列表来拉，
   // 不是普通条目查询（rust-em 同款处理）。之前没实现，客户端「标签」就是空的。
@@ -2829,11 +2850,7 @@ export async function embyBoxSetItems(env: Env, key: string, url: URL, user: Use
   }
   const limit = Math.min(200, Math.max(1, intParam(url, "Limit", 100)));
   const ud = await loadUserData(env, matched.map((r) => r.id), user.id);
-  const items = matched.slice(0, limit).map((r) => {
-    const dto = itemDto(r, ud.get(String(r.id)));
-    dto.ParentId = key;   // 客户端按合集 id 建层级，填库 id 会错位
-    return dto;
-  });
+  const items = matched.slice(0, limit).map((r) => itemDto(r, ud.get(String(r.id))));
   return json({ Items: items, TotalRecordCount: matched.length });
 }
 
