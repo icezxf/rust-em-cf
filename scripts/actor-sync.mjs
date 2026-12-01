@@ -195,7 +195,10 @@ async function main() {
     if (SKIP.has(a.status)) { filtered++; continue; }
     const name = nonEmpty(a.name);
     if (!name) continue;
-    const keys = [name, ...(Array.isArray(a.aliases) ? a.aliases.map(nonEmpty).filter(Boolean) : [])];
+    // name_original 也必须进索引：很多记录的中文名只出现在原名里
+    // （如 湊波流 只对应「凑波流 / orig=湊波流」这条记录），漏了它就会「范围外」
+    const keys = [name, nonEmpty(a.name_original),
+      ...(Array.isArray(a.aliases) ? a.aliases.map(nonEmpty).filter(Boolean) : [])].filter(Boolean);
     for (const k of keys) {
       const key = normName(k);
       if (!key) continue;
