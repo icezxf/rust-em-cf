@@ -25,13 +25,13 @@
     <main id="main" class="main-scroll">
       <!-- 电影 / 剧集：顶部库 chips + 海报网格 -->
       <section data-page="movies" class="page visible">
-        <div id="movie-libs" class="chips"></div>
+        <div class="grid-toolbar"><span id="movie-lib-name" class="hint"></span><select id="movie-lib-select" class="lib-select"></select></div>
         <div id="movie-items" class="grid"></div>
         <button id="movie-more" class="ghost hidden">加载更多</button>
       </section>
       <section data-page="tvshows" class="page">
+        <div class="grid-toolbar"><span id="tv-lib-name" class="hint"></span><select id="tv-lib-select" class="lib-select"></select></div>
         <div id="tv-breadcrumb" class="chips"></div>
-        <div id="tv-libs" class="chips"></div>
         <div id="tv-items" class="grid"></div>
         <button id="tv-more" class="ghost hidden">加载更多</button>
       </section>
