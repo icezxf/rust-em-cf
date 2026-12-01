@@ -1,5 +1,8 @@
 import {
   embyAuthenticate,
+  embyBoxSetDetail,
+  embyBoxSetItems,
+  embyBoxSets,
   embyEpisodes,
   embyFilters,
   embyImage,
@@ -312,6 +315,13 @@ async function handleEmby(request: Request, env: Env, segments: string[], ctx?: 
   }
   if (segments[0] === "Studios" && segments.length >= 2) return emptyResult();
   if (segments[0] === "api" && segments[1] === "danmu") return emptyResult();
+  // 合集：/Items/boxset_xxx 与 /BoxSets/xxx（之前这两个路由整段丢了，客户端点合集直接 404）
+  if (segments[0] === "Items" && segments.length === 2 && segments[1].startsWith("boxset_")) {
+    return embyBoxSetDetail(env, decodeURIComponent(segments[1]), user);
+  }
+  if (segments[0] === "BoxSets" && segments.length >= 2) {
+    return embyBoxSetDetail(env, decodeURIComponent(segments[1]), user);
+  }
   if (segments[0] === "Items" && segments.length === 2) return embyItemDetail(env, segments[1], tokenFromRequest(request) || "", new URL(request.url).origin, user.id, user.is_admin === 1);
   // 客户端探测型子接口：返回空，避免 404 卡住客户端（Ancestors/Similar 单独实现）
   if (segments[0] === "Items" && segments.length >= 3) {

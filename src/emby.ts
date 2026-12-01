@@ -588,6 +588,9 @@ export async function embyItems(env: Env, url: URL, user: UserRow): Promise<Resp
   const listIds = url.searchParams.get("ListItemIds") || "";
   if (listIds.startsWith("boxset_")) return embyBoxSetDetail(env, listIds, user);
   if (incTypes.includes("boxset")) return embyBoxSets(env, url, user);
+  // 客户端点开合集后会用 ParentId=boxset_xxx 拉子项
+  const parentRaw = url.searchParams.get("ParentId") || "";
+  if (parentRaw.startsWith("boxset_")) return embyBoxSetItems(env, parentRaw, url, user);
   // 收藏的演员：IncludeItemTypes=Person + Filters=IsFavorite（rust-em 同款）。
   // 客户端「收藏」页里点演员分类时会调这个，不实现就看不到收藏的演员。
   if (incTypes.includes("person") && /isfavorite/i.test(url.searchParams.get("Filters") || "")) {
@@ -613,6 +616,7 @@ export async function embyItems(env: Env, url: URL, user: UserRow): Promise<Resp
     return json({ Items: items, TotalRecordCount: items.length });
   }
   const parent = url.searchParams.get("ParentId") || "";
+  let parentType = "";
   // 裸顶层请求（爆米花/Yamby 首屏）：只带 ExcludeItemTypes + Fields，无 ParentId、
   // 无 IncludeItemTypes、无 Recursive、无搜索/筛选。语义是「列根目录媒体库」。
   // rust-em 专门识别这种模式返回媒体库列表；不处理就落到通用分支返回全部视频平铺。
@@ -664,6 +668,7 @@ export async function embyItems(env: Env, url: URL, user: UserRow): Promise<Resp
   } else if (parent) {
     const parentRow = await env.DB.prepare("SELECT type FROM items WHERE id = ?1")
       .bind(Number(parent)).first<{ type: string }>();
+    parentType = parentRow?.type || "";
     const wantsEpisodes = types.includes("Episode");
     if (parentRow?.type === "Series" && wantsEpisodes) {
       where += " AND series_id = ?";
@@ -802,7 +807,13 @@ export async function embyItems(env: Env, url: URL, user: UserRow): Promise<Resp
       default: break;
     }
   }
-  if (!sortFields.length) sortFields.push("id DESC");
+  if (!sortFields.length) {
+    // 客户端不传 SortBy 时的默认顺序：
+    // 季下的集要按集号升序（之前是 id DESC，结果 33、32 倒着排）
+    if (parentType === "Season") sortFields.push("episode_number ASC", "id ASC");
+    else if (parentType === "Series") sortFields.push("season_number ASC", "id ASC");
+    else sortFields.push("id DESC");
+  }
   const rows = await env.DB.prepare(
     `SELECT * FROM items WHERE ${where} ORDER BY ${sortFields.join(", ")}, id DESC LIMIT ? OFFSET ?`,
   ).bind(...params, limit, start).all<ItemRow>();
@@ -2736,6 +2747,30 @@ export async function embyBoxSets(env: Env, url: URL, user: UserRow): Promise<Re
 }
 
 /** 合集详情：列出该合集中的影片（ListItemIds=boxset_xxx 或 /Items/{id}） */
+/** 打开某个合集：返回其下条目（客户端点合集后拉子项） */
+export async function embyBoxSetItems(env: Env, key: string, url: URL, user: UserRow): Promise<Response> {
+  const libs = await allowedLibs(env, user.id, user.is_admin);
+  const f = libFilterClause(libs);
+  const rows = await env.DB.prepare(
+    `SELECT * FROM items WHERE set_name IS NOT NULL AND set_name != ''${f.clause}`,
+  ).bind(...f.params).all<ItemRow>();
+  const cache = new Map<string, string>();
+  const matched: ItemRow[] = [];
+  for (const r of rows.results) {
+    for (const n of (r.set_name || "").split(" / ")) {
+      const nm = n.trim();
+      if (!nm) continue;
+      let id = cache.get(nm);
+      if (!id) { id = await boxsetId(nm); cache.set(nm, id); }
+      if (id === key) { matched.push(r); break; }
+    }
+  }
+  const limit = Math.min(200, Math.max(1, intParam(url, "Limit", 100)));
+  const ud = await loadUserData(env, matched.map((r) => r.id), user.id);
+  const items = matched.slice(0, limit).map((r) => itemDto(r, ud.get(String(r.id))));
+  return json({ Items: items, TotalRecordCount: matched.length });
+}
+
 export async function embyBoxSetDetail(env: Env, boxsetKey: string, user: UserRow): Promise<Response> {
   const target = boxsetKey;
   const libs = await allowedLibs(env, user.id, user.is_admin);
@@ -2751,11 +2786,14 @@ export async function embyBoxSetDetail(env: Env, boxsetKey: string, user: UserRo
   }
   const ud = await loadUserData(env, matched.map((r) => r.id), user.id);
   return json({
-    Name: matched[0]?.set_name || "",
+    Name: (matched[0]?.set_name || "").split(" / ")[0] || "",
     Id: target,
     Type: "BoxSet",
     IsFolder: true,
     MediaType: "Video",
+    ChildCount: matched.length,
+    RecursiveItemCount: matched.length,
+    ImageTags: {}, BackdropImageTags: {}, ProviderIds: {},
     UserData: { PlaybackPositionTicks: 0, PlayCount: 0, IsFavorite: false, Played: false },
   });
 }
