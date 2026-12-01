@@ -3119,7 +3119,14 @@ function v115Ttl(url: string): number {
     const q = new URL(url).searchParams;
     for (const k of ["X-Amz-Expires", "expires", "Expire", "t"]) {
       const v = Number(q.get(k));
-      if (Number.isFinite(v) && v > 0) return Math.max(60, Math.min(v - 60, 86400));
+      if (!Number.isFinite(v) || v <= 0) continue;
+      // 115 的 t 是【绝对过期时间戳】（秒），X-Amz-Expires 才是相对秒数。
+      // 之前把 t 当相对值算，导致算出 86400 秒（24 小时），缓存里会留一天的失效链接。
+      if (v > 1e9) {
+        const sec = Math.floor((v - Date.now() / 1000));
+        return Math.max(60, Math.min(sec - 60, 86400));
+      }
+      return Math.max(60, Math.min(v - 60, 86400));
     }
   } catch { /* ignore */ }
   return 300;
