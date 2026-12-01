@@ -620,6 +620,20 @@ function parseDictParent(id: string): { kind: "tag" | "genre" | "year"; value: s
   return null;
 }
 
+/** 文件夹 Id 用路径的 hex（与 rust-em 的 to_hex/from_hex 同思路） */
+function toHex(s: string): string {
+  const bytes = new TextEncoder().encode(s);
+  let out = "";
+  for (const b of bytes) out += b.toString(16).padStart(2, "0");
+  return out;
+}
+function fromHex(h: string): string {
+  const n = Math.floor(h.length / 2);
+  const bytes = new Uint8Array(n);
+  for (let i = 0; i < n; i++) bytes[i] = parseInt(h.slice(i * 2, i * 2 + 2), 16) || 0;
+  try { return new TextDecoder().decode(bytes); } catch { return ""; }
+}
+
 export async function embyItems(env: Env, url: URL, user: UserRow): Promise<Response> {
   // BoxSet（合集）：rust-em 用 IncludeItemTypes=BoxSet / ListItemIds=boxset_xxx
   const incTypes = (url.searchParams.get("IncludeItemTypes") || url.searchParams.get("Type") || "").toLowerCase();
@@ -694,6 +708,54 @@ export async function embyItems(env: Env, url: URL, user: UserRow): Promise<Resp
   }
   const parent = url.searchParams.get("ParentId") || "";
   let parentType = "";
+
+  // ===== 路径视角（对齐 rust-em / 标准 Emby）=====
+  // 客户端切到「文件夹」视图时传 Recursive=false 或 SortBy=IsFolder，
+  // 这时不返回媒体条目，而是按 strm_path 反推下一级目录。
+  const rawRecursive = url.searchParams.get("Recursive");
+  const rawSortBy = url.searchParams.get("SortBy") || "";
+  const isFolderView = rawRecursive === "false" || /isfolder/i.test(rawSortBy);
+  if (isFolderView) {
+    let base = "";
+    if (parent.startsWith("lib_")) {
+      const libRow = await env.DB.prepare("SELECT paths, path FROM libraries WHERE id = ?1")
+        .bind(Number(parent.slice(4)))
+        .first<{ paths: string | null; path: string }>();
+      try {
+        const arr = JSON.parse(String(libRow?.paths || "[]"));
+        if (Array.isArray(arr) && arr.length) base = String(arr[0]);
+      } catch { /* ignore */ }
+      if (!base) base = String(libRow?.path || "");
+    } else if (parent.startsWith("folder_")) {
+      base = fromHex(parent.slice(7));
+    }
+    if (base) {
+      const baseClean = base.replace(/\/+$/, "");
+      const prefix = `${baseClean}/`;
+      // 用 substr 前缀比较：D1 对含中文的长 LIKE 模式会直接报 APIError 7500
+      const rows = await env.DB.prepare(`SELECT strm_path FROM items WHERE substr(strm_path,1,${prefix.length}) = ?`)
+        .bind(prefix).all<{ strm_path: string }>();
+      const folders = new Map<string, string>();
+      for (const r of rows.results) {
+        const p = String(r.strm_path || "");
+        const rel = p.slice(baseClean.length).replace(/^\/+/, "");
+        const first = rel.split("/")[0];
+        if (first && first !== rel) folders.set(first, `${baseClean}/${first}`);
+      }
+      if (folders.size) {
+        const items = [...folders.entries()]
+          .sort((a, b) => a[0].localeCompare(b[0], "zh"))
+          .map(([name, abs]) => ({
+            Name: name, Id: `folder_${toHex(abs)}`, ServerId: "rust-em-server",
+            Type: "Folder", IsFolder: true, MediaType: "Video",
+            ImageTags: {}, BackdropImageTags: [], ImageBlurHashes: {}, LocationType: "FileSystem",
+            UserData: { PlaybackPositionTicks: 0, PlayCount: 0, IsFavorite: false, Played: false, PlayedPercentage: 0, UnplayedItemCount: 1 },
+          }));
+        return json({ Items: items, TotalRecordCount: items.length });
+      }
+    }
+  }
+  // ==========================================
   // 裸顶层请求（爆米花/Yamby 首屏）：只带 ExcludeItemTypes + Fields，无 ParentId、
   // 无 IncludeItemTypes、无 Recursive、无搜索/筛选。语义是「列根目录媒体库」。
   // rust-em 专门识别这种模式返回媒体库列表；不处理就落到通用分支返回全部视频平铺。
@@ -746,6 +808,16 @@ export async function embyItems(env: Env, url: URL, user: UserRow): Promise<Resp
     const parentRow = await env.DB.prepare("SELECT type FROM items WHERE id = ?1")
       .bind(Number(parent)).first<{ type: string }>();
     parentType = parentRow?.type || "";
+    // 打开路径文件夹：ParentId=folder_<hex>
+    if (!parentRow && parent.startsWith("folder_")) {
+      const abs = fromHex(parent.slice(7)).replace(/\/+$/, "");
+      if (abs) {
+        const prefix = `${abs}/`;
+        where += ` AND substr(strm_path,1,${prefix.length}) = ?`;
+        params.push(prefix);
+        parentType = "folder";
+      }
+    }
     // 点「类型 / 标签 / 年份」文件夹后：ParentId 是字典值，不是条目 id
     const dictParent = parentRow ? null : parseDictParent(parent);
     if (dictParent) {
@@ -761,7 +833,7 @@ export async function embyItems(env: Env, url: URL, user: UserRow): Promise<Resp
       parentType = "dict";
     }
     const wantsEpisodes = types.includes("Episode");
-    if (parentType === "dict") {
+    if (parentType === "dict" || parentType === "folder") {
       // 字典文件夹：上面已经按 tag/genre/year 过滤，这里不再加 parent_id
     } else if (parentRow?.type === "Series" && wantsEpisodes) {
       where += " AND series_id = ?";
