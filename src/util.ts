@@ -32,6 +32,46 @@ export function isoDate(seconds: number): string {
   return new Date(seconds * 1000).toISOString().replace(/\.\d{3}Z$/, ".0000000Z");
 }
 
+/**
+ * Emby 标准服务端是 ASP.NET，查询参数名不区分大小写。
+ * 客户端（Entryway 用 camelCase、Hills/Yamby 用 PascalCase）拼写不一，
+ * 我们按 PascalCase 读，camelCase 会被静默忽略 —— 返回 200 但参数失效。
+ * 这里在入口把 key 归一成标准拼写。
+ */
+const EMBY_PARAM_CANON: Record<string, string> = {};
+for (const k of [
+  "ParentId", "IncludeItemTypes", "ExcludeItemTypes", "SeasonId", "SeriesId", "StartIndex", "Limit",
+  "Fields", "Recursive", "SortBy", "SortOrder", "Filters", "Genres", "GenreIds", "Tags", "TagIds",
+  "Years", "Studios", "StudioIds", "PersonIds", "Person", "SearchTerm", "IsPlayed", "IsFavorite",
+  "GroupItems", "EnableTotalRecordCount", "ImageTypeLimit", "EnableImageTypes", "Type", "Ids", "Hide",
+  "UserId", "MediaTypes", "OfficialRatings", "MinOfficialRating", "MaxOfficialRating",
+  "MinCommunityRating", "MinCriticRating", "IsFolder", "IsMovie", "IsSeries", "NameStartsWith",
+  "NameLessThan", "NameStartsWithOrGreater", "IsMissing", "IsUnaired", "CollapseBoxSetItems",
+  "HasParentId", "AdjacentTo", "ItemIds", "ListItemIds", "ArtistIds", "AlbumArtistIds", "AlbumIds",
+  "MinIndexNumber", "MaxIndexNumber", "IsHD", "Is4K", "HasSubtitles", "EnableImages", "ImageIndex",
+  "EnableUserData", "MediaSourceId", "PlaySessionId", "Container", "Static", "Taglines",
+]) EMBY_PARAM_CANON[k.toLowerCase()] = k;
+
+/** 把请求 URL 的查询参数名归一成 Emby 标准拼写；没有需要改的就返回原请求 */
+export function normalizeEmbyRequest(request: Request): Request {
+  if (request.method !== "GET" && request.method !== "HEAD") return request;
+  const raw = request.url;
+  const q = raw.indexOf("?");
+  if (q < 0) return request;
+  const u = new URL(raw);
+  const pairs = [...u.searchParams.entries()];
+  let changed = false;
+  for (const [k, v] of pairs) {
+    const canon = EMBY_PARAM_CANON[k.toLowerCase()];
+    if (canon && canon !== k) {
+      u.searchParams.delete(k);
+      if (!u.searchParams.has(canon)) u.searchParams.set(canon, v);
+      changed = true;
+    }
+  }
+  return changed ? new Request(u.toString(), request) : request;
+}
+
 export function tokenFromRequest(request: Request): string | null {
   const auth = request.headers.get("Authorization") || "";
   const bearer = auth.match(/^Bearer\s+(.+)$/i);

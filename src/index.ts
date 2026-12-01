@@ -42,7 +42,7 @@ import {
   requireUser,
 } from "./emby";
 import type { Env } from "./types";
-import { intParam, json, tokenFromRequest } from "./util";
+import { intParam, json, normalizeEmbyRequest, tokenFromRequest } from "./util";
 import {
   webRepoList,
   webConfig,
@@ -421,7 +421,9 @@ async function handleWeb(request: Request, env: Env, segments: string[]): Promis
 }
 
 export default {
-  async fetch(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
+  async fetch(rawRequest: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
+    // Emby 查询参数不区分大小写：入口统一归一成标准拼写（camelCase 客户端常发）
+    const request = normalizeEmbyRequest(rawRequest);
     const url = new URL(request.url);
     const segments = url.pathname.split("/").filter(Boolean);
 
