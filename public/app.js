@@ -138,6 +138,7 @@ async function loadGrid(reset = true) {
   state.items = (d.items || []).slice();
   state.total = d.total || 0;
   state.level = d.level || "library";
+  state.parentTitle = d.parentTitle || "";
 
   // 大 banner 只在媒体库一级出现；下钻后收起，页面更紧凑
   if (state.level === "library") {
@@ -247,16 +248,21 @@ function renderEpisodes(containerId, items) {
   if (!box) return;
   if (!items.length) { box.innerHTML = '<p class="hint">（本季暂无剧集）</p>'; return; }
   const sorted = items.slice().sort((a, b) => (a.episodeNumber || 0) - (b.episodeNumber || 0));
+  // 标准 Emby 的选集区会同时给出「剧名 · 第几季」，不只列集名
+  const where = state.parentTitle || "";
   box.innerHTML = `
     <div class="ep-head">
-      <h3>选集 <span class="hint">${sorted.length} 集</span></h3>
+      <div class="ep-head-txt">
+        ${where ? `<div class="ep-series">${esc(where)}</div>` : ""}
+        <h3>选集 <span class="hint">共 ${sorted.length} 集</span></h3>
+      </div>
       <button class="chip" id="ep-play-first">▶ 从第 1 集开始</button>
     </div>
     <div class="ep-grid">${sorted.map((it) => `
       <div class="ep-card" data-id="${it.id}">
         <div class="ep-thumb">
           ${it.poster ? `<img src="${esc(it.poster)}" loading="lazy">` : '<div class="noimg">无图</div>'}
-          <span class="ep-num">${it.episodeNumber || "?"}</span>
+          <span class="ep-num">第 ${it.episodeNumber || "?"} 集</span>
         </div>
         <div class="ep-title">${esc(it.title)}</div>
         ${it.runtime ? `<div class="ep-sub">${Math.round(it.runtime / 60)} 分钟</div>` : ""}
@@ -279,6 +285,9 @@ async function openItem(id) {
   $("modal-body").innerHTML = `
     <div class="detail">
       <div class="detail-cover" style="background-image:url('${esc(d.BackdropImageTags?.length ? `/emby/Items/${id}/Images/Backdrop?maxWidth=900` : `/emby/Items/${id}/Images/Primary?maxWidth=400`)}')"></div>
+      ${d.Type === "Episode" && d.SeriesName
+        ? `<div class="detail-crumb">${esc(d.SeriesName)} · 第 ${d.ParentIndexNumber || 1} 季 第 ${d.IndexNumber || "?"} 集</div>`
+        : ""}
       <h2>${esc(d.Name || "")}</h2>
       <div class="detail-meta">
         ${d.CommunityRating ? `<span class="hero-rating">★ ${d.CommunityRating}</span>` : ""}

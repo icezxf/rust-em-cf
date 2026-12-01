@@ -260,7 +260,8 @@ function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolean } = {
     SeasonId: isEpisode ? (parentId ? String(parentId) : null) : isSeason ? String(row.id) : null,
     // 只有单集/季才带所属剧名，否则客户端会把 Movie 当剧集处理
     SeriesName: (isEpisode || isSeason) ? (row.series || null) : null,
-    SeasonName: isEpisode ? `Season ${row.season_number || 1}` : null,
+    // 与媒体库里季条目的命名保持一致（标准 Emby 返回季的真实名字，不是固定 "Season N"）
+    SeasonName: isEpisode ? `第 ${row.season_number || 1} 季` : null,
     EpisodeTitle: isEpisode ? row.title : null,
     CommunityRating: Number(row.rating) || 0,
     OfficialRating: row.mpaa || null,
