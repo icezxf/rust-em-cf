@@ -236,6 +236,24 @@ function hashStr(s) { let h = 0; for (let i = 0; i < s.length; i++) h = ((h << 5
 const stableId = (key) => -Math.abs(hashStr(key)) || -1;
 
 /* ---------- SQL ---------- */
+/** 预告片/花絮目录：不产生独立条目，挂到父条目 trailer 上（与 Worker 版 scan.ts 保持一致） */
+const EXTRA_DIRS = new Set([
+  'trailers','trailer','extras','extra','featurettes','featurette',
+  'behind the scenes','deleted scenes','interviews','scenes','samples',
+  'shorts','other','specials-features','bonus',
+]);
+function extraParentOf(abs) {
+  const segs = path.relative(STRM_ROOT, abs).split(path.sep).filter(Boolean);
+  for (let i = segs.length - 1; i >= 0; i--) {
+    if (EXTRA_DIRS.has(segs[i].toLowerCase())) return segs.slice(0, i).join('/');
+  }
+  return null;
+}
+function isTrailerFile(name) {
+  return /(?:^|[.\s_-])trailer(?:[.\s_-]|$)/i.test(path.basename(name).replace(/\.strm$/i, ''));
+}
+const trailerAttach = [];
+
 const statements = [];
 const seriesRatingFixup = new Set();
 // 本次扫描实际生成的剧集类 strm_path（Series/Season/Episode）。
@@ -371,7 +389,21 @@ async function scanLibrary(lib, existing) {
   }
 
   for (const [dir, files] of dirGroups) {
-    const strms = files.filter((f) => /\.strm$/i.test(f));
+    const allStrm = files.filter((f) => /\.strm$/i.test(f));
+    // 预告片 / 花絮：不建条目，地址挂到父条目
+    const strms = [];
+    for (const f of allStrm) {
+      const parentRel = extraParentOf(f) || (isTrailerFile(f) ? path.relative(STRM_ROOT, dir).split(path.sep).join('/') : null);
+      if (parentRel !== null) {
+        try {
+          const txt = fs.readFileSync(f, 'utf8');
+          const u = txt.split(/\r?\n/).map((l) => l.trim()).find((l) => /^https?:\/\//i.test(l));
+          if (u) trailerAttach.push({ parentRel, url: u });
+        } catch { /* 读不到就跳过 */ }
+        continue;
+      }
+      strms.push(f);
+    }
     if (!strms.length) continue;
     const nfoMap = new Map();
     const extraDir = path.join(dir, 'extrafanart');
@@ -755,6 +787,15 @@ async function scanLibrary(lib, existing) {
   statements.push(
     "UPDATE persons SET thumb = REPLACE(thumb, 'image.tmdb.org/t/p/original/', 'image.tmdb.org/t/p/w500/') WHERE thumb LIKE '%t/p/original/%'",
   );
+
+  // 预告片地址回填给父条目（用 substr 精确比较目录前缀，避免 LIKE 模式过长报错）
+  for (const t of trailerAttach) {
+    const prefix = `strm/${t.parentRel}/`;
+    statements.push(
+      `UPDATE items SET trailer=${esc(t.url)} WHERE substr(strm_path,1,${prefix.length})=${esc(prefix)} AND type IN ('Movie','Series')`,
+    );
+  }
+  console.log(`预告片/花絮：${trailerAttach.length} 个地址回填父条目`);
 
   const sql = statements.join(';\n');
   if (!sql.trim()) { console.log('无条目变化，跳过 D1 写入。'); return; }

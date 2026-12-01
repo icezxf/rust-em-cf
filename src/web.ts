@@ -1093,7 +1093,12 @@ export async function webHome(request: Request, env: Env, url: URL): Promise<Res
     id: r.id, title: r.title, type: r.type, year: r.year || "",
     rating: Number(r.rating) || 0,
     genres: String(r.genres || "").split(" / ").map((x) => x.trim()).filter(Boolean),
-    tags: (() => { try { const t = JSON.parse(String(r.tags || "[]")); return Array.isArray(t) ? t.map(String) : []; } catch { return []; } })(),
+    tags: (() => {
+      // 很多 NFO 把同一份列表同时写进 <genre> 和 <tag>，筛选项里会完全重复。
+      // 这里只去掉「已经是类型」的标签，Emby DTO 那边仍按原始数据返回。
+      const gset = new Set(String(r.genres || "").split(" / ").map((x) => x.trim()).filter(Boolean));
+      return String(r.tags || "").split(" / ").map((x) => x.trim()).filter((x) => x && !gset.has(x));
+    })(),
     overview: r.plot || "",
     runtime: Number(r.runtime) || 0,
     libraryId: Number(r.library_id) || 0,
