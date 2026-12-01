@@ -568,7 +568,7 @@ async function openActor(name) {
       ${works.length ? `<div class="hscroll">${works.map((w) => `
         <div class="poster-card" data-work="${w.id}">
           <div class="poster-wrap">
-            ${w.poster ? `<img src="${esc(w.poster)}" loading="lazy">` : '<div class="noimg">无海报</div>'}
+            ${w.poster ? `<img src="${esc(w.poster)}" decoding="async" alt="">` : '<div class="noimg">无海报</div>'}
             ${w.rating ? `<span class="poster-rating">★ ${w.rating}</span>` : ""}
           </div>
           <div class="poster-title">${esc(w.title)}</div>

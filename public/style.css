@@ -274,7 +274,16 @@ button.small { padding: 6px 10px; font-size: 12px; }
 .hscroll { display:flex; gap:10px; overflow-x:auto; padding-bottom:6px; }
 .poster-card { flex:0 0 128px; cursor:pointer; }
 .poster-wrap { position:relative; }
-.poster-wrap img, .poster-wrap .noimg { width:128px; aspect-ratio:2/3; object-fit:cover; border-radius:8px; background:#1b1f27; display:flex; align-items:center; justify-content:center; color:#5a6474; font-size:11px; }
+/* 图片和占位块分开写：给 img 加 display:flex 会让它在某些浏览器里被当成容器居中，
+   不铺满 2:3 的框，露出底色看起来就是「黑边」 */
+.poster-wrap img {
+  width: 128px; aspect-ratio: 2/3; object-fit: cover; object-position: center;
+  border-radius: 8px; background: #1b1f27; display: block;
+}
+.poster-wrap .noimg {
+  width: 128px; aspect-ratio: 2/3; border-radius: 8px; background: #1b1f27;
+  display: flex; align-items: center; justify-content: center; color: #5a6474; font-size: 11px;
+}
 .poster-rating { position:absolute; top:5px; right:5px; background:rgba(0,0,0,.7); color:#fbbf24; font-size:11px; padding:2px 5px; border-radius:4px; }
 .poster-title { font-size:12px; margin-top:5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .poster-sub { font-size:11px; color:#8b95a5; }
@@ -291,7 +300,8 @@ button.small { padding: 6px 10px; font-size: 12px; }
 .ep-card { cursor:pointer; border-radius:8px; overflow:hidden; background:#151922; transition:transform .12s ease; }
 .ep-card:hover { transform:translateY(-2px); }
 .ep-thumb { position:relative; }
-.ep-thumb img, .ep-thumb .noimg { width:100%; aspect-ratio:16/9; object-fit:cover; display:flex; align-items:center; justify-content:center; background:#1b1f27; color:#5a6474; font-size:11px; }
+.ep-thumb img { width:100%; aspect-ratio:16/9; object-fit:cover; object-position:center; display:block; background:#1b1f27; }
+.ep-thumb .noimg { width:100%; aspect-ratio:16/9; background:#1b1f27; display:flex; align-items:center; justify-content:center; color:#5a6474; font-size:11px; }
 .ep-num { position:absolute; left:0; top:0; background:rgba(0,0,0,.72); color:#fff; font-size:11px; padding:1px 6px; border-bottom-right-radius:6px; }
 .ep-title { font-size:12px; padding:6px 7px 2px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .ep-sub { font-size:11px; color:#8b95a5; padding:0 7px 7px; }
@@ -568,3 +578,22 @@ select.sort-sel:focus { outline: none; border-color: var(--accent); }
 .actor-tags, .actor-links { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
 .actor-links a.fchip { text-decoration: none; color: #93c5fd; border-color: #2f4a6b; }
 .actor-links a.fchip:active { background: #232936; }
+
+/* 演员详情作品区：卡片按内容排，末尾不留大片暗色 */
+.modal-box .hscroll { align-items: flex-start; }
+.modal-box .poster-card { flex: 0 0 108px; }
+.modal-box .poster-wrap img, .modal-box .poster-wrap .noimg { width: 108px; }
+
+/* 弹层里的作品封面：铺满、不留深色底 */
+.modal-box .poster-wrap { background: transparent; }
+.modal-box .poster-wrap img {
+  width: 108px; height: auto; aspect-ratio: 2/3;
+  object-fit: cover; object-position: center top;
+  display: block; border-radius: 8px;
+}
+.modal-box .poster-wrap .noimg {
+  width: 108px; aspect-ratio: 2/3; border-radius: 8px;
+  display: flex; align-items: center; justify-content: center;
+  background: #1b1f27; color: #5a6474; font-size: 11px;
+}
+.modal-box .hscroll { gap: 8px; }
