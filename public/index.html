@@ -78,82 +78,90 @@
 
       <!-- 设置 -->
       <section data-page="settings" class="page">
-        <div class="card" id="set-debug">
-          <details>
-            <summary>🔍 系统诊断</summary>
-            <button id="debug-btn" class="ghost">运行诊断</button>
-            <div id="debug-output" class="hint"></div>
-          </details>
-        </div>
-        <div class="card admin-only">
-          <details>
-            <summary>🔄 扫描与同步</summary>
-            <p class="hint">同步 = AList/115 → 仓库；扫描 = 仓库 → 数据库。</p>
-            <div class="btn-row">
-              <button data-action="sync-incremental">增量同步</button>
-              <button class="ghost" data-action="sync-full">全量同步</button>
-              <button class="ghost" data-action="sync-force">强制重下</button>
+        <details class="card" id="set-debug">
+          <summary>🔍 系统诊断</summary>
+          <div class="frow">
+            <button id="debug-btn" class="ghost small">运行诊断</button>
+          </div>
+          <div id="debug-output" class="hint mono"></div>
+        </details>
+        <details class="card admin-only">
+            <summary>🔄 同步</summary>
+            <p class="hint">同步 = AList / 115 → 仓库。扫描在下面「媒体库管理」里。</p>
+            <div class="frow">
+              <button class="small" data-action="sync-incremental">增量同步</button>
+              <button class="ghost small" data-action="sync-full">全量同步</button>
+              <button class="ghost small" data-action="sync-force">强制重下</button>
+              <span id="sync-state" class="hint grow"></span>
             </div>
-            <div id="sync-state" class="hint"></div>
-            <hr>
-            <h4>同步目录（点输入框选择，可多选）</h4>
-            <p class="hint">留空=全量。点下面框弹出目录树，逐层进入、勾选即可。</p>
-            <div class="field">
-              <label>AList 目录</label>
-              <div id="alist-selected" class="chips"></div>
-              <button id="pick-alist" class="ghost">+ 选择 AList 目录</button>
+            <h4>同步目录</h4>
+            <div class="frow">
+              <label>AList</label>
+              <div id="alist-selected" class="chips grow"></div>
+              <button id="pick-alist" class="ghost small">+ 选择</button>
             </div>
-            <div class="field">
-              <label>115 目录</label>
-              <div id="v115-selected" class="chips"></div>
-              <button id="pick-v115" class="ghost">+ 选择 115 目录</button>
+            <div class="frow">
+              <label>115</label>
+              <div id="v115-selected" class="chips grow"></div>
+              <button id="pick-v115" class="ghost small">+ 选择</button>
             </div>
-            <div class="btn-row"><button id="sync-dirs-save">保存同步目录</button><button id="sync-dirs-reload" class="ghost">重新读取</button></div>
-            <div id="sync-dirs-state" class="hint"></div>
-          </details>
-        </div>
-        <div class="card admin-only">
-          <details>
+            <div class="frow">
+              <button id="sync-dirs-save" class="small">保存目录</button>
+              <button id="sync-dirs-reload" class="ghost small">重新读取</button>
+              <span id="sync-dirs-state" class="hint grow"></span>
+            </div>
+        </details>
+        <details class="card admin-only">
             <summary>📚 媒体库管理</summary>
-            <div class="field"><label>名称</label><input id="lib-name" placeholder="如 电影"></div>
-            <div class="field"><label>类型</label><select id="lib-type"><option value="movies">电影</option><option value="tvshows">剧集</option></select></div>
-            <div class="field"><label>仓库目录</label><div class="inline"><input id="lib-path" placeholder="移动/整理完成/电影"><button id="browse-btn" class="ghost">浏览</button></div></div>
-            <button id="add-lib">添加媒体库</button>
-            <h4>扫描入库</h4>
-            <p class="hint">解析仓库里的 NFO / mediainfo，写入数据库并生成封面。</p>
-            <div class="btn-row">
-              <button data-action="scan-incremental">增量扫描</button>
-              <button class="ghost" data-action="scan-full">全量扫描</button>
+            <div class="frow">
+              <label>名称</label>
+              <input id="lib-name" placeholder="如 电影">
+              <select id="lib-type"><option value="movies">电影</option><option value="tvshows">剧集</option></select>
             </div>
-            <div id="library-scan-state" class="hint"></div>
+            <div class="frow">
+              <label>目录</label>
+              <input id="lib-path" placeholder="移动/整理完成/电影">
+              <button id="browse-btn" class="ghost small">浏览</button>
+            </div>
+            <div class="frow">
+              <button id="add-lib" class="small">添加</button>
+              <button class="ghost small" data-action="scan-incremental">增量扫描</button>
+              <button class="ghost small" data-action="scan-full">全量扫描</button>
+              <span id="library-scan-state" class="hint grow"></span>
+            </div>
             <h4>现有媒体库</h4>
             <div id="library-list" class="library-list"></div>
             <div id="library-state" class="hint"></div>
-          </details>
-        </div>
-        <div class="card admin-only">
-          <details>
+        </details>
+        <details class="card admin-only">
             <summary>👥 用户与账号</summary>
-            <p class="hint">点击任意用户（含自己）可编辑用户名/密码；管理员还能管理授权媒体库。</p>
-            <div class="field"><label>用户名</label><input id="new-user-name" placeholder="至少 2 位"></div>
-            <div class="field"><label>密码</label><input id="new-user-pass" type="password" placeholder="至少 4 位"></div>
-            <button id="add-user">添加用户</button>
+            <div class="frow">
+              <label>用户名</label>
+              <input id="new-user-name" placeholder="至少 2 位">
+            </div>
+            <div class="frow">
+              <label>密码</label>
+              <input id="new-user-pass" type="password" placeholder="至少 4 位">
+              <button id="add-user" class="small">添加用户</button>
+            </div>
             <h4>用户列表</h4>
             <div id="users-list" class="library-list"></div>
             <div id="users-state" class="hint"></div>
-          </details>
-        </div>
-        <div class="card admin-only">
-          <details>
+        </details>
+        <details class="card admin-only">
             <summary>🔑 115 授权</summary>
-            <div id="v115-status" class="hint">加载中…</div>
-            <button id="v115-clear" class="ghost small">清除授权</button>
-            <div class="field"><label>应用</label><select id="v115-app"></select></div>
-            <button id="v115-start">获取二维码</button>
+            <div class="frow">
+              <span id="v115-status" class="hint grow">加载中…</span>
+              <button id="v115-clear" class="ghost small">清除授权</button>
+            </div>
+            <div class="frow">
+              <label>应用</label>
+              <select id="v115-app"></select>
+              <button id="v115-start" class="small">获取二维码</button>
+            </div>
             <div id="v115-qr" class="hint"></div>
             <div id="v115-poll" class="hint"></div>
-          </details>
-        </div>
+        </details>
       </section>
     </main>
 

@@ -87,6 +87,38 @@ video { width: 100%; border-radius: 10px; background: #000; }
 .field label { display: block; font-size: 12px; color: #8b93a7; margin-bottom: 4px; }
 .inline { display: flex; gap: 8px; }
 .inline input { flex: 1; }
+
+/* 单行表单：标签 + 控件 + 按钮挤一行 */
+.frow { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: nowrap; min-width: 0; }
+.frow > label { flex: 0 0 auto; font-size: 12px; color: #8b95a5; min-width: 40px; }
+.frow input, .frow select { flex: 1 1 auto; min-width: 0; }
+.frow button { flex: 0 0 auto; }
+.frow .grow { flex: 1 1 auto; min-width: 0; }
+.frow .hint { font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.frow .chips { margin: 0; min-height: 28px; align-items: center; }
+
+/* 设置区块：折叠头更像列表行 */
+details.card { padding: 0; overflow: hidden; }
+details.card > summary {
+  list-style: none; cursor: pointer; font-weight: 600; font-size: 14px;
+  padding: 13px 16px; display: flex; align-items: center; gap: 8px;
+  transition: background .15s ease;
+}
+details.card > summary:hover { background: #1b1f27; }
+details.card > summary::after {
+  content: "›"; margin-left: auto; color: #6b7280; font-size: 18px;
+  transform: rotate(90deg); transition: transform .18s ease;
+}
+details.card[open] > summary::after { transform: rotate(-90deg); }
+details.card > summary::-webkit-details-marker { display: none; }
+details.card > *:not(summary) { padding-left: 16px; padding-right: 16px; }
+details.card > *:last-child { padding-bottom: 14px; }
+#debug-output { white-space: pre-wrap; font-size: 11px; line-height: 1.6; }
+#debug-output:empty { display: none; }
+details.card h4 {
+  margin: 14px 0 8px; font-size: 12px; font-weight: 600;
+  color: #8b95a5; text-transform: none; letter-spacing: .2px;
+}
 button.small { padding: 6px 10px; font-size: 12px; }
 @media (max-width: 700px) {
   .layout { flex-direction: column; }
