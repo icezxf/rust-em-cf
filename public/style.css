@@ -151,7 +151,7 @@ button.small { padding: 6px 10px; font-size: 12px; }
 /* ===== 演员页（仿流媒体 cast 页） ===== */
 .actor-bar { display:flex; gap:6px; align-items:center; margin-bottom:8px; flex-wrap:nowrap; }
 .actor-bar input { flex:1 1 auto; min-width:0; }
-.actor-bar select { flex:0 0 auto; width:64px; padding:6px 4px; }
+.actor-bar select { flex:0 0 auto; }
 .actor-bar button { flex:0 0 auto; white-space:nowrap; position:relative; }
 .fbadge {
   position:absolute; top:-5px; right:-5px; min-width:15px; height:15px; line-height:15px;
@@ -262,7 +262,7 @@ button.small { padding: 6px 10px; font-size: 12px; }
 .hero-overview { font-size:13px; color:#aab3c0; line-height:1.5; margin:0 0 12px; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
 /* 库页面工具条（筛选 + 排序 + 计数） */
 .lib-bar { display:flex; align-items:center; gap:8px; margin-bottom:10px; flex-wrap:nowrap; }
-.lib-bar select { flex:0 0 auto; width:92px; padding:6px 4px; }
+.lib-bar select { flex:0 0 auto; }
 .lib-bar .grow { flex:1 1 auto; min-width:0; }
 .lib-bar .hint { font-size:11px; white-space:nowrap; }
 /* 海报网格（对标 Emby 客户端的库视图） */
@@ -387,7 +387,6 @@ details.card h4 { font-size: 12px; margin: 14px 0 8px; color: var(--txt2); }
 
   /* 工具条允许换行，不再挤成一条 */
   .lib-bar { flex-wrap: wrap; gap: 6px; }
-  .lib-bar select { width: 86px; }
   .lib-bar .hint { font-size: 11px; }
 
   /* 弹层改成底部抽屉 */
@@ -415,7 +414,6 @@ details.card h4 { font-size: 12px; margin: 14px 0 8px; color: var(--txt2); }
   .frow { gap: 6px; }
   .frow > label { min-width: 34px; font-size: 11px; }
   .frow .hint { font-size: 10.5px; }
-  .actor-bar select, .lib-bar select { width: 80px; }
 
   /* 详情弹层 */
   .actor-hero-photo { width: 78px; }
@@ -431,7 +429,6 @@ details.card h4 { font-size: 12px; margin: 14px 0 8px; color: var(--txt2); }
   .poster-grid { grid-template-columns: repeat(auto-fill, minmax(80px, 1fr)); }
   .actor-grid { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); }
   .bottom-nav button { font-size: 9.5px; }
-  .lib-bar select { width: 74px; }
 }
 
 /* 横滑条滚动条更细，触屏不占位 */
@@ -522,11 +519,27 @@ details.card h4 { font-size: 12px; margin: 14px 0 8px; color: var(--txt2); }
 .lib-bar .chips-scroll::-webkit-scrollbar { display: none; }
 .lib-bar .chips-scroll .chip { flex: 0 0 auto; }
 .lib-bar > button, .lib-bar > select { flex: 0 0 auto; }
-.sort-sel { width: 78px; padding: 6px 4px; }
 .lib-count { flex: 0 0 auto; font-size: 11px; color: var(--txt3); white-space: nowrap; }
 @media (max-width: 430px) { .lib-count { display: none; } }
 @media (max-width: 480px) {
   .lib-bar { flex-wrap: nowrap; }      /* 覆盖之前允许换行的规则，保持一行 */
-  .sort-sel { width: 70px; }
   .lib-bar .chip { font-size: 11.5px; padding: 3px 9px; }
+}
+
+/* ---------- 排序下拉：去掉多余留白，自己画箭头 ---------- */
+select.sort-sel {
+  width: auto; min-width: 0;
+  padding: 4px 20px 4px 8px;
+  font-size: 12px; min-height: 30px; line-height: 1.2;
+  appearance: none; -webkit-appearance: none; -moz-appearance: none;
+  background-color: #171a21;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'><path d='M1 1l4 4 4-4' stroke='%239ca3af' stroke-width='1.6' fill='none' stroke-linecap='round'/></svg>");
+  background-repeat: no-repeat;
+  background-position: right 6px center;
+  background-size: 9px 6px;
+  text-align: left;
+}
+select.sort-sel:focus { outline: none; border-color: var(--accent); }
+@media (max-width: 480px) {
+  select.sort-sel { padding: 3px 18px 3px 6px; font-size: 11.5px; min-height: 28px; }
 }
