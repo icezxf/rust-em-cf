@@ -157,6 +157,20 @@ details.card > summary::-webkit-details-marker { display:none; }
 .poster-rating { position:absolute; top:5px; right:5px; background:rgba(0,0,0,.7); color:#fbbf24; font-size:11px; padding:2px 5px; border-radius:4px; }
 .poster-title { font-size:12px; margin-top:5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .poster-sub { font-size:11px; color:#8b95a5; }
+.poster-badge { position:absolute; left:5px; bottom:5px; background:rgba(0,0,0,.72); color:#e5e7eb; font-size:11px; padding:2px 6px; border-radius:4px; }
+.crumb-now { font-size:13px; color:#e5e7eb; display:inline-flex; align-items:center; padding:0 4px; }
+
+/* 选集网格 */
+.ep-head { display:flex; align-items:center; justify-content:space-between; gap:10px; margin:4px 0 10px; }
+.ep-head h3 { margin:0; font-size:15px; }
+.ep-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:10px; }
+.ep-card { cursor:pointer; border-radius:8px; overflow:hidden; background:#151922; transition:transform .12s ease; }
+.ep-card:hover { transform:translateY(-2px); }
+.ep-thumb { position:relative; }
+.ep-thumb img, .ep-thumb .noimg { width:100%; aspect-ratio:16/9; object-fit:cover; display:flex; align-items:center; justify-content:center; background:#1b1f27; color:#5a6474; font-size:11px; }
+.ep-num { position:absolute; left:0; top:0; background:rgba(0,0,0,.72); color:#fff; font-size:11px; padding:1px 6px; border-bottom-right-radius:6px; }
+.ep-title { font-size:12px; padding:6px 7px 2px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.ep-sub { font-size:11px; color:#8b95a5; padding:0 7px 7px; }
 /* 详情弹层 */
 .detail-cover { height:180px; background-size:cover; background-position:center; border-radius:10px; margin-bottom:12px; }
 .detail h2 { margin:0 0 8px; }
