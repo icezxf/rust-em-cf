@@ -645,15 +645,26 @@ export async function embyItems(env: Env, url: URL, user: UserRow): Promise<Resp
     }
     return json({ Items: out, TotalRecordCount: out.length });
   }
-  if (incTypes.includes("boxset")) return embyBoxSets(env, url, user);
-  // 类型 / 标签 / 年份 / 分级：客户端在库页顶部当文件夹列表来拉，
-  // 不是普通条目查询（rust-em 同款处理）。之前没实现，客户端「标签」就是空的。
-  if (incTypes && !/movie|series|episode|season|person|boxset/.test(incTypes)) {
-    const DICT: [string, string][] = [["tag", "tags"], ["genre", "genres"], ["year", "year"], ["officialrating", "mpaa"]];
-    for (const [kind, col] of DICT) {
-      if (incTypes.includes(kind)) return filterFacet(env, col, kind, url);
+  // 类型 / 标签 / 年份 / 分级 / 合集：客户端在库页顶部当「文件夹列表」来拉。
+  // 注意客户端经常一次要多种（IncludeItemTypes=Genre,Tag,Year,BoxSet），
+  // 之前只返回第一种，客户端就只看到一个分类。
+  if (incTypes && !/movie|series|episode|season|person/.test(incTypes)) {
+    const raws: Response[] = [];
+    if (incTypes.includes("boxset")) raws.push(await embyBoxSets(env, url, user));
+    if (incTypes.includes("tag")) raws.push(await filterFacet(env, "tags", "tag", url));
+    if (incTypes.includes("genre")) raws.push(await filterFacet(env, "genres", "genre", url));
+    if (incTypes.includes("year")) raws.push(await filterFacet(env, "year", "year", url));
+    if (incTypes.includes("officialrating")) raws.push(await filterFacet(env, "mpaa", "officialrating", url));
+    if (raws.length) {
+      const all: unknown[] = [];
+      for (const r of raws) {
+        const d = (await r.json()) as { Items?: unknown[] };
+        all.push(...(d.Items || []));
+      }
+      return json({ Items: all, TotalRecordCount: all.length });
     }
   }
+  if (incTypes.includes("boxset")) return embyBoxSets(env, url, user);
   // 客户端点开合集后会用 ParentId=boxset_xxx 拉子项
   const parentRaw = url.searchParams.get("ParentId") || "";
   if (parentRaw.startsWith("boxset_")) return embyBoxSetItems(env, parentRaw, url, user);
