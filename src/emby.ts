@@ -237,10 +237,14 @@ function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolean } = {
   const providerIds: Record<string, string> = {};
   if (row.tmdb_id) providerIds.Tmdb = String(row.tmdb_id);
   if (row.imdb_id) providerIds.Imdb = String(row.imdb_id);
-  const taglines = row.tagline ? [row.tagline] : [];
   // 番号（NFO 的 <num>）：Emby 没有专门字段，客户端只有 Name 一定显示，
   // 所以把番号拼在标题前面；标题里已经含番号时不重复添加。
   const numStr = String(row.num || "").trim();
+  // 同时写进 Taglines（Emby 的副标题位，部分客户端显示在标题下方）
+  const taglineList: string[] = [];
+  if (numStr) taglineList.push(numStr);
+  if (row.tagline && row.tagline !== numStr) taglineList.push(row.tagline);
+  const taglines = taglineList;
   const displayName = numStr && !row.title.toUpperCase().includes(numStr.toUpperCase())
     ? `${numStr} ${row.title}`
     : row.title;
