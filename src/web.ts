@@ -673,14 +673,18 @@ export async function webActors(request: Request, env: Env, url: URL): Promise<R
   ).all<Record<string, unknown>>().then((r) => r.results);
   const byName = new Map<string, Record<string, unknown>>();
   for (const p of persons) byName.set(String(p.name).toLowerCase().trim(), p);
-  const hasMeta = (p: Record<string, unknown> | undefined) => !!(p && (p.overview || p.birthday || p.birthplace || p.gender || p.tmdb_id || p.imdb_id));
+  // 只有「真资料」才算有档案；光有个 tmdb_id 不算
+  const hasProfile = (p: Record<string, unknown> | undefined) =>
+    !!(p && (p.overview || p.birthday || p.birthplace || Number(p.height_cm) > 0 || p.measurements));
+  const hasProvider = (p: Record<string, unknown> | undefined) => !!(p && (p.tmdb_id || p.imdb_id));
   const items = [...names].sort((a, b) => a.localeCompare(b, "zh")).map((name) => {
     const p = byName.get(name.toLowerCase().trim());
     return {
       name,
       inPersons: !!p,
       personId: p?.id || null,
-      hasMeta: hasMeta(p),
+      hasProfile: hasProfile(p),
+      hasProvider: hasProvider(p),
       hasThumb: !!(p?.thumb),
       overview: String(p?.overview || "").slice(0, 100),
       birthday: p?.birthday || null,
@@ -693,7 +697,15 @@ export async function webActors(request: Request, env: Env, url: URL): Promise<R
       workCount: workSets.get(name.toLowerCase().trim())?.size || 0,
     };
   });
-  return json({ libraries: libs.results, selected: libIds, total: items.length, withMeta: items.filter((x) => x.hasMeta).length, items });
+  return json({
+    libraries: libs.results,
+    selected: libIds,
+    total: items.length,
+    withProfile: items.filter((x) => x.hasProfile).length,
+    withProvider: items.filter((x) => x.hasProvider).length,
+    withThumb: items.filter((x) => x.hasThumb).length,
+    items,
+  });
 }
 
 export async function webActorDetail(request: Request, env: Env, url: URL): Promise<Response> {

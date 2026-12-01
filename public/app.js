@@ -313,13 +313,14 @@ const ACTOR_PAGE = 120;
 const ACTOR_FILTERS = [
   { key: "all", label: "全部" },
   { key: "works", label: "有作品" },
-  { key: "meta", label: "有资料" },
+  { key: "profile", label: "有档案" },
+  { key: "provider", label: "有TMDB" },
   { key: "thumb", label: "仅头像" },
   { key: "empty", label: "空壳" },
 ];
 
 function actorState(a) {
-  if (a.hasMeta) return "meta";
+  if (a.hasProfile) return "profile";
   if (a.hasThumb) return "thumb";
   return "empty";
 }
@@ -339,9 +340,10 @@ async function initActors() {
 function renderActorFilters() {
   const box = $("actor-filters");
   if (!box) return;
-  const counts = { all: actorsAll.length, works: 0, meta: 0, thumb: 0, empty: 0 };
+  const counts = { all: actorsAll.length, works: 0, profile: 0, provider: 0, thumb: 0, empty: 0 };
   for (const a of actorsAll) {
     if (a.workCount > 0) counts.works++;
+    if (a.hasProvider) counts.provider++;
     counts[actorState(a)]++;
   }
   box.innerHTML = ACTOR_FILTERS.map((f) =>
@@ -358,7 +360,8 @@ function applyActorFilters() {
   actorsView = actorsAll.filter((a) => {
     if (kw && !a.name.toLowerCase().includes(kw)) return false;
     if (actorFilter === "works") return a.workCount > 0;
-    if (actorFilter === "meta") return a.hasMeta;
+    if (actorFilter === "profile") return a.hasProfile;
+    if (actorFilter === "provider") return a.hasProvider;
     if (actorFilter === "thumb") return actorState(a) === "thumb";
     if (actorFilter === "empty") return actorState(a) === "empty";
     return true;
@@ -383,7 +386,7 @@ function actorCardHtml(a) {
       <div class="actor-photo">
         ${t ? `<img src="${esc(t)}" loading="lazy" alt="${esc(a.name)}">` : '<div class="noimg">无头像</div>'}
         ${a.workCount ? `<span class="actor-works">${a.workCount}</span>` : ""}
-        <span class="actor-dot ${st === "meta" ? "ok" : st === "thumb" ? "warn" : "bad"}"></span>
+        <span class="actor-dot ${st === "profile" ? "ok" : st === "thumb" ? "warn" : "bad"}"></span>
       </div>
       <div class="actor-tile-name">${esc(a.name)}</div>
       <div class="actor-tile-sub">${a.birthday ? esc(String(a.birthday).slice(0, 4)) : a.workCount ? a.workCount + " 部作品" : "—"}</div>
@@ -429,7 +432,7 @@ async function openActor(name) {
           </div>
         </div>
       </div>
-      ${d.overview ? `<p class="detail-overview">${esc(d.overview)}</p>` : ""}
+      ${d.overview ? `<p class="detail-overview">${esc(d.overview)}</p>` : (!facts.length ? '<p class="hint">这位演员还没有简介、生日等资料。</p>' : "")}
       <h3 class="sec-title">作品 <span class="hint">${works.length}</span></h3>
       ${works.length ? `<div class="hscroll">${works.map((w) => `
         <div class="poster-card" data-work="${w.id}">
@@ -453,7 +456,7 @@ async function openActor(name) {
 async function refreshActors(mode) {
   const body = { mode: "incremental" };
   if (mode === "missing") {
-    const names = actorsAll.filter((a) => !a.hasMeta).map((a) => a.name);
+    const names = actorsAll.filter((a) => !a.hasProfile).map((a) => a.name);
     if (!names.length) { $("actors-state").textContent = "没有缺资料的演员 🎉"; return; }
     body.only_names = names;
     $("actors-state").textContent = `正在刷新 ${names.length} 位缺资料的演员…`;
