@@ -597,3 +597,22 @@ select.sort-sel:focus { outline: none; border-color: var(--accent); }
   background: #1b1f27; color: #5a6474; font-size: 11px;
 }
 .modal-box .hscroll { gap: 8px; }
+
+/* ---------- 封面盒子：固定比例，图片撑满（img 是替换元素，不吃 aspect-ratio） ---------- */
+.poster-wrap {
+  position: relative; width: 128px; height: 192px;
+  border-radius: 8px; overflow: hidden; background: #1b1f27;
+}
+.poster-wrap img {
+  width: 100%; height: 100%; display: block;
+  object-fit: cover; object-position: center top;
+}
+.poster-wrap .noimg {
+  position: absolute; inset: 0; display: flex;
+  align-items: center; justify-content: center;
+  color: #5a6474; font-size: 11px;
+}
+/* 库页海报网格：宽度跟随网格列，比例交给块级的 aspect-ratio */
+.poster-grid .poster-wrap { width: 100%; height: auto; aspect-ratio: 2/3; }
+/* 弹层作品：108 宽 -> 162 高 */
+.modal-box .poster-wrap { width: 108px; height: 162px; }
