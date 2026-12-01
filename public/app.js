@@ -66,8 +66,8 @@ function switchPage(page) {
   state.page = page;
   document.querySelectorAll("[data-nav]").forEach((b) => b.classList.toggle("active", b.dataset.nav === page));
   document.querySelectorAll("[data-page]").forEach((p) => p.classList.toggle("visible", p.dataset.page === page));
-  if (page === "movies") { renderLibSelect("movies"); openFirstLib("movies"); }
-  if (page === "tvshows") { renderLibSelect("tvshows"); openFirstLib("tvshows"); }
+  if (page === "movies") { renderLibChips("movies", "movie-libs"); openFirstLib("movies"); }
+  if (page === "tvshows") { renderLibChips("tvshows", "tv-libs"); openFirstLib("tvshows"); }
   if (page === "actors") initActors().catch(() => {});
   if (page === "settings") {
     loadLibraryAdmin().catch(() => {}); loadUsers().catch(() => {});
@@ -75,20 +75,21 @@ function switchPage(page) {
   }
 }
 
-function renderLibSelect(type) {
-  const isMovie = type === "movies";
-  const sel = $(isMovie ? "movie-lib-select" : "tv-lib-select");
-  const nameEl = $(isMovie ? "movie-lib-name" : "tv-lib-name");
-  if (!sel) return;
+function renderLibChips(type, containerId) {
   const libs = state.libraries.filter((l) => l.type === type);
-  sel.innerHTML = libs.map((l) => `<option value="${l.id}">${esc(l.name)} (${l.itemCount ?? 0})</option>`).join("");
-  if (libs.some((l) => l.id === state.libId)) sel.value = String(state.libId);
-  nameEl.textContent = `${libs.length} 个媒体库`;
-  sel.onchange = () => {
-    state.libId = Number(sel.value); state.parentId = 0; state.offset = 0; state.items = [];
-    renderTvBreadcrumb();
-    loadGrid(true).catch(() => {});
-  };
+  const box = $(containerId);
+  box.innerHTML = libs.map((l) =>
+    `<button class="chip ${l.id === state.libId ? "active" : ""}" data-lib="${l.id}">${esc(l.name)} <span class="hint">${l.itemCount ?? 0}</span></button>`
+  ).join("") || '<span class="hint">（无该类型媒体库）</span>';
+  box.querySelectorAll("[data-lib]").forEach((el) => {
+    el.onclick = () => {
+      state.libId = Number(el.dataset.lib);
+      state.parentId = 0;
+      renderLibChips(type, containerId);
+      renderTvBreadcrumb();
+      loadGrid(true);
+    };
+  });
 }
 
 function openFirstLib(type) {
