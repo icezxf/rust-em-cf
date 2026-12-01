@@ -2871,12 +2871,18 @@ export async function embyBoxSetDetail(env: Env, boxsetKey: string, user: UserRo
   return json({
     Name: (matched[0]?.set_name || "").split(" / ")[0] || "",
     Id: target,
+    ServerId: "rust-em-server",
     Type: "BoxSet",
     IsFolder: true,
     MediaType: "Video",
+    LocationType: "FileSystem",
     ChildCount: matched.length,
     RecursiveItemCount: matched.length,
-    ImageTags: {}, BackdropImageTags: {}, ProviderIds: {},
+    ImageTags: { Primary: target },
+    // 必须是数组：强类型客户端把 {} 反序列化成 String[] 会抛 "is not a subtype"
+    BackdropImageTags: [],
+    ProviderIds: {},
+    Tags: [], TagItems: [], Genres: [], GenreItems: [], People: [], Studios: [], RemoteTrailers: [],
     UserData: { PlaybackPositionTicks: 0, PlayCount: 0, IsFavorite: false, Played: false },
   });
 }
