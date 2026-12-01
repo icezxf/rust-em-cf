@@ -514,10 +514,12 @@ function loadMoreActors() {
     if (el.dataset.bound) return;
     el.dataset.bound = "1";
     el.onclick = () => {
+      if (lpFired) { lpFired = false; return; }
       const name = el.dataset.aname;
       if (actorSelectMode) { toggleActorSelect(name); return; }
       openActor(name).catch(() => {});
     };
+    bindActorContext(el, el.dataset.aname);
   });
   hidden($("actor-more-wrap"), actorShown >= actorsView.length);
 }
@@ -641,6 +643,82 @@ function bumpActorTileThumb(name, url) {
     const img = el.querySelector(".actor-photo img");
     if (img) img.src = url;
   });
+}
+
+/* ---------- 演员长按 / 右键快捷菜单 ---------- */
+let lpTimer = null;
+let lpFired = false;
+
+function hideActorMenu() {
+  const el = document.getElementById("actor-menu");
+  if (el) el.remove();
+}
+
+async function refreshOneActor(name) {
+  toast(`正在提交「${name}」…`);
+  const r = await japi("/api/actors/refresh", { method: "POST", body: JSON.stringify({ only_names: [name], mode: "incremental" }) });
+  const ok = !r.error;
+  toast(ok ? `已提交「${name}」，几分钟后点「重新载入」` : `提交失败：${r.error || "未知错误"}`, ok ? "ok" : "err");
+}
+
+function showActorMenu(name, x, y) {
+  hideActorMenu();
+  const el = document.createElement("div");
+  el.id = "actor-menu";
+  el.className = "ctx-menu";
+  el.innerHTML = `
+    <div class="ctx-title">${esc(name)}</div>
+    <button data-act="refresh">🔄 刷新这位演员</button>
+    <button data-act="detail">👤 查看资料</button>
+    <button data-act="avatar">📷 换头像</button>`;
+  document.body.appendChild(el);
+  const w = 180, h = 190;
+  const left = Math.min(Math.max(8, x - w / 2), window.innerWidth - w - 8);
+  const top = Math.min(Math.max(8, y - h - 10), window.innerHeight - h - 8);
+  el.style.left = left + "px";
+  el.style.top = Math.max(8, top) + "px";
+  el.querySelectorAll("button").forEach((b) => {
+    b.onclick = async (e) => {
+      e.stopPropagation();
+      const act = b.dataset.act;
+      hideActorMenu();
+      if (act === "refresh") { await refreshOneActor(name); return; }
+      if (act === "detail") { await openActor(name).catch(() => {}); return; }
+      if (act === "avatar") {
+        await openActor(name).catch(() => {});
+        await pickActorAvatar(name).catch(() => {});
+      }
+    };
+  });
+  requestAnimationFrame(() => el.classList.add("show"));
+  setTimeout(() => {
+    document.addEventListener("pointerdown", (ev) => {
+      if (!el.contains(ev.target)) hideActorMenu();
+    }, { once: true });
+  }, 0);
+}
+
+/** 给一张演员卡挂上 右键 / 长按 */
+function bindActorContext(el, name) {
+  el.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+    if (actorSelectMode) return;
+    showActorMenu(name, e.clientX, e.clientY);
+  });
+  el.addEventListener("touchstart", (e) => {
+    if (actorSelectMode) return;
+    const t = e.touches[0];
+    lpFired = false;
+    clearTimeout(lpTimer);
+    lpTimer = setTimeout(() => {
+      lpFired = true;
+      showActorMenu(name, t.clientX, t.clientY);
+    }, 500);
+  }, { passive: true });
+  const cancel = () => clearTimeout(lpTimer);
+  el.addEventListener("touchend", cancel);
+  el.addEventListener("touchmove", cancel, { passive: true });
+  el.addEventListener("touchcancel", cancel);
 }
 
 function toggleActorSelect(name) {
