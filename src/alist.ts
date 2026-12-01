@@ -19,10 +19,18 @@ export class Alist {
   tokenForApi(): string { return this.token; }
 
   private static cachedToken = "";
+  private static cachedAt = 0;
+  private static readonly TOKEN_TTL = 6 * 3600 * 1000; // 6 小时
+
+  /** token 失效时清掉缓存，下次强制重新登录 */
+  static resetToken(): void {
+    Alist.cachedToken = "";
+    Alist.cachedAt = 0;
+  }
 
   static async fromEnv(_env: Env): Promise<Alist> {
     const url = OPENLIST_URL;
-    if (!Alist.cachedToken) {
+    if (!Alist.cachedToken || Date.now() - Alist.cachedAt > Alist.TOKEN_TTL) {
       const r = await fetch(`${url}/api/auth/login`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -31,6 +39,7 @@ export class Alist {
       const j = (await r.json()) as { code: number; message?: string; data?: { token: string } };
       if (j.code !== 200 || !j.data?.token) throw new Error(`openlist 登录失败: ${j.message || j.code}`);
       Alist.cachedToken = j.data.token;
+      Alist.cachedAt = Date.now();
     }
     return new Alist(url.replace(/\/+$/, ""), Alist.cachedToken);
   }

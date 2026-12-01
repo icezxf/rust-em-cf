@@ -1766,8 +1766,16 @@ async function resolveClientDirectLink(env: Env, row: ItemRow, clientUa: string)
       return link;
     }
     if (isOpenlistDirectUrl(src, env)) {
+      const ck = `al:${shortHash(src)}:${shortHash(clientUa.slice(0, 48))}`;
+      const now = Date.now();
+      const hit = directLinkCache.get(ck);
+      if (hit && hit.exp > now) return hit.url;
       const d = await resolveOpenlistDirect(src, env, clientUa);
-      if (d) return d;
+      if (d) {
+        const ttl = Math.max(60, Math.min(signatureTtl(d, PLAY_CACHE_DEFAULT_TTL) - 60, 300));
+        directLinkCache.set(ck, { url: d, exp: now + ttl * 1000 });
+        return d;
+      }
     }
   } catch { /* 解析失败就回落到自己的 stream 地址 */ }
   return "";
@@ -1787,7 +1795,7 @@ async function fullMediaSource(row: ItemRow, env: Env, clientUa: string, token: 
   // 解析可能要调 115/AList，给 4 秒预算；超时就用我们自己的 stream 地址（它只做 302，不转发流量）。
   const directLink = await Promise.race([
     resolveClientDirectLink(env, row, clientUa),
-    new Promise<string>((r) => setTimeout(() => r(""), 4000)),
+    new Promise<string>((r) => setTimeout(() => r(""), 10000)),
   ]).catch(() => "");
   const mediaStreams = normalizeStreams(row.media_streams, estBitrate, runTimeTicks);
   // 关键：客户端（尤其 Yamby/爆米花）常忽略 DefaultSubtitleStreamIndex，
@@ -1961,9 +1969,15 @@ async function resolveOpenlistDirect(strmUrl: string, env: Env, ua = ""): Promis
   } catch { return null; }
   if (!realPath) return null;
 
-  // fs/get 最多试 2 次：CF → openlist（境内）偶发慢，单次超时就误退回 500 链接
+  // fs/get 最多试 3 次：CF → openlist（境内）偶发慢；
+  // 第 2 次起强制重新登录（token 缓存过期/失效时旧逻辑会一直失败）
   let raw = "";
   for (let attempt = 0; attempt < 2 && !raw; attempt++) {
+    if (attempt > 0) {
+      Alist.resetToken();
+      try { token = (await Alist.fromEnv(env)).tokenForApi(); } catch { token = ""; }
+      if (!token) continue;
+    }
     try {
       const res = await fetch(`${base}/api/fs/get`, {
         method: "POST",
