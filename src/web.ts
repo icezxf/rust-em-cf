@@ -686,6 +686,7 @@ export async function webActors(request: Request, env: Env, url: URL): Promise<R
       hasProfile: hasProfile(p),
       hasProvider: hasProvider(p),
       hasThumb: !!(p?.thumb),
+      thumbTag: p?.thumb ? shortTag(String(p.thumb)) : "",
       overview: String(p?.overview || "").slice(0, 100),
       birthday: p?.birthday || null,
       birthplace: p?.birthplace || null,
@@ -714,7 +715,7 @@ export async function webActorDetail(request: Request, env: Env, url: URL): Prom
   if (!name) return json({ error: "name required" }, 400);
   const p = await env.DB.prepare(
     `SELECT id, name, overview, birthday, deathday, birthplace, gender, height_cm, weight_kg,
-            measurements, cup_size, known_for_department, tmdb_id, imdb_id
+            measurements, cup_size, known_for_department, tmdb_id, imdb_id, thumb
        FROM persons WHERE lower(trim(name)) = lower(trim(?1)) LIMIT 1`,
   ).bind(name).first<Record<string, unknown>>();
   const rows = await env.DB.prepare(
@@ -768,9 +769,129 @@ export async function webActorDetail(request: Request, env: Env, url: URL): Prom
     measurements: String(p?.measurements || ""),
     cupSize: String(p?.cup_size || ""),
     department: String(p?.known_for_department || ""),
+    thumb: String(p?.thumb || ""),
+    thumbTag: p?.thumb ? shortTag(String(p.thumb)) : "",
     works,
     total: works.length,
   });
+}
+
+/* ---------- 演员头像：候选图 + 回写 actor-em ---------- */
+
+const AVATAR_SHARDS = 128;
+const ACTOR_EM_RAW = "https://raw.githubusercontent.com/icezxf/actor-em/main/data";
+
+/** 分片算法必须与 actor-em 的 scripts/build_avatar_index.py / site app.js 完全一致 */
+function shardOf(s: string): number {
+  let sum = 0;
+  for (let i = 0; i < s.length; i++) sum += s.charCodeAt(i);
+  return sum % AVATAR_SHARDS;
+}
+
+function shortTag(s: string): string {
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
+  return Math.abs(h).toString(36).slice(0, 6);
+}
+
+/** 与 actor-em 的 BuildKey 一致：javstash → stashdb → tpdb */
+function actorKey(pids: Record<string, unknown>, name: string): string {
+  for (const [k, prefix] of [["JavStash", "javstash"], ["StashDB", "stashdb"], ["TPDB", "tpdb"]] as const) {
+    const v = String(pids[k] ?? "").trim().toLowerCase();
+    if (v) return `${prefix}:${v}`;
+  }
+  return "";
+}
+
+/** GET /api/actor/avatars?name=  →  candidate images from StashDB / JavStash */
+export async function webActorAvatars(request: Request, env: Env, url: URL): Promise<Response> {
+  if (!await requireUser(request, env)) return json({ error: "forbidden" }, 403);
+  const name = (url.searchParams.get("name") || "").trim();
+  if (!name) return json({ error: "name required" }, 400);
+  const p = await env.DB.prepare(
+    "SELECT name, thumb, provider_ids FROM persons WHERE lower(trim(name)) = lower(trim(?1)) LIMIT 1",
+  ).bind(name).first<{ name: string; thumb: string | null; provider_ids: string | null }>();
+  let pids: Record<string, unknown> = {};
+  try { pids = p?.provider_ids ? JSON.parse(p.provider_ids) as Record<string, unknown> : {}; } catch { /* ignore */ }
+
+  const sources = [
+    { site: "JavStash", dir: "avatars_jav", id: String(pids.JavStash ?? "").trim() },
+    { site: "StashDB", dir: "avatars_stash", id: String(pids.StashDB ?? "").trim() },
+  ].filter((x) => x.id);
+
+  const candidates: { site: string; url: string }[] = [];
+  const seen = new Set<string>();
+  for (const src of sources) {
+    try {
+      const r = await fetch(`${ACTOR_EM_RAW}/${src.dir}/${shardOf(src.id)}.json`, {
+        signal: AbortSignal.timeout(15000),
+      });
+      if (!r.ok) continue;
+      const data = await r.json() as Record<string, string[]>;
+      for (const u of data[src.id] || []) {
+        if (!u || !/^https?:\/\//i.test(u) || seen.has(u)) continue;
+        seen.add(u);
+        candidates.push({ site: src.site, url: u });
+      }
+    } catch { /* 单个来源失败不阻塞 */ }
+  }
+
+  return json({
+    name: p?.name || name,
+    key: actorKey(pids, p?.name || name),
+    current: p?.thumb || "",
+    candidates,
+  });
+}
+
+/** POST /api/actor/avatar { name, url } → 本地立即生效 + 回写 actor-em */
+export async function webActorSetAvatar(request: Request, env: Env): Promise<Response> {
+  if (!await requireAdmin(request, env)) return json({ error: "forbidden" }, 403);
+  const body = await request.json().catch(() => ({})) as { name?: string; url?: string };
+  const name = String(body.name || "").trim();
+  const img = String(body.url || "").trim();
+  if (!name || !/^https?:\/\//i.test(img)) return json({ error: "参数不合法" }, 400);
+
+  const p = await env.DB.prepare(
+    "SELECT id, provider_ids FROM persons WHERE lower(trim(name)) = lower(trim(?1)) LIMIT 1",
+  ).bind(name).first<{ id: number; provider_ids: string | null }>();
+  if (!p) return json({ error: "演员不在 persons 表里，先刷新一次数据" }, 404);
+
+  // 1) 本地立即生效，不用等 actor-em 的流水线
+  await env.DB.prepare("UPDATE persons SET thumb = ?1 WHERE id = ?2").bind(img, p.id).run();
+
+  // 2) 同步回 actor-em：派发 avatar-pick，由那边的 workflow 写 choices + 应用到两套库 + 重建页面
+  let pids: Record<string, unknown> = {};
+  try { pids = p.provider_ids ? JSON.parse(p.provider_ids) as Record<string, unknown> : {}; } catch { /* ignore */ }
+  const key = actorKey(pids, name);
+  let dispatched = false;
+  let dispatchError = "";
+  if (key && env.GH_TOKEN) {
+    const repo = env.ACTOR_REPO || "icezxf/actor-em";
+    try {
+      const r = await fetch(`https://api.github.com/repos/${repo}/dispatches`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${env.GH_TOKEN}`,
+          Accept: "application/vnd.github+json",
+          "Content-Type": "application/json",
+          "User-Agent": "rust-em-cf",
+        },
+        body: JSON.stringify({ event_type: "avatar-pick", client_payload: { key, image: img } }),
+        signal: AbortSignal.timeout(15000),
+      });
+      dispatched = r.ok;
+      if (!r.ok) dispatchError = `${r.status} ${(await r.text()).slice(0, 120)}`;
+    } catch (e) {
+      dispatchError = String((e as Error).message || e);
+    }
+  } else if (!key) {
+    dispatchError = "没有 JavStash/StashDB/TPDB ID，无法定位 actor-em 记录";
+  } else {
+    dispatchError = "GH_TOKEN 未配置";
+  }
+
+  return json({ ok: true, localUpdated: true, dispatched, key, error: dispatchError || undefined });
 }
 
 export async function webActorsRefresh(request: Request, env: Env): Promise<Response> {

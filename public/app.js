@@ -329,7 +329,9 @@ function actorState(a) {
 }
 
 function actorPhoto(a, w = 240) {
-  return a.hasThumb ? `/emby/Items/person_${encodeURIComponent(a.name)}/Images/Primary?maxWidth=${w}` : "";
+  if (!a.hasThumb) return "";
+  const v = a.thumbTag ? `&v=${a.thumbTag}` : "";
+  return `/emby/Items/person_${encodeURIComponent(a.name)}/Images/Primary?maxWidth=${w}${v}`;
 }
 
 async function initActors() {
@@ -421,7 +423,7 @@ function loadMoreActors() {
 async function openActor(name) {
   const d = await japi(`/api/actor?name=${encodeURIComponent(name)}`);
   if (d.error) throw new Error(d.error);
-  const photo = `/emby/Items/person_${encodeURIComponent(d.name)}/Images/Primary?maxWidth=500`;
+  const photo = `/emby/Items/person_${encodeURIComponent(d.name)}/Images/Primary?maxWidth=500${d.thumbTag ? `&v=${d.thumbTag}` : ""}`;
   const facts = [];
   if (d.birthday) facts.push(`🎂 ${esc(d.birthday)}`);
   if (d.birthplace) facts.push(`📍 ${esc(d.birthplace)}`);
@@ -432,15 +434,25 @@ async function openActor(name) {
   const works = d.works || [];
   $("modal-body").innerHTML = `
     <div class="actor-detail">
-      <div class="actor-hero" style="background-image:url('${esc(photo)}')">
+      <div class="actor-hero" id="actor-hero" style="background-image:url('${esc(photo)}')">
         <div class="actor-hero-mask"></div>
         <div class="actor-hero-in">
-          <img class="actor-hero-photo" src="${esc(photo)}" alt="">
+          <div class="actor-hero-photo-wrap">
+            <img class="actor-hero-photo" id="actor-hero-photo" src="${esc(photo)}" alt="">
+            <button class="actor-cam" id="actor-avatar-btn" title="换头像">📷</button>
+          </div>
           <div class="actor-hero-txt">
             <h2>${esc(d.name)}</h2>
             ${facts.length ? `<div class="actor-facts">${facts.map((f) => `<span>${f}</span>`).join("")}</div>` : ""}
           </div>
         </div>
+      </div>
+      <div id="actor-avatar-panel" class="avatar-panel hidden">
+        <div class="avatar-panel-head">
+          <span id="actor-avatar-state" class="hint">点一张设为头像</span>
+          <button id="actor-avatar-close" class="ghost small">收起</button>
+        </div>
+        <div id="actor-avatar-grid" class="avatar-grid"></div>
       </div>
       ${d.overview ? `<p class="detail-overview">${esc(d.overview)}</p>` : (!facts.length ? '<p class="hint">这位演员还没有简介、生日等资料。</p>' : "")}
       <h3 class="sec-title">作品 <span class="hint">${works.length}</span></h3>
@@ -461,6 +473,72 @@ async function openActor(name) {
   });
   const c = $("modal-close3");
   if (c) c.onclick = () => hidden($("modal"), true);
+  const cam = $("actor-avatar-btn");
+  if (cam) cam.onclick = () => pickActorAvatar(d.name).catch((e) => {
+    const st = $("actor-avatar-state");
+    if (st) st.textContent = `❌ ${e.message}`;
+  });
+  const ac = $("actor-avatar-close");
+  if (ac) ac.onclick = () => hidden($("actor-avatar-panel"), true);
+}
+
+async function pickActorAvatar(name) {
+  const panel = $("actor-avatar-panel");
+  const grid = $("actor-avatar-grid");
+  const st = $("actor-avatar-state");
+  if (!panel || !grid) return;
+  hidden(panel, false);
+  grid.innerHTML = "";
+  if (st) st.textContent = "正在从 actor-em 拉候选图…";
+  const d = await japi(`/api/actor/avatars?name=${encodeURIComponent(name)}`);
+  if (d.error) { if (st) st.textContent = `❌ ${d.error}`; return; }
+  const cands = d.candidates || [];
+  if (!cands.length) {
+    if (st) st.textContent = d.key
+      ? "这位演员在 StashDB / JavStash 里没有候选图"
+      : "这位演员没有 JavStash/StashDB/TPDB ID，定位不到 actor-em 的记录";
+    return;
+  }
+  if (st) st.textContent = `${cands.length} 张候选 · 点一张设为头像`;
+  grid.innerHTML = cands.map((c, i) => `
+    <div class="avatar-cand" data-i="${i}">
+      <img src="${esc(c.url)}" loading="lazy" alt="">
+      <span class="avatar-cand-site">${esc(c.site)}</span>
+    </div>`).join("");
+  grid.querySelectorAll(".avatar-cand").forEach((el) => {
+    el.onclick = () => applyActorAvatar(name, cands[Number(el.dataset.i)].url).catch((e) => {
+      if (st) st.textContent = `❌ ${e.message}`;
+    });
+  });
+}
+
+async function applyActorAvatar(name, url) {
+  const st = $("actor-avatar-state");
+  if (st) st.textContent = "正在保存…";
+  const r = await japi("/api/actor/avatar", { method: "POST", body: JSON.stringify({ name, url }) });
+  if (r.error) { if (st) st.textContent = `❌ ${r.error}`; return; }
+  if (st) {
+    st.textContent = r.dispatched
+      ? "✅ 已生效，并已同步给 actor-em（那边会自动写回数据库并重建页面）"
+      : `✅ 本地已生效；actor-em 未同步：${r.error || "未知原因"}`;
+  }
+  const img = $("actor-hero-photo");
+  if (img) img.src = url;
+  const hero = $("actor-hero");
+  if (hero) hero.style.backgroundImage = `url('${url}')`;
+  bumpActorTileThumb(name, url);
+}
+
+function bumpActorTileThumb(name, url) {
+  const a = actorsMap.get(name);
+  if (a) { a.hasThumb = true; a.thumbTag = "n" + Date.now().toString(36); }
+  const box = $("actor-grid");
+  if (!box) return;
+  box.querySelectorAll(".actor-tile").forEach((el) => {
+    if (el.dataset.aname !== name) return;
+    const img = el.querySelector(".actor-photo img");
+    if (img) img.src = url;
+  });
 }
 
 function toggleActorSelect(name) {
