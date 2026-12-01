@@ -606,12 +606,33 @@ export async function embyViews(env: Env, userId: string, isAdmin = false): Prom
   return json({ Items: items, TotalRecordCount: items.length });
 }
 
+/** 字典文件夹 Id 解析：tag_l9_巨乳 / genre_巨乳 / 2025 */
+function parseDictParent(id: string): { kind: "tag" | "genre" | "year"; value: string } | null {
+  const m = /^(tag|genre)_(.*)$/i.exec(id);
+  if (m) {
+    const kind = m[1].toLowerCase() as "tag" | "genre";
+    let v = m[2];
+    v = v.replace(/^l\d+_/, "");       // 去掉库作用域 l9_
+    return v ? { kind, value: v } : null;
+  }
+  if (/^\d{4}$/.test(id)) return { kind: "year", value: id };
+  return null;
+}
+
 export async function embyItems(env: Env, url: URL, user: UserRow): Promise<Response> {
   // BoxSet（合集）：rust-em 用 IncludeItemTypes=BoxSet / ListItemIds=boxset_xxx
   const incTypes = (url.searchParams.get("IncludeItemTypes") || url.searchParams.get("Type") || "").toLowerCase();
   const listIds = url.searchParams.get("ListItemIds") || "";
   if (listIds.startsWith("boxset_")) return embyBoxSetDetail(env, listIds, user);
   if (incTypes.includes("boxset")) return embyBoxSets(env, url, user);
+  // 类型 / 标签 / 年份 / 分级：客户端在库页顶部当文件夹列表来拉，
+  // 不是普通条目查询（rust-em 同款处理）。之前没实现，客户端「标签」就是空的。
+  if (incTypes && !/movie|series|episode|season|person|boxset/.test(incTypes)) {
+    const DICT: [string, string][] = [["tag", "tags"], ["genre", "genres"], ["year", "year"], ["officialrating", "mpaa"]];
+    for (const [kind, col] of DICT) {
+      if (incTypes.includes(kind)) return filterFacet(env, col, kind, url);
+    }
+  }
   // 客户端点开合集后会用 ParentId=boxset_xxx 拉子项
   const parentRaw = url.searchParams.get("ParentId") || "";
   if (parentRaw.startsWith("boxset_")) return embyBoxSetItems(env, parentRaw, url, user);
@@ -693,8 +714,24 @@ export async function embyItems(env: Env, url: URL, user: UserRow): Promise<Resp
     const parentRow = await env.DB.prepare("SELECT type FROM items WHERE id = ?1")
       .bind(Number(parent)).first<{ type: string }>();
     parentType = parentRow?.type || "";
+    // 点「类型 / 标签 / 年份」文件夹后：ParentId 是字典值，不是条目 id
+    const dictParent = parentRow ? null : parseDictParent(parent);
+    if (dictParent) {
+      if (dictParent.kind === "year") {
+        where += " AND year = ?";
+        params.push(dictParent.value);
+      } else {
+        const col = dictParent.kind === "tag" ? "tags" : "genres";
+        // 用 ' / ' 包裹后精确匹配，避免「巨乳」误中「超巨乳」
+        where += ` AND INSTR(' / ' || ${col} || ' / ', ?) > 0`;
+        params.push(` / ${dictParent.value} / `);
+      }
+      parentType = "dict";
+    }
     const wantsEpisodes = types.includes("Episode");
-    if (parentRow?.type === "Series" && wantsEpisodes) {
+    if (parentType === "dict") {
+      // 字典文件夹：上面已经按 tag/genre/year 过滤，这里不再加 parent_id
+    } else if (parentRow?.type === "Series" && wantsEpisodes) {
       where += " AND series_id = ?";
       params.push(Number(parent));
     } else {
@@ -2792,7 +2829,11 @@ export async function embyBoxSetItems(env: Env, key: string, url: URL, user: Use
   }
   const limit = Math.min(200, Math.max(1, intParam(url, "Limit", 100)));
   const ud = await loadUserData(env, matched.map((r) => r.id), user.id);
-  const items = matched.slice(0, limit).map((r) => itemDto(r, ud.get(String(r.id))));
+  const items = matched.slice(0, limit).map((r) => {
+    const dto = itemDto(r, ud.get(String(r.id)));
+    dto.ParentId = key;   // 客户端按合集 id 建层级，填库 id 会错位
+    return dto;
+  });
   return json({ Items: items, TotalRecordCount: matched.length });
 }
 
