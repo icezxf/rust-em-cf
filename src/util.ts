@@ -40,6 +40,9 @@ export function tokenFromRequest(request: Request): string | null {
   if (mediaBrowser) return mediaBrowser[1];
   const emby = request.headers.get("X-Emby-Token");
   if (emby) return emby;
+  // Emby 移动端/网页端常用这个头，之前没认 -> 客户端直接 unauthorized
+  const mediaBrowserToken = request.headers.get("X-MediaBrowser-Token");
+  if (mediaBrowserToken) return mediaBrowserToken;
   const embyAuth = request.headers.get("X-Emby-Authorization") || "";
   const embyToken = embyAuth.match(/Token="([^"]+)"/i);
   if (embyToken) return embyToken[1];

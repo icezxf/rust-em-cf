@@ -3025,7 +3025,7 @@ export async function embyViewsAsItems(env: Env, user: UserRow, _kind: string): 
 }
 
 /* ============ 115 官方 API 播放（OAuth，pickcode 直链）============ */
-import { getDirectUrl, getVideoPlayUrl, loadToken as loadV115Token } from "./v115";
+import { getDirectUrl, getDirectUrlViaEdgeOne, getVideoPlayUrl, loadToken as loadV115Token } from "./v115";
 
 /** 解析 115 签名 URL 的有效期（秒），用于缓存 TTL */
 function v115Ttl(url: string): number {
@@ -3076,6 +3076,17 @@ export async function embyV115Video(request: Request, env: Env, ctx?: ExecutionC
     via = "hls";
     try { target = await getVideoPlayUrl(token, pickcode, ua); } catch (e) {
       errs.push("play:" + String(e instanceof Error ? e.message : e).slice(0, 60));
+    }
+  }
+  // 最后兜底：EdgeOne 中转（腾讯出口，115 不拦）。免费预览域名会过期，仅作兜底
+  if (!target) {
+    via = "relay";
+    try {
+      const relayUrl = await getDirectUrlViaEdgeOne(token, pickcode, ua);
+      if (relayUrl) target = relayUrl;
+      else errs.push("relay:empty");
+    } catch (e) {
+      errs.push("relay:" + String(e instanceof Error ? e.message : e).slice(0, 60));
     }
   }
   if (!target) {
