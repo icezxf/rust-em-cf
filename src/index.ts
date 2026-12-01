@@ -309,7 +309,7 @@ async function handleEmby(request: Request, env: Env, segments: string[], ctx?: 
   }
   if (segments[0] === "Items" && segments.length === 3 && segments[2] === "PlaybackInfo") {
     const token = tokenFromRequest(request) || "";
-    return embyPlaybackInfo(env, segments[1], token, new URL(request.url).origin, user.id, user.is_admin === 1, ctx);
+    return embyPlaybackInfo(env, segments[1], token, new URL(request.url).origin, user.id, user.is_admin === 1, ctx, request.headers.get("user-agent") || "");
   }
   if (segments[0] === "Items" && segments.length === 3 && segments[2] === "Download") return embyDownload(request, env, segments[1]);
   if (segments[0] === "Items" && segments.length === 3 && segments[2] === "LocalTrailers") return embyLocalTrailers(env, segments[1]);

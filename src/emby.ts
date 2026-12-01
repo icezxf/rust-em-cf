@@ -1668,8 +1668,9 @@ function normalizeStreams(raw: string | null | undefined, estBitrate: number, ru
 
 /** 构造完整的 Emby MediaSource（详情和 PlaybackInfo 共用；Hills 等客户端直接从详情取 DirectStreamUrl 播放） */
 /** 播放直链缓存 key：不含 UA（UA 只影响后端解析请求，不该让不同客户端各缓存一份） */
-function playCacheKey(userId: number, id: string, part: number): Request {
-  return new Request(`https://play-cache.internal/v2/u${userId}/${encodeURIComponent(id)}/${part}`);
+function playCacheKey(userId: number, id: string, part: number, ua = ""): Request {
+  // 必须带 UA：115 直链签名绑定 UA，不同 UA 不能共用缓存
+  return new Request(`https://play-cache.internal/v3/u${userId}/${encodeURIComponent(id)}/${part}/${shortHash(ua.slice(0, 48))}`);
 }
 
 /**
@@ -1682,10 +1683,11 @@ export function prefetchPlayback(
   ctx: ExecutionContext | undefined,
   userId: number,
   partIdx = 0,
+  clientUa = "",
 ): void {
   if (!ctx) return;
   try {
-    const key = playCacheKey(userId, String(row.id), partIdx);
+    const key = playCacheKey(userId, String(row.id), partIdx, clientUa);
     const ua = PLAY_RESOLVE_UA;
     (async () => {
       const cache = (caches as unknown as { default: Cache }).default;
@@ -1788,7 +1790,7 @@ function fullMediaSource(row: ItemRow, token: string, origin: string, playSessio
   };
 }
 
-export async function embyPlaybackInfo(env: Env, id: string, token: string, origin: string, userId = 1, isAdmin = false, ctx?: ExecutionContext): Promise<Response> {
+export async function embyPlaybackInfo(env: Env, id: string, token: string, origin: string, userId = 1, isAdmin = false, ctx?: ExecutionContext, clientUa = ""): Promise<Response> {
   const row = await env.DB.prepare("SELECT * FROM items WHERE id = ?1").bind(Number(id)).first<ItemRow>();
   if (!row) return json({ error: "not found" }, 404);
   {
@@ -1806,7 +1808,7 @@ export async function embyPlaybackInfo(env: Env, id: string, token: string, orig
   } catch { /* ignore */ }
   const sources = Array.from({ length: partCount }, (_, i) => fullMediaSource(row, token, origin, playSessionId, i));
   // 后台预解析直链写入缓存：客户端收到 PlaybackInfo 后紧接着请求 stream，此时缓存多半已就绪。
-  for (let i = 0; i < partCount; i++) prefetchPlayback(row, env, ctx, userId, i);
+  for (let i = 0; i < partCount; i++) prefetchPlayback(row, env, ctx, userId, i, clientUa);
   return json({ MediaSources: sources, PlaySessionId: playSessionId });
 }
 
@@ -2007,7 +2009,7 @@ export async function embyStream(request: Request, env: Env, id: string, ctx?: E
   const cache = (caches as unknown as { default: Cache }).default;
   // 缓存 key 带 userId：命中即返回，完全跳过 D1（省一次 ~250ms 往返）。
   // 代价：撤销某个用户的库授权后，其已缓存的直链最多还能用 TTL 时长（≤30 分钟）。
-  const playKey = playCacheKey(userId, id, part0);
+  const playKey = playCacheKey(userId, id, part0, request.headers.get("User-Agent") || "");
   try {
     const hit = await cache.match(playKey);
     if (hit) {
@@ -2095,11 +2097,11 @@ export async function embyStream(request: Request, env: Env, id: string, ctx?: E
     const token = await loadV115Token(env);
     if (!token) return new Response("115 not authorized", { status: 503 });
     let target: string | null = null;
-    // 只要直链：先 CF 直连 115，再走 EdgeOne 中转（不用 HLS）
-    // 与 /115/url/video 一致：HLS 优先（直链签名绑生成侧 IP，客户端取会 403）
-    try { target = await getVideoPlayUrl(token, pc, "QMediaSync-GoClient/1.0"); } catch { /* fallback */ }
-    if (!target) { try { target = await getDirectUrl(token, pc, "QMediaSync-GoClient/1.0"); } catch { /* ignore */ } }
-    if (!target) { try { target = await getDirectUrlViaEdgeOne(token, pc, "QMediaSync-GoClient/1.0", env.EDGEONE_RELAY || ""); } catch { /* ignore */ } }
+    // 只要直链：签名绑【生成时的 UA】，所以用客户端自己的 UA 生成（它随后用同一 UA 取 CDN）
+    const pu = request.headers.get("User-Agent") || "QMediaSync-GoClient/1.0";
+    try { target = await getDirectUrl(token, pc, pu); } catch { /* fallback */ }
+    if (!target) { try { target = await getDirectUrlViaEdgeOne(token, pc, pu, env.EDGEONE_RELAY || ""); } catch { /* ignore */ } }
+    if (!target) { try { target = await getVideoPlayUrl(token, pc, pu); } catch { /* ignore */ } }
     if (!target) return new Response("115 resolve failed", { status: 502 });
     const ttl2 = Math.max(60, Math.min(v115Ttl(target), PLAY_CACHE_MAX_TTL));
     try {
@@ -3050,12 +3052,13 @@ function v115Ttl(url: string): number {
 export async function embyV115Video(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
   const url = new URL(request.url);
   const pickcode = url.searchParams.get("pickcode") || "";
-  // 115 downurl 对 UA 敏感：用固定 UA（QMS 同款），不用客户端 UA
-  const ua = "QMediaSync-GoClient/1.0";
+  // 115 的签名直链（f=1）绑定【生成时的 UA】：必须用客户端自己的 UA 生成，
+  // 客户端再用同一个 UA 取 CDN 才能过签名校验（实测同 UA 206、换 UA 403）
+  const ua = request.headers.get("User-Agent") || "QMediaSync-GoClient/1.0";
   if (!pickcode) return new Response("missing pickcode", { status: 400 });
 
   const cache = (caches as unknown as { default: Cache }).default;
-  const key = new Request(`https://v115-play.internal/v2/${encodeURIComponent(pickcode)}/${shortHash(ua.slice(0, 48))}`);
+  const key = new Request(`https://v115-play.internal/v3/${encodeURIComponent(pickcode)}/${shortHash(ua.slice(0, 48))}`);
   try {
     const hit = await cache.match(key);
     if (hit) {
@@ -3072,12 +3075,8 @@ export async function embyV115Video(request: Request, env: Env, ctx?: ExecutionC
   let target: string | null = null;
   let via = "downurl";
   const errs: string[] = [];
-  // 115 的签名直链（f=1）会绑定生成侧的 IP：CF/EdgeOne 生成、客户端在不同 IP 取 -> 403 invalid signature。
-  // 实测客户端只有 HLS（原文件封装，不转码）能直接播，所以顺序改成 HLS 优先。
-  try { target = await getVideoPlayUrl(token, pickcode, ua); if (target) via = "hls"; } catch (e) {
-    errs.push("play:" + String(e instanceof Error ? e.message : e).slice(0, 60));
-  }
-  if (!target) try { target = await getDirectUrl(token, pickcode, ua); via = "downurl"; } catch (e) {
+  // 直链优先（签名绑定上面的客户端 UA）：CF 直连 -> EdgeOne 中转 -> HLS 兜底
+  try { target = await getDirectUrl(token, pickcode, ua); via = "downurl"; } catch (e) {
     errs.push("downurl:" + String(e instanceof Error ? e.message : e).slice(0, 60));
   }
   // 直连拿不到 -> EdgeOne 中转（注意：中转生成的直链签名绑定中转侧 IP，客户端多半用不了）
