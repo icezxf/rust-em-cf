@@ -1,6 +1,5 @@
 import { Alist } from "./alist";
 import { authenticate, createToken, getSetting, setSetting, updatePassword, userByToken } from "./db";
-import { createScan, stepScan } from "./scan";
 import type { Env, ItemRow, LibraryRow, UserRow } from "./types";
 import { json, nowSec, sha256, tokenFromRequest } from "./util";
 import { allowedLibs } from "./perms";
@@ -262,37 +261,6 @@ export async function webDeleteLibrary(request: Request, env: Env, id: number): 
     env.DB.prepare("DELETE FROM libraries WHERE id = ?1").bind(id),
   ]);
   return json({ status: "ok" });
-}
-
-export async function webScan(request: Request, env: Env, libraryId: number): Promise<Response> {
-  const user = await requireAdmin(request, env);
-  if (!user) return json({ error: "forbidden" }, 403);
-  try {
-    const running = await env.DB.prepare(
-      "SELECT id, library_id FROM scan_jobs WHERE library_id = ?1 AND status = 'running' ORDER BY id DESC LIMIT 1",
-    ).bind(libraryId).first<{ id: number; library_id: number }>();
-    if (running) {
-      return json({ id: running.id, library_id: running.library_id, status: "running", resumed: true });
-    }
-    const id = await createScan(env, libraryId);
-    return json({ id, library_id: libraryId, status: "running" });
-  } catch (e) {
-    return json({ error: e instanceof Error ? e.message : String(e) }, 400);
-  }
-}
-
-export async function webScanStep(request: Request, env: Env, jobId: number): Promise<Response> {
-  const user = await requireAdmin(request, env);
-  if (!user) return json({ error: "forbidden" }, 403);
-  const job = await stepScan(env, jobId);
-  return job ? json(job) : json({ error: "not found" }, 404);
-}
-
-export async function webScanStatus(request: Request, env: Env, jobId: number): Promise<Response> {
-  const user = await requireAdmin(request, env);
-  if (!user) return json({ error: "forbidden" }, 403);
-  const job = await env.DB.prepare("SELECT * FROM scan_jobs WHERE id = ?1").bind(jobId).first();
-  return job ? json(job) : json({ error: "not found" }, 404);
 }
 
 export async function webItems(request: Request, env: Env): Promise<Response> {

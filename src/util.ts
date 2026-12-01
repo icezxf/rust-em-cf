@@ -72,20 +72,30 @@ export function normalizeEmbyRequest(request: Request): Request {
   return changed ? new Request(u.toString(), request) : request;
 }
 
+/** 从 `Token="xxx"` / `Token=xxx` 里取值（部分客户端不带引号） */
+function pickToken(headerValue: string): string | null {
+  if (!headerValue) return null;
+  const quoted = headerValue.match(/Token\s*=\s*"([^"]+)"/i);
+  if (quoted) return quoted[1].trim() || null;
+  const bare = headerValue.match(/Token\s*=\s*([^,;\s]+)/i);
+  if (bare) return bare[1].trim() || null;
+  return null;
+}
+
 export function tokenFromRequest(request: Request): string | null {
   const auth = request.headers.get("Authorization") || "";
   const bearer = auth.match(/^Bearer\s+(.+)$/i);
   if (bearer) return bearer[1].trim();
-  const mediaBrowser = auth.match(/Token="([^"]+)"/i);
-  if (mediaBrowser) return mediaBrowser[1];
+  const fromAuth = pickToken(auth);
+  if (fromAuth) return fromAuth;
   const emby = request.headers.get("X-Emby-Token");
-  if (emby) return emby;
+  if (emby) return emby.trim();
   // Emby 移动端/网页端常用这个头，之前没认 -> 客户端直接 unauthorized
   const mediaBrowserToken = request.headers.get("X-MediaBrowser-Token");
-  if (mediaBrowserToken) return mediaBrowserToken;
+  if (mediaBrowserToken) return mediaBrowserToken.trim();
   const embyAuth = request.headers.get("X-Emby-Authorization") || "";
-  const embyToken = embyAuth.match(/Token="([^"]+)"/i);
-  if (embyToken) return embyToken[1];
+  const embyToken = pickToken(embyAuth);
+  if (embyToken) return embyToken;
   const url = new URL(request.url);
   for (const key of ["api_key", "apikey", "token", "X-Emby-Token", "x-emby-token"]) {
     const value = url.searchParams.get(key);

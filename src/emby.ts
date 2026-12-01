@@ -301,7 +301,17 @@ function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolean } = {
       if (row.banner_path) tags.Banner = `banner_${row.id}`;
       return tags;
     })(),
-    BackdropImageTags: hasFanart ? [`backdrop_${row.id}_${shortHash(row.fanart || "")}`] : [],
+    // 背景/剧照：extrafanart 里的多张图存在 items.stills，要逐张声明，
+    // 客户端才会显示全部剧照（之前只声明了 1 张）。索引对应 Images/Backdrop/{index}。
+    BackdropImageTags: (() => {
+      let arr: string[] = [];
+      try {
+        const a = JSON.parse(String(row.stills || "[]"));
+        if (Array.isArray(a)) arr = a.filter((x) => typeof x === "string" && x);
+      } catch { /* ignore */ }
+      if (arr.length) return arr.map((v, i) => `backdrop_${row.id}_${i}_${shortHash(v)}`);
+      return hasFanart ? [`backdrop_${row.id}_${shortHash(row.fanart || "")}`] : [];
+    })(),
     // 预告片：扫描时把 trailers/ 里的地址挂到 items.trailer（标准 Emby 的 RemoteTrailers）
     // Emby 标准字段补齐（客户端会读这些）
     // Etag 带上预告片/标签摘要：否则客户端缓存住旧 DTO，新加的预告片看不到
@@ -1315,11 +1325,15 @@ export async function embySeasons(env: Env, seriesId: string, userId = 1): Promi
 export async function embyEpisodes(env: Env, seriesId: string, url: URL, userId = 1): Promise<Response> {
   const seasonId = url.searchParams.get("SeasonId");
   const sid = Number(seriesId);
-  const rows = seasonId
-    ? await env.DB.prepare("SELECT * FROM items WHERE type = 'Episode' AND parent_id = ?1 ORDER BY episode_number")
-        .bind(Number(seasonId)).all<ItemRow>()
-    : await env.DB.prepare("SELECT * FROM items WHERE type = 'Episode' AND series_id = ?1 ORDER BY season_number, episode_number")
-        .bind(sid).all<ItemRow>();
+  const bySeason = () => env.DB.prepare(
+    "SELECT * FROM items WHERE type = 'Episode' AND parent_id = ?1 ORDER BY episode_number",
+  ).bind(Number(seasonId)).all<ItemRow>();
+  const bySeries = () => env.DB.prepare(
+    "SELECT * FROM items WHERE type = 'Episode' AND series_id = ?1 ORDER BY season_number, episode_number",
+  ).bind(sid).all<ItemRow>();
+  let rows = await (seasonId ? bySeason() : bySeries());
+  // LUX-915：季 id 失效（库重扫后客户端还留着旧选择器）时退回整剧，不要把页面清空
+  if (seasonId && rows.results.length === 0) rows = await bySeries();
   const seriesRow = await env.DB.prepare("SELECT title FROM items WHERE id = ?1").bind(sid).first<{ title: string }>();
   const seriesName = seriesRow?.title || "";
   const udMap = await loadUserData(env, rows.results.map((r) => r.id), userId);
@@ -1798,6 +1812,17 @@ async function fullMediaSource(row: ItemRow, env: Env, clientUa: string, token: 
     new Promise<string>((r) => setTimeout(() => r(""), 10000)),
   ]).catch(() => "");
   const mediaStreams = normalizeStreams(row.media_streams, estBitrate, runTimeTicks);
+  // LUX-879：字幕流的投递方式。客户端靠这几个键决定「内嵌走流内、外挂走 DeliveryUrl」
+  for (const st of mediaStreams as Record<string, unknown>[]) {
+    if (String(st.Type) !== "Subtitle") continue;
+    const ext = st.IsExternal === true;
+    st.DeliveryMethod = ext ? "External" : "Embed";
+    st.SubtitleLocationType = ext ? "ExternalFile" : "InternalStream";
+    st.IsExternalUrl = false;
+    if (ext && st.DeliveryUrl == null) {
+      st.DeliveryUrl = `/Videos/${row.id}/${msId}/Subtitles/${st.Index}/Stream`;
+    }
+  }
   // 关键：客户端（尤其 Yamby/爆米花）常忽略 DefaultSubtitleStreamIndex，
   // 而是按每个流的 IsDefault 决定默认音轨/字幕。把我们选中的默认流打上 IsDefault=true，
   // 否则源数据里全是 false 时客户端会选第一条字幕（英语 SDH）。
