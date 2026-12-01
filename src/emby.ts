@@ -302,6 +302,30 @@ function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolean } = {
     })(),
     BackdropImageTags: hasFanart ? [`backdrop_${row.id}_${shortHash(row.fanart || "")}`] : [],
     // 预告片：扫描时把 trailers/ 里的地址挂到 items.trailer（标准 Emby 的 RemoteTrailers）
+    // Emby 标准字段补齐（客户端会读这些）
+    Etag: `${row.id}-${row.mtime || 0}`,
+    CriticRating: 0,
+    PlayAccess: "Full",
+    IsPlaceHolder: false,
+    LockedFields: [],
+    LockData: false,
+    Chapters: [],
+    FileName: (() => {
+      const raw = String(realPathOf(row));
+      const noQuery = raw.split("?")[0].replace(/\/+$/, "");
+      const last = decodeURIComponent(noQuery.split("/").pop() || "");
+      return last || row.title;
+    })(),
+    VideoType: isPlayable ? "VideoFile" : null,
+    IsHD: (() => {
+      try {
+        const arr = JSON.parse(String(row.media_streams || "[]"));
+        if (!Array.isArray(arr)) return false;
+        const v = arr.find((x: any) => String(x?.Type || "").toLowerCase() === "video");
+        const h = Number(v?.Height) || 0;
+        return h ? h >= 720 : false;
+      } catch { return false; }
+    })(),
     RemoteTrailers: row.trailer && /^https?:\/\//i.test(String(row.trailer))
       ? [{ Name: "预告片", Url: String(row.trailer) }]
       : [],
@@ -1573,7 +1597,8 @@ function fullMediaSource(row: ItemRow, token: string, origin: string, playSessio
     VideoType: "VideoFile",
     IsRemote: true,
     RunTimeTicks: runTimeTicks,
-    Size: size,
+    // < 1KB 的都是 .strm 文件本身的大小，不是媒体大小，按未知处理
+    Size: size >= 1024 ? size : 0,
     Bitrate: estBitrate,
     DefaultAudioStreamIndex: pickDefault(mediaStreams, "Audio"),
     DefaultSubtitleStreamIndex: defSub,
