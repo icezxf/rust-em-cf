@@ -2101,7 +2101,6 @@ export async function embyStream(request: Request, env: Env, id: string, ctx?: E
     const pu = request.headers.get("User-Agent") || "QMediaSync-GoClient/1.0";
     try { target = await getDirectUrl(token, pc, pu); } catch { /* fallback */ }
     if (!target) { try { target = await getDirectUrlViaEdgeOne(token, pc, pu, env.EDGEONE_RELAY || ""); } catch { /* ignore */ } }
-    if (!target) { try { target = await getVideoPlayUrl(token, pc, pu); } catch { /* ignore */ } }
     if (!target) return new Response("115 resolve failed", { status: 502 });
     const ttl2 = Math.max(60, Math.min(v115Ttl(target), PLAY_CACHE_MAX_TTL));
     try {
@@ -3030,7 +3029,7 @@ export async function embyViewsAsItems(env: Env, user: UserRow, _kind: string): 
 }
 
 /* ============ 115 官方 API 播放（OAuth，pickcode 直链）============ */
-import { getDirectUrl, getDirectUrlViaEdgeOne, getVideoPlayUrl, loadToken as loadV115Token } from "./v115";
+import { getDirectUrl, getDirectUrlViaEdgeOne, loadToken as loadV115Token } from "./v115";
 
 /** 解析 115 签名 URL 的有效期（秒），用于缓存 TTL */
 function v115Ttl(url: string): number {
@@ -3090,13 +3089,7 @@ export async function embyV115Video(request: Request, env: Env, ctx?: ExecutionC
       errs.push("relay:" + String(e instanceof Error ? e.message : e).slice(0, 60));
     }
   }
-  // 最后兜底：115 的 HLS（原文件封装，不转码，画质无损）。这是目前客户端唯一能直接播的形态
-  if (!target) {
-    via = "hls";
-    try { target = await getVideoPlayUrl(token, pickcode, ua); } catch (e) {
-      errs.push("play:" + String(e instanceof Error ? e.message : e).slice(0, 60));
-    }
-  }
+  // 只要直链：不再回退 HLS（用户要求）。拿不到就报错，让问题暴露出来
   if (!target) {
     return new Response("115 resolve failed", {
       status: 502, headers: { "X-115-Diag": errs.join(" | ").slice(0, 300) || "both empty" },
