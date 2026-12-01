@@ -301,7 +301,11 @@ function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolean } = {
       return tags;
     })(),
     BackdropImageTags: hasFanart ? [`backdrop_${row.id}_${shortHash(row.fanart || "")}`] : [],
-    RemoteTrailers: [],
+    // 预告片：扫描时把 trailers/ 里的地址挂到 items.trailer（标准 Emby 的 RemoteTrailers）
+    RemoteTrailers: row.trailer && /^https?:\/\//i.test(String(row.trailer))
+      ? [{ Name: "预告片", Url: String(row.trailer) }]
+      : [],
+    LocalTrailerCount: 0,
     SupportsRemoteControl: true,
     RecursiveItemCount: 0,
     ChildCount: 0,

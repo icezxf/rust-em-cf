@@ -198,6 +198,29 @@ async function upsertItem(
   return row.id;
 }
 
+/** 预告片/花絮类目录：标准 Emby 里这些不产生独立条目，而是挂在父条目上 */
+const EXTRA_DIRS = new Set([
+  "trailers", "trailer", "extras", "extra", "featurettes", "featurette",
+  "behind the scenes", "deleted scenes", "interviews", "scenes", "samples",
+  "shorts", "other", "specials-features", "bonus",
+]);
+
+/** 若路径里含预告片/花絮目录，返回其父目录；否则 null */
+function extraParentOf(path: string): string | null {
+  const segs = path.split("/").filter(Boolean);
+  for (let i = segs.length - 1; i >= 0; i--) {
+    if (EXTRA_DIRS.has(segs[i].toLowerCase())) {
+      return "/" + segs.slice(0, i).join("/");
+    }
+  }
+  return null;
+}
+
+/** 文件名本身像预告片：xxx-trailer.strm / xxx.trailer.strm / trailer.strm */
+function isTrailerFile(name: string): boolean {
+  return /(?:^|[.\s_-])trailer(?:[.\s_-]|$)/i.test(name.replace(/\.strm$/i, ""));
+}
+
 async function scanDirectory(
   env: Env,
   library: LibraryRow,
@@ -295,6 +318,21 @@ async function scanDirectory(
       url = content.split(/\r?\n/).map((line) => line.trim()).find((line) => /^https?:\/\//i.test(line));
     } catch {
       // 单个 strm 失败不应中断整个扫描
+    }
+
+    // 预告片 / 花絮：标准 Emby 里不作为独立媒体，挂到父条目的 trailer 上
+    const extraParent = extraParentOf(full) || (isTrailerFile(entry.name) ? dir : null);
+    if (extraParent) {
+      scanned += 1;
+      if (url) {
+        try {
+          await env.DB.prepare(
+            `UPDATE items SET trailer = ?1
+              WHERE id = (SELECT id FROM items WHERE strm_path LIKE ?2 AND type IN ('Movie','Series') ORDER BY id LIMIT 1)`,
+          ).bind(url, `${extraParent}/%`).run();
+        } catch { /* 父条目还没入库时忽略 */ }
+      }
+      continue;
     }
 
     const base = entry.name.replace(/\.strm$/i, "").toLowerCase();
