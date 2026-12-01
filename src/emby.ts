@@ -2008,7 +2008,7 @@ async function resolveOpenlistDirect(strmUrl: string, env: Env, ua = ""): Promis
 /** 播放直链缓存默认时长（秒）。115 等无标准过期字段的网盘用这个值：10 分钟 */
 const PLAY_CACHE_DEFAULT_TTL = 600;
 /** 缓存时长上限，防止个别网盘给出超长有效期 */
-const PLAY_CACHE_MAX_TTL = 1800;
+const PLAY_CACHE_MAX_TTL = 2700;   // 45 分钟（用户要求；115 签名有效期 120 分钟，下发时至少还剩 75 分钟）
 
 /**
  * 从签名直链里推断剩余有效期（秒）。
