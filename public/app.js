@@ -1692,4 +1692,18 @@ if ($("debug-btn")) $("debug-btn").onclick = () => showDebug().catch((e) => { $(
 
 window.__appReady = true;
 clearTimeout(window.__bootWatch);
+
+/* 键盘可达性：登录回车提交、Esc 关闭弹窗 */
+if ($("password")) $("password").onkeydown = (e) => { if (e.key === "Enter" && $("login-btn")) $("login-btn").click(); };
+if ($("username")) $("username").onkeydown = (e) => { if (e.key === "Enter" && $("login-btn")) $("login-btn").click(); };
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  const m = $("modal");
+  if (m && !m.classList.contains("hidden")) { hidden(m, true); return; }
+  // 自建弹层（添加账号 / 重新授权）
+  document.querySelectorAll(".modal").forEach((el) => {
+    if (!el.id) el.remove();
+  });
+});
+
 if (state.token) showApp();
