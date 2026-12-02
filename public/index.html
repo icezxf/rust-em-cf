@@ -7,7 +7,7 @@
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="alternate icon" type="image/png" href="/favicon.png">
   <link rel="shortcut icon" href="/favicon.ico">
-  <link rel="stylesheet" href="/style.css?v=20261207b">
+  <link rel="stylesheet" href="/style.css?v=20261208a">
 </head>
 <body>
   <!-- 图标符号表：内联 SVG，避免 emoji 在桌面端缺字体渲染成叉 -->
@@ -190,14 +190,18 @@
         </details>
         <details class="card admin-only">
             <summary><svg class="ico" aria-hidden="true"><use href="#i-users"/></svg>用户与账号</summary>
-            <div class="frow">
-              <label>用户名</label>
-              <input id="new-user-name" placeholder="至少 2 位">
-            </div>
-            <div class="frow">
-              <label>密码</label>
-              <input id="new-user-pass" type="password" placeholder="至少 4 位">
-              <button id="add-user" class="small">添加用户</button>
+            <div class="eadd">
+              <div>
+                <label for="new-user-name">用户名</label>
+                <input id="new-user-name" placeholder="至少 2 位">
+              </div>
+              <div>
+                <label for="new-user-pass">密码</label>
+                <input id="new-user-pass" type="password" placeholder="至少 4 位">
+              </div>
+              <div class="span-all">
+                <button id="add-user" class="small">添加用户</button>
+              </div>
             </div>
             <h4>用户列表</h4>
             <div id="users-list" class="library-list"></div>
@@ -205,39 +209,35 @@
         </details>
         <details class="card admin-only">
             <summary><svg class="ico" aria-hidden="true"><use href="#i-key"/></svg>115 授权</summary>
-            <div class="frow">
-              <span id="v115-status" class="hint grow">加载中…</span>
-              <button id="v115-clear" class="ghost small">清除授权</button>
-            </div>
-            <div class="frow">
-              <label>账号列表</label>
-              <div id="v115-accounts" class="acc-list"></div>
-            </div>
-            <div class="frow">
-              <label>新账号名</label>
-              <input id="v115-new-name" placeholder="如 main（留空=default）" style="width:130px">
-              <label>应用</label>
-              <select id="v115-app"></select>
-              <button id="v115-start" class="small">获取二维码</button>
+            <div id="v115-accounts" class="acc-list"></div>
+            <div class="eadd">
+              <div>
+                <label for="v115-new-name">新账号名</label>
+                <input id="v115-new-name" placeholder="如 main">
+              </div>
+              <div>
+                <label for="v115-app">应用</label>
+                <select id="v115-app"></select>
+              </div>
+              <div class="span-all">
+                <button id="v115-start" class="small">扫码添加账号</button>
+              </div>
             </div>
             <div id="v115-qr" class="hint"></div>
             <div id="v115-poll" class="hint"></div>
         </details>
         <details class="card admin-only">
             <summary><svg class="ico" aria-hidden="true"><use href="#i-phone"/></svg>移动云盘授权（139）</summary>
-            <div class="frow">
-              <span id="d139-status" class="hint grow">加载中…</span>
-              <button id="d139-clear" class="ghost small">清除授权</button>
-            </div>
-            <div class="frow">
-              <label>账号列表</label>
-              <div id="d139-accounts" class="acc-list"></div>
-            </div>
-            <div class="frow">
-              <label>新账号名</label>
-              <input id="d139-new-name" placeholder="如 main（留空=default）" style="width:130px">
-              <button id="d139-qr-start" class="small">获取二维码</button>
-              <button id="d139-refresh" class="ghost small">刷新令牌</button>
+            <div id="d139-accounts" class="acc-list"></div>
+            <div class="eadd">
+              <div>
+                <label for="d139-new-name">新账号名</label>
+                <input id="d139-new-name" placeholder="如 main">
+              </div>
+              <div class="span-all">
+                <button id="d139-qr-start" class="small">扫码添加账号</button>
+                <button id="d139-refresh" class="ghost small">刷新令牌</button>
+              </div>
             </div>
             <div id="d139-qr" class="hint"></div>
             <div id="d139-poll" class="hint"></div>

@@ -783,3 +783,165 @@ details.card h4:first-of-type { border-top: 0; padding-top: 0; }
 .chip.on, .fchip.on { border-color: var(--brand); color: var(--fg); background: var(--brand-weak); }
 .show { display: block; }
 .home-page { padding-bottom: var(--s5); }
+
+/* ==========================================================================
+   实体行（erow）：一行一个账号 / 用户 / 媒体库
+   手机：纵向堆叠；平板：两列；桌面：名称│状态│内容│操作 四列
+   ========================================================================== */
+.erow {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--s2) var(--s3);
+  align-items: center;
+  padding: var(--s3);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r2);
+  margin-bottom: var(--s2);
+}
+.erow:last-child { margin-bottom: 0; }
+
+.e-name { font-weight: 600; font-size: var(--fs-body); min-width: 0; }
+.e-meta { color: var(--fg-3); font-size: var(--fs-sub); min-width: 0; }
+.e-body { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); min-width: 0; }
+.e-act { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.e-act > button { flex: 0 1 auto; }
+
+/* 状态徽标 */
+.estate {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px var(--s2);
+  font-size: max(0.75rem, 12px);
+  border-radius: var(--r-pill);
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+.estate::before {
+  content: "";
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.estate.ok   { color: var(--ok);   background: color-mix(in srgb, var(--ok) 14%, transparent);   border-color: color-mix(in srgb, var(--ok) 40%, transparent); }
+.estate.bad  { color: var(--danger); background: color-mix(in srgb, var(--danger) 14%, transparent); border-color: color-mix(in srgb, var(--danger) 40%, transparent); }
+.estate.warn { color: var(--warn); background: color-mix(in srgb, var(--warn) 14%, transparent); border-color: color-mix(in srgb, var(--warn) 40%, transparent); }
+
+/* 手机：操作按钮铺满一行 */
+@media (pointer: coarse) {
+  .e-act { width: 100%; }
+  .e-act > button { flex: 1 1 0; min-width: 40%; }
+}
+
+@media (min-width: 640px) {
+  .erow { grid-template-columns: minmax(7rem, 1fr) auto; }
+  .erow > .e-body { grid-column: 1 / -1; }
+}
+
+@media (min-width: 1024px) {
+  .erow {
+    grid-template-columns: minmax(9rem, 1.1fr) minmax(7rem, 0.9fr) minmax(0, 2fr) auto;
+  }
+  .erow > .e-body { grid-column: auto; }
+  .e-act { justify-content: flex-end; }
+}
+
+/* 新增实体的「输入行」：手机堆叠，桌面一行 */
+.eadd {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--s2);
+  padding: var(--s3);
+  background: var(--surface-2);
+  border: 1px dashed var(--line);
+  border-radius: var(--r2);
+  margin: var(--s3) 0;
+}
+@media (min-width: 640px) {
+  .eadd { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .eadd > .span-all { grid-column: 1 / -1; }
+}
+@media (min-width: 1024px) {
+  .eadd { grid-template-columns: minmax(8rem, 1fr) minmax(8rem, 1fr) minmax(0, 2fr) auto; align-items: end; }
+  .eadd > .span-all { grid-column: 1 / -1; }
+}
+.eadd label { display: block; margin-bottom: var(--s1); font-size: var(--fs-sub); color: var(--fg-2); }
+
+/* ==========================================================================
+   桌面端导航：底部栏 → 左侧边栏（≥1024px）
+   参考 rust-em：左侧固定导航，主内容右移，移动端保持底部栏
+   ========================================================================== */
+@media (min-width: 1024px) {
+  :root { --sidebar-w: 224px; }
+
+  .app-shell { padding-left: var(--sidebar-w); }
+
+  .bottom-nav {
+    position: fixed;
+    inset: 0 auto 0 0;
+    width: var(--sidebar-w);
+    max-width: none;
+    margin: 0;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    align-items: stretch;
+    gap: 2px;
+    padding: var(--s4) var(--s3) var(--s4);
+    background: var(--surface);
+    backdrop-filter: none;
+    border-top: 0;
+    border-right: 1px solid var(--line);
+    overflow-y: auto;
+  }
+  /* 侧栏品牌区 */
+  .bottom-nav::before {
+    content: "Rust-Em CF";
+    display: block;
+    margin-bottom: var(--s4);
+    padding: 0 var(--s3) var(--s4);
+    border-bottom: 1px solid var(--line-soft);
+    font-size: var(--fs-h3);
+    font-weight: 700;
+    letter-spacing: 0;
+    color: var(--fg);
+  }
+
+  .bottom-nav button {
+    flex: 0 0 auto;
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: var(--s3);
+    width: 100%;
+    min-height: var(--tap);
+    padding: 0 var(--s3);
+    border-radius: var(--r1);
+    font-size: var(--fs-body);
+    font-weight: 500;
+    color: var(--fg-2);
+  }
+  .bottom-nav button .ico { width: 1.3em; height: 1.3em; }
+  .bottom-nav button.active {
+    color: var(--brand);
+    background: var(--brand-weak);
+    box-shadow: inset 3px 0 0 var(--brand);
+    font-weight: 600;
+  }
+
+  /* 主区不再需要给底部栏留空间 */
+  .main-scroll { padding-bottom: var(--s5); }
+  /* 内容区内部再居中，避免宽屏下贴边 */
+  .page { margin: 0 auto; }
+}
+
+/* 中等宽度（640–1023）：底部栏仍居中限宽，不拉伸 */
+@media (min-width: 640px) and (max-width: 1023px) {
+  .bottom-nav { max-width: 34rem; margin: 0 auto; left: 0; right: 0; }
+}
+
+/* 侧栏在很矮的窗口里内部滚动 */
+@media (min-width: 1024px) and (max-height: 560px) {
+  .bottom-nav { padding-top: var(--s3); }
+  .bottom-nav::before { margin-bottom: var(--s3); padding-bottom: var(--s3); }
+}

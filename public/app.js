@@ -933,16 +933,17 @@ async function loadLibraryAdmin() {
   $("library-list").innerHTML = (d.libraries || []).map((l) => {
     const ps = (l.repoPaths && l.repoPaths.length) ? l.repoPaths : [];
     return `
-    <div class="row lib-row">
-      <span class="lib-row-main">
-        <b>${esc(l.name)}</b>
-        <span class="hint">${l.type === "tvshows" ? "剧集" : "电影"} · ${l.itemCount ?? 0} 条</span>
-        <span class="lib-row-paths">${ps.map((x) => `<span class="path-tag">${esc(x)}</span>`).join("") || '<span class="hint">无目录</span>'}</span>
-      </span>
-      <span class="lib-row-act">
+    <div class="erow">
+      <div class="e-name">${esc(l.name)}</div>
+      <div class="e-body">
+        <span class="estate ${l.type === "tvshows" ? "warn" : ""}">${l.type === "tvshows" ? "剧集" : "电影"}</span>
+        <span class="e-meta">${l.itemCount ?? 0} 条</span>
+      </div>
+      <div class="e-body">${ps.map((x) => `<span class="path-tag">${esc(x)}</span>`).join("") || '<span class="hint">无目录</span>'}</div>
+      <div class="e-act">
         <button class="ghost small" data-editlib="${l.id}">编辑</button>
-        <button class="ghost small" data-dellib="${l.id}">删除</button>
-      </span>
+        <button class="danger small" data-dellib="${l.id}">删除</button>
+      </div>
     </div>`;
   }).join("") || "（无）";
   $("library-list").querySelectorAll("[data-editlib]").forEach((b) => {
@@ -1030,9 +1031,17 @@ async function browse(sub = "") {
 async function loadUsers() {
   const d = await japi("/api/users");
   $("users-list").innerHTML = (d.users || []).map((u) => `
-    <div class="row"><span><b>${esc(u.username)}</b> ${u.isAdmin ? '<span class="badge">管理员</span>' : ""}</span>
-    <span>${u.id === 1 ? "" : `<button class="ghost small" data-delu="${u.id}">删除</button>`}
-    <button class="ghost small" data-edu="${u.id}">编辑</button></span></div>`).join("");
+    <div class="erow">
+      <div class="e-name">${esc(u.username)}</div>
+      <div class="e-body">
+        <span class="estate ${u.isAdmin ? "warn" : ""}">${u.isAdmin ? "管理员" : "普通用户"}</span>
+        ${(u.libraryIds && u.libraryIds.length) ? `<span class="e-meta">媒体库 ${u.libraryIds.length} 个</span>` : ""}
+      </div>
+      <div class="e-act">
+        <button class="ghost small" data-edu="${u.id}">编辑</button>
+        ${u.id === 1 ? "" : `<button class="danger small" data-delu="${u.id}">删除</button>`}
+      </div>
+    </div>`).join("") || '<div class="hint">还没有用户</div>';
   $("users-list").querySelectorAll("[data-edu]").forEach((b) => {
     b.onclick = () => editUser(Number(b.dataset.edu), d.users.find((u) => u.id === Number(b.dataset.edu)));
   });
@@ -1091,7 +1100,7 @@ function renderSelectedDirs() {
       const opts = avail.map((x) => `<option value="${esc(x.name)}"${x.name === a.name ? " selected" : ""}>${esc(x.name)}${x.meta ? " · " + esc(x.meta) : ""}</option>`).join("");
       const isOrphan = !avail.some((x) => x.name === a.name);
       return `
-      <div class="acc-row" data-k="${k}" data-i="${ai}">
+      <div class="erow" data-k="${k}" data-i="${ai}">
         <div class="acc-main">
           <div class="frow" style="margin:0">
             <select class="acc-name" data-k="${k}" data-i="${ai}">
@@ -1103,7 +1112,7 @@ function renderSelectedDirs() {
             ${(a.dirs || []).map((d, di) => `<span class="chip active" data-k="${k}" data-ai="${ai}" data-di="${di}">${esc(d)} ×</span>`).join("") || '<span class="hint">未选目录 → 不同步</span>'}
           </div>
         </div>
-        <div class="acc-ops">
+        <div class="e-act">
           <button class="ghost small acc-pick" data-k="${k}" data-i="${ai}">选目录</button>
           <button class="danger small acc-del" data-k="${k}" data-i="${ai}">移除</button>
         </div>
@@ -1392,35 +1401,66 @@ if ($("ol-add")) $("ol-add").onclick = async () => {
   try { await japi("/api/drive/openlist/accounts", { method: "POST", body: JSON.stringify({ name, address, username, password }) }); $("ol-name").value = $("ol-addr").value = $("ol-user").value = $("ol-pass").value = ""; $("ol-state").textContent = "已添加"; loadOL().catch(() => {}); }
   catch (e) { $("ol-state").textContent = e.message; }
 };
-/** 渲染某个驱动的账号列表：可改名 + 删除 */
+/**
+ * 渲染某个驱动的账号列表：一行一个账号。
+ * 授权状态直接并到行内（本身就是和账号绑定的），不再单独占一行。
+ */
 async function renderDriveAccounts(driver, boxId) {
   const box = $(boxId);
   if (!box) return;
-  let d;
-  try { d = await japi("/api/drive/accounts?driver=" + encodeURIComponent(driver)); }
-  catch (e) { box.textContent = "读取失败：" + e.message; return; }
-  const items = d.Items || [];
-  if (!items.length) { box.innerHTML = '<div class="hint" style="padding:10px 0">还没有账号 · 填写下方「新账号名」后扫码授权即可新增</div>'; return; }
-  box.innerHTML = items.map((a) => `
-    <div class="acc-row">
-      <div class="acc-main">
-        <div class="acc-name">${esc(a.name)}</div>
-        ${a.meta ? `<div class="acc-meta">${esc(a.meta)}</div>` : ""}
-      </div>
-      <div class="acc-ops">
-        <button class="ghost small" data-ren="${esc(a.name)}">改名</button>
-        <button class="danger small" data-del="${esc(a.name)}">删除</button>
-      </div>
-    </div>`).join("");
+
+  let items = [];
+  try { items = (await japi("/api/drive/accounts?driver=" + encodeURIComponent(driver))).Items || []; }
+  catch (e) { box.innerHTML = `<div class="hint">读取失败：${esc(e.message)}</div>`; return; }
+
+  // 各驱动的授权状态（按账号名索引）
+  const state = {};
+  try {
+    if (driver === "115") {
+      const st = await japi("/api/115/status");
+      for (const a of st.accounts || []) state[a.name] = { ok: true, exp: Number(a.expires_at || 0) };
+    } else if (driver === "139") {
+      const st = await japi("/api/drive/139/auth");
+      const exp = st.expires ? Math.floor(Date.parse(st.expires) / 1000) : 0;
+      for (const n of st.accounts || []) state[n] = { ok: true, exp };
+    } else {
+      for (const a of items) state[a.name] = { ok: true, exp: 0 };
+    }
+  } catch { /* 状态拿不到就只显示账号 */ }
+
+  if (!items.length) {
+    box.innerHTML = '<div class="hint" style="padding:6px 0">还没有账号，用下面的「扫码添加账号」新增</div>';
+    return;
+  }
+
+  const fmtExp = (sec) => {
+    if (!sec) return "";
+    const d = new Date(sec * 1000);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  };
+
+  box.innerHTML = items.map((a) => {
+    const st = state[a.name] || {};
+    const ok = st.ok !== false;
+    const exp = fmtExp(st.exp);
+    const badge = `<span class="estate ${ok ? (exp ? "warn" : "ok") : "bad"}">${ok ? (exp ? "已授权 · " + exp : "已授权") : "未授权"}</span>`;
+    return `
+      <div class="erow">
+        <div class="e-name">${esc(a.name)}</div>
+        <div class="e-body">${badge}${a.meta ? `<span class="e-meta">${esc(a.meta)}</span>` : ""}</div>
+        <div class="e-act">
+          <button class="ghost small" data-ren="${esc(a.name)}">改名</button>
+          <button class="danger small" data-del="${esc(a.name)}">删除</button>
+        </div>
+      </div>`;
+  }).join("");
+
   box.querySelectorAll("[data-ren]").forEach((el) => {
     el.onclick = async () => {
       const from = el.dataset.ren;
       const to = prompt(`把账号「${from}」改名为：`, from);
       if (!to || to === from) return;
-      const r = await japi("/api/drive/accounts", {
-        method: "POST",
-        body: JSON.stringify({ driver, from, to }),
-      });
+      const r = await japi("/api/drive/accounts", { method: "POST", body: JSON.stringify({ driver, from, to }) });
       if (r.error) { alert("改名失败：" + r.error); return; }
       await renderDriveAccounts(driver, boxId);
       loadSyncDirs().catch(() => {});
@@ -1434,57 +1474,6 @@ async function renderDriveAccounts(driver, boxId) {
       loadSyncDirs().catch(() => {});
     };
   });
-}
-
-/**
- * 把文本渲染成二维码。
- * 优先用 SVG（纯字符串，不依赖 canvas，移动端兼容性最好）；
- * 再退回 canvas；都失败则显示可点击链接。
- */
-function renderQr(boxId, text) {
-  const box = $(boxId);
-  if (!box) return;
-  box.innerHTML = "";
-  const wrap = document.createElement("div");
-  wrap.style.cssText = "background:#fff;padding:10px;border-radius:10px;display:inline-block;max-width:100%;line-height:0";
-  box.appendChild(wrap);
-
-  const showLink = (why) => {
-    box.innerHTML =
-      `<div class="hint">二维码生成失败${why ? "：" + esc(String(why).slice(0, 60)) : ""}，请复制链接扫码：</div>` +
-      `<div class="hint mono" style="word-break:break-all">${esc(text)}</div>` +
-      `<div class="btn-row"><button class="ghost small" id="qr-copy">复制链接</button></div>`;
-    const b = $("qr-copy");
-    if (b) b.onclick = () => {
-      navigator.clipboard?.writeText(text).then(() => { b.textContent = "已复制"; }).catch(() => {});
-    };
-  };
-
-  const Q = window.QRCode;
-  try {
-    if (Q && typeof Q.toString === "function") {
-      Q.toString(text, { type: "svg", margin: 1, width: 200, errorCorrectionLevel: "M" }, (err, svg) => {
-        if (err || !svg) { showLink(err && (err.message || err)); return; }
-        wrap.innerHTML = svg;
-        const el = wrap.querySelector("svg");
-        if (el) {
-          el.setAttribute("width", "200");
-          el.setAttribute("height", "200");
-          el.style.cssText = "display:block;width:200px;height:200px";
-        }
-      });
-      return;
-    }
-    if (Q && typeof Q.toCanvas === "function") {
-      const cv = document.createElement("canvas");
-      wrap.appendChild(cv);
-      Q.toCanvas(cv, text, { width: 200, margin: 1, errorCorrectionLevel: "M" }, (err) => {
-        if (err) showLink(err.message || err);
-      });
-      return;
-    }
-  } catch (e) { showLink(e.message); return; }
-  showLink("二维码库未加载");
 }
 
 async function loadV115() {

@@ -1,15 +1,6 @@
 defaults:
-  # 媒体文件来自仓库 public/media/ 目录，扫描由 GitHub Actions 完成
+  # 媒体库以 D1 的 libraries 表为准（在网页「媒体库管理」里增删改）。
+  # 这里保持空列表：D1 为空时不再自动创建「电影 / 剧集」占位库。
   incremental: true
 
-libraries:
-  - id: 1
-    name: 电影
-    type: movies
-    paths:
-      - movies
-  - id: 2
-    name: 剧集
-    type: tvshows
-    paths:
-      - tvshows
+libraries: []
