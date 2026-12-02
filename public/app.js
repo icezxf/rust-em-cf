@@ -1399,35 +1399,55 @@ async function renderDriveAccounts(driver, boxId) {
   });
 }
 
-/** 把文本渲染成二维码（qrcode.min.js 提供 toCanvas/toDataURL） */
+/**
+ * 把文本渲染成二维码。
+ * 优先用 SVG（纯字符串，不依赖 canvas，移动端兼容性最好）；
+ * 再退回 canvas；都失败则显示可点击链接。
+ */
 function renderQr(boxId, text) {
   const box = $(boxId);
   if (!box) return;
   box.innerHTML = "";
   const wrap = document.createElement("div");
-  wrap.style.cssText = "background:#fff;padding:10px;border-radius:10px;display:inline-block;max-width:100%";
+  wrap.style.cssText = "background:#fff;padding:10px;border-radius:10px;display:inline-block;max-width:100%;line-height:0";
   box.appendChild(wrap);
+
+  const showLink = (why) => {
+    box.innerHTML =
+      `<div class="hint">二维码生成失败${why ? "：" + esc(String(why).slice(0, 60)) : ""}，请复制链接扫码：</div>` +
+      `<div class="hint mono" style="word-break:break-all">${esc(text)}</div>` +
+      `<div class="btn-row"><button class="ghost small" id="qr-copy">复制链接</button></div>`;
+    const b = $("qr-copy");
+    if (b) b.onclick = () => {
+      navigator.clipboard?.writeText(text).then(() => { b.textContent = "已复制"; }).catch(() => {});
+    };
+  };
+
+  const Q = window.QRCode;
   try {
-    if (window.QRCode && typeof window.QRCode.toCanvas === "function") {
+    if (Q && typeof Q.toString === "function") {
+      Q.toString(text, { type: "svg", margin: 1, width: 200, errorCorrectionLevel: "M" }, (err, svg) => {
+        if (err || !svg) { showLink(err && (err.message || err)); return; }
+        wrap.innerHTML = svg;
+        const el = wrap.querySelector("svg");
+        if (el) {
+          el.setAttribute("width", "200");
+          el.setAttribute("height", "200");
+          el.style.cssText = "display:block;width:200px;height:200px";
+        }
+      });
+      return;
+    }
+    if (Q && typeof Q.toCanvas === "function") {
       const cv = document.createElement("canvas");
       wrap.appendChild(cv);
-      window.QRCode.toCanvas(cv, text, { width: 200, margin: 1 }, (err) => {
-        if (err) { box.innerHTML = `<div class="hint">二维码生成失败：${esc(err.message || err)}</div>` + linkFallback(text); }
+      Q.toCanvas(cv, text, { width: 200, margin: 1, errorCorrectionLevel: "M" }, (err) => {
+        if (err) showLink(err.message || err);
       });
       return;
     }
-    if (window.QRCode && typeof window.QRCode.toDataURL === "function") {
-      window.QRCode.toDataURL(text, { width: 200, margin: 1 }, (err, url) => {
-        if (err || !url) { box.innerHTML = linkFallback(text); return; }
-        wrap.innerHTML = `<img src="${url}" alt="二维码" style="width:200px;height:200px;display:block">`;
-      });
-      return;
-    }
-  } catch { /* 落到兜底 */ }
-  box.innerHTML = linkFallback(text);
-}
-function linkFallback(text) {
-  return `<div class="hint">二维码无法在本地生成，请打开链接扫码：<br><a href="${esc(text)}" target="_blank" rel="noopener">${esc(text)}</a></div>`;
+  } catch (e) { showLink(e.message); return; }
+  showLink("二维码库未加载");
 }
 
 async function loadV115() {
