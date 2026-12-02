@@ -1073,40 +1073,38 @@ function renderSelectedDirs() {
   if (!root) return;
   root.innerHTML = Object.keys(DRIVER_LABELS).map((k) => {
     const accounts = selSync[k] || [];
-    const accHtml = accounts.map((a, ai) => `
+    const avail = ((window.syncAccounts || {})[k] || []);
+    const accHtml = accounts.map((a, ai) => {
+      const opts = avail.map((x) => `<option value="${esc(x.name)}"${x.name === a.name ? " selected" : ""}>${esc(x.name)}${x.meta ? " · " + esc(x.meta) : ""}</option>`).join("");
+      const isOrphan = !avail.some((x) => x.name === a.name);
+      return `
       <div class="acc-block" style="border:1px solid #2a2f3a;border-radius:8px;padding:8px;margin:6px 0">
         <div class="frow">
-          <label>账号名</label>
-          <input class="acc-name" data-k="${k}" data-i="${ai}" value="${esc(a.name || 'default')}" style="width:110px">
-          <button class="ghost small acc-del" data-k="${k}" data-i="${ai}">删除账号</button>
+          <label>账号</label>
+          <select class="acc-name" data-k="${k}" data-i="${ai}" style="min-width:130px">
+            ${isOrphan ? `<option value="${esc(a.name)}" selected>${esc(a.name)}（未授权）</option>` : ""}
+            ${opts}
+          </select>
+          <button class="ghost small acc-del" data-k="${k}" data-i="${ai}">移除</button>
         </div>
         <div class="frow">
           <label>目录</label>
           <div class="chips grow">${(a.dirs || []).map((d, di) => `<span class="chip active" data-k="${k}" data-ai="${ai}" data-di="${di}">${esc(d)} ×</span>`).join("") || '<span class="hint">（未选，不同步）</span>'}</div>
           <button class="ghost small acc-pick" data-k="${k}" data-i="${ai}">+ 选择</button>
         </div>
-      </div>`).join("");
+      </div>`;
+    }).join("");
     return `<div class="driver-block"><h4>${DRIVER_LABELS[k]}</h4>${accHtml || '<div class="hint">未配置账号</div>'}
-      <button class="ghost small acc-add" data-k="${k}">+ 添加账号</button></div>`;
+      ${avail.length ? `<button class="ghost small acc-add" data-k="${k}">+ 添加账号</button>`
+        : '<div class="hint">还没有授权账号，请先在上方完成对应驱动的授权/添加实例</div>'}</div>`;
   }).join("");
 
   root.querySelectorAll(".acc-name").forEach((el) => {
     el.onchange = () => {
       const acc = selSync[el.dataset.k][Number(el.dataset.i)];
-      const oldName = acc.name || "default";
-      const newName = el.value.trim().replace(/[^a-zA-Z0-9_-]/g, "") || "default";
-      // 改名会改变仓库路径 strm/<驱动>/<账号>/，已有文件不会自动搬
-      if (newName !== oldName && (acc.dirs || []).length) {
-        const ok = confirm(
-          `把账号名从「${oldName}」改成「${newName}」？\n\n` +
-          `点「保存配置」时会自动把仓库目录\n` +
-          `strm/${el.dataset.k}/${oldName}/ → strm/${el.dataset.k}/${newName}/\n` +
-          `并同步更新媒体库路径（文件内容不变，只挪位置）。`,
-        );
-        if (!ok) { el.value = oldName; return; }
-      }
-      acc.name = newName;
-      el.value = newName;
+      acc.name = el.value;
+      // 切到另一个账号时清空目录（目录是账号私有的，不能沿用）
+      renderSelectedDirs();
     };
   });
   root.querySelectorAll(".acc-del").forEach((el) => {
@@ -1131,6 +1129,7 @@ async function loadSyncDirs() {
     openlist: d.saved?.openlist || [],
   };
   window.syncDirOptions = d.options || {};
+  window.syncAccounts = d.accounts || {};
   renderSelectedDirs();
 }
 async function saveSyncDirs() {

@@ -304,6 +304,7 @@ export async function webReqLog(request: Request, env: Env): Promise<Response> {
 /* ---------- 网盘驱动管理（139 / OpenList） ---------- */
 import { getAuth as get139Auth, setAuth as set139Auth, refreshAuth as refresh139Auth, qrStart, qrPoll, listDir as d139ListDir, getAuth as d139Auth } from "./drive139";
 import { listAccounts as listOL, saveAccounts as saveOL, listDir as olListDir, firstAccount as olFirst } from "./driveopenlist";
+import { listAccounts as listDriveAccounts, upsertAccount as upsertDriveAccount, deleteAccount as deleteDriveAccount } from "./driveaccounts";
 
 export async function webDrive139Auth(request: Request, env: Env): Promise<Response> {
   if (!await requireAdmin(request, env)) return json({ error: "unauthorized" }, 401);
@@ -316,6 +317,7 @@ export async function webDrive139Auth(request: Request, env: Env): Promise<Respo
     const body = (await request.json().catch(() => ({}))) as { authorization?: string };
     if (!body.authorization?.trim()) return json({ error: "missing authorization" }, 400);
     await set139Auth(env, body.authorization);
+    await sync139Account(env, body.authorization.trim());
     return json({ ok: true });
   }
   if (m === "DELETE") {
@@ -386,12 +388,19 @@ export async function webOpenListAccounts(request: Request, env: Env): Promise<R
     const idx = all.findIndex((a) => a.id === id);
     if (idx >= 0) all[idx] = item; else all.push(item);
     await saveOL(env, all);
+    // 同步进统一账号表：账号名即实例名（仓库目录用）
+    await upsertDriveAccount(env, "openlist", b.name, {
+      address: b.address, username: b.username, password: b.password, token: "", tokenAt: 0,
+    }).catch(() => {});
     return json({ ok: true, id });
   }
   if (m === "DELETE") {
     const id = Number(new URL(request.url).searchParams.get("id"));
-    const all = (await listOL(env)).filter((a) => a.id !== id);
+    const before = await listOL(env);
+    const gone = before.find((a) => a.id === id);
+    const all = before.filter((a) => a.id !== id);
     await saveOL(env, all);
+    if (gone?.name) await deleteDriveAccount(env, "openlist", gone.name).catch(() => {});
     return json({ ok: true });
   }
   return json({ error: "method not allowed" }, 405);
@@ -684,6 +693,26 @@ export async function webV115AuthStart(request: Request, env: Env): Promise<Resp
 }
 
 /** 轮询扫码状态；status=2 时自动换 token 并保存 */
+/** 115 授权成功后把凭据同步进 drive_accounts（sync 用账号表分发） */
+async function sync115Account(env: Env, tok: unknown): Promise<void> {
+  try {
+    const t = tok as { uid?: string; app_id?: string; access_token?: string; refresh_token?: string; expires_at?: number };
+    if (!t?.access_token) return;
+    await upsertDriveAccount(env, "115", "default", {
+      uid: t.uid || "", app_id: t.app_id || "", access_token: t.access_token,
+      refresh_token: t.refresh_token || "", expires_at: t.expires_at || 0,
+    });
+  } catch { /* ignore */ }
+}
+
+/** 139 授权成功/设置后同步进账号表 */
+async function sync139Account(env: Env, authorization: string): Promise<void> {
+  try {
+    if (!authorization) return;
+    await upsertDriveAccount(env, "139", "default", { authorization });
+  } catch { /* ignore */ }
+}
+
 export async function webV115AuthPoll(request: Request, env: Env): Promise<Response> {
   if (!await requireAdmin(request, env)) return json({ error: "unauthorized" }, 401);
   const pending = JSON.parse((await getSetting(env, "v115_pending")) || "null") as {
@@ -698,6 +727,7 @@ export async function webV115AuthPoll(request: Request, env: Env): Promise<Respo
     const direct = await pollTokenDirect(pending.uid, pending.verifier, pending.app_id);
     if (direct.token) {
       await saveToken(env, direct.token);
+      await sync115Account(env, direct.token);
       await setSetting(env, "v115_pending", "");
       return json({ status: 2, ok: true });
     }
@@ -799,20 +829,31 @@ async function migrateRepoAccount(
   if (!token) return { ok: false, error: "GH_TOKEN 未配置" };
   if (oldName === newName) return { ok: true, moved: 0 };
   const api = async (method: string, path: string, body?: unknown) => {
-    const r = await fetch(`https://api.github.com${path}`, {
-      method,
-      headers: {
-        Authorization: `Bearer ${token}`,
-        Accept: "application/vnd.github+json",
-        "Content-Type": "application/json",
-        "User-Agent": "rust-em-cf",
-      },
-      body: body === undefined ? undefined : JSON.stringify(body),
-      signal: AbortSignal.timeout(120000),
-    });
-    const txt = await r.text();
-    if (!r.ok) throw new Error(`GitHub ${method} ${path} → ${r.status} ${txt.slice(0, 160)}`);
-    return JSON.parse(txt) as Record<string, any>;
+    let last = "";
+    for (let attempt = 0; attempt < 4; attempt++) {
+      try {
+        const r = await fetch(`https://api.github.com${path}`, {
+          method,
+          headers: {
+            Authorization: `Bearer ${token}`,
+            Accept: "application/vnd.github+json",
+            "Content-Type": "application/json",
+            "User-Agent": "rust-em-cf",
+          },
+          body: body === undefined ? undefined : JSON.stringify(body),
+          signal: AbortSignal.timeout(120000),
+        });
+        const txt = await r.text();
+        if (r.ok) return JSON.parse(txt) as Record<string, any>;
+        last = `${r.status} ${txt.slice(0, 120)}`;
+        // 4xx（非限流）不重试
+        if (r.status < 500 && r.status !== 429) break;
+      } catch (e) {
+        last = String(e instanceof Error ? e.message : e).slice(0, 120);
+      }
+      await new Promise((r) => setTimeout(r, 1200 * (attempt + 1)));
+    }
+    throw new Error(`GitHub ${method} ${path} → ${last}`);
   };
   try {
     const ref = await api("GET", `/repos/${repo}/git/ref/heads/${branch}`);
@@ -893,8 +934,25 @@ export async function webSyncDirs(request: Request, env: Env): Promise<Response>
   try {
     v139Options = (await d139ListDir(env, "/")).filter((x) => x.isDir).map((x) => x.name);
   } catch { /* ignore */ }
+  // 可用账号：来自「网盘授权」里实际添加的账号（不是手填）
+  const accRows = await listDriveAccounts(env).catch(() => []);
+  const accounts: Record<string, { name: string; meta: string }[]> = { v115: [], v139: [], openlist: [] };
+  for (const a of accRows) {
+    const key = a.driver === "115" ? "v115" : a.driver === "139" ? "v139" : "openlist";
+    let meta = "";
+    try {
+      const c = JSON.parse(a.credentials);
+      if (a.driver === "115") meta = c.uid ? `UID ${String(c.uid).slice(0, 10)}…` : "";
+      else if (a.driver === "139") {
+        const m = String(c.authorization || "").match(/^Basic\s+/i) ? 1 : 0;
+        meta = m ? "已授权" : (c.authorization ? "已授权" : "");
+      } else meta = c.address || "";
+    } catch { /* ignore */ }
+    (accounts[key] ||= []).push({ name: a.name, meta });
+  }
   return json({
     saved,
+    accounts,
     options: { v115: v115Options, v139: v139Options, openlist: openlistOptions },
     authorized: { v115: Boolean(await loadToken(env).catch(() => null)), v139: Boolean(await d139Auth(env).catch(() => null)) },
   });
@@ -925,7 +983,12 @@ export async function webSyncDirsSave(request: Request, env: Env): Promise<Respo
       if (!o || !w || o === w) continue;
       const r = await migrateRepoAccount(env, d, o, w);
       let libs = 0;
-      if (r.ok) libs = await renameLibraryPaths(env, d, o, w);
+      if (r.ok) {
+        libs = await renameLibraryPaths(env, d, o, w);
+      } else {
+        // 迁移失败：保留旧账号名，避免「配置指向新名但文件还在旧名」的错位
+        after[i].name = o;
+      }
       migrations.push({ driver: d, from: o, to: w, moved: r.moved || 0, libs, error: r.error });
     }
   }
