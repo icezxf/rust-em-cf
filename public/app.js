@@ -1287,10 +1287,8 @@ async function startV115() {
   const r = await japi("/api/115/auth/start", { method: "POST", body: JSON.stringify({ app_id: app, account }) });
   if (r.error) { $("v115-qr").textContent = "获取失败：" + r.error; return; }
   if (r.qrcode) {
-    $("v115-qr").innerHTML = `<div class="hint">用 115 App 扫码（账号：${esc(account)}）</div>` +
-      (String(r.qrcode).startsWith("http") || String(r.qrcode).startsWith("data:")
-        ? `<img src="${esc(r.qrcode)}" alt="115 二维码" style="max-width:180px">`
-        : `<div class="hint">${esc(r.qrcode)}</div>`);
+    $("v115-qr").innerHTML = `<div class="hint">用 115 App 扫码（账号：${esc(account)}）</div><div id="v115-qr-box"></div>`;
+    renderQr("v115-qr-box", String(r.qrcode));
   }
   // 轮询扫码结果
   for (let i = 0; i < 60; i++) {
@@ -1316,17 +1314,21 @@ async function startD139Qr() {
   $("d139-poll").textContent = "";
   const r = await japi("/api/drive/139/qr/start", { method: "POST", body: JSON.stringify({ account }) });
   if (r.error) { $("d139-qr").textContent = "获取失败：" + r.error; return; }
-  const q = r.qr || r.qrcode || r.url || "";
+  // 后端字段名是 qrUrl；轮询必须带上 token
+  const q = r.qrUrl || r.qr || r.qrcode || r.url || "";
+  const tok = r.token || "";
   if (q) {
-    $("d139-qr").innerHTML = `<div class="hint">用移动云盘 App 扫码（账号：${esc(account)}）</div>` +
-      (String(q).startsWith("http") || String(q).startsWith("data:")
-        ? `<img src="${esc(q)}" alt="139 二维码" style="max-width:180px">`
-        : `<div class="hint">${esc(q)}</div>`);
+    $("d139-qr").innerHTML = `<div class="hint">用移动云盘 App 扫码（账号：${esc(account)}）</div><div id="d139-qr-box"></div>`;
+    renderQr("d139-qr-box", String(q));
+  } else {
+    $("d139-qr").textContent = "后端未返回二维码地址";
+    return;
   }
+  if (!tok) { $("d139-poll").textContent = "后端未返回会话 token"; return; }
   for (let i = 0; i < 80; i++) {
     await new Promise((res) => setTimeout(res, 3000));
     let p;
-    try { p = await japi("/api/drive/139/qr/poll?account=" + encodeURIComponent(account)); } catch (e) { $("d139-poll").textContent = e.message; return; }
+    try { p = await japi("/api/drive/139/qr/poll?token=" + encodeURIComponent(tok) + "&account=" + encodeURIComponent(account)); } catch (e) { $("d139-poll").textContent = e.message; return; }
     if (p.ok && p.saved) {
       $("d139-poll").textContent = `成功：账号「${account}」授权成功`;
       $("d139-qr").innerHTML = "";
@@ -1394,15 +1396,53 @@ async function renderDriveAccounts(driver, boxId) {
   });
 }
 
+/** 把文本渲染成二维码（qrcode.min.js 提供 toCanvas/toDataURL） */
+function renderQr(boxId, text) {
+  const box = $(boxId);
+  if (!box) return;
+  box.innerHTML = "";
+  const wrap = document.createElement("div");
+  wrap.style.cssText = "background:#fff;padding:10px;border-radius:10px;display:inline-block;max-width:100%";
+  box.appendChild(wrap);
+  try {
+    if (window.QRCode && typeof window.QRCode.toCanvas === "function") {
+      const cv = document.createElement("canvas");
+      wrap.appendChild(cv);
+      window.QRCode.toCanvas(cv, text, { width: 200, margin: 1 }, (err) => {
+        if (err) { box.innerHTML = `<div class="hint">二维码生成失败：${esc(err.message || err)}</div>` + linkFallback(text); }
+      });
+      return;
+    }
+    if (window.QRCode && typeof window.QRCode.toDataURL === "function") {
+      window.QRCode.toDataURL(text, { width: 200, margin: 1 }, (err, url) => {
+        if (err || !url) { box.innerHTML = linkFallback(text); return; }
+        wrap.innerHTML = `<img src="${url}" alt="二维码" style="width:200px;height:200px;display:block">`;
+      });
+      return;
+    }
+  } catch { /* 落到兜底 */ }
+  box.innerHTML = linkFallback(text);
+}
+function linkFallback(text) {
+  return `<div class="hint">二维码无法在本地生成，请打开链接扫码：<br><a href="${esc(text)}" target="_blank" rel="noopener">${esc(text)}</a></div>`;
+}
+
 async function loadV115() {
   let r;
   try { r = await japi("/api/115/status"); } catch (e) { r = { error: e.message }; }
   const box = $("v115-status");
   if (box) box.textContent = r.error ? ("获取失败：" + r.error) : (r.authorized ? "已授权" : "未授权");
   renderDriveAccounts("115", "v115-accounts").catch(() => {});
+  // 应用列表来自 /api/115/apps（与授权状态分开的接口）
   const sel = $("v115-app");
-  if (sel && Array.isArray(r.apps) && r.apps.length) {
-    sel.innerHTML = r.apps.map((a) => `<option value="${esc(String(a.id || a.app_id || ''))}">${esc(a.name || String(a.id || a.app_id || ''))}</option>`).join("");
+  if (sel && !sel.options.length) {
+    try {
+      const ap = await japi("/api/115/apps");
+      if (Array.isArray(ap.apps) && ap.apps.length) {
+        sel.innerHTML = ap.apps.map((a) =>
+          `<option value="${esc(String(a.id || ""))}">${esc(a.name || String(a.id || ""))}</option>`).join("");
+      }
+    } catch (e) { /* 保持空 */ }
   }
 }
 
