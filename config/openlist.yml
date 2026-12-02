@@ -1,8 +1,12 @@
-# openlist 连接配置（私有仓库，不公开）
-# 用用户名密码登录，每次同步自动换 token，避免 token 48 小时过期
-url: https://ali.icefire000.eu.org
-username: fire
-password: boc81838
+# OpenList / AList 连接配置
+#
+# ⚠️ 账号密码不要写在这个文件里 —— 它进了 git，写了就等于永久留在提交历史。
+# 凭据来源（脚本按此顺序读取）：
+#   1) GitHub Actions Secrets：OPENLIST_URL / OPENLIST_USER / OPENLIST_PASSWORD
+#   2) 前端「设置 → 同步」里填的账号（存 D1 settings.openlist_accounts）
+# 这里只保留非敏感项。
+#
+# 2026-12-02：已移除明文 url / username / password（旧密码请作废并更换）。
 
 # 源固定为 AList /strm，目标固定为仓库 strm/（完整镜像，保留所有层级）
 # 同步分片 = /strm 下的第一层目录（见 config/shards.txt）
