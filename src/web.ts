@@ -31,7 +31,7 @@ export async function webConfig(request: Request, env: Env): Promise<Response> {
   if (!user) return json({ error: "forbidden" }, 403);
   return json({
     version: "0.3.0",
-    openlist: "由前端设置页配置（存 D1）——config/openlist.yml 已废弃",
+    openlist: "由仓库 config/openlist.yml 管理（GitHub 同步）",
     user: { id: user.id, username: user.username, isAdmin: user.is_admin === 1 },
   });
 }
@@ -491,63 +491,66 @@ export async function webDebug(request: Request, env: Env): Promise<Response> {
   const d1 = { items: total?.c ?? 0, withPoster: meta?.p ?? 0, withUrl: meta?.u ?? 0,
     persons: persons?.c ?? 0, personsWithBio: persons?.bio ?? 0, personsWithThumb: persons?.thumb ?? 0 };
 
-  // 115 授权状态
-  let v115: Record<string, unknown> = { ok: false };
-  try {
-    const tok = await loadToken(env);
-    v115 = tok
-      ? { ok: true, uid: tok.uid, appId: tok.app_id, expiresAt: tok.expires_at,
-          expired: tok.expires_at < now, minutesLeft: Math.round((tok.expires_at - now) / 60) }
-      : { ok: false, error: "未授权" };
-  } catch (e) { v115 = { ok: false, error: String(e instanceof Error ? e.message : e).slice(0, 120) }; }
+  // 外部检查全部并行 + 单项硬超时：之前串行执行总耗时 86s，
+  // 直接触发 Worker 限制（error 1101），前端只看到「诊断失败」。
+  const withTimeout = <T,>(p: Promise<T>, ms: number, label: string): Promise<T> =>
+    Promise.race([
+      p,
+      new Promise<T>((_, rej) => setTimeout(() => rej(new Error(`${label} 超时（${ms / 1000}s）`)), ms)),
+    ]);
 
-  // OpenList 驱动连通性（新）
-  let alist: Record<string, unknown> = { ok: false };
-  try {
-    const acc = await olFirst(env);
-    if (acc) {
-      const entries = await olListDir(env, acc.id, "/");
-      alist = { ok: true, base: acc.address, entries: entries.map((x) => x.name) };
-    } else alist = { ok: false, error: "未配置 OpenList 实例" };
-  } catch (e) { alist = { ok: false, error: String(e instanceof Error ? e.message : e).slice(0, 120) }; }
-
-  // EdgeOne 取链中转可用性（只检查函数 ping，不消耗 115 取链）
-  let edgeone: Record<string, unknown> = { ok: false };
-  try {
-    const r = await fetch("https://eo115relay.edgeone.dev/api?op=ping", { signal: AbortSignal.timeout(12000) });
-    const j = await r.json() as { ok?: boolean; egressIp?: string };
-    edgeone = { ok: !!j.ok, egressIp: j.egressIp || "" };
-  } catch (e) { edgeone = { ok: false, error: String(e instanceof Error ? e.message : e).slice(0, 120) }; }
-
-  // 播放链路：直接在本进程解析一条 115 直链。
-  // 注意不能 fetch 自己的域名（Worker 自请求会失败，之前一直误报 FAIL）
-  let playback: Record<string, unknown> = { ok: false };
-  const sample = await env.DB.prepare(
-    "SELECT id,title,pick_code FROM items WHERE COALESCE(pick_code,'')!='' LIMIT 1",
-  ).first<{ id: number; title: string; pick_code: string }>();
-  if (sample) {
-    try {
-      const token = await loadV115Token(env);
-      if (!token) {
-        playback = { ok: false, error: "115 未授权" };
-      } else {
-        const ua = "Mozilla/5.0 (diagnostic)";
-        const tries = await Promise.allSettled([
-          getDirectUrlViaEdgeOne(token, sample.pick_code, ua),
-          getDirectUrl(token, sample.pick_code, ua),
-        ]);
-        let link = "";
-        for (const t of tries) if (t.status === "fulfilled" && t.value) { link = t.value; break; }
-        if (link) {
-          let host = "";
-          try { host = new URL(link).host; } catch { /* ignore */ }
-          playback = { ok: !!host, status: "直链", host, itemId: sample.id, title: sample.title };
-        } else {
-          playback = { ok: false, error: "解析返回空（115 拒绝或文件已删除）" };
-        }
+  const [v115r, alistr, edgeoner, playbackr] = await Promise.allSettled([
+    // 115 授权
+    (async () => {
+      const tok = await withTimeout(loadToken(env), 12000, "115 授权");
+      return tok
+        ? { ok: true, uid: tok.uid, appId: tok.app_id, expiresAt: tok.expires_at,
+            expired: tok.expires_at < now, minutesLeft: Math.round((tok.expires_at - now) / 60) }
+        : { ok: false, error: "未授权" };
+    })(),
+    // OpenList 连通
+    (async () => {
+      const acc = await olFirst(env);
+      if (!acc) return { ok: false, error: "未配置 OpenList 实例" };
+      const entries = await withTimeout(olListDir(env, acc.id, "/"), 6000, "OpenList");
+      return { ok: true, base: acc.address, entries: entries.map((x) => x.name) };
+    })(),
+    // EdgeOne 中转
+    (async () => {
+      const r = await fetch("https://eo115relay.edgeone.dev/api?op=ping", { signal: AbortSignal.timeout(6000) });
+      const j = await r.json() as { ok?: boolean; egressIp?: string };
+      return { ok: !!j.ok, egressIp: j.egressIp || "" };
+    })(),
+    // 播放探活（本进程解析一条直链）
+    (async () => {
+      const sample = await env.DB.prepare(
+        "SELECT id,title,pick_code FROM items WHERE COALESCE(pick_code,'')!='' LIMIT 1",
+      ).first<{ id: number; title: string; pick_code: string }>();
+      if (!sample) return { ok: false, error: "没有可用于探活的条目" };
+      const token = await withTimeout(loadV115Token(env), 12000, "115 授权");
+      if (!token) return { ok: false, error: "115 未授权" };
+      const ua = "Mozilla/5.0 (diagnostic)";
+      const tries = await Promise.allSettled([
+        withTimeout(getDirectUrlViaEdgeOne(token, sample.pick_code, ua), 8000, "EdgeOne 取链"),
+        withTimeout(getDirectUrl(token, sample.pick_code, ua), 8000, "115 取链"),
+      ]);
+      let link = "";
+      for (const t of tries) if (t.status === "fulfilled" && t.value) { link = t.value; break; }
+      if (!link) {
+        const errs = tries.map((t) => t.status === "rejected" ? String(t.reason?.message || t.reason) : "").filter(Boolean);
+        return { ok: false, error: errs[0] ? errs.join(" / ").slice(0, 120) : "解析返回空（115 拒绝或文件已删除）" };
       }
-    } catch (e) { playback = { ok: false, error: String(e instanceof Error ? e.message : e).slice(0, 120) }; }
-  }
+      let host = "";
+      try { host = new URL(link).host; } catch { /* ignore */ }
+      return { ok: !!host, status: "直链", host, itemId: sample.id, title: sample.title };
+    })(),
+  ]);
+  const val = (r: PromiseSettledResult<Record<string, unknown>>) =>
+    r.status === "fulfilled" ? r.value : { ok: false, error: String((r.reason as Error)?.message || r.reason).slice(0, 120) };
+  const v115 = val(v115r);
+  const alist = val(alistr);
+  const edgeone = val(edgeoner);
+  const playback = val(playbackr);
 
   const checks = [
     { name: "D1 数据库", ok: (d1.items || 0) > 0, detail: `条目 ${d1.items}，媒体库 ${libraries.results.length}` },
@@ -1164,7 +1167,7 @@ export async function webActors(request: Request, env: Env, url: URL): Promise<R
     }
   }
   const persons = await env.DB.prepare(
-    "SELECT id, name, overview, birthday, deathday, birthplace, gender, tmdb_id, imdb_id, production_year, height_cm, weight_kg, measurements, cup_size, known_for_department FROM persons",
+    "SELECT id, name, overview, birthday, deathday, birthplace, thumb, gender, tmdb_id, imdb_id, production_year, height_cm, weight_kg, measurements, cup_size, known_for_department FROM persons",
   ).all<Record<string, unknown>>().then((r) => r.results);
   const byName = new Map<string, Record<string, unknown>>();
   for (const p of persons) byName.set(String(p.name).toLowerCase().trim(), p);
