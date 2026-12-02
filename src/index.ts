@@ -98,8 +98,8 @@ const WORKER_VERSION = "p0-security-20261202";
 /* ------------------------------------------------------------------ *
  * CORS
  *
- * 以前无条件回 `Access-Control-Allow-Origin: *`：任何网页都能带着用户
- * 浏览器里的 token 调这套 API（而 token 还允许走 query）。
+ * 以前无条件回 `Access-Control-Allow-Origin: *`：任何网页都能用用户
+ * 浏览器里的 token 调这套 API（而 token 还允许走 query 传递）。
  * 现在只回「同源」或 ALLOWED_ORIGINS 白名单内的 Origin；
  * 原生 Emby 客户端不发 Origin，本来也不需要 CORS 头。
  * ------------------------------------------------------------------ */
@@ -145,7 +145,7 @@ function withHeader(response: Response, name: string, value: string): Response {
  * 日志脱敏
  *
  * auth_log / req_log 里的 token、Authorization 头、query 中的密码，
- * 以前是原样返回给管理页的。这里在响应侧统一打码（写库侧见 P1 TODO）。
+ * 以前原样返回给管理页。这里在响应侧统一打码（写库侧的根治见 PR 说明里的 TODO）。
  * ------------------------------------------------------------------ */
 const SENSITIVE_LOG_KEY = /^(token|auth|authorization|auth_hdr|x-emby-authorization|password|pw|pwd|api_key|apikey|secret)$/i;
 
@@ -300,10 +300,12 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
   });
 
   // 图片接口
-  // 原实现【完全不鉴权】（为了 Yamby 等不带 token 取图的客户端），
-  // 而 item id 是自增整数 -> 遍历 id 就能拿到所有库（含无权库）的海报。
-  // 现在：能拿到 token 就按用户校验库权限；拿不到 token 时按 IMG_AUTH 决定：
-  //   warn（默认）= 放行但在响应头标记，enforce = 401。
+  // 原实现【完全不鉴权】（为了 Yamby 等不带 token 取图的客户端），而 item id 是自增
+  // 整数 -> 遍历 id 就能拿到所有库（含无权库）的海报。现在：
+  //   带了 token -> 按用户校验库权限；
+  //   没带 token -> 按 IMG_AUTH：warn（默认，放行 + 响应头标记）/ enforce（401）。
+  // 注意：没带 token 时不调用 requireUser —— 它在 401 路径会写 auth_log，
+  // 而图片请求量很大，不能把这条廉价路径变成写放大。
   if (method === "GET" || method === "HEAD") {
     const isItemImage = segments[0] === "Items"
       && (segments.length === 4 || segments.length === 5) && segments[2] === "Images";
@@ -318,12 +320,13 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
         w: intParam(new URL(request.url), "maxWidth", 0),
         h: intParam(new URL(request.url), "maxHeight", 0),
       };
-      const viewer = await requireUser(request, env);
+      const imgToken = tokenFromRequest(request);
+      const viewer = imgToken ? await requireUser(request, env) : null;
       const imgMode = (env.IMG_AUTH || "warn").toLowerCase();
       if (!viewer) {
         if (imgMode === "enforce") return json({ error: "Unauthorized" }, 401);
         const res = await embyImage(env, segments[1], segments[3], index, ctx, size, 1, true);
-        return withHeader(res, "X-Img-Auth", "no-token");
+        return withHeader(res, "X-Img-Auth", imgToken ? "invalid-token" : "no-token");
       }
       // 只有数字 id 才对应 items 表；person_/genre_/tag_/boxset_/lib_ 前缀由 embyImage 自己处理
       if (isItemImage && /^\d+$/.test(segments[1])) {
