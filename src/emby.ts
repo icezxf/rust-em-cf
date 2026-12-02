@@ -1898,8 +1898,8 @@ const directLinkCache = new Map<string, { url: string; exp: number }>();
  * 用户要求：客户端播放永远走 CDN 直链，不经过我们中转。
  * 115 直链签名绑定 UA，所以必须用客户端自己的 UA 生成。
  */
-async function resolveClientDirectLink(env: Env, row: ItemRow, clientUa: string): Promise<string> {
-  const src = String(row.strm_url || "");
+async function resolveClientDirectLink(env: Env, row: ItemRow, clientUa: string, overrideSrc = ""): Promise<string> {
+  const src = overrideSrc || String(row.strm_url || "");
   if (!src) return "";
   try {
     if (/\/115\/url\/video/i.test(src)) {
@@ -1973,6 +1973,14 @@ async function fullMediaSource(row: ItemRow, env: Env, clientUa: string, token: 
   const runTimeTicks = Math.max(0, row.runtime) * 10_000_000;
   const size = row.size || 0;
   const estBitrate = size > 0 && runTimeTicks > 0 ? Math.floor((size * 8) / (runTimeTicks / 10_000_000)) : 0;
+  // 分片：parts[partIdx] 是这一段的 strm 相对路径，需要读它对应 URL（否则每段都指向第一段）
+  let partStrmPath = "";
+  if (partIdx > 0 && row.parts) {
+    try {
+      const arr = JSON.parse(String(row.parts));
+      if (Array.isArray(arr) && arr[partIdx]) partStrmPath = String(arr[partIdx]);
+    } catch { /* ignore */ }
+  }
   const msId = partIdx > 0 ? `${row.id}_cd${partIdx}` : String(row.id);
   const streamUrl = new URL(
     `/emby/Videos/${row.id}/stream?MediaSourceId=${msId}&PlaySessionId=${playSessionId}&api_key=${encodeURIComponent(token)}`,
@@ -1981,8 +1989,19 @@ async function fullMediaSource(row: ItemRow, env: Env, clientUa: string, token: 
   // 优先用数据库里 mediainfo 生成的真实媒体流（对齐 rust-em：只补缺失字段，不覆盖）
   // 客户端播放地址：优先直接用网盘 CDN 直链（用户要求，不经中转）。
   // 解析可能要调 115/AList，给 4 秒预算；超时就用我们自己的 stream 地址（它只做 302，不转发流量）。
+  // 分片的源 URL：从 .strm 文件内容读（parts 里存的是 strm 路径）；读不到就退回条目自身的 strm_url
+  let partUrl = "";
+  if (partStrmPath) {
+    try {
+      const raw = await githubRaw(partStrmPath, env);
+      if (raw) {
+        const txt = await raw.text();
+        partUrl = txt.split(/\r?\n/).map((x) => x.trim()).find((x) => /^https?:\/\//i.test(x)) || "";
+      }
+    } catch { /* ignore */ }
+  }
   const directLink = await Promise.race([
-    resolveClientDirectLink(env, row, clientUa),
+    resolveClientDirectLink(env, row, clientUa, partUrl),
     new Promise<string>((r) => setTimeout(() => r(""), 10000)),
   ]).catch(() => "");
   const mediaStreams = normalizeStreams(row.media_streams, estBitrate, runTimeTicks);
@@ -2019,7 +2038,7 @@ async function fullMediaSource(row: ItemRow, env: Env, clientUa: string, token: 
   }
   // rust-em：MediaSource.Path = strm 里的网盘直链（媒体信息页显示），
   // DirectStreamUrl 才是实际播放地址。之前两者都填 API 地址，导致媒体信息看不到源链接。
-  let sourcePath = String(row.strm_url || "").replace(/&amp;/g, "&") || streamUrl;
+  let sourcePath = (partUrl || String(row.strm_url || "")).replace(/&amp;/g, "&") || streamUrl;
   // strm 里的路径是 URL 编码的（%E7%A7%BB%E5%8A%A8...），客户端媒体信息页看不懂。
   // 只做字符串替换解码，用于【显示】；不经过 URL.toString()（它会把中文再编码回去）。
   // DirectStreamUrl 用的是独立的 streamUrl，完全不受这里影响。
