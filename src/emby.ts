@@ -1020,14 +1020,15 @@ export async function embyItems(env: Env, url: URL, user: UserRow): Promise<Resp
     else if (key === "isunplayed") where += " AND id NOT IN (SELECT CAST(item_id AS INTEGER) FROM user_data WHERE user_id = " + user.id + " AND play_count > 0)";
     else if (key === "isfavorite") where += " AND id IN (SELECT CAST(item_id AS INTEGER) FROM user_data WHERE user_id = " + user.id + " AND is_favorite > 0)";
   }
-  if (search) {
-    // 覆盖 标题 / 番号(num) / 原名 / 排序名：之前只查 title，搜番号永远 0 命中
+  // 搜索：与 Emby 一致——按空格分词，每个词都要命中（AND），可跨字段
+  const tokens = search.split(/\s+/).filter(Boolean);
+  for (const tk of tokens) {
     where += " AND (title LIKE ? OR COALESCE(num,'') LIKE ? OR REPLACE(COALESCE(num,''),'-','') LIKE ?"
-      + " OR COALESCE(original_title,'') LIKE ? OR COALESCE(sort_title,'') LIKE ?)";
-    const like = `%${search}%`;
-    // 番号常被写成 MEYD951（不带横线），两边都去掉横线再比
-    const nodash = `%${search.replace(/-/g, "")}%`;
-    params.push(like, like, nodash, like, like);
+      + " OR COALESCE(original_title,'') LIKE ? OR COALESCE(sort_title,'') LIKE ?"
+      + " OR COALESCE(genres,'') LIKE ? OR COALESCE(tags,'') LIKE ?)";
+    const like = `%${tk}%`;
+    const nodash = `%${tk.replace(/-/g, "")}%`;
+    params.push(like, like, nodash, like, like, like, like);
   }
 
   const totalRow = await env.DB.prepare(`SELECT COUNT(*) AS c FROM items WHERE ${where}`)
@@ -1058,6 +1059,17 @@ export async function embyItems(env: Env, url: URL, user: UserRow): Promise<Resp
     // 季下的集要按集号升序（之前是 id DESC，结果 33、32 倒着排）
     if (parentType === "Season") sortFields.push("episode_number ASC", "id ASC");
     else if (parentType === "Series") sortFields.push("season_number ASC", "id ASC");
+    else if (search) {
+      // 搜索无显式排序时按相关性（与 Emby 一致）：
+      // 番号完全匹配 > 标题前缀 > 标题包含 > 其他，再按标题
+      sortFields.push(
+        `CASE WHEN REPLACE(UPPER(COALESCE(num,'')),'-','') = UPPER(?) THEN 0`
+        + ` WHEN UPPER(title) LIKE UPPER(?) THEN 1`
+        + ` WHEN UPPER(title) LIKE UPPER(?) THEN 2 ELSE 3 END`,
+        "title ASC",
+      );
+      params.push(search.replace(/-/g, ""), `${search}%`, `%${search}%`);
+    }
     else sortFields.push("id DESC");
   }
   const rows = await env.DB.prepare(
@@ -2691,11 +2703,18 @@ export async function searchHints(env: Env, url: URL, user?: UserRow): Promise<R
   const incTypes = (url.searchParams.get("IncludeItemTypes") || url.searchParams.get("Type") || "")
     .split(",").map((x) => x.trim()).filter(Boolean).map((x) => itemType(x));
 
-  let where = "(title LIKE ? OR COALESCE(num,'') LIKE ? OR REPLACE(COALESCE(num,''),'-','') LIKE ?"
-    + " OR COALESCE(original_title,'') LIKE ? OR COALESCE(sort_title,'') LIKE ?)";
-  const like = `%${term}%`;
-  const nodash = `%${term.replace(/-/g, "")}%`;
-  const params: unknown[] = [like, like, nodash, like, like];
+  // 与 /Items 一致：按空格分词，每词都要命中，可跨字段
+  const tokens = term.split(/\s+/).filter(Boolean);
+  let where = "1=1";
+  const params: unknown[] = [];
+  for (const tk of tokens) {
+    where += " AND (title LIKE ? OR COALESCE(num,'') LIKE ? OR REPLACE(COALESCE(num,''),'-','') LIKE ?"
+      + " OR COALESCE(original_title,'') LIKE ? OR COALESCE(sort_title,'') LIKE ?"
+      + " OR COALESCE(genres,'') LIKE ? OR COALESCE(tags,'') LIKE ?)";
+    const like = `%${tk}%`;
+    const nodash = `%${tk.replace(/-/g, "")}%`;
+    params.push(like, like, nodash, like, like, like, like);
+  }
   if (user) {
     const libs = await allowedLibs(env, user.id, user.is_admin);
     const f = libFilterClause(libs);
@@ -2709,10 +2728,18 @@ export async function searchHints(env: Env, url: URL, user?: UserRow): Promise<R
   const totalRow = await env.DB.prepare(`SELECT COUNT(*) AS c FROM items WHERE ${where}`)
     .bind(...params).first<{ c: number }>();
   const rows = await env.DB.prepare(
-    `SELECT id, title, type, year, poster, runtime, num, original_title FROM items WHERE ${where} ORDER BY id DESC LIMIT ? OFFSET ?`,
-  ).bind(...params, limit, start).all<{
+    `SELECT id, title, type, year, poster, runtime, num, original_title, series, series_id,
+            season_number, episode_number, parent_id
+       FROM items WHERE ${where}
+     ORDER BY CASE WHEN REPLACE(UPPER(COALESCE(num,'')),'-','') = UPPER(?) THEN 0
+                   WHEN UPPER(title) LIKE UPPER(?) THEN 1
+                   WHEN UPPER(title) LIKE UPPER(?) THEN 2 ELSE 3 END, title ASC
+     LIMIT ? OFFSET ?`,
+  ).bind(...params, term.replace(/-/g, ""), `${term}%`, `%${term}%`, limit, start).all<{
     id: number; title: string; type: string; year: string | null; poster: string | null;
     runtime: number; num: string | null; original_title: string | null;
+    series: string | null; series_id: number | null; season_number: number | null;
+    episode_number: number | null; parent_id: number | null;
   }>();
 
   const hints = rows.results.map((r) => {
@@ -2721,15 +2748,23 @@ export async function searchHints(env: Env, url: URL, user?: UserRow): Promise<R
     const tag = hasPoster ? `tag_${r.id}_${shortHash(r.poster || "")}` : "";
     const numStr = String(r.num || "").trim();
     const name = numStr && !r.title.toUpperCase().includes(numStr.toUpperCase()) ? `${numStr} ${r.title}` : r.title;
+    const isEp = type === "Episode";
     return {
       ItemId: String(r.id), Id: String(r.id), Name: name,
       MatchedTerm: term,
       Type: type, MediaType: "Video",
+      IsFolder: false,
       ProductionYear: Number(r.year) || 0,
       RunTimeTicks: Math.max(0, Number(r.runtime) || 0) * 10_000_000,
       ImageTags: hasPoster ? { Primary: tag } : {},
       PrimaryImageTag: hasPoster ? tag : "",
+      BackdropImageTags: [],
       OriginalTitle: r.original_title || undefined,
+      // 剧集/单集搜索结果需要这些，客户端才能显示「剧名 S01E02」
+      IndexNumber: isEp ? (r.episode_number ?? null) : null,
+      ParentIndexNumber: isEp ? (r.season_number ?? null) : null,
+      SeriesName: isEp || type === "Series" ? (r.series || r.title || null) : null,
+      EpisodeTitle: isEp ? r.title : null,
     };
   });
   return json({ SearchHints: hints, TotalRecordCount: Number(totalRow?.c || 0) });
