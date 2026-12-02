@@ -7,7 +7,7 @@
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="alternate icon" type="image/png" href="/favicon.png">
   <link rel="shortcut icon" href="/favicon.ico">
-  <link rel="stylesheet" href="/style.css?v=20261212a">
+  <link rel="stylesheet" href="/style.css?v=20261213a">
 </head>
 <body>
   <!-- 图标符号表：内联 SVG，避免 emoji 在桌面端缺字体渲染成叉 -->
@@ -213,7 +213,6 @@
             <button id="v115-add" class="ghost small summary-act" type="button">+ 添加</button>
           </summary>
             <div id="v115-accounts" class="acc-list"></div>
-            <input id="v115-new-name" type="hidden">
             <select id="v115-app" class="hidden"></select>
             <div id="v115-qr" class="hint"></div>
             <div id="v115-poll" class="hint"></div>
@@ -223,7 +222,7 @@
             <button id="d139-add" class="ghost small summary-act" type="button">+ 添加</button>
           </summary>
             <div id="d139-accounts" class="acc-list"></div>
-            <input id="d139-new-name" type="hidden">
+            <div class="btn-row"><button id="d139-refresh" class="ghost small">刷新令牌</button></div>
             <div id="d139-qr" class="hint"></div>
             <div id="d139-poll" class="hint"></div>
         </details>
@@ -240,6 +239,10 @@
               <button id="ol-add" class="small">添加</button>
             </div>
             <div id="ol-state" class="hint"></div>
+        </details>
+        <details class="card">
+          <summary><svg class="ico" aria-hidden="true"><use href="#i-user"/></svg>账户</summary>
+          <div class="btn-row"><button id="logout" class="ghost small">退出登录</button></div>
         </details>
       </section>
     </main>
@@ -286,6 +289,6 @@
     })();
   </script>
   <script src="/qrcode.min.js"></script>
-  <script src="/app.js?v=20261212a"></script>
+  <script src="/app.js?v=20261213a"></script>
 </body>
 </html>
