@@ -31,7 +31,7 @@ export async function webConfig(request: Request, env: Env): Promise<Response> {
   if (!user) return json({ error: "forbidden" }, 403);
   return json({
     version: "0.3.0",
-    openlist: "由仓库 config/openlist.yml 管理（GitHub 同步）",
+    openlist: "由前端设置页配置（存 D1）——config/openlist.yml 已废弃",
     user: { id: user.id, username: user.username, isAdmin: user.is_admin === 1 },
   });
 }
@@ -1164,7 +1164,7 @@ export async function webActors(request: Request, env: Env, url: URL): Promise<R
     }
   }
   const persons = await env.DB.prepare(
-    "SELECT id, name, overview, birthday, deathday, birthplace, thumb, gender, tmdb_id, imdb_id, production_year, height_cm, weight_kg, measurements, cup_size, known_for_department FROM persons",
+    "SELECT id, name, overview, birthday, deathday, birthplace, gender, tmdb_id, imdb_id, production_year, height_cm, weight_kg, measurements, cup_size, known_for_department FROM persons",
   ).all<Record<string, unknown>>().then((r) => r.results);
   const byName = new Map<string, Record<string, unknown>>();
   for (const p of persons) byName.set(String(p.name).toLowerCase().trim(), p);
