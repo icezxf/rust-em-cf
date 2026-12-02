@@ -1,5 +1,10 @@
 import type { Env, SessionRow, UserRow } from "./types";
-import { hashPassword, nowSec, randomId, verifyPassword } from "./util";
+import { clampIterations, hashPassword, nowSec, randomId, sha256, verifyPassword } from "./util";
+
+/** 从 env 读 PBKDF2 迭代次数（默认 10k，免费版 CPU 顶得住；付费版可上调） */
+export function passwordIterations(env: Env): number {
+  return clampIterations(env.PASSWORD_ITERATIONS);
+}
 
 /**
  * 首次启动时按 ADMIN_PASSWORD 建管理员。
@@ -18,7 +23,7 @@ export async function ensureAdmin(env: Env): Promise<void> {
   const seed = env.ADMIN_PASSWORD;
   if (!seed) return; // 没配 secret 就不建默认账号
 
-  const hash = await hashPassword(seed);
+  const hash = await hashPassword(seed, passwordIterations(env));
   await env.DB.prepare(
     "INSERT OR IGNORE INTO users (username, password_hash, is_admin) VALUES (?1, ?2, 1)",
   ).bind("admin", hash).run();
@@ -32,8 +37,9 @@ export async function authenticate(env: Env, username: string, password: string)
   ).bind(username).first<UserRow>();
 
   if (!row) {
-    // 用户名不存在时也算一次同量级的 PBKDF2，避免用响应时间探测账号是否存在
-    await hashPassword(password);
+    // 用户名不存在时也算一次很轻的 SHA-256，避免完全空转被用来枚举账号
+    // （不用 PBKDF2：免费版 CPU 预算要留给真实登录）
+    await sha256(password);
     return null;
   }
 
@@ -42,7 +48,7 @@ export async function authenticate(env: Env, username: string, password: string)
 
   if (result.needsUpgrade) {
     try {
-      const upgraded = await hashPassword(password);
+      const upgraded = await hashPassword(password, passwordIterations(env));
       await env.DB.prepare(
         "UPDATE users SET password_hash = ?1 WHERE id = ?2 AND password_hash = ?3",
       ).bind(upgraded, row.id, row.password_hash).run();
@@ -156,7 +162,7 @@ export async function setSetting(env: Env, key: string, value: string): Promise<
 }
 
 export async function updatePassword(env: Env, userId: number, newPassword: string): Promise<void> {
-  const hash = await hashPassword(newPassword);
+  const hash = await hashPassword(newPassword, passwordIterations(env));
   await env.DB.prepare("UPDATE users SET password_hash = ?1 WHERE id = ?2")
     .bind(hash, userId).run();
 }
