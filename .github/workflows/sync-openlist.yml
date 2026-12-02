@@ -182,7 +182,7 @@ jobs:
         run: |
           EXTRA=""
           if [ "${{ github.event.inputs.full }}" = "true" ]; then EXTRA="$EXTRA --full"; fi
-          node scripts/sync-139.mjs $EXTRA || echo "139 同步出错，继续"
+          node scripts/sync-139.mjs $EXTRA
       - name: Commit 139 files
         run: |
           git config user.name "github-actions[bot]"

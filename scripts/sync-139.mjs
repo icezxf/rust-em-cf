@@ -144,7 +144,11 @@ async function api(url, body) {
       }
       return j.data || {};
     } catch (e) {
-      const err = e instanceof ApiError ? e : new ApiError(`请求失败: ${e.message}`, true);
+      // undici 的 fetch 失败只有 "fetch failed"，真实原因在 e.cause（ENOTFOUND / ECONNRESET / 证书…）
+      const cause = e && e.cause ? [e.cause.code, e.cause.message, e.cause.errno].filter(Boolean).join(' / ') : '';
+      const err = e instanceof ApiError
+        ? e
+        : new ApiError(`请求失败: ${[e.message, cause].filter(Boolean).join(' → ')}`, true);
       if (!err.retryable || attempt >= RETRY_MAX) throw err;
       const wait = RETRY_DELAY * (attempt + 1);
       console.warn(`  API 异常（${err.message}），${wait / 1000}s 后重试 ${attempt + 1}/${RETRY_MAX}`);
