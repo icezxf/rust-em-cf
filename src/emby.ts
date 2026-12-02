@@ -14,6 +14,8 @@ import { intParam, isoDate, json, nowSec, sha256, tokenFromRequest } from "./uti
 import { allowedLibs, libFilterClause } from "./perms";
 import { OPENLIST_URL } from "./constants";
 import { Alist } from "./alist";
+import { resolve139 } from "./drive139";
+import { resolveOpenList } from "./driveopenlist";
 
 const PNG = Uint8Array.from([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
@@ -1830,11 +1832,32 @@ async function resolveClientDirectLink(env: Env, row: ItemRow, clientUa: string)
       const now = Date.now();
       const hit = directLinkCache.get(ck);
       if (hit && hit.exp > now) return hit.url;
-      const d = await resolveOpenlistDirect(src, env, clientUa);
+      // 优先用通用 OpenList 驱动（多实例可配），失败再回退旧的固定 AList
+      let d = await resolveOpenList(env, src, clientUa);
+      if (!d) d = await resolveOpenlistDirect(src, env, clientUa);
       if (d) {
         const ttl = Math.max(60, Math.min(signatureTtl(d, PLAY_CACHE_DEFAULT_TTL) - 60, 300));
         directLinkCache.set(ck, { url: d, exp: now + ttl * 1000 });
         return d;
+      }
+    }
+    // 移动云盘 139：strm 里的路径（/d/移动/... 或纯路径），用 139 驱动解析
+    {
+      const m = /yun\.139\.com|139cloud/i.test(src)
+        || (row.strm_path && /^strm\/移动\//i.test(row.strm_path));
+      if (m) {
+        let p = "";
+        try { p = decodeURIComponent(new URL(src).pathname.replace(/^\/d?\/?/, "")); } catch { p = ""; }
+        if (!p && row.strm_path) p = String(row.strm_path).replace(/^strm\//, "").replace(/\.strm$/i, "");
+        const ck = `139:${shortHash(p)}:${shortHash(clientUa.slice(0, 48))}`;
+        const hit = directLinkCache.get(ck);
+        if (hit && hit.exp > Date.now()) return hit.url;
+        const d = await resolve139(env, p, clientUa);
+        if (d) {
+          // 139 直链只有 5 分钟，缓存 4 分钟
+          directLinkCache.set(ck, { url: d, exp: Date.now() + 240 * 1000 });
+          return d;
+        }
       }
     }
   } catch { /* 解析失败就回落到自己的 stream 地址 */ }
@@ -2977,32 +3000,58 @@ export async function embySimilar(env: Env, id: string, url: URL, user?: UserRow
     return json({ Items: items, TotalRecordCount: items.length });
   }
 
-  // 电影/剧集：同类型 + 类型(genre) 相同的条目。
-  // 之前用 LIKE '%genre%' 会误命中（「巨乳」命中「超巨乳」），改成 ' / ' 包裹的精确词匹配，
-  // 并按命中个数排序（命中越多越相似），同分再按评分。
-  const genres = (row.genres || "").split(" / ").map((g) => g.trim()).filter(Boolean).slice(0, 8);
+  // 电影/剧集：按 Emby 的做法做【多信号加权】——
+  // genre 权重最高，其次 tag，再次演员。同类型、排除自身、受库权限约束。
   const wantType = row.type === "Series" || row.type === "tvshows" ? "Series"
     : row.type === "Movie" || row.type === "movies" ? "Movie" : row.type;
-  let sql: string;
-  const params: unknown[] = [Number(id), wantType];
-  if (genres.length) {
-    const hits = genres
-      .map(() => "CASE WHEN INSTR(' / ' || COALESCE(genres,'') || ' / ', ?) > 0 THEN 1 ELSE 0 END")
-      .join(" + ");
-    sql = `SELECT *, (${hits}) AS genre_hits FROM items
-            WHERE id != ? AND type = ? ${libClause}
-            ORDER BY genre_hits DESC, COALESCE(rating,0) DESC, id DESC LIMIT ?`;
-    // 参数顺序：先 hits 里的短语，再 id/type/lib，最后 limit
-    const hitParams = genres.map((g) => ` / ${g} / `);
-    const ordered: unknown[] = [...hitParams, Number(id), wantType, ...libParams, limit];
-    const res = await env.DB.prepare(sql).bind(...ordered).all<ItemRow & { genre_hits: number }>();
-    const items = res.results.filter((r) => Number(r.genre_hits) > 0).map((r) => itemDto(r, undefined, opts));
-    return json({ Items: items, TotalRecordCount: items.length });
-  }
-  sql = `SELECT * FROM items WHERE id != ? AND type = ? ${libClause}
-          ORDER BY COALESCE(rating,0) DESC, id DESC LIMIT ?`;
-  const res = await env.DB.prepare(sql).bind(Number(id), wantType, ...libParams, limit).all<ItemRow>();
-  return json({ Items: res.results.map((r) => itemDto(r, undefined, opts)), TotalRecordCount: res.results.length });
+
+  const splitSet = (v: unknown): Set<string> => {
+    const out = new Set<string>();
+    for (const part of String(v || "").split(" / ")) {
+      const t = part.trim();
+      if (t) out.add(t);
+    }
+    return out;
+  };
+  const ownGenres = splitSet(row.genres);
+  const ownTags = splitSet(row.tags);
+  const actorNames = (raw: unknown): Set<string> => {
+    const out = new Set<string>();
+    try {
+      const arr = JSON.parse(String(raw || "[]"));
+      if (Array.isArray(arr)) {
+        for (const a of arr) {
+          const n = typeof a === "string" ? a : String((a as { name?: string })?.name || "");
+          if (n) out.add(n);
+        }
+      }
+    } catch { /* ignore */ }
+    return out;
+  };
+  const ownActors = actorNames(row.actors);
+
+  // 候选池：同类型 + 库权限内的全部条目（本库 200 多条，直接全取后在内存里打分）
+  const pool = await env.DB.prepare(
+    `SELECT id, title, type, library_id, plot, poster, fanart, runtime, genres, tags, actors,
+            year, rating, num, original_title, series_id, parent_id, season_number, episode_number,
+            strm_path, strm_url, pick_code, size, mtime, media_streams, premiered, mpaa, studios,
+            logo_path, thumb_path, banner_path, directors, stills, tagline, set_name, sort_title
+       FROM items WHERE id != ? AND type = ? ${libClause} LIMIT 800`,
+  ).bind(Number(id), wantType, ...libParams).all<ItemRow>();
+
+  const scored = pool.results.map((r) => {
+    let score = 0;
+    for (const g of ownGenres) if (splitSet(r.genres).has(g)) score += 3;
+    for (const t of ownTags) if (splitSet(r.tags).has(t)) score += 2;
+    for (const a of actorNames(r.actors)) if (ownActors.has(a)) score += 1;
+    return { row: r, score, rating: Number(r.rating) || 0 };
+  })
+    .filter((x) => x.score > 0)
+    .sort((a, b) => (b.score - a.score) || (b.rating - a.rating) || (b.row.id - a.row.id))
+    .slice(0, limit);
+
+  const items = scored.map((x) => itemDto(x.row, opts ? undefined : undefined, opts));
+  return json({ Items: items, TotalRecordCount: items.length });
 }
 
 /** 接下来播放：每个剧集第一个未看完/未播的单集 */

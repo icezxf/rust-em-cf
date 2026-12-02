@@ -78,6 +78,9 @@ import {
   webAuthLog,
   webGhBlob,
   webReqLog,
+  webDrive139Auth,
+  webDrive139Refresh,
+  webOpenListAccounts,
 } from "./web";
 
 function systemInfo(): Response {
@@ -497,6 +500,9 @@ async function handleWeb(request: Request, env: Env, segments: string[]): Promis
   if (path === "/api/auth-log") return webAuthLog(request, env);
   if (path === "/api/gh-blob" && method === "POST") return webGhBlob(request, env);
   if (path === "/api/req-log") return webReqLog(request, env);
+  if (path === "/api/drive/139/auth") return webDrive139Auth(request, env);
+  if (path === "/api/drive/139/refresh" && method === "POST") return webDrive139Refresh(request, env);
+  if (path === "/api/drive/openlist/accounts") return webOpenListAccounts(request, env);
   if (path === "/api/debug") return webDebug(request, env);
   if (path === "/api/items") return webItems(request, env);
   if (path === "/api/home") return webHome(request, env, new URL(request.url));

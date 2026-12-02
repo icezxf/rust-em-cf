@@ -302,6 +302,66 @@ export async function webReqLog(request: Request, env: Env): Promise<Response> {
   }
 }
 
+/* ---------- 网盘驱动管理（139 / OpenList） ---------- */
+import { getAuth as get139Auth, setAuth as set139Auth, refreshAuth as refresh139Auth } from "./drive139";
+import { listAccounts as listOL, saveAccounts as saveOL } from "./driveopenlist";
+
+export async function webDrive139Auth(request: Request, env: Env): Promise<Response> {
+  if (!await requireAdmin(request, env)) return json({ error: "unauthorized" }, 401);
+  const m = request.method;
+  if (m === "GET") {
+    const auth = await get139Auth(env);
+    return json({ configured: !!auth, expires: auth?.expires ? new Date(auth.expires).toISOString() : null });
+  }
+  if (m === "POST") {
+    const body = (await request.json().catch(() => ({}))) as { authorization?: string };
+    if (!body.authorization?.trim()) return json({ error: "missing authorization" }, 400);
+    await set139Auth(env, body.authorization);
+    return json({ ok: true });
+  }
+  if (m === "DELETE") {
+    await env.DB.prepare("DELETE FROM settings WHERE key = 'drive139_auth'").run();
+    return json({ ok: true });
+  }
+  return json({ error: "method not allowed" }, 405);
+}
+
+export async function webDrive139Refresh(request: Request, env: Env): Promise<Response> {
+  if (!await requireAdmin(request, env)) return json({ error: "unauthorized" }, 401);
+  const ok = await refresh139Auth(env);
+  return json({ ok: !!ok });
+}
+
+export async function webOpenListAccounts(request: Request, env: Env): Promise<Response> {
+  if (!await requireAdmin(request, env)) return json({ error: "unauthorized" }, 401);
+  const m = request.method;
+  if (m === "GET") {
+    const rows = await listOL(env);
+    // 不回传密码/token
+    return json({ Items: rows.map((a) => ({ id: a.id, name: a.name, address: a.address, username: a.username })) });
+  }
+  if (m === "POST") {
+    const b = (await request.json().catch(() => ({}))) as {
+      id?: number; name?: string; address?: string; username?: string; password?: string;
+    };
+    if (!b.name || !b.address || !b.username || !b.password) return json({ error: "缺少字段" }, 400);
+    const all = await listOL(env);
+    const id = b.id || (Math.max(0, ...all.map((a) => a.id)) + 1);
+    const item = { id, name: b.name, address: b.address, username: b.username, password: b.password, token: "", tokenAt: 0 };
+    const idx = all.findIndex((a) => a.id === id);
+    if (idx >= 0) all[idx] = item; else all.push(item);
+    await saveOL(env, all);
+    return json({ ok: true, id });
+  }
+  if (m === "DELETE") {
+    const id = Number(new URL(request.url).searchParams.get("id"));
+    const all = (await listOL(env)).filter((a) => a.id !== id);
+    await saveOL(env, all);
+    return json({ ok: true });
+  }
+  return json({ error: "method not allowed" }, 405);
+}
+
 /** 临时工具：由 Worker 代为上传 Git blob（本机到 GitHub 的大请求会被中间层丢弃） */
 export async function webGhBlob(request: Request, env: Env): Promise<Response> {
   const user = await requireAdmin(request, env);
