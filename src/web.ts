@@ -2,7 +2,7 @@ import { authenticate, createToken, getSetting, setSetting, updatePassword, user
 import type { Env, ItemRow, LibraryRow, UserRow } from "./types";
 import { json, nowSec, sha256, tokenFromRequest } from "./util";
 import { allowedLibs } from "./perms";
-import { getDirectUrl, getDirectUrlViaEdgeOne, loadToken as loadV115Token } from "./v115";
+import { getDirectUrl, loadToken as loadV115Token } from "./v115";
 
 async function requireUser(request: Request, env: Env): Promise<UserRow | null> {
   const token = tokenFromRequest(request);
@@ -499,7 +499,7 @@ export async function webDebug(request: Request, env: Env): Promise<Response> {
       new Promise<T>((_, rej) => setTimeout(() => rej(new Error(`${label} 超时（${ms / 1000}s）`)), ms)),
     ]);
 
-  const [v115r, alistr, edgeoner, playbackr] = await Promise.allSettled([
+  const [v115r, alistr, playbackr] = await Promise.allSettled([
     // 115 授权
     (async () => {
       const tok = await withTimeout(loadToken(env), 12000, "115 授权");
@@ -515,12 +515,6 @@ export async function webDebug(request: Request, env: Env): Promise<Response> {
       const entries = await withTimeout(olListDir(env, acc.id, "/"), 6000, "OpenList");
       return { ok: true, base: acc.address, entries: entries.map((x) => x.name) };
     })(),
-    // EdgeOne 中转
-    (async () => {
-      const r = await fetch("https://eo115relay.edgeone.dev/api?op=ping", { signal: AbortSignal.timeout(6000) });
-      const j = await r.json() as { ok?: boolean; egressIp?: string };
-      return { ok: !!j.ok, egressIp: j.egressIp || "" };
-    })(),
     // 播放探活（本进程解析一条直链）
     (async () => {
       const sample = await env.DB.prepare(
@@ -531,7 +525,6 @@ export async function webDebug(request: Request, env: Env): Promise<Response> {
       if (!token) return { ok: false, error: "115 未授权" };
       const ua = "Mozilla/5.0 (diagnostic)";
       const tries = await Promise.allSettled([
-        withTimeout(getDirectUrlViaEdgeOne(token, sample.pick_code, ua), 8000, "EdgeOne 取链"),
         withTimeout(getDirectUrl(token, sample.pick_code, ua), 8000, "115 取链"),
       ]);
       let link = "";
@@ -549,14 +542,12 @@ export async function webDebug(request: Request, env: Env): Promise<Response> {
     r.status === "fulfilled" ? r.value : { ok: false, error: String((r.reason as Error)?.message || r.reason).slice(0, 120) };
   const v115 = val(v115r);
   const alist = val(alistr);
-  const edgeone = val(edgeoner);
   const playback = val(playbackr);
 
   const checks = [
     { name: "D1 数据库", ok: (d1.items || 0) > 0, detail: `条目 ${d1.items}，媒体库 ${libraries.results.length}` },
-    { name: "AList 连通", ok: !!alist.ok, detail: alist.ok ? (alist.base as string) : String(alist.error) },
+    { name: "OpenList 连通", ok: !!alist.ok, detail: alist.ok ? (alist.base as string) : String(alist.error) },
     { name: "115 授权", ok: !!v115.ok && !v115.expired, detail: v115.ok ? `UID ${String(v115.uid).slice(0, 10)}… 剩余 ${v115.minutesLeft} 分钟` : String(v115.error) },
-    { name: "EdgeOne 中转", ok: !!edgeone.ok, detail: edgeone.ok ? `出口 ${edgeone.egressIp}` : String(edgeone.error) },
     { name: "播放探活", ok: !!playback.ok, detail: playback.ok ? `${playback.status} → ${playback.host}` : String(playback.error) },
     { name: "演员元数据", ok: (persons?.bio ?? 0) > 0, detail: `${persons?.bio ?? 0}/${persons?.c ?? 0} 有简介` },
   ];
@@ -565,7 +556,7 @@ export async function webDebug(request: Request, env: Env): Promise<Response> {
     summary: { healthy, total: checks.length, ok: healthy === checks.length, text: `系统状态：${healthy}/${checks.length} 项正常` },
     checks,
     stats: { d1, libraries: libraries.results },
-    detail: { v115, alist, edgeone, playback },
+    detail: { v115, alist, playback },
     generatedAt: new Date().toISOString(),
   });
 }
