@@ -1,0 +1,353 @@
+#!/usr/bin/env node
+/**
+ * 中国移动云盘（139）strm 同步器
+ *
+ * 用 139 Web API（user-njs 路由发现 + personal host）遍历目录，把视频文件镜像成
+ * .strm 到仓库 strm/139/<账号>/。视频本体不下载。
+ *
+ * strm 指向本服务的 139 播放接口：
+ *   /115/url/video139?fileId=<fileId>&path=<urlencoded 相对路径>
+ * 播放时 Worker 按 fileId 调 /file/getDownloadUrl 拿短时效直链并 302，
+ * 所以同步时不把会过期的直链写进 strm。
+ *
+ * 凭据：D139_AUTHORIZATION（base64 的 pc:账号:token，可带 Basic 前缀）
+ * 目录：SYNC_DIRS（兼容旧名 SYNC_DIRS_139，逗号分隔，如 "移动,片片/完成"）；为空表示全量根目录
+ * 可选：PLAY_ORIGIN（默认 https://re.icefire000.eu.org）
+ *
+ * 用法：
+ *   node scripts/sync-139.mjs              # 增量
+ *   node scripts/sync-139.mjs --full       # 全量重扫（同时重建状态文件）
+ *   node scripts/sync-139.mjs --check-url  # 逐个视频校验直链（额外 API 调用）
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { createHash, randomBytes } from 'node:crypto';
+
+const ROOT = path.resolve(import.meta.dirname, '..');
+// 账号名由 Actions 传入 SYNC_ACCOUNT，缺省 default
+const ACCOUNT = (process.env.SYNC_ACCOUNT || 'default').trim() || 'default';
+const OUT_ROOT = path.join(ROOT, 'strm', '139', ACCOUNT);   // 镜像到 strm/139/<账号>/
+// ROOT 级状态文件加账号后缀，避免多账号互相覆盖
+const STATE_FILE = path.join(ROOT, `.sync-139-${ACCOUNT}-state.json`);
+const ROUTE_URL = 'https://user-njs.yun.139.com/user/route/qryRoutePolicy';
+const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
+const VIDEO_EXT = ['.mp4', '.mkv', '.avi', '.mov', '.rmvb', '.ts', '.wmv', '.flv', '.webm', '.m4v'];
+// 旁挂文件：原样复制（含 .strm —— 网盘里本来就是 strm 的保持内容不变）
+const SIDECAR_EXT = ['.nfo', '.strm', '.jpg', '.jpeg', '.png', '.webp', '.srt', '.ass', '.ssa', '.vtt', '.json'];
+const MAX_FILE_SIZE = 20 * 1024 * 1024;
+const SKIP_DIRS = /^(recycle|trash)$/i;   // 只跳回收站类目录；extrafanart/trailers 要同步
+const FULL = process.argv.includes('--full');
+const CHECK_URL = process.argv.includes('--check-url');
+const PLAY_ORIGIN = (process.env.PLAY_ORIGIN || 'https://re.icefire000.eu.org').replace(/\/+$/, '');
+// 页面配置的同步目录（逗号分隔路径）；为空表示全量根目录
+// 兼容旧环境变量名 SYNC_DIRS_139，优先使用通用的 SYNC_DIRS
+const SYNC_DIRS = (process.env.SYNC_DIRS || process.env.SYNC_DIRS_139 || '')
+  .split(',').map((x) => x.trim().replace(/^\/+|\/+$/g, '')).filter(Boolean);
+const RETRY_MAX = 2;              // 限流/网络错误重试次数
+const RETRY_DELAY = 3000;         // 首次退避 3 秒
+const MAX_PAGES = 100;            // 单目录分页硬上限
+const MAX_DEPTH = 12;
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const md5 = (s) => createHash('md5').update(s, 'utf8').digest('hex');
+
+function randomStr(n) {
+  const chars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+  return Array.from(randomBytes(n), (b) => chars[b % chars.length]).join('');
+}
+
+/** 北京时间（UTC+8）的 YYYY-MM-DD HH:mm:ss */
+function beijingTs() {
+  return new Date(Date.now() + 8 * 3600 * 1000).toISOString().replace('T', ' ').slice(0, 19);
+}
+
+/** mcloud-sign：body → encodeURIComponent → 逐字符排序 → base64 → 三层 MD5 */
+function calcSign(body, ts, rand) {
+  const encoded = encodeURIComponent(body).split('').sort().join('');
+  const b64 = Buffer.from(encoded, 'utf8').toString('base64');
+  const md5a = md5(b64);
+  const md5b = md5(`${ts}:${rand}`);
+  return md5(md5a + md5b).toUpperCase();
+}
+
+/** 凭据：D139_AUTHORIZATION = base64("pc:账号:token")，解码后按 ":" 取账号/token */
+function parseAuth(raw) {
+  const auth = (raw || '').trim().replace(/^Basic\s+/i, '');
+  if (!auth) throw new Error('缺少 D139_AUTHORIZATION：请先在管理页完成移动云盘授权');
+  let decoded;
+  try { decoded = atob(auth); }
+  catch { throw new Error('D139_AUTHORIZATION 不是合法 base64'); }
+  const parts = decoded.split(':');
+  if (parts.length < 3 || !parts[1].trim() || !parts[2].trim()) {
+    throw new Error('D139_AUTHORIZATION 解码后应为 pc:账号:token 格式');
+  }
+  return { auth, account: parts[1].trim(), token: parts[2] };
+}
+
+const AUTH = parseAuth(process.env.D139_AUTHORIZATION);
+
+class ApiError extends Error {
+  constructor(message, retryable = false) { super(message); this.retryable = retryable; }
+}
+
+let host = '';
+let apiCalls = 0;
+
+/** 统一 POST：每次请求单独签名，限流/网络错误退避重试 */
+async function api(url, body) {
+  const raw = JSON.stringify(body);
+  for (let attempt = 0; attempt <= RETRY_MAX; attempt++) {
+    const ts = beijingTs();
+    const rand = randomStr(16);
+    const sign = calcSign(raw, ts, rand);
+    const headers = {
+      Accept: 'application/json, text/plain, */*',
+      Authorization: `Basic ${AUTH.auth}`,
+      'CMS-DEVICE': 'default',
+      'Content-Type': 'application/json;charset=UTF-8',
+      'Inner-Hcy-Router-Https': '1',
+      Caller: 'web',
+      'mcloud-channel': '1000101',
+      'mcloud-client': '10701',
+      'mcloud-route': '001',
+      'mcloud-version': '7.14.0',
+      'mcloud-sign': `${ts},${rand},${sign}`,
+      Origin: 'https://yun.139.com',
+      Referer: 'https://yun.139.com/w/',
+      'User-Agent': UA,
+      'x-DeviceInfo': '||9|7.14.0|chrome|120.0.0.0|||windows 10||zh-CN|||',
+      'x-huawei-channelSrc': '10000034',
+      'x-inner-ntwk': '2',
+      'x-m4c-caller': 'PC',
+      'x-m4c-src': '10002',
+      'x-SvcType': '1',
+      // 这 4 个头缺一个就会被 139 判定 04000005「认证失败」——
+      // Worker 端早就补过，脚本这边漏了，导致 Actions 里 139 同步一直失败。
+      'x-yun-api-version': 'v1',
+      'x-yun-app-channel': '10000034',
+      'x-yun-channel-source': '10000034',
+      'x-yun-client-info': '||9|7.14.0|chrome|120.0.0.0|||windows 10||zh-CN|||dW5kZWZpbmVk||',
+      'x-yun-module-type': '100',
+      'x-yun-svc-type': '1',
+    };
+    try {
+      const r = await fetch(url, { method: 'POST', headers, body: raw, signal: AbortSignal.timeout(30000) });
+      apiCalls++;
+      const text = await r.text();
+      if (r.status === 401) throw new ApiError('139 授权已失效，请更新 D139_AUTHORIZATION');
+      let j;
+      try { j = JSON.parse(text); }
+      catch { throw new ApiError(`非 JSON 响应: ${text.slice(0, 120)}`, r.status >= 500 || r.status === 429); }
+      const code = j?.code;
+      if (code === 'AUTH_EXPIRED' || String(code) === '9101') {
+        throw new ApiError('139 授权已失效，请更新 D139_AUTHORIZATION');
+      }
+      if (!r.ok) throw new ApiError(`HTTP ${r.status}`, r.status >= 500 || r.status === 429);
+      // code 为 0 / "0" / "0000" / 200 都算成功；其余视为业务错误
+      if (j.success === false || (code !== undefined && code !== null && code !== ''
+          && !(Number(code) === 0 || Number(code) === 200))) {
+        throw new ApiError(`code=${code} message=${j.message || j.msg || ''}`);
+      }
+      return j.data || {};
+    } catch (e) {
+      // undici 的 fetch 失败只有 "fetch failed"，真实原因在 e.cause（ENOTFOUND / ECONNRESET / 证书…）
+      const cause = e && e.cause ? [e.cause.code, e.cause.message, e.cause.errno].filter(Boolean).join(' / ') : '';
+      const err = e instanceof ApiError
+        ? e
+        : new ApiError(`请求失败: ${[e.message, cause].filter(Boolean).join(' → ')}`, true);
+      if (!err.retryable || attempt >= RETRY_MAX) throw err;
+      const wait = RETRY_DELAY * (attempt + 1);
+      console.warn(`  API 异常（${err.message}），${wait / 1000}s 后重试 ${attempt + 1}/${RETRY_MAX}`);
+      await sleep(wait);
+    }
+  }
+  throw new Error('unreachable');
+}
+
+/** 路由发现：data.routePolicyList 中 modName=personal 的 httpsUrl */
+async function discoverHost() {
+  const data = await api(ROUTE_URL, {
+    userInfo: { userType: 1, accountType: 1, accountName: AUTH.account },
+    modAddrType: 1,
+  });
+  const list = Array.isArray(data.routePolicyList) ? data.routePolicyList : [];
+  const personal = list.find((x) => String(x?.modName || '').toLowerCase() === 'personal');
+  const url = String(personal?.httpsUrl || personal?.httpUrl || '').replace(/\/+$/, '');
+  if (!url) throw new Error('路由发现失败：未找到 personal 的 httpsUrl');
+  return url;
+}
+
+/** 列目录：pageCursor 分页，返回 { name, id, isDir }[] */
+async function listDirRemote(parentId) {
+  const all = [];
+  const cursors = new Set();
+  let cursor = '';
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const data = await api(`${host}/file/list`, {
+      imageThumbnailStyleList: ['Small', 'Large'],
+      orderBy: 'updated_at',
+      orderDirection: 'DESC',
+      pageInfo: { pageCursor: cursor, pageSize: 100 },
+      parentFileId: parentId,
+    });
+    const items = Array.isArray(data.items) ? data.items : [];
+    for (const it of items) {
+      const name = String(it?.name || it?.catalogName || '');
+      const id = String(it?.fileId || it?.catalogId || '');
+      if (!name || !id) continue;
+      all.push({ name, id, isDir: String(it.type || '').toLowerCase() === 'folder' });
+    }
+    cursor = String(data.nextPageCursor || '');
+    if (!cursor || cursors.has(cursor)) {
+      if (cursor) console.warn(`  目录 ${parentId} 分页游标重复，提前结束`);
+      break;
+    }
+    cursors.add(cursor);
+    if (page === MAX_PAGES - 1) console.warn(`  目录 ${parentId} 超过 ${MAX_PAGES} 页，结果已截断`);
+    await sleep(300);
+  }
+  return all;
+}
+
+/** 按路径逐段定位 fileId（同步目录的路径 → 目录 ID） */
+async function pathToFileId(dirPath) {
+  const segs = dirPath.split('/').map((s) => s.trim()).filter(Boolean);
+  let parent = '/';
+  for (const seg of segs) {
+    const entries = await listDirRemote(parent);
+    const found = entries.find((e) => e.isDir && e.name === seg) || entries.find((e) => e.name === seg);
+    if (!found) throw new Error(`同步目录不存在：${dirPath}（段 ${seg}）`);
+    parent = found.id;
+    await sleep(300);
+  }
+  return { id: parent, rel: segs.join('/') };
+}
+
+/** 直链：data.cdnUrl || data.url（仅 --check-url 校验用；播放端点按 fileId 现取） */
+async function getDownloadUrl(fileId) {
+  const data = await api(`${host}/file/getDownloadUrl`, { fileId });
+  return String(data.cdnUrl || data.url || '');
+}
+
+/** 下载文件内容（NFO/图片/字幕/原本就是 strm 的文件，原样复制） */
+async function downloadFile(fileId) {
+  const url = await getDownloadUrl(fileId);
+  if (!url) return null;
+  const r = await fetch(url, { signal: AbortSignal.timeout(60000) });
+  if (!r.ok) return null;
+  return Buffer.from(await r.arrayBuffer());
+}
+
+// ---- 增量状态：fileId -> 相对路径 ----
+let state = {};
+try { state = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')) || {}; } catch { state = {}; }
+if (typeof state !== 'object' || Array.isArray(state)) state = {};
+const stateNext = FULL ? {} : { ...state };
+
+let generated = 0, copied = 0, skipped = 0, failed = 0;
+
+/** 改名/移动后删掉旧 strm，别让目录里留两份 */
+function safeUnlink(rel) {
+  if (!rel) return;
+  const target = path.resolve(OUT_ROOT, rel);
+  if (target !== OUT_ROOT && !target.startsWith(OUT_ROOT + path.sep)) return;
+  try { if (fs.existsSync(target)) fs.unlinkSync(target); } catch { /* ignore */ }
+}
+
+async function walk(fileId, relDir, depth = 0) {
+  if (depth > MAX_DEPTH) { console.warn(`  跳过过深目录 ${relDir}`); return; }
+  let entries;
+  try { entries = await listDirRemote(fileId); }
+  catch (e) { console.warn(`  列目录失败 ${relDir || '/'}: ${e.message}`); failed++; return; }
+
+  // 先处理文件
+  for (const e of entries.filter((x) => !x.isDir)) {
+    const ext = path.extname(e.name).toLowerCase();
+
+    // 非媒体文件：旁挂件（nfo/jpg/png/srt/ass/json 等）以及网盘里原本就是 .strm 的文件，
+    // 全部原样下载复制，不改写内容（与 115 脚本行为一致）。
+    if (!VIDEO_EXT.includes(ext)) {
+      if (!SIDECAR_EXT.includes(ext)) continue;
+      if (e.size > MAX_FILE_SIZE) { skipped++; continue; }
+      const localRelS = path.join(relDir, e.name).split(path.sep).join('/');
+      const localFileS = path.join(OUT_ROOT, localRelS);
+      if (!FULL && fs.existsSync(localFileS) && fs.statSync(localFileS).size > 0) { skipped++; continue; }
+      try {
+        const buf = await downloadFile(e.id);
+        if (!buf) { failed++; continue; }
+        fs.mkdirSync(path.dirname(localFileS), { recursive: true });
+        fs.writeFileSync(localFileS, buf);
+        copied++;
+      } catch (err) { console.warn(`  复制失败 ${localRelS}: ${err.message}`); failed++; }
+      await new Promise((r) => setTimeout(r, 150));
+      continue;
+    }
+
+    const videoPath = `${relDir}/${e.name}`.replace(/^\/+/, '');
+    const strmName = e.name.replace(/\.[^.]+$/, '') + '.strm';
+    const localRel = path.join(relDir, strmName).split(path.sep).join('/');
+    const localFile = path.join(OUT_ROOT, localRel);
+    const prevRel = state[e.id];
+
+    // 增量：状态里记录过同一相对路径且本地文件非空，直接跳过
+    if (!FULL && prevRel === localRel && fs.existsSync(localFile) && fs.statSync(localFile).size > 0) {
+      skipped++;
+      continue;
+    }
+    if (CHECK_URL) {
+      try {
+        const url = await getDownloadUrl(e.id);
+        if (!url) { console.warn(`  直链为空，跳过 ${videoPath}`); failed++; continue; }
+      } catch (err) { console.warn(`  直链获取失败 ${videoPath}: ${err.message}`); failed++; continue; }
+    }
+
+    const playUrl = `${PLAY_ORIGIN}/115/url/video139?fileId=${encodeURIComponent(e.id)}&path=${encodeURIComponent(videoPath)}&acct=${encodeURIComponent(ACCOUNT)}`;
+    try {
+      fs.mkdirSync(path.dirname(localFile), { recursive: true });
+      fs.writeFileSync(localFile, playUrl);
+    } catch (err) { console.warn(`  写入失败 ${localRel}: ${err.message}`); failed++; continue; }
+    if (prevRel && prevRel !== localRel) safeUnlink(prevRel);
+    stateNext[e.id] = localRel;
+    generated++;
+  }
+
+  // 再递归子目录
+  for (const d of entries.filter((x) => x.isDir)) {
+    if (SKIP_DIRS.test(d.name)) { console.log(`  跳过非媒体目录 ${relDir}/${d.name}`); skipped++; continue; }
+    const subRel = path.join(relDir, d.name).split(path.sep).join('/');
+    await walk(d.id, subRel, depth + 1);
+    await sleep(300);
+  }
+}
+
+async function main() {
+  console.log(`139 同步 -> strm/139/${ACCOUNT}/ （${FULL ? '全量' : '增量'}）`);
+  if (SYNC_DIRS.length) console.log(`同步目录（页面配置）：${SYNC_DIRS.join(', ')}`);
+  else console.log('同步目录：/ （根目录）');
+  host = await discoverHost();
+  console.log(`个人云 host：${host}`);
+
+  const targets = SYNC_DIRS.length ? SYNC_DIRS : [''];
+  for (const dir of targets) {
+    let target;
+    try { target = dir ? await pathToFileId(dir) : { id: '/', rel: '' }; }
+    catch (e) { console.error(`定位目录失败 ${dir || '/'}: ${e.message}`); failed++; continue; }
+    console.log(`遍历 ${dir || '/'}${dir ? ` (fileId=${target.id})` : ''}`);
+    await walk(target.id, target.rel);
+  }
+
+  // 清理指向已不存在 strm 的状态项，避免状态文件无限膨胀
+  for (const [fid, rel] of Object.entries(stateNext)) {
+    if (!fs.existsSync(path.join(OUT_ROOT, rel))) delete stateNext[fid];
+  }
+  try { fs.writeFileSync(STATE_FILE, JSON.stringify(stateNext)); }
+  catch (e) { console.warn(`状态写入失败: ${e.message}`); }
+
+  console.log(`完成：生成 ${generated} 个 strm，复制 ${copied} 个旁挂文件，跳过 ${skipped}，失败 ${failed}，API 调用 ${apiCalls}`);
+  if (failed) process.exitCode = 1;
+}
+
+main().catch((e) => {
+  console.error(`同步失败: ${e.stack || e.message}`);
+  process.exitCode = 1;
+});
