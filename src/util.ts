@@ -24,9 +24,15 @@ export async function sha256(value: string): Promise<string> {
  * 登录成功时顺手把旧记录升级成新格式（见 db.ts authenticate）。
  *
  * 存储格式：pbkdf2$<iterations>$<base64 salt>$<base64 hash>
+ *
+ * ⚠️ 迭代次数是「安全 vs CPU」的取舍：Cloudflare Workers 免费版每次请求只有
+ * 10ms CPU，PBKDF2 100k 轮会直接撞 1102。默认取 10k，可用 secret
+ * PASSWORD_ITERATIONS 上调（付费版建议 100000+）。
  * ------------------------------------------------------------------ */
 
-const PBKDF2_ITERATIONS = 100_000;
+export const PBKDF2_MIN_ITERATIONS = 1_000;
+export const PBKDF2_DEFAULT_ITERATIONS = 10_000;
+export const PBKDF2_MAX_ITERATIONS = 200_000;
 const PBKDF2_SALT_BYTES = 16;
 const PBKDF2_HASH_BYTES = 32;
 
@@ -72,11 +78,22 @@ export function isLegacyPasswordHash(stored: string): boolean {
   return /^[0-9a-f]{64}$/i.test(stored || "");
 }
 
+/** 把迭代次数夹到合理区间（防手滑写个 2000 万把请求挂死） */
+export function clampIterations(value: unknown): number {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n <= 0) return PBKDF2_DEFAULT_ITERATIONS;
+  return Math.min(Math.max(Math.trunc(n), PBKDF2_MIN_ITERATIONS), PBKDF2_MAX_ITERATIONS);
+}
+
 /** 生成新的密码哈希（PBKDF2 + 随机盐） */
-export async function hashPassword(password: string): Promise<string> {
+export async function hashPassword(
+  password: string,
+  iterations: number = PBKDF2_DEFAULT_ITERATIONS,
+): Promise<string> {
+  const iter = clampIterations(iterations);
   const salt = crypto.getRandomValues(new Uint8Array(PBKDF2_SALT_BYTES));
-  const hash = await pbkdf2(password, salt, PBKDF2_ITERATIONS);
-  return `pbkdf2$${PBKDF2_ITERATIONS}$${toBase64(salt)}$${toBase64(hash)}`;
+  const hash = await pbkdf2(password, salt, iter);
+  return `pbkdf2$${iter}$${toBase64(salt)}$${toBase64(hash)}`;
 }
 
 /**
@@ -101,7 +118,9 @@ export async function verifyPassword(
   const parts = stored.split("$");
   if (parts.length !== 4 || parts[0] !== "pbkdf2") return { ok: false, needsUpgrade: false };
   const iterations = Number(parts[1]);
-  if (!Number.isFinite(iterations) || iterations <= 0) return { ok: false, needsUpgrade: false };
+  if (!Number.isFinite(iterations) || iterations <= 0 || iterations > PBKDF2_MAX_ITERATIONS) {
+    return { ok: false, needsUpgrade: false };
+  }
   let salt: Uint8Array;
   let want: Uint8Array;
   try {
@@ -112,7 +131,7 @@ export async function verifyPassword(
   }
   const got = await pbkdf2(password, salt, iterations);
   const ok = equalBytes(got, want);
-  return { ok, needsUpgrade: ok && iterations < PBKDF2_ITERATIONS };
+  return { ok, needsUpgrade: ok && iterations < PBKDF2_DEFAULT_ITERATIONS };
 }
 
 export function randomId(): string {
@@ -135,11 +154,11 @@ export function isoDate(seconds: number): string {
  * 日志脱敏：token / 密码绝不能原样落库或回显
  * ------------------------------------------------------------------ */
 
-/** 只保留前几位，其余用 … 代替 */
+/** 只保留前几位，其余打码 */
 export function redactSecret(value: string, keep = 6): string {
   if (!value) return "";
   if (value.length <= keep) return "***";
-  return `${value.slice(0, keep)}…`;
+  return `${value.slice(0, keep)}***`;
 }
 
 const SENSITIVE_PARAM = /^(api_key|apikey|token|x-emby-token|x-media-browser-token|pw|password|pwd|auth|authorization|x-emby-authorization)$/i;
@@ -153,7 +172,7 @@ export function redactQuery(rawSearch: string): string {
     let changed = false;
     for (const key of [...params.keys()]) {
       if (SENSITIVE_PARAM.test(key)) {
-        params.set(key, redactSecret(params.get(key) || "", 4));
+        params.set(key, "***");
         changed = true;
       }
     }
