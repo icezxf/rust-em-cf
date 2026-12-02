@@ -353,6 +353,10 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
     return embyHideFromResume(env, user.id, segments[3]);
   }
   if (path.startsWith("/Users/") && segments.length === 2) return embyUser(env, segments[1]);
+  // /Users/{uid}/Items/{itemId}/LocalTrailers —— Emby 官方推荐客户端优先取本地预告片
+  if (path.startsWith("/Users/") && segments.length === 5 && segments[2] === "Items" && segments[4] === "LocalTrailers") {
+    return embyLocalTrailers(env, segments[3]);
+  }
   // /Users/{uid}/Items/{itemId} 详情（必须排在列表之前）
   if (path.startsWith("/Users/") && segments.length === 4 && segments[2] === "Items") {
     // 合集不是数字 id，走 itemDetail 会 Number() 成 NaN 直接 404 —— 客户端打开合集就报错

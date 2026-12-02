@@ -357,7 +357,10 @@ function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolean } = {
     RemoteTrailers: row.trailer && /^https?:\/\//i.test(String(row.trailer))
       ? [{ Name: "预告片", Url: String(row.trailer) }]
       : [],
-    LocalTrailerCount: 0,
+    // HasTrailer / LocalTrailerCount：与 /Items/{id}/LocalTrailers 端点保持一致，
+    // 客户端优先展示本地预告片，会先看这两个字段再决定要不要调端点。
+    HasTrailer: Boolean(row.trailer && /^https?:\/\//i.test(String(row.trailer))),
+    LocalTrailerCount: row.trailer && /^https?:\/\//i.test(String(row.trailer)) ? 1 : 0,
     SupportsRemoteControl: true,
     RecursiveItemCount: 0,
     ChildCount: 0,
