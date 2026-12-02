@@ -1393,24 +1393,63 @@ async function startD139Qr(accountArg) {
   }
 }
 
-/** 标题行的「+ 添加」：弹输入框问账号名，然后直接进扫码流程 */
-function bindAddAccount(btnId, cardSelector, starter, pollId) {
+/**
+ * 标题行的「+ 添加」：弹出小面板（账号名，115 额外选应用），确认后进扫码流程。
+ * 用自建弹层而不是 prompt：115 需要同时选应用，prompt 做不到。
+ */
+function bindAddAccount(btnId, cardSelector, starter, pollId, withApp) {
   const btn = $(btnId);
   if (!btn) return;
-  btn.onclick = (ev) => {
+  btn.onclick = async (ev) => {
     ev.preventDefault();
     ev.stopPropagation();                 // 不要触发展开/收起
     const card = btn.closest("details");
     if (card) card.open = true;
-    const name = prompt("给这个账号起个名字（字母/数字/下划线/横线）：", "");
-    if (name === null) return;            // 取消
-    const clean = String(name).trim().replace(/[^a-zA-Z0-9_-]/g, "") || "default";
-    const p = $(pollId);
-    if (p) p.textContent = "";
-    starter(clean).catch((e) => { if (p) p.textContent = e.message; });
+
+    // 115 的应用选项
+    let apps = [];
+    if (withApp) {
+      try { apps = (await japi("/api/115/apps")).apps || []; } catch { apps = []; }
+      if (!apps.length) apps = [{ id: "100197847", name: "MoviePilot-115" }];
+    }
+    const appOpts = apps.map((a) => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join("");
+
+    const back = document.createElement("div");
+    back.className = "modal";
+    back.innerHTML = `
+      <div class="modal-box" style="max-width:420px">
+        <div style="display:flex;align-items:center;gap:8px">
+          <b class="grow">添加账号</b>
+          <button class="ghost small" data-x>关闭</button>
+        </div>
+        <div class="modal-box-body" style="padding:0 16px 16px">
+          <label class="flabel">账号名</label>
+          <input id="acc-name-input" placeholder="如 main" autocomplete="off">
+          ${withApp ? `<label class="flabel" style="margin-top:12px">应用</label><select id="acc-app-input">${appOpts}</select>` : ""}
+          <div class="btn-row" style="margin-top:16px">
+            <button id="acc-ok" class="small">生成二维码</button>
+          </div>
+        </div>
+      </div>`;
+    document.body.appendChild(back);
+    const close = () => back.remove();
+    back.querySelector("[data-x]").onclick = close;
+    back.onclick = (e) => { if (e.target === back) close(); };
+    const input = back.querySelector("#acc-name-input");
+    input.focus();
+    back.querySelector("#acc-ok").onclick = () => {
+      const clean = String(input.value || "").trim().replace(/[^a-zA-Z0-9_-]/g, "") || "default";
+      const appSel = back.querySelector("#acc-app-input");
+      if (appSel && $("v115-app")) $("v115-app").value = appSel.value;
+      close();
+      const p = $(pollId);
+      if (p) p.textContent = "";
+      starter(clean).catch((e) => { if (p) p.textContent = e.message; });
+    };
+    input.onkeydown = (e) => { if (e.key === "Enter") back.querySelector("#acc-ok").click(); };
   };
 }
-bindAddAccount("v115-add", "#set-v115", startV115, "v115-poll");
+bindAddAccount("v115-add", "#set-v115", startV115, "v115-poll", true);
 bindAddAccount("d139-add", "#set-d139", startD139Qr, "d139-poll");
 
 if ($("d139-qr-start")) $("d139-qr-start").onclick = () => startD139Qr().catch((e) => { $("d139-poll").textContent = e.message; });
