@@ -1529,7 +1529,10 @@ async function renderDriveAccounts(driver, boxId) {
   try {
     if (driver === "115") {
       const st = await japi("/api/115/status");
-      for (const a of st.accounts || []) state[a.name] = { ok: true, exp: Number(a.expires_at || 0) };
+      // 只按 access_token 是否仍有效来判定，不能一律 ok:true
+      for (const a of st.accounts || []) {
+        state[a.name] = { ok: a.valid === true && !!st.authorized, exp: Number(a.expires_at || 0) };
+      }
     } else if (driver === "139") {
       const st = await japi("/api/drive/139/auth");
       const exp = st.expires ? Math.floor(Date.parse(st.expires) / 1000) : 0;
