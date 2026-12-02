@@ -16,6 +16,124 @@ export async function sha256(value: string): Promise<string> {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+/* ------------------------------------------------------------------ *
+ * 密码哈希
+ *
+ * 旧实现是「单轮无盐 SHA-256」：同一密码哈希值相同、可离线爆破、无法
+ * 逐步升级。这里换成 PBKDF2-SHA256（带随机盐），并保留对旧格式的校验，
+ * 登录成功时顺手把旧记录升级成新格式（见 db.ts authenticate）。
+ *
+ * 存储格式：pbkdf2$<iterations>$<base64 salt>$<base64 hash>
+ *
+ * ⚠️ 迭代次数是「安全 vs CPU」的取舍：Cloudflare Workers 免费版每次请求只有
+ * 10ms CPU，PBKDF2 100k 轮会直接撞 1102。默认取 10k，可用 secret
+ * PASSWORD_ITERATIONS 上调（付费版建议 100000+）。
+ * ------------------------------------------------------------------ */
+
+export const PBKDF2_MIN_ITERATIONS = 1_000;
+export const PBKDF2_DEFAULT_ITERATIONS = 10_000;
+export const PBKDF2_MAX_ITERATIONS = 200_000;
+const PBKDF2_SALT_BYTES = 16;
+const PBKDF2_HASH_BYTES = 32;
+
+function toBase64(bytes: Uint8Array): string {
+  let raw = "";
+  for (let i = 0; i < bytes.length; i++) raw += String.fromCharCode(bytes[i]);
+  return btoa(raw);
+}
+
+function fromBase64(value: string): Uint8Array {
+  const raw = atob(value);
+  const out = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+  return out;
+}
+
+/** 常数时间比较，避免按字节比较泄露时序 */
+function equalBytes(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
+  return diff === 0;
+}
+
+async function pbkdf2(password: string, salt: Uint8Array, iterations: number): Promise<Uint8Array> {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(password),
+    "PBKDF2",
+    false,
+    ["deriveBits"],
+  );
+  const bits = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", salt, iterations, hash: "SHA-256" },
+    key,
+    PBKDF2_HASH_BYTES * 8,
+  );
+  return new Uint8Array(bits);
+}
+
+/** 旧格式：64 位十六进制，单轮 SHA-256 */
+export function isLegacyPasswordHash(stored: string): boolean {
+  return /^[0-9a-f]{64}$/i.test(stored || "");
+}
+
+/** 把迭代次数夹到合理区间（防手滑写个 2000 万把请求挂死） */
+export function clampIterations(value: unknown): number {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n <= 0) return PBKDF2_DEFAULT_ITERATIONS;
+  return Math.min(Math.max(Math.trunc(n), PBKDF2_MIN_ITERATIONS), PBKDF2_MAX_ITERATIONS);
+}
+
+/** 生成新的密码哈希（PBKDF2 + 随机盐） */
+export async function hashPassword(
+  password: string,
+  iterations: number = PBKDF2_DEFAULT_ITERATIONS,
+): Promise<string> {
+  const iter = clampIterations(iterations);
+  const salt = crypto.getRandomValues(new Uint8Array(PBKDF2_SALT_BYTES));
+  const hash = await pbkdf2(password, salt, iter);
+  return `pbkdf2$${iter}$${toBase64(salt)}$${toBase64(hash)}`;
+}
+
+/**
+ * 校验密码。`needsUpgrade` 为 true 表示存储的还是旧格式（或迭代次数偏低），
+ * 调用方应在校验通过后重新 hashPassword 写回。
+ */
+export async function verifyPassword(
+  password: string,
+  stored: string,
+): Promise<{ ok: boolean; needsUpgrade: boolean }> {
+  if (!stored) return { ok: false, needsUpgrade: false };
+
+  if (isLegacyPasswordHash(stored)) {
+    const legacy = await sha256(password);
+    const ok = equalBytes(
+      new TextEncoder().encode(legacy.toLowerCase()),
+      new TextEncoder().encode(stored.toLowerCase()),
+    );
+    return { ok, needsUpgrade: ok };
+  }
+
+  const parts = stored.split("$");
+  if (parts.length !== 4 || parts[0] !== "pbkdf2") return { ok: false, needsUpgrade: false };
+  const iterations = Number(parts[1]);
+  if (!Number.isFinite(iterations) || iterations <= 0 || iterations > PBKDF2_MAX_ITERATIONS) {
+    return { ok: false, needsUpgrade: false };
+  }
+  let salt: Uint8Array;
+  let want: Uint8Array;
+  try {
+    salt = fromBase64(parts[2]);
+    want = fromBase64(parts[3]);
+  } catch {
+    return { ok: false, needsUpgrade: false };
+  }
+  const got = await pbkdf2(password, salt, iterations);
+  const ok = equalBytes(got, want);
+  return { ok, needsUpgrade: ok && iterations < PBKDF2_DEFAULT_ITERATIONS };
+}
+
 export function randomId(): string {
   return crypto.randomUUID();
 }
@@ -30,6 +148,39 @@ export function isoDate(seconds: number): string {
   // 反序列化时会报 "type string is not a subtype"，必须补到 7 位。
   if (!Number.isFinite(seconds) || seconds <= 0) return "2024-01-01T00:00:00.0000000Z";
   return new Date(seconds * 1000).toISOString().replace(/\.\d{3}Z$/, ".0000000Z");
+}
+
+/* ------------------------------------------------------------------ *
+ * 日志脱敏：token / 密码绝不能原样落库或回显
+ * ------------------------------------------------------------------ */
+
+/** 只保留前几位，其余打码 */
+export function redactSecret(value: string, keep = 6): string {
+  if (!value) return "";
+  if (value.length <= keep) return "***";
+  return `${value.slice(0, keep)}***`;
+}
+
+const SENSITIVE_PARAM = /^(api_key|apikey|token|x-emby-token|x-media-browser-token|pw|password|pwd|auth|authorization|x-emby-authorization)$/i;
+
+/** 把 query string 里的敏感参数值打码（保留参数名，便于排查） */
+export function redactQuery(rawSearch: string): string {
+  const trimmed = (rawSearch || "").replace(/^\?/, "");
+  if (!trimmed) return "";
+  try {
+    const params = new URLSearchParams(trimmed);
+    let changed = false;
+    for (const key of [...params.keys()]) {
+      if (SENSITIVE_PARAM.test(key)) {
+        params.set(key, "***");
+        changed = true;
+      }
+    }
+    return changed ? `?${params.toString()}` : `?${trimmed}`;
+  } catch {
+    // 解析不了就整体打码，绝不原样落库
+    return `?<unparsable:${trimmed.length}>`;
+  }
 }
 
 /**
@@ -113,7 +264,12 @@ export function intParam(url: URL, key: string, fallback: number): number {
 }
 
 export function boolParam(url: URL, key: string): boolean {
-  return url.searchParams.get(key) === "true";
+  // Emby 客户端对布尔参的写法不统一：true / True / 1 都出现过，
+  // 之前只认字面量 "true"，导致 True/1 被静默当成 false。
+  const raw = url.searchParams.get(key);
+  if (raw === null) return false;
+  const v = raw.trim().toLowerCase();
+  return v === "true" || v === "1" || v === "yes";
 }
 
 export function adminRequired(env: Env): Response | null {
