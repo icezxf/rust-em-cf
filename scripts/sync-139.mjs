@@ -291,7 +291,7 @@ async function walk(fileId, relDir, depth = 0) {
       } catch (err) { console.warn(`  直链获取失败 ${videoPath}: ${err.message}`); failed++; continue; }
     }
 
-    const playUrl = `${PLAY_ORIGIN}/115/url/video139?fileId=${encodeURIComponent(e.id)}&path=${encodeURIComponent(videoPath)}`;
+    const playUrl = `${PLAY_ORIGIN}/115/url/video139?fileId=${encodeURIComponent(e.id)}&path=${encodeURIComponent(videoPath)}&acct=${encodeURIComponent(ACCOUNT)}`;
     try {
       fs.mkdirSync(path.dirname(localFile), { recursive: true });
       fs.writeFileSync(localFile, playUrl);

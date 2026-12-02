@@ -210,7 +210,7 @@ async function walk(fid, relDir, depth = 0) {
     if (VIDEO_EXT.includes(ext)) {
       const videoPath = `${relDir}/${e.name}`.replace(/^\/+/, '');
       const origin = process.env.PLAY_ORIGIN || 'https://re.icefire000.eu.org';
-      const playUrl = `${origin}/115/url/video?pickcode=${encodeURIComponent(e.pickcode || '')}&path=${encodeURIComponent(videoPath)}`;
+      const playUrl = `${origin}/115/url/video?pickcode=${encodeURIComponent(e.pickcode || '')}&path=${encodeURIComponent(videoPath)}&acct=${encodeURIComponent(ACCOUNT)}`;
       const strmName = e.name.replace(/\.[^.]+$/, '') + '.strm';
       const localRel2 = path.join(relDir, strmName).split(path.sep).join('/');
       const localFile2 = path.join(OUT_ROOT, localRel2);

@@ -1983,7 +1983,12 @@ async function resolveClientDirectLink(env: Env, row: ItemRow, clientUa: string,
       let pc = row.pick_code || "";
       if (!pc) { try { pc = new URL(src).searchParams.get("pickcode") || ""; } catch { /* ignore */ } }
       if (!pc) return "";
-      const token = await loadV115Token(env);
+      // 多账号：优先用 strm URL 里的 acct 参数（同步时写入），
+      // 老数据没有该参数时退回按 strm 路径前缀推断
+      let acct = "default";
+      try { acct = new URL(src).searchParams.get("acct") || accountFromPath(row.strm_path, "115") || "default"; }
+      catch { acct = accountFromPath(row.strm_path, "115") || "default"; }
+      const token = await loadV115Token(env, acct);
       if (!token) return "";
       const ua = clientUa || "QMediaSync-GoClient/1.0";
       const ck = `${pc}:${shortHash(ua.slice(0, 48))}`;
@@ -2034,7 +2039,10 @@ async function resolveClientDirectLink(env: Env, row: ItemRow, clientUa: string,
         const ck = `139:${shortHash(p)}:${shortHash(clientUa.slice(0, 48))}`;
         const hit = directLinkCache.get(ck);
         if (hit && hit.exp > Date.now()) return hit.url;
-        const d = await resolve139(env, p, clientUa);
+        let acct139 = "default";
+        try { acct139 = new URL(src).searchParams.get("acct") || accountFromPath(row.strm_path, "139") || "default"; }
+        catch { acct139 = accountFromPath(row.strm_path, "139") || "default"; }
+        const d = await resolve139(env, p, clientUa, acct139);
         if (d) {
           // 139 直链只有 5 分钟，缓存 4 分钟
           directLinkCache.set(ck, { url: d, exp: Date.now() + 240 * 1000 });
@@ -3509,6 +3517,7 @@ export async function embyViewsAsItems(env: Env, user: UserRow, _kind: string): 
 
 /* ============ 115 官方 API 播放（OAuth，pickcode 直链）============ */
 import { getDirectUrl, getDirectUrlViaEdgeOne, loadToken as loadV115Token } from "./v115";
+import { accountFromPath } from "./driveaccounts";
 
 /** 解析 115 签名 URL 的有效期（秒），用于缓存 TTL */
 function v115Ttl(url: string): number {

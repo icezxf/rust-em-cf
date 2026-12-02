@@ -111,16 +111,35 @@ function randomStr(n: number): string {
   return Array.from(a, (b) => chars[b % chars.length]).join("");
 }
 
-/** 读取凭据（存在 settings 表） */
-export async function getAuth(env: Env): Promise<AuthInfo | null> {
+/** 读取凭据：非 default 账号从 drive_accounts 读，default 走 settings（兼容旧数据） */
+export async function getAuth(env: Env, account = "default"): Promise<AuthInfo | null> {
+  if (account && account !== "default") {
+    try {
+      const acc = await env.DB.prepare("SELECT credentials FROM drive_accounts WHERE driver='139' AND name=?1")
+        .bind(account).first<{ credentials: string }>();
+      if (acc?.credentials) {
+        const c = JSON.parse(acc.credentials) as { authorization?: string };
+        if (c?.authorization) return parseAuthorization(c.authorization);
+      }
+    } catch { /* 回退 */ }
+  }
   const row = await env.DB.prepare("SELECT value FROM settings WHERE key = 'drive139_auth'").first<{ value: string }>();
   if (!row?.value) return null;
   return parseAuthorization(row.value);
 }
 
-export async function setAuth(env: Env, value: string): Promise<void> {
+export async function setAuth(env: Env, value: string, account = "default"): Promise<void> {
+  const v = value.trim();
+  // 多账号：同时写 drive_accounts
+  try {
+    await env.DB.prepare(
+      "INSERT INTO drive_accounts (driver,name,credentials,created_at) VALUES ('139',?1,?2,?3) " +
+      "ON CONFLICT(driver,name) DO UPDATE SET credentials=?2",
+    ).bind(account || "default", JSON.stringify({ authorization: v }), Math.floor(Date.now() / 1000)).run();
+  } catch { /* ignore */ }
+  if (account && account !== "default") return;
   await env.DB.prepare("INSERT INTO settings (key, value) VALUES ('drive139_auth', ?1) ON CONFLICT(key) DO UPDATE SET value=?1")
-    .bind(value.trim()).run();
+    .bind(v).run();
 }
 
 /** 刷新 Authorization（POST authTokenRefresh.do） */
@@ -215,7 +234,22 @@ async function personalHost(ctx: Ctx): Promise<string | null> {
 }
 
 /** 建上下文，必要时刷新 token */
-async function makeCtx(env: Env): Promise<Ctx | null> {
+async function makeCtx(env: Env, account = "default"): Promise<Ctx | null> {
+  // 多账号：非 default 从 drive_accounts 读
+  if (account && account !== "default") {
+    const acc = await env.DB.prepare("SELECT credentials FROM drive_accounts WHERE driver='139' AND name=?1")
+      .bind(account).first<{ credentials: string }>();
+    let auth0 = "";
+    try { auth0 = String(JSON.parse(acc?.credentials || "{}").authorization || ""); } catch { /* ignore */ }
+    if (auth0) {
+      const info0 = parseAuthorization(auth0.trim().replace(/^Basic\s+/i, ""));
+      if (info0) {
+        const ctx0: Ctx = { auth: auth0.trim().replace(/^Basic\s+/i, ""), account: info0.account, host: "" };
+        const host0 = await personalHost(ctx0);
+        if (host0) return { ...ctx0, host: host0 };
+      }
+    }
+  }
   let authRow = await env.DB.prepare("SELECT value FROM settings WHERE key = 'drive139_auth'").first<{ value: string }>();
   if (!authRow?.value) return null;
   let auth = authRow.value.trim().replace(/^Basic\s+/i, "");
@@ -255,8 +289,8 @@ async function pathToFileId(ctx: Ctx, path: string): Promise<string | null> {
 }
 
 /** 解析移动云盘路径为直链。path 形如 "移动/整理完成/电影/xxx.mkv" */
-export async function resolve139(env: Env, path: string, ua = ""): Promise<string | null> {
-  const ctx = await makeCtx(env);
+export async function resolve139(env: Env, path: string, ua = "", account = "default"): Promise<string | null> {
+  const ctx = await makeCtx(env, account);
   if (!ctx) return null;
   const fileId = await pathToFileId(ctx, path);
   if (!fileId) return null;
@@ -443,7 +477,7 @@ async function sha1Hex(s: string): Promise<string> {
 }
 
 /** 轮询扫码状态 */
-export async function qrPoll(env: Env, token: string): Promise<{ status: string; message: string; authorization?: string }> {
+export async function qrPoll(env: Env, token: string, account = "default"): Promise<{ status: string; message: string; authorization?: string }> {
   let sess: QRSession;
   try { sess = JSON.parse(new TextDecoder().decode(b64urlDecode(token))); } catch {
     return { status: "failed", message: "会话无效" };
@@ -517,7 +551,7 @@ export async function qrPoll(env: Env, token: string): Promise<{ status: string;
       await dbg(env, `提取 account=${realAccount ? "有(" + realAccount.length + ")" : "空"} token=${token2 ? "有(" + token2.length + ")" : "空"}`);
       if (realAccount && token2) {
         const auth = btoa(unescape(encodeURIComponent(`pc:${realAccount}:${token2}`)));
-        await setAuth(env, auth);
+        await setAuth(env, auth, account);
         return { status: "success", message: "登录成功", authorization: auth };
       }
       return { status: "failed", message: "扫码成功但未返回账号或令牌" };

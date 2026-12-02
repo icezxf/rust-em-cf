@@ -140,7 +140,25 @@ export async function refreshToken(refreshTokenValue: string, appId: string, uid
 }
 
 /** 从 D1 读取 token，过期则自动刷新 */
-export async function loadToken(env: Env): Promise<V115Token | null> {
+export async function loadToken(env: Env, account = "default"): Promise<V115Token | null> {
+  // 非 default 账号从 drive_accounts 读（多账号）
+  if (account && account !== "default") {
+    try {
+      const acc = await env.DB.prepare("SELECT credentials FROM drive_accounts WHERE driver='115' AND name=?1")
+        .bind(account).first<{ credentials: string }>();
+      if (acc?.credentials) {
+        const c = JSON.parse(acc.credentials) as V115Token;
+        if (c?.access_token && c.access_token.length > 30) {
+          if ((c.expires_at || 0) - 300 < Math.floor(Date.now() / 1000) && c.refresh_token) {
+            const fresh = await refreshToken(c.refresh_token, c.app_id || DEFAULT_115_APPID, c.uid);
+            await saveToken(env, fresh, account);
+            return fresh;
+          }
+          return { ...c, app_id: c.app_id || DEFAULT_115_APPID, refresh_token: c.refresh_token || "" };
+        }
+      }
+    } catch { /* 回退到 default */ }
+  }
   const row = await env.DB.prepare("SELECT * FROM v115_auth WHERE id = 1").first<{
     uid: string; app_id: string; access_token: string; refresh_token: string; expires_at: number;
   }>();
@@ -161,7 +179,15 @@ export async function loadToken(env: Env): Promise<V115Token | null> {
   return tok;
 }
 
-export async function saveToken(env: Env, tok: V115Token): Promise<void> {
+export async function saveToken(env: Env, tok: V115Token, account = "default"): Promise<void> {
+  // 多账号：同时写 drive_accounts（default 也写，保持账号列表可见）
+  try {
+    await env.DB.prepare(
+      "INSERT INTO drive_accounts (driver,name,credentials,created_at) VALUES ('115',?1,?2,?3) " +
+      "ON CONFLICT(driver,name) DO UPDATE SET credentials=?2",
+    ).bind(account || "default", JSON.stringify(tok), Math.floor(Date.now() / 1000)).run();
+  } catch { /* 表未建时忽略 */ }
+  if (account && account !== "default") return;
   await env.DB.prepare(
     `INSERT INTO v115_auth (id,uid,app_id,access_token,refresh_token,expires_at,updated_at)
      VALUES (1,?1,?2,?3,?4,?5,?6)
@@ -171,7 +197,11 @@ export async function saveToken(env: Env, tok: V115Token): Promise<void> {
   ).bind(tok.uid, tok.app_id, tok.access_token, tok.refresh_token, tok.expires_at, Math.floor(Date.now() / 1000)).run();
 }
 
-export async function clearToken(env: Env): Promise<void> {
+export async function clearToken(env: Env, account = "default"): Promise<void> {
+  try {
+    await env.DB.prepare("DELETE FROM drive_accounts WHERE driver='115' AND name=?1").bind(account || "default").run();
+  } catch { /* ignore */ }
+  if (account && account !== "default") return;
   await env.DB.prepare("DELETE FROM v115_auth WHERE id = 1").run();
 }
 

@@ -304,7 +304,7 @@ export async function webReqLog(request: Request, env: Env): Promise<Response> {
 /* ---------- 网盘驱动管理（139 / OpenList） ---------- */
 import { getAuth as get139Auth, setAuth as set139Auth, refreshAuth as refresh139Auth, qrStart, qrPoll, listDir as d139ListDir, getAuth as d139Auth } from "./drive139";
 import { listAccounts as listOL, saveAccounts as saveOL, listDir as olListDir, firstAccount as olFirst } from "./driveopenlist";
-import { listAccounts as listDriveAccounts, upsertAccount as upsertDriveAccount, deleteAccount as deleteDriveAccount } from "./driveaccounts";
+import { listAccounts as listDriveAccounts, upsertAccount as upsertDriveAccount, deleteAccount as deleteDriveAccount, renameAccount } from "./driveaccounts";
 
 export async function webDrive139Auth(request: Request, env: Env): Promise<Response> {
   if (!await requireAdmin(request, env)) return json({ error: "unauthorized" }, 401);
@@ -358,9 +358,15 @@ export async function webDrive139QrStart(request: Request, env: Env): Promise<Re
 
 export async function webDrive139QrPoll(request: Request, env: Env): Promise<Response> {
   if (!await requireAdmin(request, env)) return json({ error: "unauthorized" }, 401);
-  const token = String(new URL(request.url).searchParams.get("token") || "");
+  const u = new URL(request.url);
+  const token = String(u.searchParams.get("token") || "");
+  const account = safeName(String(u.searchParams.get("account") || "default"));
   if (!token) return json({ status: "failed", message: "缺少 token" }, 400);
-  return json(await qrPoll(env, token));
+  const r = await qrPoll(env, token, account);
+  if (r.authorization) {
+    await upsertDriveAccount(env, "139", account, { authorization: r.authorization }).catch(() => {});
+  }
+  return json({ ...r, saved: Boolean(r.authorization) });
 }
 
 export async function webDrive139Refresh(request: Request, env: Env): Promise<Response> {
@@ -676,15 +682,17 @@ import {
 export async function webV115AuthStart(request: Request, env: Env): Promise<Response> {
   if (!await requireAdmin(request, env)) return json({ error: "unauthorized" }, 401);
   let appId = DEFAULT_115_APPID;
+  let account = "default";
   try {
-    const body = await request.json().catch(() => ({})) as { app_id?: string };
+    const body = await request.json().catch(() => ({})) as { app_id?: string; account?: string };
     if (body.app_id && /^\d+$/.test(body.app_id)) appId = body.app_id;
+    if (body.account) account = safeName(body.account);
   } catch { /* 无 body 用默认 */ }
   try {
     const qr = await getQrCode(appId);
     await setSetting(env, "v115_pending", JSON.stringify({
       uid: qr.uid, time: qr.time, sign: qr.sign, verifier: qr.verifier, app_id: appId,
-      at: Math.floor(Date.now() / 1000),
+      account, at: Math.floor(Date.now() / 1000),
     }));
     return json({ qrcode: qr.qrcode, uid: qr.uid });
   } catch (e) {
@@ -694,11 +702,11 @@ export async function webV115AuthStart(request: Request, env: Env): Promise<Resp
 
 /** 轮询扫码状态；status=2 时自动换 token 并保存 */
 /** 115 授权成功后把凭据同步进 drive_accounts（sync 用账号表分发） */
-async function sync115Account(env: Env, tok: unknown): Promise<void> {
+async function sync115Account(env: Env, tok: unknown, account = "default"): Promise<void> {
   try {
     const t = tok as { uid?: string; app_id?: string; access_token?: string; refresh_token?: string; expires_at?: number };
     if (!t?.access_token) return;
-    await upsertDriveAccount(env, "115", "default", {
+    await upsertDriveAccount(env, "115", account, {
       uid: t.uid || "", app_id: t.app_id || "", access_token: t.access_token,
       refresh_token: t.refresh_token || "", expires_at: t.expires_at || 0,
     });
@@ -716,7 +724,7 @@ async function sync139Account(env: Env, authorization: string): Promise<void> {
 export async function webV115AuthPoll(request: Request, env: Env): Promise<Response> {
   if (!await requireAdmin(request, env)) return json({ error: "unauthorized" }, 401);
   const pending = JSON.parse((await getSetting(env, "v115_pending")) || "null") as {
-    uid: string; time: number; sign: string; verifier: string; app_id: string; at: number;
+    uid: string; time: number; sign: string; verifier: string; app_id: string; account?: string; at: number;
   } | null;
   if (!pending) return json({ status: -1, error: "没有进行中的授权，请先获取二维码" });
   if (Math.floor(Date.now() / 1000) - pending.at > 300) {
@@ -726,8 +734,8 @@ export async function webV115AuthPoll(request: Request, env: Env): Promise<Respo
     // 优先直接尝试换 token（绕过 qrcodeapi/get/status，该域名从海外访问常超时）
     const direct = await pollTokenDirect(pending.uid, pending.verifier, pending.app_id);
     if (direct.token) {
-      await saveToken(env, direct.token);
-      await sync115Account(env, direct.token);
+      await saveToken(env, direct.token, pending.account || "default");
+      await sync115Account(env, direct.token, pending.account || "default");
       await setSetting(env, "v115_pending", "");
       return json({ status: 2, ok: true });
     }
@@ -914,6 +922,74 @@ async function renameLibraryPaths(env: Env, driver: string, oldName: string, new
     n++;
   }
   return n;
+}
+
+/**
+ * 网盘账号管理：GET 列表 / POST 改名 / DELETE 删除。
+ * 账号名同时是仓库目录名，改名会同步搬 strm/<驱动>/<旧名>/ → <新名>/。
+ */
+export async function webDriveAccounts(request: Request, env: Env): Promise<Response> {
+  if (!await requireAdmin(request, env)) return json({ error: "unauthorized" }, 401);
+  const url = new URL(request.url);
+  const driver = String(url.searchParams.get("driver") || "");
+  const m = request.method;
+  if (m === "GET") {
+    const rows = await listDriveAccounts(env, driver || undefined);
+    return json({
+      Items: rows.map((a) => {
+        let meta = "";
+        try {
+          const c = JSON.parse(a.credentials);
+          if (a.driver === "115") meta = c.uid ? `UID ${String(c.uid).slice(0, 10)}…` : "";
+          else if (a.driver === "139") meta = c.authorization ? "已授权" : "";
+          else meta = c.address || "";
+        } catch { /* ignore */ }
+        return { driver: a.driver, name: a.name, meta };
+      }),
+    });
+  }
+  if (m === "POST") {
+    const b = (await request.json().catch(() => ({}))) as { driver?: string; from?: string; to?: string };
+    if (!b.driver || !b.from || !b.to) return json({ error: "缺少字段" }, 400);
+    const to = safeName(b.to);
+    if (to === safeName(b.from)) return json({ ok: true, renamed: false });
+    const ok = await renameAccount(env, b.driver, b.from, to).catch(() => false);
+    if (!ok) return json({ error: "改名失败：目标账号名已存在" }, 400);
+    // 仓库目录跟着搬（驱动目录名与配置键不同：115/139/openlist）
+    const key = b.driver === "115" ? "v115" : b.driver === "139" ? "v139" : "openlist";
+    const r = await migrateRepoAccount(env, key, safeName(b.from), to);
+    let libs = 0;
+    if (r.ok) libs = await renameLibraryPaths(env, key, safeName(b.from), to);
+    // 同步配置里的账号名也要跟着改
+    try {
+      const cfg = await readSyncConfig(env);
+      let changed = false;
+      for (const d of Object.keys(cfg) as (keyof SyncConfig)[]) {
+        for (const a of cfg[d]) {
+          if (a.name === safeName(b.from) && (d === key)) { a.name = to; changed = true; }
+        }
+      }
+      if (changed) {
+        await env.DB.prepare("INSERT INTO settings(key,value) VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=?2")
+          .bind(SYNC_CONFIG_KEY, JSON.stringify(cfg)).run();
+      }
+    } catch { /* ignore */ }
+    return json({ ok: r.ok, moved: r.moved || 0, libs, error: r.error });
+  }
+  if (m === "DELETE") {
+    const name = safeName(String(url.searchParams.get("name") || ""));
+    if (!driver || !name) return json({ error: "缺少 driver/name" }, 400);
+    await deleteDriveAccount(env, driver, name).catch(() => {});
+    // default 账号同时清旧表，否则 playback 还会读到
+    if (name === "default") {
+      try {
+        if (driver === "115") await env.DB.prepare("DELETE FROM v115_auth WHERE id=1").run();
+        if (driver === "139") await env.DB.prepare("DELETE FROM settings WHERE key='drive139_auth'").run();
+      } catch { /* ignore */ }
+    }
+    return json({ ok: true });
+  }
+  return json({ error: "method not allowed" }, 405);
 }
 
 export async function webSyncDirs(request: Request, env: Env): Promise<Response> {

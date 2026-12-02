@@ -109,3 +109,33 @@ export async function upsertAccount(env: Env, driver: string, name: string, cred
 export async function deleteAccount(env: Env, driver: string, name: string): Promise<void> {
   await env.DB.prepare("DELETE FROM drive_accounts WHERE driver=?1 AND name=?2").bind(driver, name).run();
 }
+
+/** 从 strm 路径里取出账号名：strm/<驱动目录>/<账号>/... */
+export function accountFromPath(strmPath: string | null | undefined, driverDir: string): string {
+  const p = String(strmPath || "");
+  const prefix = `strm/${driverDir}/`;
+  if (!p.startsWith(prefix)) return "";
+  const rest = p.slice(prefix.length);
+  const seg = rest.split("/")[0] || "";
+  // 旧结构 strm/115/片片/... 第一段是业务目录，不是账号
+  if (!seg || seg === "default") return seg === "default" ? "default" : "";
+  const known = new Set(["片片", "影视剧", "影视剧已经整理", "其他", "测试", "liwen", "云下载", "最近接收"]);
+  return known.has(seg) ? "default" : seg;
+}
+
+export async function getAccountCredentials(env: Env, driver: string, name: string): Promise<Record<string, any> | null> {
+  const row = await getAccount(env, driver, name);
+  if (!row) return null;
+  try { return JSON.parse(row.credentials); } catch { return null; }
+}
+
+export async function renameAccount(env: Env, driver: string, from: string, to: string): Promise<boolean> {
+  await ensureTable(env);
+  const a = safeName(from);
+  const b = safeName(to);
+  if (a === b) return true;
+  const exists = await env.DB.prepare("SELECT 1 AS x FROM drive_accounts WHERE driver=?1 AND name=?2").bind(driver, b).first<{ x: number }>();
+  if (exists) return false;
+  await env.DB.prepare("UPDATE drive_accounts SET name=?1 WHERE driver=?2 AND name=?3").bind(b, driver, a).run();
+  return true;
+}

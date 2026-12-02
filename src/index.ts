@@ -70,6 +70,7 @@ import {
   webV115Clear,
   webSyncDirs,
   webSyncDirsSave,
+  webDriveAccounts,
   webActorAvatars,
   webActorDetail,
   webActorSetAvatar,
@@ -482,6 +483,7 @@ async function handleWeb(request: Request, env: Env, segments: string[]): Promis
   if (path === "/api/115/auth/poll") return webV115AuthPoll(request, env);
   if (path === "/api/115/auth/clear" && method === "POST") return webV115Clear(request, env);
   if (path === "/api/config") return webConfig(request, env);
+  if (path === "/api/drive/accounts") return webDriveAccounts(request, env);
   if (path === "/api/sync-dirs" && method === "GET") return webSyncDirs(request, env);
   if (path === "/api/sync-dirs" && method === "POST") return webSyncDirsSave(request, env);
   if (path === "/api/actors" && method === "GET") return webActors(request, env, new URL(request.url));

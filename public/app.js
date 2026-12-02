@@ -1275,6 +1275,67 @@ if ($("actor-sel-page")) $("actor-sel-page").onclick = () => {
 };
 if ($("actor-sel-reload")) $("actor-sel-reload").onclick = () => reloadActors().catch((e) => toast(e.message, "err"));
 if ($("actor-sel-refresh")) $("actor-sel-refresh").onclick = () => refreshSelectedActors().catch((e) => { const st = $("actors-state"); if (st) st.textContent = e.message; });
+/** 115 扫码授权：账号名取自输入框，成功后凭据存到该账号 */
+async function startV115() {
+  const app = $("v115-app") ? $("v115-app").value : "";
+  const account = (($("v115-new-name") && $("v115-new-name").value.trim()) || "default").replace(/[^a-zA-Z0-9_-]/g, "") || "default";
+  $("v115-qr").innerHTML = "正在获取二维码…";
+  $("v115-poll").textContent = "";
+  const r = await japi("/api/115/auth/start", { method: "POST", body: JSON.stringify({ app_id: app, account }) });
+  if (r.error) { $("v115-qr").textContent = "获取失败：" + r.error; return; }
+  if (r.qrcode) {
+    $("v115-qr").innerHTML = `<div class="hint">用 115 App 扫码（账号：${esc(account)}）</div>` +
+      (String(r.qrcode).startsWith("http") || String(r.qrcode).startsWith("data:")
+        ? `<img src="${esc(r.qrcode)}" alt="115 二维码" style="max-width:180px">`
+        : `<div class="hint">${esc(r.qrcode)}</div>`);
+  }
+  // 轮询扫码结果
+  for (let i = 0; i < 60; i++) {
+    await new Promise((res) => setTimeout(res, 3000));
+    let p;
+    try { p = await japi("/api/115/auth/poll"); } catch (e) { $("v115-poll").textContent = e.message; return; }
+    if (p.status === 2) {
+      $("v115-poll").textContent = `✅ 账号「${account}」授权成功`;
+      $("v115-qr").innerHTML = "";
+      loadV115().catch(() => {});
+      loadSyncDirs().catch(() => {});
+      return;
+    }
+    if (p.status === 5) { $("v115-poll").textContent = "二维码已过期，请重新获取"; return; }
+    $("v115-poll").textContent = p.error ? p.error : "等待扫码…";
+  }
+}
+
+/** 139 扫码授权：账号名取自输入框 */
+async function startD139Qr() {
+  const account = (($("d139-new-name") && $("d139-new-name").value.trim()) || "default").replace(/[^a-zA-Z0-9_-]/g, "") || "default";
+  $("d139-qr").innerHTML = "正在获取二维码…";
+  $("d139-poll").textContent = "";
+  const r = await japi("/api/drive/139/qr/start", { method: "POST", body: JSON.stringify({ account }) });
+  if (r.error) { $("d139-qr").textContent = "获取失败：" + r.error; return; }
+  const q = r.qr || r.qrcode || r.url || "";
+  if (q) {
+    $("d139-qr").innerHTML = `<div class="hint">用移动云盘 App 扫码（账号：${esc(account)}）</div>` +
+      (String(q).startsWith("http") || String(q).startsWith("data:")
+        ? `<img src="${esc(q)}" alt="139 二维码" style="max-width:180px">`
+        : `<div class="hint">${esc(q)}</div>`);
+  }
+  for (let i = 0; i < 80; i++) {
+    await new Promise((res) => setTimeout(res, 3000));
+    let p;
+    try { p = await japi("/api/drive/139/qr/poll?account=" + encodeURIComponent(account)); } catch (e) { $("d139-poll").textContent = e.message; return; }
+    if (p.ok && p.saved) {
+      $("d139-poll").textContent = `✅ 账号「${account}」授权成功`;
+      $("d139-qr").innerHTML = "";
+      loadD139().catch(() => {});
+      loadSyncDirs().catch(() => {});
+      return;
+    }
+    if (p.error) { $("d139-poll").textContent = p.error; }
+    else $("d139-poll").textContent = p.status ? String(p.status) : "等待扫码…";
+  }
+}
+
 if ($("v115-start")) $("v115-start").onclick = () => startV115().catch((e) => { $("v115-poll").textContent = e.message; });
 if ($("v115-clear")) $("v115-clear").onclick = () => clearV115().catch((e) => { $("v115-status").textContent = e.message; });
 if ($("d139-qr-start")) $("d139-qr-start").onclick = () => startD139Qr().catch((e) => { $("d139-poll").textContent = e.message; });
@@ -1286,11 +1347,51 @@ if ($("ol-add")) $("ol-add").onclick = async () => {
   try { await japi("/api/drive/openlist/accounts", { method: "POST", body: JSON.stringify({ name, address, username, password }) }); $("ol-name").value = $("ol-addr").value = $("ol-user").value = $("ol-pass").value = ""; $("ol-state").textContent = "已添加"; loadOL().catch(() => {}); }
   catch (e) { $("ol-state").textContent = e.message; }
 };
+/** 渲染某个驱动的账号列表：可改名 + 删除 */
+async function renderDriveAccounts(driver, boxId) {
+  const box = $(boxId);
+  if (!box) return;
+  let d;
+  try { d = await japi("/api/drive/accounts?driver=" + encodeURIComponent(driver)); }
+  catch (e) { box.textContent = "读取失败：" + e.message; return; }
+  const items = d.Items || [];
+  if (!items.length) { box.innerHTML = '<span class="hint">还没有账号</span>'; return; }
+  box.innerHTML = items.map((a, i) => `
+    <span class="chip active" data-acc="${esc(a.name)}" data-i="${i}">
+      ${esc(a.name)}${a.meta ? " · " + esc(a.meta) : ""}
+      <a href="javascript:void(0)" data-ren="${esc(a.name)}" title="改名">✎</a>
+      <a href="javascript:void(0)" data-del="${esc(a.name)}" title="删除">×</a>
+    </span>`).join("");
+  box.querySelectorAll("[data-ren]").forEach((el) => {
+    el.onclick = async () => {
+      const from = el.dataset.ren;
+      const to = prompt(`把账号「${from}」改名为：`, from);
+      if (!to || to === from) return;
+      const r = await japi("/api/drive/accounts", {
+        method: "POST",
+        body: JSON.stringify({ driver, from, to }),
+      });
+      if (r.error) { alert("改名失败：" + r.error); return; }
+      await renderDriveAccounts(driver, boxId);
+      loadSyncDirs().catch(() => {});
+    };
+  });
+  box.querySelectorAll("[data-del]").forEach((el) => {
+    el.onclick = async () => {
+      if (!confirm(`删除账号「${el.dataset.del}」？凭据会被清除。`)) return;
+      await japi("/api/drive/accounts?driver=" + encodeURIComponent(driver) + "&name=" + encodeURIComponent(el.dataset.del), { method: "DELETE" });
+      await renderDriveAccounts(driver, boxId);
+      loadSyncDirs().catch(() => {});
+    };
+  });
+}
+
 async function loadV115() {
   let r;
   try { r = await japi("/api/115/status"); } catch (e) { r = { error: e.message }; }
   const box = $("v115-status");
   if (box) box.textContent = r.error ? ("获取失败：" + r.error) : (r.authorized ? "已授权" : "未授权");
+  renderDriveAccounts("115", "v115-accounts").catch(() => {});
   const sel = $("v115-app");
   if (sel && Array.isArray(r.apps) && r.apps.length) {
     sel.innerHTML = r.apps.map((a) => `<option value="${esc(String(a.id || a.app_id || ''))}">${esc(a.name || String(a.id || a.app_id || ''))}</option>`).join("");
@@ -1303,6 +1404,7 @@ async function loadD139() {
   const box = $("d139-status");
   if (box) box.textContent = r.error ? ("获取失败：" + r.error)
     : (r.configured ? ("已授权" + (r.expires ? "（过期 " + String(r.expires).slice(0, 10) + "）" : "")) : "未授权");
+  renderDriveAccounts("139", "d139-accounts").catch(() => {});
 }
 
 async function loadOL() {
