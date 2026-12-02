@@ -46,7 +46,8 @@ import {
   requireUser,
 } from "./emby";
 import type { Env } from "./types";
-import { intParam, json, normalizeEmbyRequest, tokenFromRequest } from "./util";
+import { intParam, json, normalizeEmbyRequest, redactQuery, redactSecret, tokenFromRequest } from "./util";
+import { allowedLibs, canAccessLib, itemLibraryId } from "./perms";
 import {
   webRepoList,
   webConfig,
@@ -91,6 +92,89 @@ import {
   webDrive139Browse,
   webOpenListAccounts,
 } from "./web";
+
+const WORKER_VERSION = "p0-security-20261202";
+
+/* ------------------------------------------------------------------ *
+ * CORS
+ *
+ * 以前无条件回 `Access-Control-Allow-Origin: *`：任何网页都能带着用户
+ * 浏览器里的 token 调这套 API（而 token 还允许走 query）。
+ * 现在只回「同源」或 ALLOWED_ORIGINS 白名单内的 Origin；
+ * 原生 Emby 客户端不发 Origin，本来也不需要 CORS 头。
+ * ------------------------------------------------------------------ */
+function corsAllowOrigin(request: Request, env: Env): string {
+  const origin = request.headers.get("Origin") || "";
+  if (!origin) return "";
+  try {
+    const selfHost = new URL(request.url).host;
+    if (new URL(origin).host === selfHost) return origin;
+  } catch {
+    return "";
+  }
+  const allowList = (env.ALLOWED_ORIGINS || "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return allowList.includes(origin) ? origin : "";
+}
+
+function corsHeadersFor(request: Request, env: Env): Record<string, string> {
+  const allowOrigin = corsAllowOrigin(request, env);
+  const headers: Record<string, string> = {
+    Vary: "Origin",
+    "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS, HEAD",
+    "Access-Control-Allow-Headers":
+      "Authorization, Content-Type, X-Emby-Token, X-Emby-Authorization, X-MediaBrowser-Token, api_key, apikey",
+    "Access-Control-Max-Age": "86400",
+  };
+  if (allowOrigin) {
+    headers["Access-Control-Allow-Origin"] = allowOrigin;
+    headers["Access-Control-Allow-Credentials"] = "true";
+  }
+  return headers;
+}
+
+function withHeader(response: Response, name: string, value: string): Response {
+  const headers = new Headers(response.headers);
+  headers.set(name, value);
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+}
+
+/* ------------------------------------------------------------------ *
+ * 日志脱敏
+ *
+ * auth_log / req_log 里的 token、Authorization 头、query 中的密码，
+ * 以前是原样返回给管理页的。这里在响应侧统一打码（写库侧见 P1 TODO）。
+ * ------------------------------------------------------------------ */
+const SENSITIVE_LOG_KEY = /^(token|auth|authorization|auth_hdr|x-emby-authorization|password|pw|pwd|api_key|apikey|secret)$/i;
+
+function redactJsonValue(value: unknown, key = ""): unknown {
+  if (Array.isArray(value)) return value.map((item) => redactJsonValue(item));
+  if (value && typeof value === "object") {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      out[k] = redactJsonValue(v, k);
+    }
+    return out;
+  }
+  if (typeof value === "string") {
+    if (key === "query") return redactQuery(value);
+    if (SENSITIVE_LOG_KEY.test(key)) return redactSecret(value, 6);
+  }
+  return value;
+}
+
+async function redactLogResponse(response: Response): Promise<Response> {
+  const contentType = response.headers.get("content-type") || "";
+  if (!contentType.includes("json")) return response;
+  try {
+    const data = await response.json();
+    return json(redactJsonValue(data), response.status);
+  } catch {
+    return response;
+  }
+}
 
 function systemInfo(): Response {
   return json({
@@ -215,19 +299,39 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
     PrimaryImageHeight: 250, PrimaryImageWidth: 250, ScrollDirection: "Horizontal",
   });
 
-  // 图片接口：与 rust-em 一致【不需要鉴权】——Yamby 等客户端取图时不带 token，
-  // 强制鉴权会让它们 401 刷不出图。图片本身不含隐私，权限靠图片 id 不可猜测。
+  // 图片接口
+  // 原实现【完全不鉴权】（为了 Yamby 等不带 token 取图的客户端），
+  // 而 item id 是自增整数 -> 遍历 id 就能拿到所有库（含无权库）的海报。
+  // 现在：能拿到 token 就按用户校验库权限；拿不到 token 时按 IMG_AUTH 决定：
+  //   warn（默认）= 放行但在响应头标记，enforce = 401。
   if (method === "GET" || method === "HEAD") {
-    if (segments[0] === "Items" && (segments.length === 4 || segments.length === 5) && segments[2] === "Images") {
+    const isItemImage = segments[0] === "Items"
+      && (segments.length === 4 || segments.length === 5) && segments[2] === "Images";
+    const isUserOrPersonImage = (segments[0] === "Users" || segments[0] === "Persons")
+      && segments.length >= 4 && segments[2] === "Images";
+    if (isItemImage || isUserOrPersonImage) {
       const q = new URL(request.url).searchParams;
-      const index = segments.length === 5 ? (Number(segments[4]) || undefined) : (Number(q.get("index")) || undefined);
-      const size = { w: intParam(new URL(request.url), "maxWidth", 0), h: intParam(new URL(request.url), "maxHeight", 0) };
-      return embyImage(env, segments[1], segments[3], index, ctx, size, 1, true);
-    }
-    if ((segments[0] === "Users" || segments[0] === "Persons") && segments.length >= 4 && segments[2] === "Images") {
-      const q = new URL(request.url).searchParams;
-      const size = { w: intParam(new URL(request.url), "maxWidth", 0), h: intParam(new URL(request.url), "maxHeight", 0) };
-      return embyImage(env, segments[1], segments[3], undefined, ctx, size, 1, true);
+      const index = segments.length === 5
+        ? (Number(segments[4]) || undefined)
+        : (Number(q.get("index")) || undefined);
+      const size = {
+        w: intParam(new URL(request.url), "maxWidth", 0),
+        h: intParam(new URL(request.url), "maxHeight", 0),
+      };
+      const viewer = await requireUser(request, env);
+      const imgMode = (env.IMG_AUTH || "warn").toLowerCase();
+      if (!viewer) {
+        if (imgMode === "enforce") return json({ error: "Unauthorized" }, 401);
+        const res = await embyImage(env, segments[1], segments[3], index, ctx, size, 1, true);
+        return withHeader(res, "X-Img-Auth", "no-token");
+      }
+      // 只有数字 id 才对应 items 表；person_/genre_/tag_/boxset_/lib_ 前缀由 embyImage 自己处理
+      if (isItemImage && /^\d+$/.test(segments[1])) {
+        const libs = await allowedLibs(env, viewer.id, viewer.is_admin);
+        const libId = await itemLibraryId(env, segments[1]);
+        if (libId !== null && !canAccessLib(libs, libId)) return json({ error: "Forbidden" }, 403);
+      }
+      return embyImage(env, segments[1], segments[3], index, ctx, size, viewer.id, viewer.is_admin === 1);
     }
   }
 
@@ -292,19 +396,24 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
   if (path === "/Library/MediaFolders") return embyViews(env, String(user.id), user.is_admin === 1);
   if (path === "/ScheduledTasks/Running/RefreshLibrary") return new Response(null, { status: 204 });
   if (path === "/Library/VirtualFolders") {
+    // 安全修复：以前不分用户直接返回全部库 + 真实存储路径，
+    // 普通用户也能看到自己无权访问的库。现在按 allowedLibs 过滤。
+    const libs = await allowedLibs(env, user.id, user.is_admin);
     const rows = await env.DB.prepare("SELECT * FROM libraries ORDER BY id").all();
-    return json(rows.results.map((row: any) => ({
-      Name: row.name,
-      Id: `lib_${row.id}`,
-      Guid: `lib_${row.id}`,
-      Path: `/media/lib_${row.id}`,
-      CollectionType: row.type === "movies" ? "movies" : "tvshows",
-      LibraryOptions: { PathInfos: [], EnablePhotos: true, EnableRealtimeMonitor: false, SaveLocalMetadata: true },
-      ItemId: `lib_${row.id}`,
-      PrimaryImageItemId: "",
-      RefreshStatus: "Idle",
-      Locations: [row.path],
-    })));
+    return json(rows.results
+      .filter((row: any) => libs === null || libs.includes(Number(row.id)))
+      .map((row: any) => ({
+        Name: row.name,
+        Id: `lib_${row.id}`,
+        Guid: `lib_${row.id}`,
+        Path: `/media/lib_${row.id}`,
+        CollectionType: row.type === "movies" ? "movies" : "tvshows",
+        LibraryOptions: { PathInfos: [], EnablePhotos: true, EnableRealtimeMonitor: false, SaveLocalMetadata: true },
+        ItemId: `lib_${row.id}`,
+        PrimaryImageItemId: "",
+        RefreshStatus: "Idle",
+        Locations: [row.path],
+      })));
   }
   if (path === "/ScheduledTasks") return json([{
     Name: "Scan Media Library", State: "Idle", Id: "RefreshLibrary",
@@ -516,9 +625,10 @@ async function handleWeb(request: Request, env: Env, segments: string[]): Promis
   }
   // 扫描已移到 GitHub Actions；保留只读列表，禁用在线扫描/改库
   if (path === "/api/trigger" && method === "POST") return webTrigger(request, env);
-  if (path === "/api/auth-log") return webAuthLog(request, env);
+  // 诊断日志：响应侧统一脱敏（token / Authorization / query 里的密码）
+  if (path === "/api/auth-log") return redactLogResponse(await webAuthLog(request, env));
   if (path === "/api/gh-blob" && method === "POST") return webGhBlob(request, env);
-  if (path === "/api/req-log") return webReqLog(request, env);
+  if (path === "/api/req-log") return redactLogResponse(await webReqLog(request, env));
   if (path === "/api/drive/139/auth") return webDrive139Auth(request, env);
   if (path === "/api/drive/139/refresh" && method === "POST") return webDrive139Refresh(request, env);
   if (path === "/api/drive/139/qr/start" && method === "POST") return webDrive139QrStart(request, env);
@@ -541,15 +651,7 @@ export default {
 
     // CORS 预检（浏览器类客户端如网易爆米花 Web 版会先发 OPTIONS，不能进鉴权）
     if (request.method === "OPTIONS") {
-      return new Response(null, {
-        status: 204,
-        headers: {
-          "Access-Control-Allow-Origin": "*",
-          "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS, HEAD",
-          "Access-Control-Allow-Headers": "*",
-          "Access-Control-Max-Age": "86400",
-        },
-      });
+      return new Response(null, { status: 204, headers: corsHeadersFor(request, env) });
     }
 
     // 记录 emby 请求到 D1，供排查客户端兼容问题（只留最近 300 条）
@@ -563,27 +665,30 @@ export default {
       }
       throw e;
     }
-    if (isEmby) {
-      // 用 waitUntil 保证响应返回后日志仍能写入；不要 await 阻塞响应
-    }
-    // 给所有响应加 CORS 头（浏览器类客户端需要）
+    // 给所有响应加 CORS 头（只回同源 / 白名单 Origin，见 corsHeadersFor）
     const headers = new Headers(response.headers);
-    headers.set("Access-Control-Allow-Origin", "*");
-    headers.set("Access-Control-Allow-Headers", "*");
-    headers.set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS, HEAD");
-    headers.set("X-Worker-Version", "logfix-20261127");
+    for (const [k, v] of Object.entries(corsHeadersFor(request, env))) headers.set(k, v);
+    headers.set("X-Worker-Version", WORKER_VERSION);
     return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
   },
 };
 
 async function dispatch(request: Request, env: Env, segments: string[], ctx?: ExecutionContext): Promise<Response> {
-  const url = new URL(request.url);
-    if (segments[0] === "api") return handleWeb(request, env, segments);
-    if (segments[0] === "emby") return handleEmby(request, env, segments.slice(1), ctx);
-    if (["115", "System", "Users", "Items", "Videos", "videos", "Shows", "Sessions", "Genres", "Tags", "Years", "Studios", "OfficialRatings", "Library", "Auth", "DisplayPreferences", "ScheduledTasks"].includes(segments[0])) {
-      return handleEmby(request, env, segments, ctx);
-    }
-    return env.ASSETS.fetch(request);
+  if (segments[0] === "api") return handleWeb(request, env, segments);
+  if (segments[0] === "emby") return handleEmby(request, env, segments.slice(1), ctx);
+  // 这份白名单必须覆盖 handleEmby 里所有根路径路由：之前漏了 Persons / Movies /
+  // Trailer / Sync / Search / UserViews / Branding / web，导致 /Persons/x、
+  // /Movies/{id}/Similar、/Trailer/{id}/stream、/web/index.html 在根路径全部 404
+  // （只有加 /emby 前缀才通）。加新根路由时记得同步这里。
+  if ([
+    "115", "System", "Users", "Items", "Videos", "videos", "Shows", "Sessions",
+    "Genres", "Tags", "Years", "Studios", "OfficialRatings", "Library", "Auth",
+    "DisplayPreferences", "ScheduledTasks", "Persons", "Movies", "Trailer", "Sync",
+    "Search", "UserViews", "Branding", "web",
+  ].includes(segments[0])) {
+    return handleEmby(request, env, segments, ctx);
+  }
+  return env.ASSETS.fetch(request);
 }
 
 async function logRequest(env: Env, request: Request, status: number): Promise<string> {
@@ -591,13 +696,15 @@ async function logRequest(env: Env, request: Request, status: number): Promise<s
   // 用与鉴权完全相同的提取逻辑，才能看到客户端（如爆米花）用的认证方式
   const rawToken = tokenFromRequest(request) || "";
   const authHeader = request.headers.get("Authorization") || "";
-  const token = (rawToken || (authHeader ? "AUTH:" + authHeader.slice(0, 16) : "")).slice(0, 20);
+  // 安全修复：以前把 token 前 20 位 + 原始 query（含 api_key / Pw）直接落库。
+  // 现在只记「有没有 token / 有没有 Authorization 头」和打码后的 query，够排查即可。
+  const token = rawToken ? redactSecret(rawToken, 4) : (authHeader ? "hdr" : "");
   try {
     await env.DB.prepare(
       "INSERT INTO req_log (ts, method, path, query, status, token) VALUES (?1,?2,?3,?4,?5,?6)"
     ).bind(
       Math.floor(Date.now() / 1000), request.method, url.pathname,
-      url.search.slice(0, 300), status, token,
+      redactQuery(url.search).slice(0, 300), status, token,
     ).run();
     return "ok";
   } catch (e) {
