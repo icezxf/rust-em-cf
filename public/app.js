@@ -1211,7 +1211,7 @@ async function openDirPicker(kind, accountIdx = 0) {
   const apiBase = {
     v115: "/api/115/browse?cid=",
     v139: "/api/drive/139/browse?path=",
-    openlist: "/api/alist/browse?path=",
+    openlist: "/api/drive/openlist/browse?path=",
   }[kind];
   let cur = "";   // v115: cid；v139/openlist: 路径
   const stack = [];
@@ -1450,6 +1450,18 @@ bindAddAccount("v115-add", "#set-v115", startV115, "v115-poll", true);
 bindAddAccount("d139-add", "#set-d139", startD139Qr, "d139-poll");
 
 
+if ($("v115-refresh")) $("v115-refresh").onclick = async () => {
+  const st = $("v115-poll") || $("v115-qr");
+  if (st) st.textContent = "正在刷新…";
+  try {
+    const accts = (window.syncAccounts?.v115 || []).map((x) => x.name);
+    const name = accts[0] || "default";
+    const r = await japi("/api/115/refresh?account=" + encodeURIComponent(name), { method: "POST" });
+    if (st) st.textContent = r.ok ? "令牌已刷新" : "刷新失败：" + (r.error || "");
+    loadV115().catch(() => {});
+    renderDriveAccounts("115", "v115-accounts").catch(() => {});
+  } catch (e) { if (st) st.textContent = e.message; }
+};
 if ($("d139-refresh")) $("d139-refresh").onclick = async () => {
   const r = await japi("/api/drive/139/refresh", { method: "POST" });
   const st = $("d139-poll");
