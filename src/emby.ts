@@ -1453,7 +1453,8 @@ export async function embyItemDetail(env: Env, id: string, token: string, origin
     dto.MediaSources = [];
     dto.MediaSourceCount = 0;
   }
-  return json(dto);
+  // 统一收尾：确保每条流都有 IsForced/IsExternal 等必需字段
+  return json(finalizeDtoStreams(dto));
 }
 
 export async function embySeasons(env: Env, seriesId: string, userId = 1): Promise<Response> {
@@ -1751,6 +1752,32 @@ function parseFrameRate(v: unknown): number {
   return Number.isFinite(n) ? n : 0;
 }
 
+/**
+ * 对已有的流数组补齐必需字段（IsForced/IsExternal 等）。
+ * Yamby 等 kotlinx.serialization 客户端缺字段会直接抛 SerializationException，
+ * 所以任何出口都要过一遍这里，不能只依赖 normalizeStreams。
+ */
+function fillStreamDefaults(arr: unknown, estBitrate: number, runTimeTicks = 0): Record<string, unknown>[] {
+  if (!Array.isArray(arr) || !arr.length) return [];
+  return normalizeStreams(JSON.stringify(arr), estBitrate, runTimeTicks);
+}
+
+/** 把一个 DTO 里所有 MediaSources[].MediaStreams 补齐字段 */
+function finalizeDtoStreams(dto: Record<string, unknown>, estBitrate = 0, ticks = 0): Record<string, unknown> {
+  const list = dto.MediaSources;
+  if (Array.isArray(list)) {
+    for (const ms of list as Record<string, unknown>[]) {
+      if (ms && Array.isArray(ms.MediaStreams)) {
+        ms.MediaStreams = fillStreamDefaults(ms.MediaStreams, estBitrate, ticks);
+      }
+    }
+  }
+  if (Array.isArray(dto.MediaStreams)) {
+    dto.MediaStreams = fillStreamDefaults(dto.MediaStreams, estBitrate, ticks);
+  }
+  return dto;
+}
+
 function normalizeStreams(raw: string | null | undefined, estBitrate: number, runTimeTicks = 0): Record<string, unknown>[] {
   let arr: any[] = [];
   try { const p = raw ? JSON.parse(raw) : []; if (Array.isArray(p)) arr = p; } catch { /* ignore */ }
@@ -2033,11 +2060,12 @@ async function fullMediaSource(row: ItemRow, env: Env, clientUa: string, token: 
   let mediaStreams = normalizeStreams(row.media_streams, estBitrate, runTimeTicks);
   // 没有 mediainfo 时合成最小可用流：部分客户端要求至少有一条 Video 流才肯播
   if (!mediaStreams.length) {
-    const ext = containerFromUrl(row.strm_url || "");
-    mediaStreams = [
-      { Type: "Video", Index: 0, Codec: ext === "mkv" ? "h264" : "h264", IsDefault: true, IsInterlaced: false, BitRate: estBitrate },
+    // 必须走 normalizeStreams 补全默认字段：Yamby 用 kotlinx.serialization，
+    // 缺 IsForced / IsExternal 会直接抛 SerializationException。
+    mediaStreams = normalizeStreams(JSON.stringify([
+      { Type: "Video", Index: 0, Codec: "h264", IsDefault: true, IsInterlaced: false, BitRate: estBitrate },
       { Type: "Audio", Index: 1, Codec: "aac", IsDefault: true, Channels: 2, Language: "jpn" },
-    ] as unknown as typeof mediaStreams;
+    ]), estBitrate, runTimeTicks);
   }
   // LUX-879：字幕流的投递方式。客户端靠这几个键决定「内嵌走流内、外挂走 DeliveryUrl」
   for (const st of mediaStreams as Record<string, unknown>[]) {
