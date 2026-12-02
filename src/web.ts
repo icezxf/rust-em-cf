@@ -748,6 +748,8 @@ type SyncConfig = Record<"v115" | "v139" | "openlist", SyncAccount[]>;
 const SYNC_CONFIG_KEY = "sync_config";
 const DRIVERS: (keyof SyncConfig)[] = ["v115", "v139", "openlist"];
 const safeName = (n: string) => String(n || "").trim().replace(/[^a-zA-Z0-9_-]/g, "") || "default";
+// 配置里的驱动键 ≠ 仓库目录名：v115→115、v139→139、openlist→openlist
+const DRIVER_DIR: Record<string, string> = { v115: "115", v139: "139", openlist: "openlist" };
 
 async function readSyncConfig(env: Env): Promise<SyncConfig> {
   const row = await env.DB.prepare("SELECT value FROM settings WHERE key = ?1").bind(SYNC_CONFIG_KEY).first<{ value: string }>();
@@ -784,6 +786,95 @@ async function readSyncConfig(env: Env): Promise<SyncConfig> {
   return out;
 }
 
+/**
+ * 仓库目录改名：strm/<驱动>/<旧账号>/ → strm/<驱动>/<新账号>/
+ * 只搬位置，blob 复用（不重新上传内容）。分批提交避免单个 tree 过大。
+ */
+async function migrateRepoAccount(
+  env: Env, driver: string, oldName: string, newName: string,
+): Promise<{ ok: boolean; moved?: number; error?: string }> {
+  const token = env.GH_TOKEN || "";
+  const repo = env.MEDIA_REPO || "icezxf/rust-em-cf";
+  const branch = env.MEDIA_BRANCH || "main";
+  if (!token) return { ok: false, error: "GH_TOKEN 未配置" };
+  if (oldName === newName) return { ok: true, moved: 0 };
+  const api = async (method: string, path: string, body?: unknown) => {
+    const r = await fetch(`https://api.github.com${path}`, {
+      method,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: "application/vnd.github+json",
+        "Content-Type": "application/json",
+        "User-Agent": "rust-em-cf",
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(120000),
+    });
+    const txt = await r.text();
+    if (!r.ok) throw new Error(`GitHub ${method} ${path} → ${r.status} ${txt.slice(0, 160)}`);
+    return JSON.parse(txt) as Record<string, any>;
+  };
+  try {
+    const ref = await api("GET", `/repos/${repo}/git/ref/heads/${branch}`);
+    const head = String(ref.object.sha);
+    const commit = await api("GET", `/repos/${repo}/git/commits/${head}`);
+    let treeSha = String(commit.tree.sha);
+    const tree = await api("GET", `/repos/${repo}/git/trees/${head}?recursive=1`);
+    const dir = DRIVER_DIR[driver] || driver;
+    const oldPrefix = `strm/${dir}/${oldName}/`;
+    const newPrefix = `strm/${dir}/${newName}/`;
+    const all: { path: string; type: string; sha: string }[] = tree.tree || [];
+    if (all.some((t) => t.path.startsWith(newPrefix))) {
+      return { ok: false, error: `目标路径已存在：${newPrefix}` };
+    }
+    const hit = all.filter((t) => t.type === "blob" && t.path.startsWith(oldPrefix));
+    if (!hit.length) return { ok: true, moved: 0 };
+    const adds = hit.map((t) => ({
+      path: newPrefix + t.path.slice(oldPrefix.length), mode: "100644", type: "blob", sha: t.sha,
+    }));
+    const dels = hit.map((t) => ({ path: t.path, mode: "100644", type: "blob", sha: null }));
+    const CH = 400;
+    for (const list of [adds, dels]) {
+      for (let i = 0; i < list.length; i += CH) {
+        const r = await api("POST", `/repos/${repo}/git/trees`, { base_tree: treeSha, tree: list.slice(i, i + CH) });
+        treeSha = String(r.sha);
+      }
+    }
+    const nc = await api("POST", `/repos/${repo}/git/commits`, {
+      message: `chore(strm): 账号目录改名 ${dir}/${oldName} → ${dir}/${newName}（${hit.length} 个文件）`,
+      tree: treeSha,
+      parents: [head],
+    });
+    await api("PATCH", `/repos/${repo}/git/refs/heads/${branch}`, { sha: nc.sha, force: false });
+    return { ok: true, moved: hit.length };
+  } catch (e) {
+    return { ok: false, error: String(e instanceof Error ? e.message : e).slice(0, 200) };
+  }
+}
+
+/** 账号改名后同步更新媒体库里指向旧路径的配置 */
+async function renameLibraryPaths(env: Env, driver: string, oldName: string, newName: string): Promise<number> {
+  const rows = await env.DB.prepare("SELECT id, local_dir, paths FROM libraries").all<{ id: number; local_dir: string | null; paths: string | null }>();
+  let n = 0;
+  for (const r of rows.results) {
+    const dir = DRIVER_DIR[driver] || driver;
+    const oldP = `${dir}/${oldName}`;
+    const newP = `${dir}/${newName}`;
+    const fix = (x: string) => (x === oldP || x.startsWith(oldP + "/") ? newP + x.slice(oldP.length) : x);
+    const curLocal = String(r.local_dir || "");
+    let arr: string[] = [];
+    try { const a = JSON.parse(String(r.paths || "[]")); if (Array.isArray(a)) arr = a.map(String).map((x) => x.replace(/^strm\//, "")); } catch { /* ignore */ }
+    if (!arr.length && curLocal) arr = [curLocal];
+    const next = arr.map(fix);
+    const nextLocal = fix(curLocal);
+    if (nextLocal === curLocal && JSON.stringify(next) === JSON.stringify(arr)) continue;
+    await env.DB.prepare("UPDATE libraries SET local_dir=?1, path=?2, paths=?3 WHERE id=?4")
+      .bind(nextLocal, `strm/${nextLocal}`, JSON.stringify(next.map((x) => `strm/${x}`)), r.id).run();
+    n++;
+  }
+  return n;
+}
+
 export async function webSyncDirs(request: Request, env: Env): Promise<Response> {
   if (!await requireAdmin(request, env)) return json({ error: "unauthorized" }, 401);
   const saved = await readSyncConfig(env);
@@ -812,6 +903,7 @@ export async function webSyncDirs(request: Request, env: Env): Promise<Response>
 export async function webSyncDirsSave(request: Request, env: Env): Promise<Response> {
   if (!await requireAdmin(request, env)) return json({ error: "unauthorized" }, 401);
   const body = (await request.json().catch(() => ({}))) as Partial<SyncConfig>;
+  const prev = await readSyncConfig(env);
   const out: SyncConfig = { v115: [], v139: [], openlist: [] };
   for (const d of DRIVERS) {
     const arr = Array.isArray(body[d]) ? body[d]! : [];
@@ -820,9 +912,27 @@ export async function webSyncDirsSave(request: Request, env: Env): Promise<Respo
       dirs: (Array.isArray(a?.dirs) ? a.dirs : []).map((x: any) => String(x).trim()).filter(Boolean),
     })).filter((a: SyncAccount) => a.name);
   }
+  // 账号改名：按位置对应（第 i 个旧账号 → 第 i 个新账号）检测名字变化，
+  // 自动把仓库目录 strm/驱动/旧名/ 搬到 strm/驱动/新名/，并更新媒体库路径。
+  const migrations: { driver: string; from: string; to: string; moved: number; libs: number; error?: string }[] = [];
+  for (const d of DRIVERS) {
+    const before = prev[d] || [];
+    const after = out[d] || [];
+    const n = Math.min(before.length, after.length);
+    for (let i = 0; i < n; i++) {
+      const o = before[i].name;
+      const w = after[i].name;
+      if (!o || !w || o === w) continue;
+      const r = await migrateRepoAccount(env, d, o, w);
+      let libs = 0;
+      if (r.ok) libs = await renameLibraryPaths(env, d, o, w);
+      migrations.push({ driver: d, from: o, to: w, moved: r.moved || 0, libs, error: r.error });
+    }
+  }
   await env.DB.prepare("INSERT INTO settings(key,value) VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=?2")
     .bind(SYNC_CONFIG_KEY, JSON.stringify(out)).run();
-  return json({ ok: true });
+  const failed = migrations.filter((m) => m.error);
+  return json({ ok: failed.length === 0, migrations, error: failed.length ? failed[0].error : undefined });
 }
 
 /* ============ 115 目录浏览（逐层选择器） ============ */

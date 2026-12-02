@@ -1091,7 +1091,23 @@ function renderSelectedDirs() {
   }).join("");
 
   root.querySelectorAll(".acc-name").forEach((el) => {
-    el.onchange = () => { selSync[el.dataset.k][Number(el.dataset.i)].name = el.value.trim().replace(/[^a-zA-Z0-9_-]/g,"") || "default"; };
+    el.onchange = () => {
+      const acc = selSync[el.dataset.k][Number(el.dataset.i)];
+      const oldName = acc.name || "default";
+      const newName = el.value.trim().replace(/[^a-zA-Z0-9_-]/g, "") || "default";
+      // 改名会改变仓库路径 strm/<驱动>/<账号>/，已有文件不会自动搬
+      if (newName !== oldName && (acc.dirs || []).length) {
+        const ok = confirm(
+          `把账号名从「${oldName}」改成「${newName}」？\n\n` +
+          `点「保存配置」时会自动把仓库目录\n` +
+          `strm/${el.dataset.k}/${oldName}/ → strm/${el.dataset.k}/${newName}/\n` +
+          `并同步更新媒体库路径（文件内容不变，只挪位置）。`,
+        );
+        if (!ok) { el.value = oldName; return; }
+      }
+      acc.name = newName;
+      el.value = newName;
+    };
   });
   root.querySelectorAll(".acc-del").forEach((el) => {
     el.onclick = () => { selSync[el.dataset.k].splice(Number(el.dataset.i), 1); renderSelectedDirs(); };
@@ -1120,7 +1136,19 @@ async function loadSyncDirs() {
 async function saveSyncDirs() {
   const r = await japi("/api/sync-dirs", { method: "POST", body: JSON.stringify(selSync) });
   const n = Object.keys(DRIVER_LABELS).reduce((s, k) => s + (selSync[k] || []).length, 0);
-  $("sync-dirs-state").textContent = r.ok ? `✅ 已保存：${n} 个账号配置` : "❌ 保存失败";
+  const ms = r.migrations || [];
+  const moved = ms.filter((m) => m.moved > 0);
+  if (!r.ok) {
+    $("sync-dirs-state").textContent = "❌ 保存失败：" + (r.error || "");
+    return;
+  }
+  if (moved.length) {
+    const detail = moved.map((m) => `${m.driver}: ${m.from}→${m.to} 搬 ${m.moved} 个文件，库 ${m.libs} 个`).join("；");
+    $("sync-dirs-state").textContent = `✅ 已保存并迁移目录（${detail}）`;
+  } else {
+    $("sync-dirs-state").textContent = `✅ 已保存：${n} 个账号配置`;
+  }
+  if (moved.length) loadSyncDirs().catch(() => {});
 }
 
 /** 通用目录选择弹窗：kind=alist|v115 */
