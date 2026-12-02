@@ -7,7 +7,7 @@
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="alternate icon" type="image/png" href="/favicon.png">
   <link rel="shortcut icon" href="/favicon.ico">
-  <link rel="stylesheet" href="/style.css?v=20261211a">
+  <link rel="stylesheet" href="/style.css?v=20261212a">
 </head>
 <body>
   <!-- 图标符号表：内联 SVG，避免 emoji 在桌面端缺字体渲染成叉 -->
@@ -149,9 +149,7 @@
               <button class="ghost small" data-action="sync-force">强制重下</button>
             </div>
             <p id="sync-state" class="hint"></p>
-            <p class="hint">同步：把网盘里选定的目录生成 strm 放进仓库；扫描：把仓库里的 strm 读进媒体库（在「媒体库管理」里手动触发）。</p>
             <h4>同步目录</h4>
-            <p class="hint">一行一个账号。仓库路径为 strm/驱动/账号/目录，不同账号分开存放。</p>
             <div id="sync-accounts"></div>
             <div class="frow">
               <button id="sync-dirs-save" class="small">保存配置</button>
@@ -174,7 +172,6 @@
                 </select>
               </div>
               <div>
-                <label>目录</label>
                 <div id="lib-paths" class="chips"></div>
                 <button id="browse-btn" class="ghost small">+ 添加目录</button>
               </div>
@@ -183,14 +180,14 @@
                 <button id="lib-edit-cancel" class="ghost small hidden">取消</button>
               </div>
             </div>
-            <div class="sync-toolbar">
-              <button class="ghost small" data-action="scan-incremental">增量扫描</button>
-              <button class="ghost small" data-action="scan-full">全量扫描</button>
-            </div>
-            <p id="library-scan-state" class="hint"></p>
             <h4>现有媒体库</h4>
             <div id="library-list" class="library-list"></div>
             <div id="library-state" class="hint"></div>
+            <div class="sync-toolbar">
+              <button class="ghost small" data-action="scan-incremental">增量扫描</button>
+              <button class="ghost small" data-action="scan-full">全量扫描</button>
+              <span id="library-scan-state" class="hint grow"></span>
+            </div>
         </details>
         <details class="card admin-only">
             <summary><svg class="ico" aria-hidden="true"><use href="#i-users"/></svg>用户与账号</summary>
@@ -217,10 +214,7 @@
           </summary>
             <div id="v115-accounts" class="acc-list"></div>
             <input id="v115-new-name" type="hidden">
-            <div class="frow" style="margin-top:var(--s3)">
-              <label for="v115-app">应用</label>
-              <select id="v115-app"></select>
-            </div>
+            <select id="v115-app" class="hidden"></select>
             <div id="v115-qr" class="hint"></div>
             <div id="v115-poll" class="hint"></div>
         </details>
@@ -292,6 +286,6 @@
     })();
   </script>
   <script src="/qrcode.min.js"></script>
-  <script src="/app.js?v=20261211a"></script>
+  <script src="/app.js?v=20261212a"></script>
 </body>
 </html>
