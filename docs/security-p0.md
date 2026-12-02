@@ -89,12 +89,25 @@
 - `raw_url` 与跳转 `Location` 落地前同样校验，不合格宁可不播；
 - token 刷新只合并 token 字段，不再整份数组覆盖（并发登录不再互相踩）。
 
-## 9. `config/openlist.yml` 去凭据
+## 9. OpenList 凭据链路（澄清）
 
-明文 `username` / `password` 已移除。凭据来源改为 GitHub Secrets
-（`OPENLIST_URL` / `OPENLIST_USER` / `OPENLIST_PASSWORD`）或前端「设置 → 同步」写入的 D1 记录。
+**实际架构**（核查后确认）：
 
-> 历史提交里的旧密码仍在，**请作废那个密码**。
+```
+前端「设置 → OpenList 实例」填写地址/账号/密码
+  → POST /api/drive/openlist/accounts（webOpenListAccounts）
+  → D1 settings.openlist_accounts + drive_accounts(driver='openlist')
+  → sync-openlist.yml 从 D1 读 credentials，注入 OPENLIST_URL/USER/PASSWORD
+  → scripts/sync-openlist.mjs 同步到仓库 strm/openlist/<账号>/
+```
+
+115 / 139 同样走前端配置 → D1 `drive_accounts`（扫码授权 / POST authorization）。
+
+`config/openlist.yml` **早已不是凭据来源**：脚本里的 `CFG` 读取只是兼容兜底，workflow
+从不读它。旧版本曾在此文件提交明文账号密码（`url/username/password`），本分支已删除
+并改写注释；历史提交里的旧密码建议直接作废。
+
+> GitHub Secrets（`OPENLIST_URL` 等）现在也只是兼容兜底 —— 正常路径全部来自前端写入的 D1。
 
 ## 10. 顺手修的
 
@@ -115,6 +128,8 @@
 | `ALLOWED_ORIGINS` | secret / var | 空 | 逗号分隔的 Origin 白名单 |
 | `PASSWORD_ITERATIONS` | secret / var | `10000` | PBKDF2 迭代次数，1000–200000 |
 
+存储驱动（OpenList / 115 / 139）的凭据**不通过配置项或 Secrets**，而是在前端设置页配置，存 D1。
+
 ## 部署
 
 ```bash
@@ -131,7 +146,7 @@ npx wrangler deploy      # 或跑一次 scan workflow
   ```
   （代价：所有人重设一次密码。）
 - 其余改动（CORS / 图片鉴权 / 日志脱敏 / SSRF）无数据影响，revert 即可。
-- `config/openlist.yml` 可以加回三个字段，但**不要再提交真实密码**。
+- `config/openlist.yml` 只是非敏感过滤项，回滚与否都不影响凭据（凭据在 D1）。
 
 ## 已知遗留（P1）
 
