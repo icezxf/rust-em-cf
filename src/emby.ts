@@ -177,6 +177,18 @@ function itemPartCount(row: ItemRow): number {
   } catch { return 1; }
 }
 
+/** 取第 i 个分片的文件名（不含 .strm），用于区分多版本显示 */
+function partStemOf(row: ItemRow, i: number): string {
+  try {
+    const a = row.parts ? JSON.parse(String(row.parts)) : [];
+    if (Array.isArray(a) && a[i]) {
+      const stem = String(a[i]).split("/").pop()?.replace(/\.strm$/i, "") || "";
+      if (stem) return stem;
+    }
+  } catch { /* ignore */ }
+  return `第${i + 1}段`;
+}
+
 /** 详情接口用的 MediaSources：每个分片一条，Id 规则与 PlaybackInfo 完全一致 */
 function itemPartSources(row: ItemRow, ticks: number, withStreams?: boolean): Record<string, unknown>[] {
   const n = itemPartCount(row);
@@ -197,7 +209,7 @@ function itemPartSources(row: ItemRow, ticks: number, withStreams?: boolean): Re
     VideoType: "VideoFile",
     Size: row.size || 0,
     Type: "Default",
-    Name: n > 1 ? `${row.title} - ${i + 1}` : row.title,
+    Name: n > 1 ? partStemOf(row, i) : row.title,
     RunTimeTicks: ticks,
     ...(streams ? { MediaStreams: streams } : {}),
   }));
@@ -2028,12 +2040,19 @@ async function fullMediaSource(row: ItemRow, env: Env, clientUa: string, token: 
   const estBitrate = size > 0 && runTimeTicks > 0 ? Math.floor((size * 8) / (runTimeTicks / 10_000_000)) : 0;
   // 分片：parts[partIdx] 是这一段的 strm 相对路径，需要读它对应 URL（否则每段都指向第一段）
   let partStrmPath = "";
-  if (partIdx > 0 && row.parts) {
-    try {
-      const arr = JSON.parse(String(row.parts));
-      if (Array.isArray(arr) && arr[partIdx]) partStrmPath = String(arr[partIdx]);
-    } catch { /* ignore */ }
-  }
+  let partsList: string[] = [];
+  try {
+    const arr = row.parts ? JSON.parse(String(row.parts)) : [];
+    if (Array.isArray(arr)) partsList = arr.map(String);
+  } catch { /* ignore */ }
+  if (partIdx > 0 && partsList[partIdx]) partStrmPath = String(partsList[partIdx]);
+  // 多分片时每个版本的名称要能区分（否则客户端里几个版本都显示同一个标题）
+  const partLabel = (() => {
+    if (partsList.length < 2) return "";
+    const p = partsList[partIdx] || "";
+    const stem = p.split("/").pop()?.replace(/\.strm$/i, "") || "";
+    return stem || `第${partIdx + 1}段`;
+  })();
   const msId = partIdx > 0 ? `${row.id}_cd${partIdx}` : String(row.id);
   const streamUrl = new URL(
     `/emby/Videos/${row.id}/stream?MediaSourceId=${msId}&PlaySessionId=${playSessionId}&api_key=${encodeURIComponent(token)}`,
@@ -2108,7 +2127,7 @@ async function fullMediaSource(row: ItemRow, env: Env, clientUa: string, token: 
     DirectStreamUrl: directLink || streamUrl,
     Protocol: "Http",
     Container: containerFromUrl(row.strm_url),
-    Name: row.title,
+    Name: partLabel || row.title,
     Type: "Default",
     VideoType: "VideoFile",
     IsRemote: true,
