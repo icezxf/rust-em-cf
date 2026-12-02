@@ -2057,16 +2057,8 @@ async function fullMediaSource(row: ItemRow, env: Env, clientUa: string, token: 
     resolveClientDirectLink(env, row, clientUa, partUrl),
     new Promise<string>((r) => setTimeout(() => r(""), 10000)),
   ]).catch(() => "");
-  let mediaStreams = normalizeStreams(row.media_streams, estBitrate, runTimeTicks);
-  // 没有 mediainfo 时合成最小可用流：部分客户端要求至少有一条 Video 流才肯播
-  if (!mediaStreams.length) {
-    // 必须走 normalizeStreams 补全默认字段：Yamby 用 kotlinx.serialization，
-    // 缺 IsForced / IsExternal 会直接抛 SerializationException。
-    mediaStreams = normalizeStreams(JSON.stringify([
-      { Type: "Video", Index: 0, Codec: "h264", IsDefault: true, IsInterlaced: false, BitRate: estBitrate },
-      { Type: "Audio", Index: 1, Codec: "aac", IsDefault: true, Channels: 2, Language: "jpn" },
-    ]), estBitrate, runTimeTicks);
-  }
+  // 没有 mediainfo 就是空数组，不编造编码/分辨率等假数据
+  const mediaStreams = normalizeStreams(row.media_streams, estBitrate, runTimeTicks);
   // LUX-879：字幕流的投递方式。客户端靠这几个键决定「内嵌走流内、外挂走 DeliveryUrl」
   for (const st of mediaStreams as Record<string, unknown>[]) {
     if (String(st.Type) !== "Subtitle") continue;
