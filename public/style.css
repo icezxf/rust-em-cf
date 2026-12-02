@@ -1078,3 +1078,40 @@ details.card[open] > summary + * { margin-top: var(--s2); }
 
 /* 账号行 / 实体行底色略深，和卡片背景分层 */
 .erow { background: color-mix(in srgb, var(--accent, var(--brand)) 4%, var(--surface-2)); }
+
+/* ==========================================================================
+   设置页：模块间距加大 + 内容撑满宽度
+   ========================================================================== */
+section[data-page="settings"] { --module-gap: clamp(20px, 2.2vw, 32px); }
+
+@media (min-width: 1024px) {
+  /* 模块之间留出明显空档，不再贴在一起 */
+  section[data-page="settings"] { gap: var(--module-gap); }
+  /* 内容区用满可用宽度 */
+  section[data-page="settings"] > details.card { width: 100%; }
+}
+
+/* 卡片内部：上下留白更舒展 */
+details.card > summary { padding-block: var(--s3); }
+details.card > *:not(summary) { padding-inline: var(--s4); }
+details.card h4 { margin-top: var(--s4); }
+
+/* 媒体库：目录 chips 与「添加目录」同一行，占满 */
+.eadd-lib > div:nth-child(3) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+}
+.eadd-lib > div:nth-child(3) > .chips { flex: 1 1 auto; margin: 0; }
+.eadd-lib > div:nth-child(3) > button { flex: 0 0 auto; }
+
+/* 扫描按钮行：贴底一条，状态靠右 */
+.sync-toolbar .grow { text-align: right; }
+
+/* 弹层内部容器（添加账号） */
+.modal-box > .modal-box-body { padding: 0 var(--s4) var(--s4); }
+@media (max-width: 560px) {
+  .modal { align-items: flex-end; padding: 0; }
+  .modal-box { width: 100%; max-width: 100%; border-radius: var(--r3) var(--r3) 0 0; max-height: 92dvh; }
+}
