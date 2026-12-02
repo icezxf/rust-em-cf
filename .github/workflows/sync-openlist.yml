@@ -169,6 +169,7 @@ jobs:
               let c=null; try{c=row?JSON.parse(row.credentials):null}catch{}
               return (c&&c.authorization)||""};
             const auth=gv(process.argv[1]);
+            if (auth) console.log(`::add-mask::${auth}`);
             fs.appendFileSync(process.env.GITHUB_ENV,
               `D139_AUTHORIZATION=${auth}\n`+
               `SYNC_ACCOUNT=${process.env.MATRIX_ACCOUNT}\n`+

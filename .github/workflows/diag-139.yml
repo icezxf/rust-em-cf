@@ -54,3 +54,16 @@ jobs:
               }
             })();
           '
+
+      - name: 个人云 host 探测（关键）
+        run: |
+          for H in https://personal-kd-njs.yun.139.com/hcy https://personal-kd-njs.yun.139.com; do
+            echo "== $H =="
+            curl -sS -m 25 -o /tmp/b.txt -w "  GET code=%{http_code} size=%{size_download}\n" "$H/file/list" || echo "  连接失败"
+            head -c 200 /tmp/b.txt; echo
+            curl -sS -m 25 -o /tmp/b2.txt -w "  POST code=%{http_code} size=%{size_download}\n" \
+              -X POST "$H/file/list" -H "Content-Type: application/json;charset=UTF-8" \
+              -H "Caller: web" -H "mcloud-version: 7.14.0" \
+              -d '{"parentFileId":"/","pageInfo":{"pageCursor":"","pageSize":10}}' || echo "  连接失败"
+            head -c 200 /tmp/b2.txt; echo
+          done
