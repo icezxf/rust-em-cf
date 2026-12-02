@@ -1275,9 +1275,6 @@ if ($("add-lib")) $("add-lib").onclick = () => addLibrary().catch((e) => { $("li
 if ($("lib-edit-cancel")) $("lib-edit-cancel").onclick = () => resetLibForm();
 if ($("browse-btn")) $("browse-btn").onclick = () => browse("");
 if ($("add-user")) $("add-user").onclick = () => addUser().catch((e) => { $("users-state").textContent = e.message; });
-if ($("pick-v115")) $("pick-v115").onclick = () => openDirPicker("v115").catch((e) => { $("sync-dirs-state").textContent = e.message; });
-if ($("pick-v139")) $("pick-v139").onclick = () => openDirPicker("v139").catch((e) => { $("sync-dirs-state").textContent = e.message; });
-if ($("pick-openlist")) $("pick-openlist").onclick = () => openDirPicker("openlist").catch((e) => { $("sync-dirs-state").textContent = e.message; });
 if ($("sync-dirs-save")) $("sync-dirs-save").onclick = () => saveSyncDirs().catch((e) => { $("sync-dirs-state").textContent = e.message; });
 if ($("sync-dirs-reload")) $("sync-dirs-reload").onclick = () => loadSyncDirs().catch((e) => { $("sync-dirs-state").textContent = e.message; });
 if ($("actors-search")) $("actors-search").oninput = () => applyActorFilters();
@@ -1452,7 +1449,6 @@ function bindAddAccount(btnId, cardSelector, starter, pollId, withApp) {
 bindAddAccount("v115-add", "#set-v115", startV115, "v115-poll", true);
 bindAddAccount("d139-add", "#set-d139", startD139Qr, "d139-poll");
 
-if ($("d139-qr-start")) $("d139-qr-start").onclick = () => startD139Qr().catch((e) => { $("d139-poll").textContent = e.message; });
 
 if ($("d139-refresh")) $("d139-refresh").onclick = async () => {
   const r = await japi("/api/drive/139/refresh", { method: "POST" });
@@ -1595,8 +1591,6 @@ async function loadOL() {
 
 function loadDrives() { loadD139().catch(() => {}); loadOL().catch(() => {}); }
 if ($("debug-btn")) $("debug-btn").onclick = () => showDebug().catch((e) => { $("debug-output").textContent = "诊断失败：" + e.message; });
-if ($("movie-more")) $("movie-more").onclick = () => loadGrid(false);
-if ($("tv-more")) $("tv-more").onclick = () => loadGrid(false);
 
 window.__appReady = true;
 clearTimeout(window.__bootWatch);
