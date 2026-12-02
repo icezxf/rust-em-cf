@@ -399,7 +399,7 @@ async function openItem(id) {
 function play(id) { window.open(`/emby/Videos/${id}/stream`, "_blank"); }
 
 /* ---------- 演员 ---------- */
-let selSync = { v115: [], v139: [], openlist: [] };
+let selSync = { v115: [], v139: [], openlist: [] };  // 每项: {name, dirs:[]}
 let actorsAll = [];
 let actorsView = [];
 let fpLib = 0;        // 0 = 全部媒体库
@@ -1066,17 +1066,45 @@ async function addUser() {
   $("new-user-name").value = ""; $("new-user-pass").value = "";
   loadUsers().catch(() => {});
 }
+const DRIVER_LABELS = { v115: "115", v139: "移动云盘", openlist: "OpenList" };
+
 function renderSelectedDirs() {
-  const map = { v115: "v115-selected", v139: "v139-selected", openlist: "openlist-selected" };
-  for (const [k, domId] of Object.entries(map)) {
-    const box = $(domId);
-    if (!box) continue;
-    const arr = selSync[k] || [];
-    box.innerHTML = arr.map((p, i) => `<span class="chip active" data-k="${k}" data-i="${i}">${esc(p)} ×</span>`).join("") || '<span class="hint">（未选，将全量同步）</span>';
-    box.querySelectorAll("[data-k]").forEach((el) => {
-      el.onclick = () => { selSync[el.dataset.k].splice(Number(el.dataset.i), 1); renderSelectedDirs(); };
-    });
-  }
+  const root = $("sync-accounts");
+  if (!root) return;
+  root.innerHTML = Object.keys(DRIVER_LABELS).map((k) => {
+    const accounts = selSync[k] || [];
+    const accHtml = accounts.map((a, ai) => `
+      <div class="acc-block" style="border:1px solid #2a2f3a;border-radius:8px;padding:8px;margin:6px 0">
+        <div class="frow">
+          <label>账号名</label>
+          <input class="acc-name" data-k="${k}" data-i="${ai}" value="${esc(a.name || 'default')}" style="width:110px">
+          <button class="ghost small acc-del" data-k="${k}" data-i="${ai}">删除账号</button>
+        </div>
+        <div class="frow">
+          <label>目录</label>
+          <div class="chips grow">${(a.dirs || []).map((d, di) => `<span class="chip active" data-k="${k}" data-ai="${ai}" data-di="${di}">${esc(d)} ×</span>`).join("") || '<span class="hint">（未选，不同步）</span>'}</div>
+          <button class="ghost small acc-pick" data-k="${k}" data-i="${ai}">+ 选择</button>
+        </div>
+      </div>`).join("");
+    return `<div class="driver-block"><h4>${DRIVER_LABELS[k]}</h4>${accHtml || '<div class="hint">未配置账号</div>'}
+      <button class="ghost small acc-add" data-k="${k}">+ 添加账号</button></div>`;
+  }).join("");
+
+  root.querySelectorAll(".acc-name").forEach((el) => {
+    el.onchange = () => { selSync[el.dataset.k][Number(el.dataset.i)].name = el.value.trim().replace(/[^a-zA-Z0-9_-]/g,"") || "default"; };
+  });
+  root.querySelectorAll(".acc-del").forEach((el) => {
+    el.onclick = () => { selSync[el.dataset.k].splice(Number(el.dataset.i), 1); renderSelectedDirs(); };
+  });
+  root.querySelectorAll(".acc-add").forEach((el) => {
+    el.onclick = () => { selSync[el.dataset.k].push({ name: "default", dirs: [] }); renderSelectedDirs(); };
+  });
+  root.querySelectorAll(".chip[data-ai]").forEach((el) => {
+    el.onclick = () => { selSync[el.dataset.k][Number(el.dataset.ai)].dirs.splice(Number(el.dataset.di), 1); renderSelectedDirs(); };
+  });
+  root.querySelectorAll(".acc-pick").forEach((el) => {
+    el.onclick = () => openDirPicker(el.dataset.k, Number(el.dataset.i)).catch((e) => { $("sync-dirs-state").textContent = e.message; });
+  });
 }
 
 async function loadSyncDirs() {
@@ -1091,16 +1119,16 @@ async function loadSyncDirs() {
 }
 async function saveSyncDirs() {
   const r = await japi("/api/sync-dirs", { method: "POST", body: JSON.stringify(selSync) });
-  $("sync-dirs-state").textContent = r.ok
-    ? `✅ 已保存：115 ${selSync.v115.length} · 移动 ${selSync.v139.length} · OpenList ${selSync.openlist.length} 项`
-    : "❌ 保存失败";
+  const n = Object.keys(DRIVER_LABELS).reduce((s, k) => s + (selSync[k] || []).length, 0);
+  $("sync-dirs-state").textContent = r.ok ? `✅ 已保存：${n} 个账号配置` : "❌ 保存失败";
 }
 
 /** 通用目录选择弹窗：kind=alist|v115 */
 /** 统一目录选择弹窗：kind = v115 | v139 | openlist */
-async function openDirPicker(kind) {
+async function openDirPicker(kind, accountIdx = 0) {
   const titles = { v115: "选择 115 目录", v139: "选择移动云盘目录", openlist: "选择 OpenList 目录" };
-  const selected = selSync[kind] || [];
+  const acc = (selSync[kind] || [])[accountIdx];
+  const selected = acc ? (acc.dirs || []) : [];
   const apiBase = {
     v115: "/api/115/browse?cid=",
     v139: "/api/drive/139/browse?path=",

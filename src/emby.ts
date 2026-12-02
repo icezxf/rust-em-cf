@@ -1940,14 +1940,20 @@ async function resolveClientDirectLink(env: Env, row: ItemRow, clientUa: string)
         return d;
       }
     }
-    // 移动云盘 139：strm 里的路径（/d/移动/... 或纯路径），用 139 驱动解析
+    // 移动云盘 139：strm 里的路径。新结构 strm/139/<账号>/<同步目录>/...，
+    // 去掉前缀后只保留同步目录部分（驱动层+账号层不作为网盘路径）。
     {
       const m = /yun\.139\.com|139cloud/i.test(src)
-        || (row.strm_path && /^strm\/移动\//i.test(row.strm_path));
+        || (row.strm_path && /^strm\/139\//i.test(row.strm_path))
+        || (row.strm_path && /^strm\/移动\//i.test(row.strm_path)); // 兼容旧路径
       if (m) {
         let p = "";
         try { p = decodeURIComponent(new URL(src).pathname.replace(/^\/d?\/?/, "")); } catch { p = ""; }
-        if (!p && row.strm_path) p = String(row.strm_path).replace(/^strm\//, "").replace(/\.strm$/i, "");
+        if (!p && row.strm_path) {
+          p = String(row.strm_path)
+            .replace(/^strm\/(?:139\/[^/]+\/|移动\/|139\/)/i, "") // 去 驱动/账号 或旧 移动 前缀
+            .replace(/\.strm$/i, "");
+        }
         const ck = `139:${shortHash(p)}:${shortHash(clientUa.slice(0, 48))}`;
         const hit = directLinkCache.get(ck);
         if (hit && hit.exp > Date.now()) return hit.url;

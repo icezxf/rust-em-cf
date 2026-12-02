@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 /**
- * AList /strm  ->  仓库 strm/   （整目录镜像，不需要 Worker 指定任何路径）
+ * AList /strm  ->  仓库 strm/openlist/<账号>/   （整目录镜像，不需要 Worker 指定任何路径）
  *
  * 设计要点（稳定性优先）：
- *  - 源固定为 AList 的 /strm，目标固定为仓库根 strm/，一一对应
+ *  - 源固定为 AList 的 /strm，目标为仓库 strm/openlist/<账号>/，一一对应
+ *  - 账号名由环境变量 SYNC_ACCOUNT 指定（缺省 default），避免多账号互相覆盖
  *  - 默认【增量】：本地已存在且大小一致就跳过，不碰 AList
  *  - 手动全量：node scripts/sync-openlist.mjs --full（忽略本地文件全部重拉）
  *  - 目录下所有文件都同步，不管后缀；超过 20MB 跳过（视频本体留在网盘）
@@ -15,11 +16,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
-const OUT_ROOT = path.join(ROOT, 'strm');          // 仓库目标目录
-// 源固定为 AList /strm，目标固定为仓库 strm/，【完整镜像、保留所有层级】。
-// 例：AList /strm/移动/整理完成/电影  ->  仓库 strm/移动/整理完成/电影
+// 账号名由 Actions 传入 SYNC_ACCOUNT，缺省 default；OpenList 输出落到 strm/openlist/<账号>/
+const ACCOUNT = (process.env.SYNC_ACCOUNT || 'default').trim() || 'default';
+const OUT_ROOT = path.join(ROOT, 'strm', 'openlist', ACCOUNT);   // 仓库目标目录
+// 源固定为 AList /strm，目标固定为仓库 strm/openlist/<账号>/，【完整镜像、保留所有层级】。
+// 例：AList /strm/移动/整理完成/电影  ->  仓库 strm/openlist/<账号>/移动/整理完成/电影
 const SRC_ROOT = '/strm';
-const STATE_FILE = path.join(ROOT, '.sync-state.json');
+// ROOT 级状态文件加账号后缀，避免多账号互相覆盖（当前脚本未使用，保留兼容）
+const STATE_FILE = path.join(ROOT, `.sync-openlist-${ACCOUNT}-state.json`);
 const MTIME_FILE = path.join(OUT_ROOT, '.source-mtime.json');
 const DIR_CACHE_FILE = path.join(OUT_ROOT, '.dir-cache.json');
 const MANIFEST_FILE = path.join(OUT_ROOT, '.sync-manifest.json');
@@ -349,13 +353,15 @@ async function retryPending() {
     const r = await retryPending();
     process.exit(r.left > 0 ? 2 : 0);
   }
-  // 分片模式（--shard，工作流按 prepare 生成的清单调用）不需要 SYNC_DIRS_OPENLIST；
-  // 只有非分片模式才要求页面配置的同步目录。
-  if (!shardArg && (!process.env.SYNC_DIRS_OPENLIST || !process.env.SYNC_DIRS_OPENLIST.trim())) {
+  // 分片模式（--shard，工作流按 prepare 生成的清单调用）不需要同步目录配置；
+  // 只有非分片模式才要求页面配置的同步目录。优先通用名 SYNC_DIRS，兼容旧名 SYNC_DIRS_OPENLIST。
+  const SYNC_DIRS = (process.env.SYNC_DIRS || process.env.SYNC_DIRS_OPENLIST || '')
+    .split(',').map((x) => x.trim().replace(/^\/+|\/+$/g, '')).filter(Boolean);
+  if (!shardArg && !SYNC_DIRS.length) {
     console.log('未配置同步目录 → 不执行 OpenList 同步（在设置页「同步目录」里选择要同步的目录）');
     process.exit(0);
   }
-  console.log(`AList ${SRC_ROOT} -> 仓库 strm/  （同步目录：${process.env.SYNC_DIRS_OPENLIST}，${FULL ? '全量刷新' : '增量'}）`);
+  console.log(`AList ${SRC_ROOT} -> 仓库 strm/openlist/${ACCOUNT}/  （同步目录：${SYNC_DIRS.join(', ')}，${FULL ? '全量刷新' : '增量'}）`);
   let dirs = [];
   if (shardArg) {
     // 分片：支持路径式，如 "移动" 或 "移动/整理完成/电视剧"
@@ -371,11 +377,10 @@ async function retryPending() {
       if (want.modified) dirHint.set(cur, want.modified);
     }
     if (ok) await collectDirs(cur, parts.join('/'), dirs, parts.length);
-  } else if (process.env.SYNC_DIRS_OPENLIST) {
+  } else if (SYNC_DIRS.length) {
     // 页面配置的同步目录（逗号分隔），只同步这些顶层分支
-    const targets = process.env.SYNC_DIRS_OPENLIST.split(',').map((x) => x.trim().replace(/^\/+|\/+$/g, '')).filter(Boolean);
-    console.log(`同步目录（页面配置）：${targets.join(', ')}`);
-    for (const t of targets) {
+    console.log(`同步目录（页面配置）：${SYNC_DIRS.join(', ')}`);
+    for (const t of SYNC_DIRS) {
       const parts = t.split('/').filter(Boolean);
       let cur = SRC_ROOT;
       let ok = true;

@@ -3,7 +3,7 @@
  * 中国移动云盘（139）strm 同步器
  *
  * 用 139 Web API（user-njs 路由发现 + personal host）遍历目录，把视频文件镜像成
- * .strm 到仓库 strm/139/。视频本体不下载。
+ * .strm 到仓库 strm/139/<账号>/。视频本体不下载。
  *
  * strm 指向本服务的 139 播放接口：
  *   /115/url/video139?fileId=<fileId>&path=<urlencoded 相对路径>
@@ -11,7 +11,7 @@
  * 所以同步时不把会过期的直链写进 strm。
  *
  * 凭据：D139_AUTHORIZATION（base64 的 pc:账号:token，可带 Basic 前缀）
- * 目录：SYNC_DIRS_139（逗号分隔，如 "移动,片片/完成"）；为空同步根 "/"
+ * 目录：SYNC_DIRS（兼容旧名 SYNC_DIRS_139，逗号分隔，如 "移动,片片/完成"）；为空表示全量根目录
  * 可选：PLAY_ORIGIN（默认 https://re.icefire000.eu.org）
  *
  * 用法：
@@ -24,17 +24,24 @@ import path from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
-const OUT_ROOT = path.join(ROOT, 'strm', '139');   // 镜像到 strm/139/
-const STATE_FILE = path.join(ROOT, '.sync-139-state.json');
+// 账号名由 Actions 传入 SYNC_ACCOUNT，缺省 default
+const ACCOUNT = (process.env.SYNC_ACCOUNT || 'default').trim() || 'default';
+const OUT_ROOT = path.join(ROOT, 'strm', '139', ACCOUNT);   // 镜像到 strm/139/<账号>/
+// ROOT 级状态文件加账号后缀，避免多账号互相覆盖
+const STATE_FILE = path.join(ROOT, `.sync-139-${ACCOUNT}-state.json`);
 const ROUTE_URL = 'https://user-njs.yun.139.com/user/route/qryRoutePolicy';
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
 const VIDEO_EXT = ['.mp4', '.mkv', '.avi', '.mov', '.rmvb', '.ts', '.wmv', '.flv', '.webm', '.m4v'];
-const SKIP_DIRS = /^(extrafanart|trailers)$/i;
+// 旁挂文件：原样复制（含 .strm —— 网盘里本来就是 strm 的保持内容不变）
+const SIDECAR_EXT = ['.nfo', '.strm', '.jpg', '.jpeg', '.png', '.webp', '.srt', '.ass', '.ssa', '.vtt', '.json'];
+const MAX_FILE_SIZE = 20 * 1024 * 1024;
+const SKIP_DIRS = /^(recycle|trash)$/i;   // 只跳回收站类目录；extrafanart/trailers 要同步
 const FULL = process.argv.includes('--full');
 const CHECK_URL = process.argv.includes('--check-url');
 const PLAY_ORIGIN = (process.env.PLAY_ORIGIN || 'https://re.icefire000.eu.org').replace(/\/+$/, '');
 // 页面配置的同步目录（逗号分隔路径）；为空表示全量根目录
-const SYNC_DIRS = (process.env.SYNC_DIRS_139 || '')
+// 兼容旧环境变量名 SYNC_DIRS_139，优先使用通用的 SYNC_DIRS
+const SYNC_DIRS = (process.env.SYNC_DIRS || process.env.SYNC_DIRS_139 || '')
   .split(',').map((x) => x.trim().replace(/^\/+|\/+$/g, '')).filter(Boolean);
 const RETRY_MAX = 2;              // 限流/网络错误重试次数
 const RETRY_DELAY = 3000;         // 首次退避 3 秒
@@ -192,7 +199,7 @@ async function listDirRemote(parentId) {
   return all;
 }
 
-/** 按路径逐段定位 fileId（SYNC_DIRS_139 的路径 → 目录 ID） */
+/** 按路径逐段定位 fileId（同步目录的路径 → 目录 ID） */
 async function pathToFileId(dirPath) {
   const segs = dirPath.split('/').map((s) => s.trim()).filter(Boolean);
   let parent = '/';
@@ -212,13 +219,22 @@ async function getDownloadUrl(fileId) {
   return String(data.cdnUrl || data.url || '');
 }
 
+/** 下载文件内容（NFO/图片/字幕/原本就是 strm 的文件，原样复制） */
+async function downloadFile(fileId) {
+  const url = await getDownloadUrl(fileId);
+  if (!url) return null;
+  const r = await fetch(url, { signal: AbortSignal.timeout(60000) });
+  if (!r.ok) return null;
+  return Buffer.from(await r.arrayBuffer());
+}
+
 // ---- 增量状态：fileId -> 相对路径 ----
 let state = {};
 try { state = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')) || {}; } catch { state = {}; }
 if (typeof state !== 'object' || Array.isArray(state)) state = {};
 const stateNext = FULL ? {} : { ...state };
 
-let generated = 0, skipped = 0, failed = 0;
+let generated = 0, copied = 0, skipped = 0, failed = 0;
 
 /** 改名/移动后删掉旧 strm，别让目录里留两份 */
 function safeUnlink(rel) {
@@ -237,7 +253,25 @@ async function walk(fileId, relDir, depth = 0) {
   // 先处理文件
   for (const e of entries.filter((x) => !x.isDir)) {
     const ext = path.extname(e.name).toLowerCase();
-    if (!VIDEO_EXT.includes(ext)) continue;
+
+    // 非媒体文件：旁挂件（nfo/jpg/png/srt/ass/json 等）以及网盘里原本就是 .strm 的文件，
+    // 全部原样下载复制，不改写内容（与 115 脚本行为一致）。
+    if (!VIDEO_EXT.includes(ext)) {
+      if (!SIDECAR_EXT.includes(ext)) continue;
+      if (e.size > MAX_FILE_SIZE) { skipped++; continue; }
+      const localRelS = path.join(relDir, e.name).split(path.sep).join('/');
+      const localFileS = path.join(OUT_ROOT, localRelS);
+      if (!FULL && fs.existsSync(localFileS) && fs.statSync(localFileS).size > 0) { skipped++; continue; }
+      try {
+        const buf = await downloadFile(e.id);
+        if (!buf) { failed++; continue; }
+        fs.mkdirSync(path.dirname(localFileS), { recursive: true });
+        fs.writeFileSync(localFileS, buf);
+        copied++;
+      } catch (err) { console.warn(`  复制失败 ${localRelS}: ${err.message}`); failed++; }
+      await new Promise((r) => setTimeout(r, 150));
+      continue;
+    }
 
     const videoPath = `${relDir}/${e.name}`.replace(/^\/+/, '');
     const strmName = e.name.replace(/\.[^.]+$/, '') + '.strm';
@@ -277,8 +311,8 @@ async function walk(fileId, relDir, depth = 0) {
 }
 
 async function main() {
-  console.log(`139 同步 -> strm/139/ （${FULL ? '全量' : '增量'}）`);
-  if (SYNC_DIRS.length) console.log(`同步目录（SYNC_DIRS_139）：${SYNC_DIRS.join(', ')}`);
+  console.log(`139 同步 -> strm/139/${ACCOUNT}/ （${FULL ? '全量' : '增量'}）`);
+  if (SYNC_DIRS.length) console.log(`同步目录（页面配置）：${SYNC_DIRS.join(', ')}`);
   else console.log('同步目录：/ （根目录）');
   host = await discoverHost();
   console.log(`个人云 host：${host}`);
@@ -299,7 +333,7 @@ async function main() {
   try { fs.writeFileSync(STATE_FILE, JSON.stringify(stateNext)); }
   catch (e) { console.warn(`状态写入失败: ${e.message}`); }
 
-  console.log(`完成：生成 ${generated}，跳过 ${skipped}，失败 ${failed}，API 调用 ${apiCalls}`);
+  console.log(`完成：生成 ${generated} 个 strm，复制 ${copied} 个旁挂文件，跳过 ${skipped}，失败 ${failed}，API 调用 ${apiCalls}`);
   if (failed) process.exitCode = 1;
 }
 

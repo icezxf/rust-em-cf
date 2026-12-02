@@ -741,29 +741,53 @@ export async function webV115Clear(request: Request, env: Env): Promise<Response
 }
 
 /* ============ 同步目录配置 ============ */
-type SyncDirs = { v115: string[]; v139: string[]; openlist: string[] };
-const SYNC_DIR_KEYS: Record<keyof SyncDirs, string> = {
-  v115: "sync_dirs_v115", v139: "sync_dirs_v139", openlist: "sync_dirs_openlist",
-};
+// 同步配置：每个驱动可有多个账号，每个账号有自己的目录列表。
+// 路径规则：strm/<driver>/<account>/<同步目录>/...
+type SyncAccount = { name: string; dirs: string[] };
+type SyncConfig = Record<"v115" | "v139" | "openlist", SyncAccount[]>;
+const SYNC_CONFIG_KEY = "sync_config";
+const DRIVERS: (keyof SyncConfig)[] = ["v115", "v139", "openlist"];
+const safeName = (n: string) => String(n || "").trim().replace(/[^a-zA-Z0-9_-]/g, "") || "default";
 
-async function readSyncDirs(env: Env): Promise<SyncDirs> {
-  const parse = (v: string | null): string[] => {
-    try { const a = JSON.parse(v || "[]"); return Array.isArray(a) ? a.map(String) : []; } catch { return []; }
+async function readSyncConfig(env: Env): Promise<SyncConfig> {
+  const row = await env.DB.prepare("SELECT value FROM settings WHERE key = ?1").bind(SYNC_CONFIG_KEY).first<{ value: string }>();
+  if (row?.value) {
+    try {
+      const obj = JSON.parse(row.value);
+      const out: SyncConfig = { v115: [], v139: [], openlist: [] };
+      for (const d of DRIVERS) {
+        const arr = Array.isArray(obj[d]) ? obj[d] : [];
+        out[d] = arr.map((a: any) => ({
+          name: safeName(a?.name),
+          dirs: Array.isArray(a?.dirs) ? a.dirs.map((x: any) => String(x).trim()).filter(Boolean) : [],
+        })).filter((a: SyncAccount) => a.name);
+      }
+      return out;
+    } catch { /* 落到迁移 */ }
+  }
+  // 迁移旧结构：每个驱动的旧目录列表 → 一个 default 账号
+  const out: SyncConfig = { v115: [], v139: [], openlist: [] };
+  const oldKeys: Record<keyof SyncConfig, string[]> = {
+    v115: ["sync_dirs_v115", "sync_dirs_115"],
+    v139: ["sync_dirs_v139"],
+    openlist: ["sync_dirs_openlist", "sync_dirs_alist"],
   };
-  const out: SyncDirs = { v115: [], v139: [], openlist: [] };
-  for (const k of Object.keys(out) as (keyof SyncDirs)[]) {
-    // 新 key 优先，回退旧 key（alist -> openlist, 115 -> v115）
-    let v = await getSetting(env, SYNC_DIR_KEYS[k]);
-    if (!v && k === "openlist") v = await getSetting(env, "sync_dirs_alist");
-    if (!v && k === "v115") v = await getSetting(env, "sync_dirs_115");
-    out[k] = parse(v);
+  for (const d of DRIVERS) {
+    let dirs: string[] = [];
+    for (const k of oldKeys[d]) {
+      const r = await env.DB.prepare("SELECT value FROM settings WHERE key = ?1").bind(k).first<{ value: string }>();
+      if (r?.value) { try { const a = JSON.parse(r.value); if (Array.isArray(a)) dirs = a.map(String); } catch {} }
+      if (dirs.length) break;
+    }
+    if (dirs.length) out[d] = [{ name: "default", dirs }];
   }
   return out;
 }
 
 export async function webSyncDirs(request: Request, env: Env): Promise<Response> {
   if (!await requireAdmin(request, env)) return json({ error: "unauthorized" }, 401);
-  const saved = await readSyncDirs(env);
+  const saved = await readSyncConfig(env);
+  // 各驱动的目录选项（第一个账号/实例）用于选择器
   let openlistOptions: string[] = [];
   try {
     const acc = await olFirst(env);
@@ -787,11 +811,17 @@ export async function webSyncDirs(request: Request, env: Env): Promise<Response>
 
 export async function webSyncDirsSave(request: Request, env: Env): Promise<Response> {
   if (!await requireAdmin(request, env)) return json({ error: "unauthorized" }, 401);
-  const body = await request.json().catch(() => ({})) as Partial<SyncDirs>;
-  const norm = (a?: string[]) => JSON.stringify((Array.isArray(a) ? a : []).map((x) => String(x).trim()).filter(Boolean));
-  for (const k of Object.keys(SYNC_DIR_KEYS) as (keyof SyncDirs)[]) {
-    await setSetting(env, SYNC_DIR_KEYS[k], norm(body[k]));
+  const body = (await request.json().catch(() => ({}))) as Partial<SyncConfig>;
+  const out: SyncConfig = { v115: [], v139: [], openlist: [] };
+  for (const d of DRIVERS) {
+    const arr = Array.isArray(body[d]) ? body[d]! : [];
+    out[d] = arr.map((a: any) => ({
+      name: safeName(a?.name),
+      dirs: (Array.isArray(a?.dirs) ? a.dirs : []).map((x: any) => String(x).trim()).filter(Boolean),
+    })).filter((a: SyncAccount) => a.name);
   }
+  await env.DB.prepare("INSERT INTO settings(key,value) VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=?2")
+    .bind(SYNC_CONFIG_KEY, JSON.stringify(out)).run();
   return json({ ok: true });
 }
 

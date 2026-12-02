@@ -7,7 +7,7 @@
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="alternate icon" type="image/png" href="/favicon.png">
   <link rel="shortcut icon" href="/favicon.ico">
-  <link rel="stylesheet" href="/style.css?v=20261202c">
+  <link rel="stylesheet" href="/style.css?v=20261203a">
 </head>
 <body>
   <div id="login" class="login">
@@ -135,24 +135,11 @@
               <button class="ghost small" data-action="sync-force">强制重下</button>
               <span id="sync-state" class="hint grow"></span>
             </div>
-            <h4>同步目录（按网盘驱动）</h4>
+            <h4>同步目录（驱动 / 账号 / 目录）</h4>
+            <p class="hint">路径规则：strm/驱动/账号/目录。每个驱动可加多个账号，仓库自动分开存放。</p>
+            <div id="sync-accounts"></div>
             <div class="frow">
-              <label>115</label>
-              <div id="v115-selected" class="chips grow"></div>
-              <button id="pick-v115" class="ghost small">+ 选择</button>
-            </div>
-            <div class="frow">
-              <label>移动云盘</label>
-              <div id="v139-selected" class="chips grow"></div>
-              <button id="pick-v139" class="ghost small">+ 选择</button>
-            </div>
-            <div class="frow">
-              <label>OpenList</label>
-              <div id="openlist-selected" class="chips grow"></div>
-              <button id="pick-openlist" class="ghost small">+ 选择</button>
-            </div>
-            <div class="frow">
-              <button id="sync-dirs-save" class="small">保存目录</button>
+              <button id="sync-dirs-save" class="small">保存配置</button>
               <button id="sync-dirs-reload" class="ghost small">重新读取</button>
               <span id="sync-dirs-state" class="hint grow"></span>
             </div>
@@ -261,6 +248,6 @@
     </div>
   </div>
   <script src="/qrcode.min.js"></script>
-  <script src="/app.js?v=20261202c"></script>
+  <script src="/app.js?v=20261203a"></script>
 </body>
 </html>

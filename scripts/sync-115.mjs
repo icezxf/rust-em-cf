@@ -3,7 +3,7 @@
  * 115 开放平台 OAuth 同步器（与 AList 方式并存）
  *
  * 用 115 官方 API（proapi.115.com）遍历目录，把元数据文件（.strm/.nfo/.jpg/.json）
- * 镜像到仓库 strm/115/。视频本体不下载。
+ * 镜像到仓库 strm/115/<账号>/。视频本体不下载。
  *
  * strm 内容指向本服务的 115 播放接口：
  *   /115/url/video?pickcode=<pickcode>&path=<urlencoded 相对路径>
@@ -20,9 +20,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
-const OUT_ROOT = path.join(ROOT, 'strm', '115');   // 镜像到 strm/115/
-const STATE_FILE = path.join(ROOT, '.sync-115-state.json');
-// 放在 strm/115/ 下，随同步一起提交，CI 才有缓存可用
+// 账号名由 Actions 传入 SYNC_ACCOUNT，缺省 default；输出根加上账号层
+const ACCOUNT = (process.env.SYNC_ACCOUNT || 'default').trim() || 'default';
+const OUT_ROOT = path.join(ROOT, 'strm', '115', ACCOUNT);   // 镜像到 strm/115/<账号>/
+// ROOT 级状态文件也加账号后缀，避免多账号互相覆盖 token
+const STATE_FILE = path.join(ROOT, `.sync-115-${ACCOUNT}-state.json`);
+// 放在 strm/115/<账号>/ 下，随同步一起提交，CI 才有缓存可用
 const DIR_CACHE_FILE = path.join(OUT_ROOT, '.dir-cache.json');
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36';
 const OPEN_API = 'https://proapi.115.com';
@@ -32,7 +35,9 @@ const ROOT_CID = cidArg >= 0 ? (process.argv[cidArg + 1] || '0') : '0';
 const relArg = process.argv.indexOf('--rel');
 const ROOT_REL = relArg >= 0 ? (process.argv[relArg + 1] || '') : '';
 // 从 Worker 页面配置的同步目录（逗号分隔，如 "片片/完成,其他"）；为空表示全量
-const SYNC_DIRS = (process.env.SYNC_DIRS_115 || '').split(',').map((x) => x.trim().replace(/^\/+|\/+$/g, '')).filter(Boolean);
+// 兼容旧环境变量名 SYNC_DIRS_115，优先使用通用的 SYNC_DIRS
+const SYNC_DIRS = (process.env.SYNC_DIRS || process.env.SYNC_DIRS_115 || '')
+  .split(',').map((x) => x.trim().replace(/^\/+|\/+$/g, '')).filter(Boolean);
 if (SYNC_DIRS.length) console.log(`同步目录（页面配置）：${SYNC_DIRS.join(', ')}`);
 else {
   console.log('未配置同步目录 → 不执行 115 同步（在设置页「同步目录」里选择要同步的目录）');
@@ -260,7 +265,7 @@ async function walk(fid, relDir, depth = 0) {
   }
 }
 
-console.log(`115 OAuth 同步 -> strm/115/ （${FULL ? '全量' : '增量'}）`);
+console.log(`115 OAuth 同步 -> strm/115/${ACCOUNT}/ （${FULL ? '全量' : '增量'}）`);
 await walk(ROOT_CID, ROOT_REL);
 console.log(`完成：下载 ${downloaded}，跳过 ${skipped}，失败 ${failed}，目录缓存命中 ${cacheHits}，API 调用 ${apiCalls}`);
 // 只在有结果时写回缓存（避免异常运行把缓存清空）
