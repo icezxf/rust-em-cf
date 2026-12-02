@@ -789,12 +789,10 @@ async function scanLibrary(lib, existing) {
   );
 
   // 预告片地址回填给父条目（用 substr 精确比较目录前缀，避免 LIKE 模式过长报错）
-  // NFO 的 <trailer> 是原始外链，优先级高于 strm；strm 只作兜底（NFO 没有 trailer 时）。
-  // 之前 strm 无条件覆盖 NFO，把外链替换成了被同步脚本改写的 115 地址。
   for (const t of trailerAttach) {
     const prefix = `strm/${t.parentRel}/`;
     statements.push(
-      `UPDATE items SET trailer=${esc(t.url)} WHERE substr(strm_path,1,${prefix.length})=${esc(prefix)} AND type IN ('Movie','Series') AND COALESCE(trailer,'')=''`,
+      `UPDATE items SET trailer=${esc(t.url)} WHERE substr(strm_path,1,${prefix.length})=${esc(prefix)} AND type IN ('Movie','Series')`,
     );
   }
   console.log(`预告片/花絮：${trailerAttach.length} 个地址回填父条目`);
