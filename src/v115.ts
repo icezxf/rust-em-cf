@@ -179,17 +179,58 @@ async function readStoredToken(env: Env, account: string): Promise<V115Token | n
  */
 const refreshInFlight = new Map<string, Promise<V115Token | null>>();
 
+/**
+ * 跨 isolate 的刷新锁（D1 实现）。
+ * Worker 会同时跑很多 isolate，光靠进程内 Map 挡不住并发刷新，
+ * 而 115 的 refresh_token 是一次性的：两边同时刷 -> 一条链被烧掉。
+ * 这里用 settings 表做一次"插入或抢占过期锁"，抢到才允许刷新。
+ */
+async function acquireRefreshLock(env: Env, key: string, ttlSec = 30): Promise<boolean> {
+  const k = `v115_refresh_lock:${key}`;
+  const now = Math.floor(Date.now() / 1000);
+  try {
+    const r = await env.DB.prepare(
+      `INSERT INTO settings(key,value) VALUES(?1,?2)
+       ON CONFLICT(key) DO UPDATE SET value=?2
+       WHERE CAST(settings.value AS INTEGER) < ?3`,
+    ).bind(k, String(now), now - ttlSec).run();
+    return Number(r.meta?.changes ?? 0) > 0;
+  } catch {
+    return true;   // 拿不到锁机制就放行，别把功能卡死
+  }
+}
+
+async function releaseRefreshLock(env: Env, key: string): Promise<void> {
+  try {
+    await env.DB.prepare("DELETE FROM settings WHERE key=?1").bind(`v115_refresh_lock:${key}`).run();
+  } catch { /* ignore */ }
+}
+
 async function refreshTokenOnce(env: Env, account: string, stale: V115Token): Promise<V115Token | null> {
   const key = account || "default";
   const running = refreshInFlight.get(key);
   if (running) return running;   // 已有刷新在跑，直接复用结果
   const task = (async () => {
+    let locked = false;
     try {
       // 二次检查：可能别的请求（或别的 isolate）刚刷新完，库里的已经不是旧 token
       const latest = await readStoredToken(env, account).catch(() => null);
       if (latest && latest.access_token !== stale.access_token
           && (latest.expires_at || 0) - 300 > Math.floor(Date.now() / 1000)) {
         return latest;
+      }
+      // 跨 isolate 串行化：抢不到锁就等别人刷完再读库
+      locked = await acquireRefreshLock(env, key);
+      if (!locked) {
+        for (let i = 0; i < 10; i++) {
+          await new Promise((r) => setTimeout(r, 400));
+          const cur = await readStoredToken(env, account).catch(() => null);
+          if (cur && cur.access_token !== stale.access_token
+              && (cur.expires_at || 0) - 300 > Math.floor(Date.now() / 1000)) {
+            return cur;
+          }
+        }
+        // 等不到就自己刷（锁可能已失效）
       }
       // 刷新给 10 秒：passportapi 偶尔慢，3 秒会误判成"需要重新授权"
       const fresh = await withTimeout(
@@ -202,6 +243,7 @@ async function refreshTokenOnce(env: Env, account: string, stale: V115Token): Pr
       return null;
     } finally {
       refreshInFlight.delete(key);
+      if (locked) await releaseRefreshLock(env, key);
     }
   })();
   refreshInFlight.set(key, task);
