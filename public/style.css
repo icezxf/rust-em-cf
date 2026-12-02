@@ -1115,3 +1115,125 @@ details.card h4 { margin-top: var(--s4); }
   .modal { align-items: flex-end; padding: 0; }
   .modal-box { width: 100%; max-width: 100%; border-radius: var(--r3) var(--r3) 0 0; max-height: 92dvh; }
 }
+
+/* ==========================================================================
+   审计修复（对照"前端设计审计"报告 9 条 P0）
+   ========================================================================== */
+
+/* 1) 轻提示：之前没有 display:none，第一条消息会永久停在屏幕上 */
+.toast { display: none; }
+.toast.show { display: block; }
+.toast.ok  { border-color: color-mix(in srgb, var(--ok) 45%, var(--line));     color: var(--ok); }
+.toast.err { border-color: color-mix(in srgb, var(--danger) 45%, var(--line)); color: var(--danger); }
+.toast.info{ border-color: var(--line); color: var(--fg); }
+
+/* 2) 设置页桌面两列：`.page.visible`(0,2,0) 压过了 section[data-page]，
+      导致 1024 以上的 grid 是死代码。这里用同等特异度显式打开。 */
+@media (min-width: 1024px) {
+  section[data-page="settings"].page.visible {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(30rem, 100%), 1fr));
+    gap: var(--module-gap, 24px);
+    align-items: start;
+  }
+}
+
+/* 3) 横向滚动的库条：.chips 的 flex-wrap:wrap 没被取消，库一多就换行压屏 */
+.chips.chips-scroll { flex-wrap: nowrap; overflow-x: auto; }
+.chips.chips-scroll > * { flex: 0 0 auto; }
+
+/* 4) 详情页大图高度为 0（只有圆角没有尺寸） */
+.detail-cover {
+  width: 100%;
+  max-width: none;
+  aspect-ratio: 16 / 9;
+  background-color: var(--surface-2);
+  background-size: cover;
+  background-position: center;
+}
+@media (min-width: 640px) {
+  .detail-cover { max-width: 420px; }
+}
+
+/* 5) 演员 hero 背景平铺 / mask 无效 */
+.actor-hero,
+.actor-hero-in,
+.actor-hero-mask { background-size: cover; background-position: center; }
+.actor-hero-mask { display: block; }
+
+/* 6) 演员「选择态」没有任何反馈：check 被永久 display:none，selected 无样式 */
+.actor-grid .actor-cam { display: none; }
+.actor-tile { position: relative; }
+.actor-photo { position: relative; }
+.actor-tile.selected .actor-photo { outline: 2px solid var(--brand); outline-offset: 2px; }
+.actor-check {
+  position: absolute;
+  right: 6px; top: 6px;
+  width: 20px; height: 20px;
+  border-radius: 50%;
+  border: 2px solid rgba(255,255,255,.9);
+  background: rgba(0,0,0,.35);
+  display: none;
+  z-index: 2;
+}
+.actor-check.on, .actor-tile.selected .actor-check {
+  display: block;
+  background: var(--brand);
+  border-color: #fff;
+}
+.actor-dot {
+  position: absolute;
+  left: 6px; top: 6px;
+  width: 9px; height: 9px;
+  border-radius: 50%;
+  z-index: 2;
+  box-shadow: 0 0 0 2px rgba(0,0,0,.35);
+}
+.actor-dot.ok   { background: var(--ok); }
+.actor-dot.warn { background: var(--warn); }
+.actor-dot.bad  { background: var(--danger); }
+
+/* 7) 剧集卡错位：flex 横排把标题/时长挤到缩略图右边 */
+.ep-card {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: var(--s1) var(--s3);
+  align-items: center;
+  padding: var(--s2) var(--s3);
+}
+.ep-card .ep-thumb {
+  grid-row: 1 / span 2;
+  flex: none;
+  position: relative;
+  aspect-ratio: 16 / 9;
+}
+.ep-card .ep-num {
+  position: absolute;
+  left: 4px; bottom: 4px;
+  padding: 0 6px;
+  font-size: max(0.6875rem, 11px);
+  line-height: 1.7;
+  color: #fff;
+  background: rgba(0,0,0,.68);
+  border-radius: 6px;
+}
+.ep-card .ep-title { font-size: var(--fs-body); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ep-card .ep-sub { font-size: var(--fs-sub); color: var(--fg-3); }
+@media (max-width: 480px) {
+  .ep-card { grid-template-columns: 78px minmax(0, 1fr); }
+}
+
+/* 8) 弹窗内容点不到播放键：modal-box overflow:hidden 且 body 不能滚 */
+.modal-box { min-height: 0; }
+.modal-box > #modal-body,
+.modal-box-body {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  min-height: 0;
+}
+
+/* 附：平板档海报被 27vw 撑到过大，改小一档 */
+@media (max-width: 1023px) {
+  :root { --col-min: clamp(96px, 22vw, 156px); }
+}
