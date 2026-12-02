@@ -1061,3 +1061,97 @@ button.danger:not(.ghost) { background: var(--danger); color: #fff; border-color
   .acc-row:hover { border-color: var(--brand-dim); }
   details.card:hover { border-color: #2d3542; }
 }
+
+/* ---- 内联 SVG 图标：所有平台一致渲染（不再依赖 emoji 字体） ---- */
+.ico {
+  width: 22px;
+  height: 22px;
+  flex: 0 0 auto;
+  display: inline-block;
+  vertical-align: middle;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.bottom-nav .ico { width: 24px; height: 24px; }
+details.card > summary .ico { width: 20px; height: 20px; color: var(--brand); }
+/* summary 里的展开指示改成 SVG 之外的纯 CSS 符号，保证有字形 */
+details.card > summary::after {
+  content: "";
+  width: 9px; height: 9px;
+  margin-left: auto;
+  border-right: 2px solid var(--txt-mute);
+  border-bottom: 2px solid var(--txt-mute);
+  transform: rotate(45deg);
+  transition: transform .18s;
+}
+details.card[open] > summary::after { transform: rotate(-135deg); }
+
+/* ============================================================
+   字体栈：中文 + 符号 + emoji 全覆盖，避免桌面端出现「框框」
+   ============================================================ */
+:root {
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue",
+    "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "微软雅黑",
+    "Source Han Sans SC", "Noto Sans CJK SC", "WenQuanYi Micro Hei",
+    "Segoe UI Symbol", "Noto Sans Symbols 2", "Apple Color Emoji",
+    "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas,
+    "Liberation Mono", "Noto Sans Mono CJK SC", monospace;
+}
+
+html, body, button, input, select, textarea {
+  font-family: var(--font-sans);
+}
+/* 表单控件默认不继承字体，必须显式声明，否则中文会落到别的字体 */
+input, select, textarea, button { font-family: inherit; }
+
+.mono, .hint.mono { font-family: var(--font-mono); }
+
+/* 字形兜底：符号字符用支持面更广的字体渲染 */
+.star, .play-ico, .badge, .chip-x {
+  font-family: "Segoe UI Symbol", "Noto Sans Symbols 2", var(--font-sans);
+}
+
+/* ============================================================
+   内容自适应加固：任何尺寸下都不产生横向溢出
+   ============================================================ */
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body {
+  max-width: 100%;
+  overflow-x: hidden;
+}
+img, svg, video, canvas {
+  max-width: 100%;
+  height: auto;
+}
+/* 长英文/URL/番号不撑破容器 */
+body, p, div, span, li, td, th, .hint, .acc-name, .chip {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+/* 表格横向滚动而不是溢出 */
+table { width: 100%; border-collapse: collapse; }
+.table-wrap { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+
+/* 弹窗在窄屏内不超出视口 */
+.modal, .modal-box {
+  max-width: min(100% - 16px, 760px);
+  max-height: 92dvh;
+}
+.modal-box { width: 100%; }
+
+/* 任何 flex 子项默认允许收缩，避免撑破 */
+.frow > *, .acc-row > *, .btn-row > * { min-width: 0; }
+
+/* 数字/番号等不希望断行的元素 */
+.nowrap { white-space: nowrap; }
+
+/* 小屏文字略小，桌面维持可读大小 */
+@media (max-width: 420px) {
+  body { font-size: 14px; }
+  .chip { font-size: 12px; }
+}

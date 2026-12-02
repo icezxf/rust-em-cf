@@ -7,9 +7,24 @@
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="alternate icon" type="image/png" href="/favicon.png">
   <link rel="shortcut icon" href="/favicon.ico">
-  <link rel="stylesheet" href="/style.css?v=20261204d">
+  <link rel="stylesheet" href="/style.css?v=20261205a">
 </head>
 <body>
+  <!-- 图标符号表：内联 SVG，避免 emoji 在桌面端缺字体渲染成叉 -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-movie" viewBox="0 0 24 24"><rect x="2.5" y="4.5" width="19" height="15" rx="2.5"/><path d="M7 4.5v15M17 4.5v15M2.5 9.5h19M2.5 14.5h19"/></symbol>
+    <symbol id="i-tv" viewBox="0 0 24 24"><rect x="2.5" y="7" width="19" height="12.5" rx="2.5"/><path d="M8 3.5l4 3.5 4-3.5"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.6"/><path d="M4.5 20c1.2-3.6 4-5.4 7.5-5.4S18.3 16.4 19.5 20"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.4M12 18.8v2.4M4.6 7.2l2 1.2M17.4 15.6l2 1.2M4.6 16.8l2-1.2M17.4 8.4l2-1.2"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.2"/><path d="M15.2 15.2L20.5 20.5"/></symbol>
+    <symbol id="i-sync" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-3.2-6.4"/><path d="M20 4.2v4.6h-4.6"/></symbol>
+    <symbol id="i-library" viewBox="0 0 24 24"><path d="M4 5.5h5v14H4zM10.5 5.5h5v14h-5z"/><path d="M17.4 6.4l3.2.9-3.6 12.5-3.2-.9z"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8.5" r="3.2"/><path d="M2.8 19.5c1-3.2 3.4-4.8 6.2-4.8s5.2 1.6 6.2 4.8"/><path d="M16 6.2a3.2 3.2 0 0 1 0 6.1M18.4 19.5c-.3-1.6-.9-2.9-1.8-3.9"/></symbol>
+    <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="12" r="4.2"/><path d="M12.2 12H21M18 12v3.4M15.2 12v2.6"/></symbol>
+    <symbol id="i-phone" viewBox="0 0 24 24"><rect x="7" y="2.8" width="10" height="18.4" rx="2.4"/><path d="M10.6 18.2h2.8"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7.5a2 2 0 0 1 2-2h4.2l2 2.4H19a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.2"/><path d="M3.8 12h16.4M12 3.8c2.4 2.3 3.6 5.1 3.6 8.2S14.4 17.9 12 20.2C9.6 17.9 8.4 15.1 8.4 12S9.6 6.1 12 3.8z"/></symbol>
+  </svg>
   <div id="login" class="login">
     <h1><img src="/favicon.svg" alt="" class="logo"> Rust-Em CF</h1>
     <p class="hint">Cloudflare Worker + D1 的 Emby 兼容服务</p>
@@ -120,14 +135,14 @@
       <!-- 设置 -->
       <section data-page="settings" class="page">
         <details class="card" id="set-debug">
-          <summary>🔍 系统诊断</summary>
+          <summary><svg class="ico" aria-hidden="true"><use href="#i-search"/></svg>系统诊断</summary>
           <div class="frow">
             <button id="debug-btn" class="ghost small">运行诊断</button>
           </div>
           <div id="debug-output" class="hint mono"></div>
         </details>
         <details class="card admin-only wide">
-            <summary>🔄 同步</summary>
+            <summary><svg class="ico" aria-hidden="true"><use href="#i-sync"/></svg>同步</summary>
             <p class="hint">同步 = AList / 115 → 仓库。扫描在下面「媒体库管理」里。</p>
             <div class="frow">
               <button class="small" data-action="sync-incremental">增量同步</button>
@@ -145,7 +160,7 @@
             </div>
         </details>
         <details class="card admin-only">
-            <summary>📚 媒体库管理</summary>
+            <summary><svg class="ico" aria-hidden="true"><use href="#i-library"/></svg>媒体库管理</summary>
             <div class="form-block">
               <label class="flabel" for="lib-name">名称</label>
               <input id="lib-name" placeholder="如 电影">
@@ -153,8 +168,8 @@
             <div class="form-block">
               <label class="flabel" for="lib-type">类型</label>
               <select id="lib-type">
-                <option value="movies">🎬 电影</option>
-                <option value="tvshows">📺 剧集</option>
+                <option value="movies">电影</option>
+                <option value="tvshows">剧集</option>
               </select>
             </div>
             <div class="form-block">
@@ -174,7 +189,7 @@
             <div id="library-state" class="hint"></div>
         </details>
         <details class="card admin-only">
-            <summary>👥 用户与账号</summary>
+            <summary><svg class="ico" aria-hidden="true"><use href="#i-users"/></svg>用户与账号</summary>
             <div class="frow">
               <label>用户名</label>
               <input id="new-user-name" placeholder="至少 2 位">
@@ -189,7 +204,7 @@
             <div id="users-state" class="hint"></div>
         </details>
         <details class="card admin-only">
-            <summary>🔑 115 授权</summary>
+            <summary><svg class="ico" aria-hidden="true"><use href="#i-key"/></svg>115 授权</summary>
             <div class="frow">
               <span id="v115-status" class="hint grow">加载中…</span>
               <button id="v115-clear" class="ghost small">清除授权</button>
@@ -209,7 +224,7 @@
             <div id="v115-poll" class="hint"></div>
         </details>
         <details class="card admin-only">
-            <summary>📱 移动云盘授权（139）</summary>
+            <summary><svg class="ico" aria-hidden="true"><use href="#i-phone"/></svg>移动云盘授权（139）</summary>
             <div class="frow">
               <span id="d139-status" class="hint grow">加载中…</span>
               <button id="d139-clear" class="ghost small">清除授权</button>
@@ -228,7 +243,7 @@
             <div id="d139-poll" class="hint"></div>
         </details>
         <details class="card admin-only">
-            <summary>🌐 OpenList 实例</summary>
+            <summary><svg class="ico" aria-hidden="true"><use href="#i-globe"/></svg>OpenList 实例</summary>
             <div id="ol-list" class="library-list"></div>
             <div class="frow">
               <input id="ol-name" placeholder="名称" style="flex:1">
@@ -246,10 +261,10 @@
 
     <!-- 底部导航 -->
     <nav class="bottom-nav">
-      <button data-nav="movies" class="active"><span class="ico">🎬</span><span>电影</span></button>
-      <button data-nav="tvshows"><span class="ico">📺</span><span>剧集</span></button>
-      <button data-nav="actors"><span class="ico">👤</span><span>演员</span></button>
-      <button data-nav="settings"><span class="ico">⚙️</span><span>设置</span></button>
+      <button data-nav="movies" class="active"><svg class="ico" aria-hidden="true"><use href="#i-movie"/></svg><span>电影</span></button>
+      <button data-nav="tvshows"><svg class="ico" aria-hidden="true"><use href="#i-tv"/></svg><span>剧集</span></button>
+      <button data-nav="actors"><svg class="ico" aria-hidden="true"><use href="#i-user"/></svg><span>演员</span></button>
+      <button data-nav="settings"><svg class="ico" aria-hidden="true"><use href="#i-gear"/></svg><span>设置</span></button>
     </nav>
   </div>
 

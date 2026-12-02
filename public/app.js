@@ -528,14 +528,14 @@ async function openActor(name) {
   if (d.error) throw new Error(d.error);
   const photo = `/emby/Items/person_${encodeURIComponent(d.name)}/Images/Primary?maxWidth=500${d.thumbTag ? `&v=${d.thumbTag}` : ""}`;
   const facts = [];
-  if (d.birthday) facts.push(`🎂 ${esc(d.birthday)}`);
-  if (d.birthplace) facts.push(`📍 ${esc(d.birthplace)}`);
-  if (d.heightCm) facts.push(`📏 ${d.heightCm}cm`);
-  if (d.weightKg) facts.push(`⚖️ ${d.weightKg}kg`);
-  if (d.measurements) facts.push(`📐 ${esc(d.measurements)}`);
+  if (d.birthday) facts.push(`生日 ${esc(d.birthday)}`);
+  if (d.birthplace) facts.push(`出生地 ${esc(d.birthplace)}`);
+  if (d.heightCm) facts.push(`身高 ${d.heightCm}cm`);
+  if (d.weightKg) facts.push(`体重 ${d.weightKg}kg`);
+  if (d.measurements) facts.push(`尺寸 ${esc(d.measurements)}`);
   if (d.cupSize) facts.push(`${esc(d.cupSize)}`);
-  if (d.productionYear) facts.push(`🎬 ${d.productionYear} 出道`);
-  if (d.gender) facts.push(d.gender === "female" ? "♀ 女" : d.gender === "male" ? "♂ 男" : esc(d.gender));
+  if (d.productionYear) facts.push(`作品 ${d.productionYear} 出道`);
+  if (d.gender) facts.push(d.gender === "female" ? "女" : d.gender === "male" ? "男" : esc(d.gender));
   const works = d.works || [];
   $("modal-body").innerHTML = `
     <div class="actor-detail">
@@ -544,7 +544,7 @@ async function openActor(name) {
         <div class="actor-hero-in">
           <div class="actor-hero-photo-wrap">
             <img class="actor-hero-photo" id="actor-hero-photo" src="${esc(photo)}" alt="">
-            <button class="actor-cam" id="actor-avatar-btn" title="换头像">📷</button>
+            <button class="actor-cam" id="actor-avatar-btn" title="换头像">换头像</button>
           </div>
           <div class="actor-hero-txt">
             <h2>${esc(d.name)}</h2>
@@ -584,7 +584,7 @@ async function openActor(name) {
   const cam = $("actor-avatar-btn");
   if (cam) cam.onclick = () => pickActorAvatar(d.name).catch((e) => {
     const st = $("actor-avatar-state");
-    if (st) st.textContent = `❌ ${e.message}`;
+    if (st) st.textContent = `失败：${e.message}`;
   });
   const ac = $("actor-avatar-close");
   if (ac) ac.onclick = () => hidden($("actor-avatar-panel"), true);
@@ -608,7 +608,7 @@ async function openAvatarPicker(name) {
   const st = $("avp-state");
   const grid = $("avp-grid");
   const d = await japi(`/api/actor/avatars?name=${encodeURIComponent(name)}`);
-  if (d.error) { if (st) st.textContent = `❌ ${d.error}`; return; }
+  if (d.error) { if (st) st.textContent = `失败：${d.error}`; return; }
   const cands = d.candidates || [];
   if (!cands.length) {
     if (st) st.textContent = d.key
@@ -631,7 +631,7 @@ async function applyAvatarFromPicker(name, url) {
   const st = $("avp-state");
   if (st) st.textContent = "正在保存…";
   const r = await japi("/api/actor/avatar", { method: "POST", body: JSON.stringify({ name, url }) });
-  if (r.error) { if (st) st.textContent = `❌ ${r.error}`; return; }
+  if (r.error) { if (st) st.textContent = `失败：${r.error}`; return; }
   hidden($("modal"), true);
   toast(r.dispatched ? "头像已更新，并已同步给 actor-em" : `头像已更新（actor-em 未同步：${r.error || "未知"}）`, r.dispatched ? "ok" : "err");
   bumpActorTileThumb(name, url);
@@ -646,7 +646,7 @@ async function pickActorAvatar(name) {
   grid.innerHTML = "";
   if (st) st.textContent = "正在从 actor-em 拉候选图…";
   const d = await japi(`/api/actor/avatars?name=${encodeURIComponent(name)}`);
-  if (d.error) { if (st) st.textContent = `❌ ${d.error}`; return; }
+  if (d.error) { if (st) st.textContent = `失败：${d.error}`; return; }
   const cands = d.candidates || [];
   if (!cands.length) {
     if (st) st.textContent = d.key
@@ -662,7 +662,7 @@ async function pickActorAvatar(name) {
     </div>`).join("");
   grid.querySelectorAll(".avatar-cand").forEach((el) => {
     el.onclick = () => applyActorAvatar(name, cands[Number(el.dataset.i)].url).catch((e) => {
-      if (st) st.textContent = `❌ ${e.message}`;
+      if (st) st.textContent = `失败：${e.message}`;
     });
   });
 }
@@ -671,11 +671,11 @@ async function applyActorAvatar(name, url) {
   const st = $("actor-avatar-state");
   if (st) st.textContent = "正在保存…";
   const r = await japi("/api/actor/avatar", { method: "POST", body: JSON.stringify({ name, url }) });
-  if (r.error) { if (st) st.textContent = `❌ ${r.error}`; return; }
+  if (r.error) { if (st) st.textContent = `失败：${r.error}`; return; }
   if (st) {
     st.textContent = r.dispatched
-      ? "✅ 已生效，并已同步给 actor-em（那边会自动写回数据库并重建页面）"
-      : `✅ 本地已生效；actor-em 未同步：${r.error || "未知原因"}`;
+      ? "成功：已生效，并已同步给 actor-em（那边会自动写回数据库并重建页面）"
+      : `成功：本地已生效；actor-em 未同步：${r.error || "未知原因"}`;
   }
   const img = $("actor-hero-photo");
   if (img) img.src = url;
@@ -731,9 +731,9 @@ function showActorMenu(name, x, y) {
   el.className = "ctx-menu";
   el.innerHTML = `
     <div class="ctx-title">${esc(name)}</div>
-    <button data-act="refresh">🔄 刷新这位演员</button>
-    <button data-act="detail">👤 查看资料</button>
-    <button data-act="avatar">📷 换头像</button>`;
+    <button data-act="refresh">刷新这位演员</button>
+    <button data-act="detail">查看资料</button>
+    <button data-act="avatar">换头像</button>`;
   document.body.appendChild(el);
 
   const w = 180, h = 190;
@@ -846,7 +846,7 @@ async function refreshSelectedActors() {
   const msg = ok
     ? `已提交 ${names.length} 位，Actions 跑完点「重新载入」`
     : `提交失败：${r.error || "未知错误"}`;
-  if (st) st.textContent = (ok ? "✅ " : "❌ ") + msg;
+  if (st) st.textContent = (ok ? "成功：" : "失败：") + msg;
   toast(msg, ok ? "ok" : "err");
 }
 
@@ -860,7 +860,7 @@ async function reloadActors() {
   renderActorFilters();
   applyActorFilters();
   const msg = `已载入 ${actorsAll.length} 位，其中 ${d.withProfile ?? "-"} 位有档案`;
-  if (st) st.textContent = "✅ " + msg;
+  if (st) st.textContent = "成功：" + msg;
   toast(msg, "ok");
 }
 
@@ -868,7 +868,7 @@ async function refreshActors(mode) {
   const body = { mode: "incremental" };
   if (mode === "missing") {
     const names = actorsAll.filter((a) => !a.hasProfile).map((a) => a.name);
-    if (!names.length) { $("actors-state").textContent = "没有缺资料的演员 🎉"; toast("没有缺资料的演员", "ok"); return; }
+    if (!names.length) { $("actors-state").textContent = "没有缺资料的演员"; toast("没有缺资料的演员", "ok"); return; }
     body.only_names = names;
   } else {
     body.mode = "full";
@@ -878,14 +878,14 @@ async function refreshActors(mode) {
   const r = await japi("/api/actors/refresh", { method: "POST", body: JSON.stringify(body) });
   const ok = !r.error;
   const msg = ok ? "已触发刷新任务，稍后点「重新载入」" : `提交失败：${r.error || "未知错误"}`;
-  $("actors-state").textContent = (ok ? "✅ " : "❌ ") + msg;
+  $("actors-state").textContent = (ok ? "成功：" : "失败：") + msg;
   toast(msg, ok ? "ok" : "err");
 }
 /* ---------- 设置各部分 ---------- */
 async function triggerAction(action) {
   const r = await japi("/api/trigger", { method: "POST", body: JSON.stringify({ action }) });
   const box = action.startsWith("scan") || action === "all" ? ($("library-scan-state") || $("sync-state")) : $("sync-state");
-  if (box) box.textContent = r.error ? `❌ ${r.error}` : "✅ 已触发，可在 GitHub Actions 查看进度。";
+  if (box) box.textContent = r.error ? `失败：${r.error}` : "成功：已触发，可在 GitHub Actions 查看进度。";
 }
 let libDraftPaths = [];
 let libEditId = 0;
@@ -964,7 +964,7 @@ async function addLibrary() {
     method: editing ? "PUT" : "POST",
     body: JSON.stringify(body),
   });
-  $("library-state").textContent = r.error ? `❌ ${r.error}` : (editing ? "✅ 已保存" : "✅ 已添加");
+  $("library-state").textContent = r.error ? `失败：${r.error}` : (editing ? "成功：已保存" : "成功：已添加");
   if (!r.error) resetLibForm();
   loadLibraryAdmin().catch(() => {}); loadLibraries().catch(() => {});
 }
@@ -978,15 +978,15 @@ async function browse(sub = "") {
   $("modal-body").innerHTML = `
     <div class="dir-wrap">
       <div class="dir-head">
-        ${sub ? '<button id="dir-up" class="ghost small">⬆️ 上一级</button>' : ""}
+        ${sub ? '<button id="dir-up" class="ghost small">上一级</button>' : ""}
         <span class="dir-crumb">${esc(crumb)}</span>
       </div>
-      ${d.error ? `<p class="hint">❌ ${esc(d.error)}</p>` : ""}
+      ${d.error ? `<p class="hint">失败：${esc(d.error)}</p>` : ""}
       ${d.note ? `<p class="hint">${esc(d.note)}</p>` : ""}
       <div class="dir-list">
         ${entries.map((x) => `
           <div class="dir-item" data-repo="${esc(x.path)}">
-            <span class="dir-ico">📁</span>
+            <span class="dir-ico"><svg class="ico" aria-hidden="true"><use href="#i-folder"/></svg></span>
             <span class="dir-name">${esc(x.name)}</span>
             <span class="dir-arrow">›</span>
           </div>`).join("")}
@@ -1046,13 +1046,13 @@ function editUser(id, u) {
     const r = await japi(`/api/users/${id}/edit`, { method: "POST", body: JSON.stringify({
       username: $("eu-name").value.trim(), password: $("eu-pass").value.trim(),
     }) });
-    if (r.error) { $("eu-state").textContent = `❌ ${r.error}`; return; }
+    if (r.error) { $("eu-state").textContent = `失败：${r.error}`; return; }
     if (!u.isAdmin) {
       const ids = [];
       document.querySelectorAll("[data-eulib]").forEach((el) => { if (el.checked) ids.push(Number(el.dataset.eulib)); });
       await japi(`/api/users/${id}/libraries`, { method: "POST", body: JSON.stringify({ libraryIds: ids }) });
     }
-    $("eu-state").textContent = "✅ 已保存";
+    $("eu-state").textContent = "成功：已保存";
     loadUsers().catch(() => {});
     if (me && $("eu-pass").value.trim()) { setTimeout(() => logout(), 1200); return; }
     setTimeout(() => hidden($("modal"), true), 600);
@@ -1062,7 +1062,7 @@ async function addUser() {
   const r = await japi("/api/users", { method: "POST", body: JSON.stringify({
     username: $("new-user-name").value.trim(), password: $("new-user-pass").value.trim(),
   }) });
-  $("users-state").textContent = r.error ? `❌ ${r.error}` : "✅ 已添加";
+  $("users-state").textContent = r.error ? `失败：${r.error}` : "成功：已添加";
   $("new-user-name").value = ""; $("new-user-pass").value = "";
   loadUsers().catch(() => {});
 }
@@ -1087,7 +1087,7 @@ function renderSelectedDirs() {
             </select>
           </div>
           <div class="chips" style="margin-top:6px">
-            ${(a.dirs || []).map((d, di) => `<span class="chip active" data-k="${k}" data-ai="${ai}" data-di="${di}">${esc(d)} ✕</span>`).join("") || '<span class="hint">未选目录 → 不同步</span>'}
+            ${(a.dirs || []).map((d, di) => `<span class="chip active" data-k="${k}" data-ai="${ai}" data-di="${di}">${esc(d)} ×</span>`).join("") || '<span class="hint">未选目录 → 不同步</span>'}
           </div>
         </div>
         <div class="acc-ops">
@@ -1141,14 +1141,14 @@ async function saveSyncDirs() {
   const ms = r.migrations || [];
   const moved = ms.filter((m) => m.moved > 0);
   if (!r.ok) {
-    $("sync-dirs-state").textContent = "❌ 保存失败：" + (r.error || "");
+    $("sync-dirs-state").textContent = "失败：保存失败：" + (r.error || "");
     return;
   }
   if (moved.length) {
     const detail = moved.map((m) => `${m.driver}: ${m.from}→${m.to} 搬 ${m.moved} 个文件，库 ${m.libs} 个`).join("；");
-    $("sync-dirs-state").textContent = `✅ 已保存并迁移目录（${detail}）`;
+    $("sync-dirs-state").textContent = `成功：已保存并迁移目录（${detail}）`;
   } else {
-    $("sync-dirs-state").textContent = `✅ 已保存：${n} 个账号配置`;
+    $("sync-dirs-state").textContent = `成功：已保存：${n} 个账号配置`;
   }
   if (moved.length) loadSyncDirs().catch(() => {});
 }
@@ -1176,8 +1176,8 @@ async function openDirPicker(kind, accountIdx = 0) {
       const label = kind === "v115" ? e.name : String(e.name || "").split("/").pop();
       const pathLabel = kind === "v115" ? [curPath(), label].filter(Boolean).join("/") : (e.path || [curPath(), label].filter(Boolean).join("/"));
       const picked = selected.includes(pathLabel);
-      return `<div class="row"><span>📂 <a href="javascript:void(0)" data-enter="${esc(key)}" data-label="${esc(label)}">${esc(label)}</a></span>
-        <button class="ghost small" data-pick="${esc(pathLabel)}">${picked ? "✓ 已选" : "+ 选"}</button></div>`;
+      return `<div class="row"><span><a href="javascript:void(0)" data-enter="${esc(key)}" data-label="${esc(label)}">${esc(label)}</a></span>
+        <button class="ghost small" data-pick="${esc(pathLabel)}">${picked ? "已选" : "+ 选"}</button></div>`;
     }).join("") || '<span class="hint">（空目录）</span>';
     $("modal-body").innerHTML = `<h3>${titles[kind]}</h3>
       <p class="hint">位置：${crumb}</p>
@@ -1206,10 +1206,10 @@ async function showDebug() {
   if (!box) { console.error("debug-output 元素不存在"); return; }
   box.textContent = "正在检查…（约 7 秒）";
   const d = await japi("/api/debug");
-  if (d.error) { box.textContent = `❌ ${d.error}`; return; }
+  if (d.error) { box.textContent = `失败：${d.error}`; return; }
   const st = d.summary || {};
   const checks = (d.checks || []).map((c) => `
-    <div class="row"><span style="min-width:100px">${c.ok ? '<span style="color:#4ade80">✅</span>' : '<span style="color:#f87171">❌</span>'} ${esc(c.name)}</span>
+    <div class="row"><span style="min-width:100px">${c.ok ? '<span class="state-ok">成功</span>' : '<span class="state-bad">失败</span>'} ${esc(c.name)}</span>
     <span class="hint" style="flex:1">${esc(c.detail)}</span></div>`).join("");
   const s = d.stats?.d1 || {};
   box.innerHTML = `<h4 style="color:${st.ok ? "#4ade80" : "#fbbf24"}">${esc(st.text || "")}</h4>${checks}
@@ -1298,7 +1298,7 @@ async function startV115() {
     let p;
     try { p = await japi("/api/115/auth/poll"); } catch (e) { $("v115-poll").textContent = e.message; return; }
     if (p.status === 2) {
-      $("v115-poll").textContent = `✅ 账号「${account}」授权成功`;
+      $("v115-poll").textContent = `成功：账号「${account}」授权成功`;
       $("v115-qr").innerHTML = "";
       loadV115().catch(() => {});
       loadSyncDirs().catch(() => {});
@@ -1328,7 +1328,7 @@ async function startD139Qr() {
     let p;
     try { p = await japi("/api/drive/139/qr/poll?account=" + encodeURIComponent(account)); } catch (e) { $("d139-poll").textContent = e.message; return; }
     if (p.ok && p.saved) {
-      $("d139-poll").textContent = `✅ 账号「${account}」授权成功`;
+      $("d139-poll").textContent = `成功：账号「${account}」授权成功`;
       $("d139-qr").innerHTML = "";
       loadD139().catch(() => {});
       loadSyncDirs().catch(() => {});
