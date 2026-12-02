@@ -992,3 +992,89 @@ details.card h4:first-of-type { border-top: 0; padding-top: 0; }
 @media (max-width: 639px) {
   .sync-toolbar > button { flex: 1 1 0; min-width: 30%; padding: 0 var(--s2); }
 }
+
+/* ---------- 新增实体行：不同模块的列宽 ---------- */
+.eadd-act { display: flex; gap: var(--s2); flex-wrap: wrap; align-items: center; }
+.eadd-act > button { flex: 0 1 auto; }
+.eadd label { margin-bottom: var(--s1); }
+
+@media (min-width: 1024px) {
+  /* 媒体库：名称 │ 类型 │ 目录(占满) │ 操作 */
+  .eadd-lib { grid-template-columns: minmax(8rem, 1fr) minmax(6.5rem, .55fr) minmax(0, 2.2fr) auto; }
+  /* 用户：用户名 │ 密码 │ 操作 */
+  .eadd-user { grid-template-columns: minmax(8rem, 1fr) minmax(8rem, 1fr) auto; }
+}
+@media (pointer: coarse) {
+  .eadd-act { width: 100%; }
+  .eadd-act > button { flex: 1 1 0; }
+}
+
+/* ==========================================================================
+   设置页模块区分：更大间距 + 柔和描边 + 每个模块独立强调色
+   ========================================================================== */
+section[data-page="settings"] {
+  --module-gap: var(--s5);
+}
+
+/* 模块间距：手机上也要明显分开 */
+section[data-page="settings"] > details.card { margin-bottom: var(--module-gap); }
+@media (min-width: 1024px) {
+  section[data-page="settings"] { gap: var(--module-gap); }
+  section[data-page="settings"] > details.card { margin-bottom: 0; }
+}
+
+/* 每个模块一个强调色（按顺序循环） */
+section[data-page="settings"] > details.card:nth-of-type(5n+1) { --accent: #4f8cff; }
+section[data-page="settings"] > details.card:nth-of-type(5n+2) { --accent: #35c07a; }
+section[data-page="settings"] > details.card:nth-of-type(5n+3) { --accent: #e0a638; }
+section[data-page="settings"] > details.card:nth-of-type(5n+4) { --accent: #b06fe8; }
+section[data-page="settings"] > details.card:nth-of-type(5n+5) { --accent: #38b8c4; }
+
+/* 卡片本体：柔和描边 + 极淡渐变，避免所有卡片糊成一片 */
+details.card {
+  --accent: var(--brand);
+  position: relative;
+  border-color: color-mix(in srgb, var(--accent) 18%, var(--line));
+  background:
+    linear-gradient(180deg,
+      color-mix(in srgb, var(--accent) 5%, transparent) 0,
+      transparent 96px),
+    var(--surface);
+  box-shadow: var(--shadow-1), 0 0 0 1px color-mix(in srgb, var(--accent) 6%, transparent);
+}
+details.card[open] {
+  border-color: color-mix(in srgb, var(--accent) 34%, var(--line));
+  box-shadow: var(--shadow-2), 0 0 0 1px color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+/* 标题条：左侧强调色竖条 + 轻微着的底色 */
+details.card > summary {
+  position: relative;
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface-2));
+  color: color-mix(in srgb, var(--accent) 22%, var(--fg));
+  border-left: 3px solid var(--accent);
+  padding-left: calc(var(--s4) - 3px);
+  border-radius: 0;
+}
+details.card > summary .ico { color: var(--accent); }
+details.card[open] > summary { border-bottom-color: color-mix(in srgb, var(--accent) 22%, var(--line)); }
+
+/* 标题右侧的操作按钮（如「+ 添加」）不参与折叠 */
+.summary-act {
+  margin-left: auto;
+  min-height: 32px;
+  padding: 0 var(--s3) !important;
+  font-size: var(--fs-sub) !important;
+  color: var(--accent) !important;
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line)) !important;
+  background: color-mix(in srgb, var(--accent) 10%, transparent) !important;
+}
+/* 有操作按钮时，展开指示符放到按钮左边 */
+details.card > summary:has(.summary-act)::after { margin-left: var(--s2); }
+
+/* 卡片内部内容留白更松一点 */
+details.card > *:not(summary) { padding-inline: var(--s4); }
+details.card[open] > summary + * { margin-top: var(--s2); }
+
+/* 账号行 / 实体行底色略深，和卡片背景分层 */
+.erow { background: color-mix(in srgb, var(--accent, var(--brand)) 4%, var(--surface-2)); }
