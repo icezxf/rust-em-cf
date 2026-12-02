@@ -349,7 +349,13 @@ async function retryPending() {
     const r = await retryPending();
     process.exit(r.left > 0 ? 2 : 0);
   }
-  console.log(`AList ${SRC_ROOT} -> 仓库 strm/  （完整镜像，${FULL ? '全量刷新' : '增量'}，并发 ${CONCURRENCY}）`);
+  // 分片模式（--shard，工作流按 prepare 生成的清单调用）不需要 SYNC_DIRS_OPENLIST；
+  // 只有非分片模式才要求页面配置的同步目录。
+  if (!shardArg && (!process.env.SYNC_DIRS_OPENLIST || !process.env.SYNC_DIRS_OPENLIST.trim())) {
+    console.log('未配置同步目录 → 不执行 OpenList 同步（在设置页「同步目录」里选择要同步的目录）');
+    process.exit(0);
+  }
+  console.log(`AList ${SRC_ROOT} -> 仓库 strm/  （同步目录：${process.env.SYNC_DIRS_OPENLIST}，${FULL ? '全量刷新' : '增量'}）`);
   let dirs = [];
   if (shardArg) {
     // 分片：支持路径式，如 "移动" 或 "移动/整理完成/电视剧"

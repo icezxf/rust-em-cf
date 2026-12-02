@@ -34,6 +34,10 @@ const ROOT_REL = relArg >= 0 ? (process.argv[relArg + 1] || '') : '';
 // 从 Worker 页面配置的同步目录（逗号分隔，如 "片片/完成,其他"）；为空表示全量
 const SYNC_DIRS = (process.env.SYNC_DIRS_115 || '').split(',').map((x) => x.trim().replace(/^\/+|\/+$/g, '')).filter(Boolean);
 if (SYNC_DIRS.length) console.log(`同步目录（页面配置）：${SYNC_DIRS.join(', ')}`);
+else {
+  console.log('未配置同步目录 → 不执行 115 同步（在设置页「同步目录」里选择要同步的目录）');
+  process.exit(0);
+}
 const MAX_FILE_SIZE = 20 * 1024 * 1024;
 // 只下载媒体相关图片（避免把几千张杂图拉下来）
 const MEDIA_IMG = /^(poster|fanart|thumb|logo|clearlogo|banner|backdrop|disc|folder|cover|extrafanart)/i;

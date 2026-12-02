@@ -1231,6 +1231,43 @@ if ($("ol-add")) $("ol-add").onclick = async () => {
   try { await japi("/api/drive/openlist/accounts", { method: "POST", body: JSON.stringify({ name, address, username, password }) }); $("ol-name").value = $("ol-addr").value = $("ol-user").value = $("ol-pass").value = ""; $("ol-state").textContent = "已添加"; loadOL().catch(() => {}); }
   catch (e) { $("ol-state").textContent = e.message; }
 };
+async function loadV115() {
+  let r;
+  try { r = await japi("/api/115/status"); } catch (e) { r = { error: e.message }; }
+  const box = $("v115-status");
+  if (box) box.textContent = r.error ? ("获取失败：" + r.error) : (r.authorized ? "已授权" : "未授权");
+  const sel = $("v115-app");
+  if (sel && Array.isArray(r.apps) && r.apps.length) {
+    sel.innerHTML = r.apps.map((a) => `<option value="${esc(String(a.id || a.app_id || ''))}">${esc(a.name || String(a.id || a.app_id || ''))}</option>`).join("");
+  }
+}
+
+async function loadD139() {
+  let r;
+  try { r = await japi("/api/drive/139/auth"); } catch (e) { r = { error: e.message }; }
+  const box = $("d139-status");
+  if (box) box.textContent = r.error ? ("获取失败：" + r.error)
+    : (r.configured ? ("已授权" + (r.expires ? "（过期 " + String(r.expires).slice(0, 10) + "）" : "")) : "未授权");
+}
+
+async function loadOL() {
+  let r;
+  try { r = await japi("/api/drive/openlist/accounts"); } catch (e) { r = { error: e.message }; }
+  const box = $("ol-list");
+  if (!box) return;
+  const items = r.Items || [];
+  box.innerHTML = items.length
+    ? items.map((a) => `<div class="frow"><span class="grow">${esc(a.name)} · ${esc(a.address)} (${esc(a.username)})</span><button class="ghost small" data-olid="${a.id}">删除</button></div>`).join("")
+    : '<div class="hint">' + (r.error ? "获取失败：" + esc(r.error) : "暂无实例") + '</div>';
+  box.querySelectorAll("[data-olid]").forEach((b) => {
+    b.onclick = async () => {
+      if (!confirm("删除这个 OpenList 实例？")) return;
+      await japi("/api/drive/openlist/accounts?id=" + b.dataset.olid, { method: "DELETE" });
+      loadOL().catch(() => {});
+    };
+  });
+}
+
 function loadDrives() { loadD139().catch(() => {}); loadOL().catch(() => {}); }
 if ($("debug-btn")) $("debug-btn").onclick = () => showDebug().catch((e) => { $("debug-output").textContent = "诊断失败：" + e.message; });
 if ($("movie-more")) $("movie-more").onclick = () => loadGrid(false);
