@@ -80,6 +80,8 @@ import {
   webReqLog,
   webDrive139Auth,
   webDrive139Refresh,
+  webDrive139QrStart,
+  webDrive139QrPoll,
   webOpenListAccounts,
 } from "./web";
 
@@ -502,6 +504,8 @@ async function handleWeb(request: Request, env: Env, segments: string[]): Promis
   if (path === "/api/req-log") return webReqLog(request, env);
   if (path === "/api/drive/139/auth") return webDrive139Auth(request, env);
   if (path === "/api/drive/139/refresh" && method === "POST") return webDrive139Refresh(request, env);
+  if (path === "/api/drive/139/qr/start" && method === "POST") return webDrive139QrStart(request, env);
+  if (path === "/api/drive/139/qr/poll") return webDrive139QrPoll(request, env);
   if (path === "/api/drive/openlist/accounts") return webOpenListAccounts(request, env);
   if (path === "/api/debug") return webDebug(request, env);
   if (path === "/api/items") return webItems(request, env);

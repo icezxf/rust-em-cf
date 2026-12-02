@@ -87,7 +87,7 @@ function switchPage(page) {
   if (page === "settings") {
     renderLibDraft();
     loadLibraryAdmin().catch(() => {}); loadUsers().catch(() => {});
-    loadSyncDirs().catch(() => {}); loadV115().catch(() => {});
+    loadSyncDirs().catch(() => {}); loadV115().catch(() => {}); loadDrives();
   }
 }
 
@@ -1182,6 +1182,54 @@ async function clearV115() {
   await japi("/api/115/auth/clear", { method: "POST" });
   $("v115-qr").innerHTML = ""; $("v115-poll").textContent = ""; loadV115().catch(() => {});
 }
+/* ---------- 网盘驱动管理 ---------- */
+async function loadD139() {
+  const r = await japi("/api/drive/139/auth");
+  $("d139-status").textContent = r.configured
+    ? `已授权${r.expires ? "（过期 " + r.expires.slice(0, 10) + "）" : ""}`
+    : "未授权";
+}
+async function startD139Qr() {
+  const r = await japi("/api/drive/139/qr/start", { method: "POST" });
+  if (!r.qrUrl) { $("d139-poll").textContent = r.error || "失败"; return; }
+  $("d139-qr").innerHTML = `
+    <p>用「中国移动云盘」App 扫码确认：</p>
+    <canvas id="d139-qr-canvas" width="220" height="220" style="background:#fff;padding:8px;border-radius:8px"></canvas>
+    <p class="hint">扫不出来？<a href="${esc(r.qrUrl)}" target="_blank" style="color:#60a5fa">点此打开</a></p>`;
+  const canvas = $("d139-qr-canvas");
+  if (canvas && window.QRCode) {
+    try { await window.QRCode.toCanvas(canvas, r.qrUrl, { width: 220, margin: 2, errorCorrectionLevel: "M", color: { dark: "#1f2937", light: "#ffffff" } }); }
+    catch (e) { $("d139-qr").innerHTML += `<p class="hint" style="color:#f87171">二维码失败：${esc(String(e.message || e))}</p>`; }
+  }
+  if (window.d139t) clearInterval(window.d139t);
+  let n = 0;
+  window.d139t = setInterval(async () => {
+    n++;
+    try {
+      const p = await japi("/api/drive/139/qr/poll?token=" + encodeURIComponent(r.token));
+      if (p.status === "success") { clearInterval(window.d139t); $("d139-poll").innerHTML = '<span style="color:#4ade80">✅ ' + esc(p.message) + '</span>'; loadD139().catch(() => {}); }
+      else if (p.status === "failed" || p.status === "expired") { clearInterval(window.d139t); $("d139-poll").innerHTML = `<span style="color:#f87171">❌ ${esc(p.message)}</span>`; }
+      else $("d139-poll").textContent = `等待扫码确认…（${n}）`;
+    } catch {}
+  }, 3000);
+}
+async function loadOL() {
+  const r = await japi("/api/drive/openlist/accounts");
+  const box = $("ol-list");
+  if (!box) return;
+  const items = r.Items || [];
+  box.innerHTML = items.length
+    ? items.map((a) => `<div class="frow"><span class="grow">${esc(a.name)} · ${esc(a.address)} (${esc(a.username)})</span><button class="ghost small" data-olid="${a.id}">删除</button></div>`).join("")
+    : '<div class="hint">暂无实例</div>';
+  box.querySelectorAll("[data-olid]").forEach((b) => {
+    b.onclick = async () => {
+      if (!confirm("删除这个 OpenList 实例？")) return;
+      await japi("/api/drive/openlist/accounts?id=" + b.dataset.olid, { method: "DELETE" });
+      loadOL().catch(() => {});
+    };
+  });
+}
+
 async function showDebug() {
   const box = $("debug-output");
   if (!box) { console.error("debug-output 元素不存在"); return; }
@@ -1260,6 +1308,16 @@ if ($("actor-sel-reload")) $("actor-sel-reload").onclick = () => reloadActors().
 if ($("actor-sel-refresh")) $("actor-sel-refresh").onclick = () => refreshSelectedActors().catch((e) => { const st = $("actors-state"); if (st) st.textContent = e.message; });
 if ($("v115-start")) $("v115-start").onclick = () => startV115().catch((e) => { $("v115-poll").textContent = e.message; });
 if ($("v115-clear")) $("v115-clear").onclick = () => clearV115().catch((e) => { $("v115-status").textContent = e.message; });
+if ($("d139-qr-start")) $("d139-qr-start").onclick = () => startD139Qr().catch((e) => { $("d139-poll").textContent = e.message; });
+if ($("d139-clear")) $("d139-clear").onclick = async () => { if (!confirm("清除移动云盘授权？")) return; await japi("/api/drive/139/auth", { method: "DELETE" }); $("d139-qr").innerHTML = ""; $("d139-poll").textContent = ""; loadD139().catch(() => {}); };
+if ($("d139-refresh")) $("d139-refresh").onclick = async () => { const r = await japi("/api/drive/139/refresh", { method: "POST" }); $("d139-status").textContent = r.ok ? "令牌已刷新" : "刷新失败"; };
+if ($("ol-add")) $("ol-add").onclick = async () => {
+  const name = $("ol-name").value.trim(), address = $("ol-addr").value.trim(), username = $("ol-user").value.trim(), password = $("ol-pass").value;
+  if (!name || !address || !username || !password) { $("ol-state").textContent = "请填完整"; return; }
+  try { await japi("/api/drive/openlist/accounts", { method: "POST", body: JSON.stringify({ name, address, username, password }) }); $("ol-name").value = $("ol-addr").value = $("ol-user").value = $("ol-pass").value = ""; $("ol-state").textContent = "已添加"; loadOL().catch(() => {}); }
+  catch (e) { $("ol-state").textContent = e.message; }
+};
+function loadDrives() { loadD139().catch(() => {}); loadOL().catch(() => {}); }
 if ($("debug-btn")) $("debug-btn").onclick = () => showDebug().catch((e) => { $("debug-output").textContent = "诊断失败：" + e.message; });
 if ($("movie-more")) $("movie-more").onclick = () => loadGrid(false);
 if ($("tv-more")) $("tv-more").onclick = () => loadGrid(false);

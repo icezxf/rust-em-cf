@@ -303,7 +303,7 @@ export async function webReqLog(request: Request, env: Env): Promise<Response> {
 }
 
 /* ---------- 网盘驱动管理（139 / OpenList） ---------- */
-import { getAuth as get139Auth, setAuth as set139Auth, refreshAuth as refresh139Auth } from "./drive139";
+import { getAuth as get139Auth, setAuth as set139Auth, refreshAuth as refresh139Auth, qrStart, qrPoll } from "./drive139";
 import { listAccounts as listOL, saveAccounts as saveOL } from "./driveopenlist";
 
 export async function webDrive139Auth(request: Request, env: Env): Promise<Response> {
@@ -324,6 +324,19 @@ export async function webDrive139Auth(request: Request, env: Env): Promise<Respo
     return json({ ok: true });
   }
   return json({ error: "method not allowed" }, 405);
+}
+
+export async function webDrive139QrStart(request: Request, env: Env): Promise<Response> {
+  if (!await requireAdmin(request, env)) return json({ error: "unauthorized" }, 401);
+  const r = await qrStart();
+  return json(r);
+}
+
+export async function webDrive139QrPoll(request: Request, env: Env): Promise<Response> {
+  if (!await requireAdmin(request, env)) return json({ error: "unauthorized" }, 401);
+  const token = String(new URL(request.url).searchParams.get("token") || "");
+  if (!token) return json({ status: "failed", message: "缺少 token" }, 400);
+  return json(await qrPoll(env, token));
 }
 
 export async function webDrive139Refresh(request: Request, env: Env): Promise<Response> {

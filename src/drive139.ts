@@ -240,3 +240,197 @@ export async function resolve139(env: Env, path: string, ua = ""): Promise<strin
   const d = j?.data;
   return String(d?.cdnUrl || d?.url || "") || null;
 }
+
+
+/* ==================== 扫码登录 ==================== */
+const QR_THIRD_LOGIN = "https://user-njs.yun.139.com/user/thirdlogin";
+const QR_PAGE_PREFIX = "https://yun.139.com/w/#/qrcLogin";
+const QR_CLIENT_TYPE = 670;
+const QR_CPID = 292;
+const QR_PIN_TYPE = 21;
+const QR_APP_VERSION = "mCloud_4.3.0_536";
+const QR_WEB_VERSION = "7.17.9";
+const QR_TRANSPORT_KEY = "UqEZkrjCKfa02pP6jntzFmkzOz86zHUC"; // AES-256-CBC
+const QR_DATA_KEY = "qPqDw263XgFgL3u8"; // AES-128-ECB
+const QR_TIMEOUT = 300;
+
+type QRSession = { ts: number; sid: string; vid: string };
+
+function qrRandom(n: number): string {
+  const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+  const a = crypto.getRandomValues(new Uint8Array(n));
+  return Array.from(a, (b) => chars[b % chars.length]).join("");
+}
+
+function b64urlEncode(bytes: Uint8Array): string {
+  let s = "";
+  for (const b of bytes) s += String.fromCharCode(b);
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+function b64urlDecode(str: string): Uint8Array {
+  let s = str.replace(/-/g, "+").replace(/_/g, "/");
+  while (s.length % 4) s += "=";
+  const raw = atob(s);
+  return Uint8Array.from(raw, (c) => c.charCodeAt(0));
+}
+
+/** pkcs7 */
+function pkcs7Pad(data: Uint8Array, block = 16): Uint8Array {
+  const n = block - (data.length % block);
+  const out = new Uint8Array(data.length + n);
+  out.set(data); out.fill(n, data.length);
+  return out;
+}
+function pkcs7Unpad(data: Uint8Array): Uint8Array {
+  if (!data.length) return data;
+  const n = data[data.length - 1];
+  if (n <= 0 || n > 16 || n > data.length) return data;
+  return data.slice(0, data.length - n);
+}
+
+async function importAesKey(key: Uint8Array, algo: string): Promise<CryptoKey> {
+  return crypto.subtle.importKey("raw", key as BufferSource, { name: algo }, false, ["encrypt", "decrypt"]);
+}
+
+/** AES-128-ECB 解密（逐块，IV=0 的 CBC） */
+async function aesEcbDecrypt(key: Uint8Array, data: Uint8Array): Promise<Uint8Array> {
+  const k = await importAesKey(key, "AES-CBC");
+  const out = new Uint8Array(data.length);
+  const zero = new Uint8Array(16);
+  for (let off = 0; off < data.length; off += 16) {
+    const chunk = data.slice(off, off + 16);
+    const dec = new Uint8Array(await crypto.subtle.decrypt({ name: "AES-CBC", iv: zero }, k, chunk));
+    out.set(dec, off);
+  }
+  return out;
+}
+
+/** 解析响应 data：可能是 hex(AES-128-ECB) 或明文 JSON */
+async function parseQRData(raw: unknown): Promise<Record<string, unknown>> {
+  if (raw == null) return {};
+  if (typeof raw === "object") return raw as Record<string, unknown>;
+  const str = String(raw).trim();
+  if (!str) return {};
+  if (str.startsWith("{")) { try { return JSON.parse(str); } catch { return {}; } }
+  // hex → AES-128-ECB 解密
+  try {
+    const hex = str.replace(/^0x/i, "");
+    const bytes = new Uint8Array(hex.length / 2);
+    for (let i = 0; i < bytes.length; i++) bytes[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+    const key = new TextEncoder().encode(QR_DATA_KEY);
+    const dec = pkcs7Unpad(await aesEcbDecrypt(key, bytes));
+    const text = new TextDecoder().decode(dec);
+    return JSON.parse(text);
+  } catch { return {}; }
+}
+
+/** AES-256-CBC 解密传输层（前 16 字节是 IV） */
+async function qrDecryptTransport(text: string): Promise<string | null> {
+  try {
+    let s = text.trim();
+    if (s.startsWith('"')) { try { s = JSON.parse(s); } catch { /* ignore */ } }
+    const raw = Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+    if (raw.length < 16 || raw.length % 16 !== 0) return null;
+    const iv = raw.slice(0, 16);
+    const ct = raw.slice(16);
+    const k = await importAesKey(new TextEncoder().encode(QR_TRANSPORT_KEY), "AES-CBC");
+    const dec = pkcs7Unpad(new Uint8Array(await crypto.subtle.decrypt({ name: "AES-CBC", iv }, k, ct)));
+    return new TextDecoder().decode(dec);
+  } catch { return null; }
+}
+
+/** 发起扫码：返回 session token 与二维码 URL（前端渲染二维码） */
+export async function qrStart(): Promise<{ token: string; qrUrl: string; expiresIn: number }> {
+  const sid = qrRandom(16);
+  const vid = qrRandom(32);
+  const qrUrl = `${QR_PAGE_PREFIX}?sID=${sid}&dID=${vid}&cType=9`;
+  const sess: QRSession = { ts: Math.floor(Date.now() / 1000), sid, vid };
+  const token = b64urlEncode(new TextEncoder().encode(JSON.stringify(sess)));
+  return { token, qrUrl, expiresIn: QR_TIMEOUT };
+}
+
+async function sha1Hex(s: string): Promise<string> {
+  const hash = await crypto.subtle.digest("SHA-1", new TextEncoder().encode(s));
+  return Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, "0")).join("").toUpperCase();
+}
+
+/** 轮询扫码状态 */
+export async function qrPoll(env: Env, token: string): Promise<{ status: string; message: string; authorization?: string }> {
+  let sess: QRSession;
+  try { sess = JSON.parse(new TextDecoder().decode(b64urlDecode(token))); } catch {
+    return { status: "failed", message: "会话无效" };
+  }
+  if (!sess.sid || Math.floor(Date.now() / 1000) - sess.ts > QR_TIMEOUT) {
+    return { status: "expired", message: "二维码已过期" };
+  }
+  const body: Record<string, unknown> = {
+    msisdn: "", random: "", dycpwd: sess.sid, cpid: QR_CPID,
+    clienttype: QR_CLIENT_TYPE, version: QR_APP_VERSION, pintype: QR_PIN_TYPE,
+    secinfo: await sha1Hex(`fetion.com.cn:${sess.sid}`),
+    loginMode: "0", extInfo: {},
+  };
+  const plain = JSON.stringify(body);
+  // 传输层加密：IV(16) + AES-256-CBC(body)
+  const iv = crypto.getRandomValues(new Uint8Array(16));
+  const k = await importAesKey(new TextEncoder().encode(QR_TRANSPORT_KEY), "AES-CBC");
+  const encrypted = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-CBC", iv }, k, pkcs7Pad(new TextEncoder().encode(plain))));
+  const payload = new Uint8Array(iv.length + encrypted.length);
+  payload.set(iv); payload.set(encrypted, iv.length);
+  const b64 = btoa(Array.from(payload, (c) => String.fromCharCode(c)).join(""));
+
+  const ts = new Date().toISOString().replace("T", " ").slice(0, 19);
+  const rand = randomStr(16);
+  const sign = calcSign(plain, ts, rand);
+  const headers: Record<string, string> = {
+    Accept: "application/json, text/plain, */*",
+    CMS_DEVICE: "default", "Content-Type": "application/json;charset=UTF-8",
+    "Inner-Hcy-Router-Https": "1", Caller: "web",
+    "mcloud-channel": "1000101", "mcloud-client": "10701", "mcloud-route": "001",
+    "mcloud-sign": `${ts},${rand},${sign}`,
+    "mcloud-version": QR_WEB_VERSION, Origin: WEB_ORIGIN, Referer: `${WEB_ORIGIN}/w/`,
+    "User-Agent": UA,
+    "x-DeviceInfo": `||9|${QR_WEB_VERSION}|chrome|120.0.0.0|${sess.vid}||windows 10||zh-CN|||`,
+    "x-yun-client-info": `||9|${QR_WEB_VERSION}|chrome|120.0.0.0|${sess.vid}||windows 10||zh-CN|||dW5kZWZpbmVk||`,
+    "hcy-cool-flag": "1",
+  };
+  delete (headers as Record<string, unknown>).Authorization;
+  try {
+    const r = await fetch(QR_THIRD_LOGIN, {
+      method: "POST", headers, body: JSON.stringify(b64),
+      signal: AbortSignal.timeout(20000),
+    });
+    let text = await r.text();
+    if (!text.trim()) return { status: "waiting", message: "等待扫码" };
+    let envelope: Record<string, unknown> | null = null;
+    const decrypted = await qrDecryptTransport(text);
+    if (decrypted) { try { envelope = JSON.parse(decrypted); } catch { /* ignore */ } }
+    if (!envelope) { try { envelope = JSON.parse(text); } catch { return { status: "waiting", message: "等待扫码" }; } }
+
+    const success = envelope?.success === true || envelope?.success === "true";
+    const code = String(envelope?.code ?? "");
+    const statusCode = String(envelope?.statusCode ?? "");
+    const data = await parseQRData(envelope?.data);
+    const hasCreds = Boolean(data.account || data.msisdn || data.phoneNumber || data.authToken || data.token);
+    if (hasCreds || success || code === "0" || code === "0000" || statusCode === "200") {
+      const account = String(data.account || data.msisdn || data.phoneNumber || "");
+      const encAcc = String(data.encryptAccount || "");
+      let realAccount = account;
+      if (!realAccount && encAcc) { try { realAccount = atob(encAcc).trim(); } catch { /* ignore */ } }
+      const token2 = String(data.token || data.authToken || data.accessToken || "");
+      if (realAccount && token2) {
+        const auth = btoa(unescape(encodeURIComponent(`pc:${realAccount}:${token2}`)));
+        await setAuth(env, auth);
+        return { status: "success", message: "登录成功", authorization: auth };
+      }
+      return { status: "failed", message: "扫码成功但未返回账号或令牌" };
+    }
+    const expired = ["200059542"].includes(code) || Math.floor(Date.now()/1000) - sess.ts > QR_TIMEOUT;
+    if (expired) return { status: "expired", message: "二维码已过期" };
+    if (["200059549","200059543","200059545","200059546","200059547","9101"].includes(code)) {
+      return { status: "failed", message: String(envelope?.message || "登录失败") };
+    }
+    return { status: "waiting", message: "请用移动云盘 App 扫码并在手机上确认" };
+  } catch (e) {
+    return { status: "waiting", message: "等待扫码" };
+  }
+}

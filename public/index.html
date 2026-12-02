@@ -7,7 +7,7 @@
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="alternate icon" type="image/png" href="/favicon.png">
   <link rel="shortcut icon" href="/favicon.ico">
-  <link rel="stylesheet" href="/style.css?v=20261201a">
+  <link rel="stylesheet" href="/style.css?v=20261202a">
 </head>
 <body>
   <div id="login" class="login">
@@ -210,6 +210,33 @@
             <div id="v115-qr" class="hint"></div>
             <div id="v115-poll" class="hint"></div>
         </details>
+        <details class="card admin-only">
+            <summary>📱 移动云盘授权（139）</summary>
+            <div class="frow">
+              <span id="d139-status" class="hint grow">加载中…</span>
+              <button id="d139-clear" class="ghost small">清除授权</button>
+            </div>
+            <div class="frow">
+              <button id="d139-qr-start" class="small">获取二维码</button>
+              <button id="d139-refresh" class="ghost small">刷新令牌</button>
+            </div>
+            <div id="d139-qr" class="hint"></div>
+            <div id="d139-poll" class="hint"></div>
+        </details>
+        <details class="card admin-only">
+            <summary>🌐 OpenList 实例</summary>
+            <div id="ol-list" class="library-list"></div>
+            <div class="frow">
+              <input id="ol-name" placeholder="名称" style="flex:1">
+              <input id="ol-addr" placeholder="https://openlist.example.com" style="flex:2">
+            </div>
+            <div class="frow">
+              <input id="ol-user" placeholder="用户名" style="flex:1">
+              <input id="ol-pass" type="password" placeholder="密码" style="flex:1">
+              <button id="ol-add" class="small">添加</button>
+            </div>
+            <div id="ol-state" class="hint"></div>
+        </details>
       </section>
     </main>
 
@@ -229,6 +256,6 @@
     </div>
   </div>
   <script src="/qrcode.min.js"></script>
-  <script src="/app.js?v=20261201a"></script>
+  <script src="/app.js?v=20261202a"></script>
 </body>
 </html>
