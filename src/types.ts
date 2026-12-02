@@ -15,10 +15,15 @@ export interface Env {
   ALLOWED_ORIGINS?: string;
   /**
    * 图片接口鉴权模式：
-   *  - `warn`（默认）：不带 token 时放行，只在响应头里打 `X-Img-Auth: no-token` 方便观察；
+   *  - `warn`（默认）：不带 token 时放行，只在响应头里打 `X-Img-Auth` 方便观察；
    *  - `enforce`：不带 token 直接 401，带 token 但无库权限 403。
    */
   IMG_AUTH?: string;
+  /**
+   * 密码哈希（PBKDF2-SHA256）迭代次数。默认 10000（Workers 免费版 10ms CPU 限制下的保守值）；
+   * 付费版建议 100000+。取值范围 1000~200000。
+   */
+  PASSWORD_ITERATIONS?: string;
 }
 
 export interface UserRow {
