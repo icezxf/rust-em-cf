@@ -2,7 +2,7 @@ import { authenticate, createToken, getSetting, setSetting, updatePassword, user
 import type { Env, ItemRow, LibraryRow, UserRow } from "./types";
 import { json, nowSec, sha256, tokenFromRequest } from "./util";
 import { allowedLibs } from "./perms";
-import { getDirectUrl, loadToken as loadV115Token } from "./v115";
+import { getDirectUrl, loadToken as loadV115Token, forceRefreshToken } from "./v115";
 
 async function requireUser(request: Request, env: Env): Promise<UserRow | null> {
   const token = tokenFromRequest(request);
@@ -499,7 +499,7 @@ export async function webDebug(request: Request, env: Env): Promise<Response> {
       new Promise<T>((_, rej) => setTimeout(() => rej(new Error(`${label} 超时（${ms / 1000}s）`)), ms)),
     ]);
 
-  const [v115r, alistr, playbackr] = await Promise.allSettled([
+  const [v115r, olr, playbackr] = await Promise.allSettled([
     // 115 授权
     (async () => {
       const tok = await withTimeout(loadToken(env), 12000, "115 授权");
@@ -541,12 +541,12 @@ export async function webDebug(request: Request, env: Env): Promise<Response> {
   const val = (r: PromiseSettledResult<Record<string, unknown>>) =>
     r.status === "fulfilled" ? r.value : { ok: false, error: String((r.reason as Error)?.message || r.reason).slice(0, 120) };
   const v115 = val(v115r);
-  const alist = val(alistr);
+  const ol = val(olr);
   const playback = val(playbackr);
 
   const checks = [
     { name: "D1 数据库", ok: (d1.items || 0) > 0, detail: `条目 ${d1.items}，媒体库 ${libraries.results.length}` },
-    { name: "OpenList 连通", ok: !!alist.ok, detail: alist.ok ? (alist.base as string) : String(alist.error) },
+    { name: "OpenList 连通", ok: !!ol.ok, detail: ol.ok ? (ol.base as string) : String(ol.error) },
     { name: "115 授权", ok: !!v115.ok && !v115.expired, detail: v115.ok ? `UID ${String(v115.uid).slice(0, 10)}… 剩余 ${v115.minutesLeft} 分钟` : String(v115.error) },
     { name: "播放探活", ok: !!playback.ok, detail: playback.ok ? `${playback.status} → ${playback.host}` : String(playback.error) },
     { name: "演员元数据", ok: (persons?.bio ?? 0) > 0, detail: `${persons?.bio ?? 0}/${persons?.c ?? 0} 有简介` },
@@ -556,7 +556,7 @@ export async function webDebug(request: Request, env: Env): Promise<Response> {
     summary: { healthy, total: checks.length, ok: healthy === checks.length, text: `系统状态：${healthy}/${checks.length} 项正常` },
     checks,
     stats: { d1, libraries: libraries.results },
-    detail: { v115, alist, playback },
+    detail: { v115, ol, playback },
     generatedAt: new Date().toISOString(),
   });
 }
@@ -792,7 +792,8 @@ export async function webV115Status(request: Request, env: Env): Promise<Respons
       });
     } catch { /* ignore */ }
     return json({
-      authorized: !!tok || accs.length > 0,
+      // 注意：只看账号表会把"凭据存在但已失效"误报成已授权
+      authorized: !!tok,
       uid: tok?.uid || accs[0]?.uid || "",
       app_id: tok?.app_id || "",
       expires_at: tok?.expires_at || accs[0]?.expires_at || 0,
@@ -804,6 +805,17 @@ export async function webV115Status(request: Request, env: Env): Promise<Respons
 }
 
 /** 清除授权 */
+export async function webV115Refresh(request: Request, env: Env): Promise<Response> {
+  if (!await requireAdmin(request, env)) return json({ error: "unauthorized" }, 401);
+  const account = safeName(String(new URL(request.url).searchParams.get("account") || "default"));
+  try {
+    const r = await forceRefreshToken(env, account);
+    return json(r);
+  } catch (e) {
+    return json({ ok: false, error: String(e instanceof Error ? e.message : e).slice(0, 160) }, 500);
+  }
+}
+
 export async function webV115Clear(request: Request, env: Env): Promise<Response> {
   if (!await requireAdmin(request, env)) return json({ error: "unauthorized" }, 401);
   await clearV115Token(env);
@@ -1456,8 +1468,8 @@ export async function webEditUser(request: Request, env: Env, id: number): Promi
   } catch { return json({ error: "用户名可能已存在" }, 400); }
 }
 
-/** GET /api/alist/browse?path=xxx —— 浏览 AList /strm 目录（同步目录选择器用） */
-export async function webAlistBrowse(request: Request, env: Env, url: URL): Promise<Response> {
+/** GET /api/drive/openlist/browse?path=xxx —— 浏览 OpenList 的 /strm 目录（同步目录选择器用） */
+export async function webOpenListBrowse(request: Request, env: Env, url: URL): Promise<Response> {
   if (!await requireAdmin(request, env)) return json({ error: "forbidden" }, 403);
   const sub = (url.searchParams.get("path") || "").replace(/^\/+|\/+$/g, "");
   const accountId = Number(url.searchParams.get("account_id") || 0);
