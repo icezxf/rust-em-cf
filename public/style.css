@@ -951,3 +951,57 @@ button.danger:hover { background: rgba(226,86,77,.12); }
   .bottom-nav button { min-height: 46px; }
   details.card > summary { min-height: 42px; }
 }
+
+/* ---- 登录页：手机上也舒适的居中卡片 ---- */
+.login {
+  max-width: 380px;
+  margin: 0 auto;
+  padding: 28px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-height: 100dvh;
+  justify-content: center;
+}
+.login h1 {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin: 0 0 4px;
+  font-size: 22px;
+  letter-spacing: .06em;
+}
+.login .logo { width: 34px; height: 34px; }
+.login input { width: 100%; }
+.login button { width: 100%; min-height: 48px; font-size: 15px; }
+.login .hint, .login .error { text-align: center; }
+
+/* ---- 主区滚动条（桌面） ---- */
+.main-scroll::-webkit-scrollbar { width: 10px; }
+.main-scroll::-webkit-scrollbar-thumb {
+  background: var(--line);
+  border-radius: 999px;
+}
+.main-scroll::-webkit-scrollbar-track { background: transparent; }
+
+/* ---- 选中态 / 焦点可见性（键盘无障碍） ---- */
+button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+/* ---- 分区标题（设置页顶部说明） ---- */
+.page-title {
+  margin: 4px 0 var(--sp-3);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--txt-mute);
+  letter-spacing: .08em;
+}
+
+/* ---- 危险按钮更明显 ---- */
+button.danger:not(.ghost) { background: var(--danger); color: #fff; border-color: transparent; }
+
+/* ---- 禁止文字被系统放大后溢出 ---- */
+.acc-name, .chip, .hint { overflow-wrap: anywhere; }
