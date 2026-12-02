@@ -148,58 +148,106 @@ function withTimeout<T>(p: Promise<T>, ms: number, label: string): Promise<T> {
   ]);
 }
 
-export async function loadToken(env: Env, account = "default"): Promise<V115Token | null> {
-  // 非 default 账号从 drive_accounts 读（多账号）
-  if (account && account !== "default") {
-    try {
-      const acc = await env.DB.prepare("SELECT credentials FROM drive_accounts WHERE driver='115' AND name=?1")
-        .bind(account).first<{ credentials: string }>();
-      if (acc?.credentials) {
-        const c = JSON.parse(acc.credentials) as V115Token;
-        if (c?.access_token && c.access_token.length > 30) {
-          if ((c.expires_at || 0) - 300 < Math.floor(Date.now() / 1000) && c.refresh_token) {
-            try {
-              const fresh = await withTimeout(refreshToken(c.refresh_token, c.app_id || DEFAULT_115_APPID, c.uid), 3000, "115 刷新令牌");
-              await saveToken(env, fresh, account);
-              return fresh;
-            } catch { return null; }
-          }
-          return { ...c, app_id: c.app_id || DEFAULT_115_APPID, refresh_token: c.refresh_token || "" };
-        }
-      }
-    } catch { /* 回退到 default */ }
-  }
-  const row = await env.DB.prepare("SELECT * FROM v115_auth WHERE id = 1").first<{
-    uid: string; app_id: string; access_token: string; refresh_token: string; expires_at: number;
-  }>();
-  // 防御：历史 bug 曾把字符串 "undefined" 写进库，必须校验 token 形状
+/** 读取某个账号的原始凭据（不刷新） */
+async function readStoredToken(env: Env, account: string): Promise<V115Token | null> {
   const valid = (v: unknown): v is string => typeof v === "string" && v.length > 30 && v !== "undefined" && v !== "null";
-  if (!row || !valid(row.access_token)) {
-    // 默认账号没授权时，退回账号表里第一个 115 账号（多账号场景）
+  if (account && account !== "default") {
+    const acc = await env.DB.prepare("SELECT credentials FROM drive_accounts WHERE driver='115' AND name=?1")
+      .bind(account).first<{ credentials: string }>();
+    if (!acc?.credentials) return null;
     try {
-      const first = await env.DB.prepare(
-        "SELECT name FROM drive_accounts WHERE driver='115' ORDER BY id LIMIT 1",
-      ).first<{ name: string }>();
-      if (first?.name && first.name !== "default") return loadToken(env, first.name);
-    } catch { /* ignore */ }
-    return null;
+      const c = JSON.parse(acc.credentials) as V115Token;
+      if (!valid(c?.access_token)) return null;
+      return { ...c, app_id: c.app_id || DEFAULT_115_APPID, refresh_token: valid(c.refresh_token) ? c.refresh_token : "" };
+    } catch { return null; }
   }
-  const tok: V115Token = {
+  const row = await env.DB.prepare("SELECT uid, app_id, access_token, refresh_token, expires_at FROM v115_auth WHERE id = 1")
+    .first<{ uid: string; app_id: string; access_token: string; refresh_token: string; expires_at: number }>();
+  if (!row || !valid(row.access_token)) return null;
+  return {
     uid: row.uid, app_id: row.app_id || DEFAULT_115_APPID,
     access_token: row.access_token, refresh_token: valid(row.refresh_token) ? row.refresh_token : "",
     expires_at: row.expires_at || 0,
   };
-  // 提前 5 分钟刷新
-  if (tok.expires_at - 300 < Math.floor(Date.now() / 1000) && tok.refresh_token) {
+}
+
+/**
+ * 刷新令牌：同一账号同一时刻只允许一个刷新请求（单飞）。
+ * 115 的 refresh_token 是一次性的——并发刷新会让彼此失效，
+ * 甚至把整条令牌链废掉（这就是"明明会自动续期却突然全部未授权"的原因）。
+ * QMS 的做法是串行刷新 + 校验刷新前后的 token 是否被别人换过，这里等价实现。
+ */
+const refreshInFlight = new Map<string, Promise<V115Token | null>>();
+
+async function refreshTokenOnce(env: Env, account: string, stale: V115Token): Promise<V115Token | null> {
+  const key = account || "default";
+  const running = refreshInFlight.get(key);
+  if (running) return running;   // 已有刷新在跑，直接复用结果
+  const task = (async () => {
     try {
-      // 3 秒超时：115 的刷新接口在过期后经常挂住不返回，
-      // 不设超时会把 /api/115/status、播放解析等全部拖死。
-      const fresh = await withTimeout(refreshToken(tok.refresh_token, tok.app_id, tok.uid), 3000, "115 刷新令牌");
-      await saveToken(env, fresh);
+      // 二次检查：可能别的请求（或别的 isolate）刚刷新完，库里的已经不是旧 token
+      const latest = await readStoredToken(env, account).catch(() => null);
+      if (latest && latest.access_token !== stale.access_token
+          && (latest.expires_at || 0) - 300 > Math.floor(Date.now() / 1000)) {
+        return latest;
+      }
+      // 刷新给 10 秒：passportapi 偶尔慢，3 秒会误判成"需要重新授权"
+      const fresh = await withTimeout(
+        refreshToken(stale.refresh_token, stale.app_id || DEFAULT_115_APPID, stale.uid),
+        10000, "115 刷新令牌",
+      );
+      await saveToken(env, fresh, account);
       return fresh;
     } catch {
-      return null;   // 刷新失败：当作未授权，让前端提示重新扫码
+      return null;
+    } finally {
+      refreshInFlight.delete(key);
     }
+  })();
+  refreshInFlight.set(key, task);
+  return task;
+}
+
+/** 强制刷新（管理端「刷新令牌」用）：忽略提前量，直接换一次 */
+export async function forceRefreshToken(env: Env, account = "default"): Promise<{ ok: boolean; expires_at?: number; uid?: string; error?: string }> {
+  const tok = await readStoredToken(env, account).catch(() => null);
+  if (!tok) return { ok: false, error: "没有可用的 115 凭据，请重新扫码授权" };
+  if (!tok.refresh_token) return { ok: false, error: "缺少 refresh_token，请重新扫码授权" };
+  const fresh = await refreshTokenOnce(env, account, tok);
+  if (fresh) return { ok: true, expires_at: fresh.expires_at, uid: fresh.uid };
+  const again = await readStoredToken(env, account).catch(() => null);
+  if (again && (again.expires_at || 0) > Math.floor(Date.now() / 1000)) {
+    return { ok: true, expires_at: again.expires_at, uid: again.uid };
+  }
+  return { ok: false, error: "刷新失败，refresh_token 可能已失效，请重新扫码授权" };
+}
+
+export async function loadToken(env: Env, account = "default"): Promise<V115Token | null> {
+  let tok = await readStoredToken(env, account).catch(() => null);
+  // 默认账号没授权时，退回账号表里第一个 115 账号
+  if (!tok && (!account || account === "default")) {
+    try {
+      const first = await env.DB.prepare(
+        "SELECT name FROM drive_accounts WHERE driver='115' ORDER BY id LIMIT 1",
+      ).first<{ name: string }>();
+      if (first?.name && first.name !== "default") {
+        account = first.name;
+        tok = await readStoredToken(env, account).catch(() => null);
+      }
+    } catch { /* ignore */ }
+  }
+  if (!tok) return null;
+
+  // 提前 5 分钟续期；refresh_token 一次性，必须走单飞
+  if ((tok.expires_at || 0) - 300 < Math.floor(Date.now() / 1000) && tok.refresh_token) {
+    const fresh = await refreshTokenOnce(env, account, tok);
+    if (fresh) return fresh;
+    // 刷新失败：再读一次库，可能已被别的请求刷新成功
+    const again = await readStoredToken(env, account).catch(() => null);
+    if (again && (again.expires_at || 0) > Math.floor(Date.now() / 1000)) return again;
+    // access_token 还没真正过期就先继续用，过期了才算未授权
+    if ((tok.expires_at || 0) > Math.floor(Date.now() / 1000)) return tok;
+    return null;
   }
   return tok;
 }
