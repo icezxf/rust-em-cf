@@ -3336,12 +3336,11 @@ export async function embyV115Video(request: Request, env: Env, ctx?: ExecutionC
   const token = await loadV115Token(env);
   if (!token) return new Response("115 not authorized", { status: 503 });
 
-  // 先取原文件直链（downurl）；115 对 Cloudflare 出口 IP 常返回 590031，
-  // 此时回退到 video/play（HLS 转码流，m3u8），实测 CF 可用。
+  // 只取原文件直链：CF 直连 downurl -> EdgeOne 中转解析，两者都不转发视频字节。
+  // 签名绑定上面的客户端 UA；拿不到直链就 502，绝不降级 HLS / 代理。
   let target: string | null = null;
   let via = "downurl";
   const errs: string[] = [];
-  // 直链优先（签名绑定上面的客户端 UA）：CF 直连 -> EdgeOne 中转 -> HLS 兜底
   try { target = await getDirectUrl(token, pickcode, ua); via = "downurl"; } catch (e) {
     errs.push("downurl:" + String(e instanceof Error ? e.message : e).slice(0, 60));
   }
