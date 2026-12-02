@@ -169,6 +169,40 @@ function wantsMediaStreams(url: URL | null | undefined): boolean {
   return raw.split(",").map((x) => x.trim()).some((f) => f === "mediasources" || f === "mediastreams" || f === "all");
 }
 
+/** 条目有几个分片（parts 数组长度），没有 parts 时为 1 */
+function itemPartCount(row: ItemRow): number {
+  try {
+    const a = row.parts ? JSON.parse(String(row.parts)) : [];
+    return Array.isArray(a) && a.length > 0 ? a.length : 1;
+  } catch { return 1; }
+}
+
+/** 详情接口用的 MediaSources：每个分片一条，Id 规则与 PlaybackInfo 完全一致 */
+function itemPartSources(row: ItemRow, ticks: number, withStreams?: boolean): Record<string, unknown>[] {
+  const n = itemPartCount(row);
+  const streams = withStreams && row.media_streams ? normalizeStreams(row.media_streams, 0, ticks) : undefined;
+  const container = containerFromUrl(row.strm_url);
+  return Array.from({ length: n }, (_, i) => ({
+    Id: i > 0 ? `${row.id}_cd${i}` : String(row.id),
+    ItemId: String(row.id),
+    Protocol: "Http",
+    SupportsDirectPlay: true,
+    SupportsDirectStream: true,
+    SupportsProbing: true,
+    SupportsTranscoding: false,
+    AddApiKeyToDirectStreamUrl: false,
+    RequiresClosing: false,
+    RequiresOpening: false,
+    Container: container,
+    VideoType: "VideoFile",
+    Size: row.size || 0,
+    Type: "Default",
+    Name: n > 1 ? `${row.title} - ${i + 1}` : row.title,
+    RunTimeTicks: ticks,
+    ...(streams ? { MediaStreams: streams } : {}),
+  }));
+}
+
 function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolean } = {}): Record<string, unknown> {
   const ticks = Math.max(0, row.runtime) * 10_000_000;
   const rawType = row.type || "";
@@ -289,7 +323,6 @@ function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolean } = {
     EndDate: null,
     PrimaryImageAspectRatio: aspectRatio,
     Container: containerFromUrl(row.strm_url),
-    MediaSourceCount: isPlayable ? 1 : 0,
     CanDelete: false,
     CanDownload: false,
     CanDeleteFromFolders: [],
@@ -369,22 +402,10 @@ function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolean } = {
     // 客户端"源文件路径"应显示网盘真实路径（rust-em 的 file_path），
     // 不是仓库里的 strm 相对路径。优先用 strm_content（若有），否则从 strm_url 解码。
     Path: realPathOf(row),
-    MediaSources: isPlayable ? [{
-      Id: String(row.id),
-      ItemId: String(row.id),
-      Protocol: "Http",
-      SupportsDirectPlay: true,
-      AddApiKeyToDirectStreamUrl: false,
-      Container: containerFromUrl(row.strm_url),
-      Size: row.size || 0,
-      Type: "Default",
-      Name: row.title,
-      RunTimeTicks: ticks,
-      // 标准 Emby：只有客户端带 Fields=MediaSources/MediaStreams 时才给流信息
-      ...(opts.streams && row.media_streams
-        ? { MediaStreams: normalizeStreams(row.media_streams, 0, ticks) }
-        : {}),
-    }] : [],
+    // 分段视频(cd1/cd2)：与 PlaybackInfo 保持一致地展开成多个 MediaSource，
+    // 否则详情页只有 1 个源、PlaybackInfo 有 N 个，客户端会识别错。
+    MediaSources: isPlayable ? itemPartSources(row, ticks, opts.streams) : [],
+    MediaSourceCount: isPlayable ? Math.max(1, itemPartCount(row)) : 0,
     UserData: {
       ItemId: String(row.id),
       Key: String(row.id),
@@ -1418,10 +1439,15 @@ export async function embyItemDetail(env: Env, id: string, token: string, origin
       }
     }
   }
-  // 详情也带完整 MediaSources：Hills 等客户端直接从详情取 DirectStreamUrl，不走 PlaybackInfo
+  // 详情也带完整 MediaSources：Hills 等客户端直接从详情取 DirectStreamUrl，不走 PlaybackInfo。
+  // 分段视频必须展开成全部 N 个源，否则详情 1 个 / PlaybackInfo N 个，客户端会识别错。
   if (t === "Movie" || t === "Episode") {
-    dto.MediaSources = [await fullMediaSource(row, env, clientUa, token, origin, crypto.randomUUID())];
-    dto.MediaSourceCount = 1;
+    const sess = crypto.randomUUID();
+    const pc = itemPartCount(row);
+    dto.MediaSources = await Promise.all(
+      Array.from({ length: pc }, (_, i) => fullMediaSource(row, env, clientUa, token, origin, sess, i)),
+    );
+    dto.MediaSourceCount = pc;
     dto.Container = containerFromUrl(row.strm_url);
   } else {
     dto.MediaSources = [];
@@ -2004,7 +2030,15 @@ async function fullMediaSource(row: ItemRow, env: Env, clientUa: string, token: 
     resolveClientDirectLink(env, row, clientUa, partUrl),
     new Promise<string>((r) => setTimeout(() => r(""), 10000)),
   ]).catch(() => "");
-  const mediaStreams = normalizeStreams(row.media_streams, estBitrate, runTimeTicks);
+  let mediaStreams = normalizeStreams(row.media_streams, estBitrate, runTimeTicks);
+  // 没有 mediainfo 时合成最小可用流：部分客户端要求至少有一条 Video 流才肯播
+  if (!mediaStreams.length) {
+    const ext = containerFromUrl(row.strm_url || "");
+    mediaStreams = [
+      { Type: "Video", Index: 0, Codec: ext === "mkv" ? "h264" : "h264", IsDefault: true, IsInterlaced: false, BitRate: estBitrate },
+      { Type: "Audio", Index: 1, Codec: "aac", IsDefault: true, Channels: 2, Language: "jpn" },
+    ] as unknown as typeof mediaStreams;
+  }
   // LUX-879：字幕流的投递方式。客户端靠这几个键决定「内嵌走流内、外挂走 DeliveryUrl」
   for (const st of mediaStreams as Record<string, unknown>[]) {
     if (String(st.Type) !== "Subtitle") continue;
@@ -2070,6 +2104,8 @@ async function fullMediaSource(row: ItemRow, env: Env, clientUa: string, token: 
     SupportsTranscoding: false,
     SupportsExternalStream: false,
     IsInfiniteStream: false,
+    AddApiKeyToDirectStreamUrl: false,
+    ProbeEngine: "cf-native",
     RequiresOpening: false,
     RequiresClosing: false,
     RequiresLooping: false,
