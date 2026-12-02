@@ -326,6 +326,12 @@ export async function webDrive139Auth(request: Request, env: Env): Promise<Respo
   return json({ error: "method not allowed" }, 405);
 }
 
+export async function webDrive139Debug(request: Request, env: Env): Promise<Response> {
+  if (!await requireAdmin(request, env)) return json({ error: "unauthorized" }, 403);
+  const row = await env.DB.prepare("SELECT value FROM settings WHERE key='d139_debug'").first<{value:string}>();
+  return json({ log: row?.value || "" });
+}
+
 export async function webDrive139QrStart(request: Request, env: Env): Promise<Response> {
   if (!await requireAdmin(request, env)) return json({ error: "unauthorized" }, 401);
   const r = await qrStart();

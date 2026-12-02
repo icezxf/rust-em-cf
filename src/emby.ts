@@ -12,8 +12,6 @@ import {
 import type { Env, ItemRow, LibraryRow, SessionRow, UserRow } from "./types";
 import { intParam, isoDate, json, nowSec, sha256, tokenFromRequest } from "./util";
 import { allowedLibs, libFilterClause } from "./perms";
-import { OPENLIST_URL } from "./constants";
-import { Alist } from "./alist";
 import { resolve139 } from "./drive139";
 import { resolveOpenList } from "./driveopenlist";
 
@@ -1760,7 +1758,7 @@ export function prefetchPlayback(
       if (!url) url = String(row.strm_url || "").replace(/&amp;/g, "&");
       if (!url) return;
       if (isOpenlistDirectUrl(url, env)) {
-        const resolved = await resolveOpenlistDirect(url, env, ua);
+        const resolved = await resolveOpenList(env, url, ua);
         if (resolved) {
           const ttl = Math.max(60, Math.min(signatureTtl(resolved, PLAY_CACHE_DEFAULT_TTL), PLAY_CACHE_MAX_TTL));
           await cache.put(key, new Response(resolved, {
@@ -1832,9 +1830,8 @@ async function resolveClientDirectLink(env: Env, row: ItemRow, clientUa: string)
       const now = Date.now();
       const hit = directLinkCache.get(ck);
       if (hit && hit.exp > now) return hit.url;
-      // 优先用通用 OpenList 驱动（多实例可配），失败再回退旧的固定 AList
-      let d = await resolveOpenList(env, src, clientUa);
-      if (!d) d = await resolveOpenlistDirect(src, env, clientUa);
+      // 统一走网盘驱动（OpenList 多实例可配）
+      const d = await resolveOpenList(env, src, clientUa);
       if (d) {
         const ttl = Math.max(60, Math.min(signatureTtl(d, PLAY_CACHE_DEFAULT_TTL) - 60, 300));
         directLinkCache.set(ck, { url: d, exp: now + ttl * 1000 });
@@ -2033,12 +2030,10 @@ export async function embyDownload(request: Request, env: Env, id: string): Prom
 }
 
 /** 判断是否为 openlist 的 /d/ 播放链接 */
-function isOpenlistDirectUrl(url: string, env: Env): boolean {
+function isOpenlistDirectUrl(url: string, _env: Env): boolean {
   try {
     const u = new URL(url);
-    if (u.pathname.startsWith("/d/")) return true;
-    const ol = new URL(OPENLIST_URL);
-    return u.host === ol.host;
+    return u.pathname.startsWith("/d/");
   } catch { return false; }
 }
 
@@ -2049,55 +2044,6 @@ function isOpenlistDirectUrl(url: string, env: Env): boolean {
  */
 /** 解析网盘直链时使用的固定 UA（不用客户端 UA，避免被 AList/CDN 拒绝） */
 const PLAY_RESOLVE_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36";
-
-async function resolveOpenlistDirect(strmUrl: string, env: Env, ua = ""): Promise<string | null> {
-  const base = OPENLIST_URL.replace(/\/+$/, "");
-  // 用固定账号登录换取 token（Alist 类内部缓存），不再依赖 Worker secret
-  let token = "";
-  try { token = (await Alist.fromEnv(env)).tokenForApi(); } catch { return null; }
-  if (!token) return null;
-  let realPath = "";
-  try {
-    const u = new URL(strmUrl);
-    realPath = decodeURIComponent(u.pathname.replace(/^\/d/, ""));
-  } catch { return null; }
-  if (!realPath) return null;
-
-  // fs/get 最多试 3 次：CF → openlist（境内）偶发慢；
-  // 第 2 次起强制重新登录（token 缓存过期/失效时旧逻辑会一直失败）
-  let raw = "";
-  for (let attempt = 0; attempt < 2 && !raw; attempt++) {
-    if (attempt > 0) {
-      Alist.resetToken();
-      try { token = (await Alist.fromEnv(env)).tokenForApi(); } catch { token = ""; }
-      if (!token) continue;
-    }
-    try {
-      const res = await fetch(`${base}/api/fs/get`, {
-        method: "POST",
-        // 用固定 UA 调 AList：某些客户端 UA（如 Filmly）会被 AList/CDN 拒绝，导致解析失败 502。
-        // 客户端 UA 只用于缓存 key 区分，绝不能传给后端。
-        headers: { Authorization: token, "Content-Type": "application/json", "User-Agent": PLAY_RESOLVE_UA },
-        body: JSON.stringify({ path: realPath, password: "" }),
-        signal: AbortSignal.timeout(25000),
-      });
-      const payload = await res.json() as { code: number; data?: { raw_url?: string } };
-      if (payload.code === 200) {
-        raw = payload.data?.raw_url || "";
-        if (raw.startsWith("/")) raw = `${base}${raw}`;
-      }
-    } catch { /* 重试 */ }
-  }
-  if (!raw) return null;
-  // 再跟一次：raw_url -> CDN 签名直链（客户端少一跳，兼容只跟一次重定向的播放器）
-  try {
-    const hop = await fetch(raw, { redirect: "manual", signal: AbortSignal.timeout(20000), headers: { "User-Agent": PLAY_RESOLVE_UA } });
-    const loc = hop.headers.get("Location");
-    if (loc) return new URL(loc, raw).toString();
-  } catch { /* 跟随失败就用 raw_url */ }
-  return raw;
-}
-
 
 /** 播放直链缓存默认时长（秒）。115 等无标准过期字段的网盘用这个值：10 分钟 */
 const PLAY_CACHE_DEFAULT_TTL = 600;
@@ -2238,8 +2184,8 @@ export async function embyStream(request: Request, env: Env, id: string, ctx?: E
   // openlist /d/ 链接：一律解析成【网盘真实直链】再 302 给客户端，并缓存签名地址
   if (isOpenlistDirectUrl(url, env)) {
     const ua = ua0;
-    // 未命中（上面已查过边缘缓存）：当场解析成真实直链
-    const resolved = await resolveOpenlistDirect(url, env, ua);
+    // 未命中（上面已查过边缘缓存）：当场解析成真实直链（走网盘驱动）
+    const resolved = await resolveOpenList(env, url, ua);
     if (resolved) {
       // 缓存时长取「签名有效期 - 60 秒」，并封顶 MAX_TTL，避免缓存过期链接
       const ttl = Math.max(60, Math.min(signatureTtl(resolved, PLAY_CACHE_DEFAULT_TTL), PLAY_CACHE_MAX_TTL));

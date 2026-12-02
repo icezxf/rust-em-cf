@@ -292,21 +292,77 @@ async function importAesKey(key: Uint8Array, algo: string): Promise<CryptoKey> {
   return crypto.subtle.importKey("raw", key as BufferSource, { name: algo }, false, ["encrypt", "decrypt"]);
 }
 
-/** AES-128-ECB 解密（逐块，IV=0 的 CBC） */
+/**
+ * AES-128-ECB 解密（WebCrypto 不支持 ECB，用 CBC 模拟）。
+ * CBC 解密 P_i = D(C_i) XOR C_{i-1}（iv=0 时 C_0=0），
+ * 所以 ECB 的 D(C_i) = P_i XOR C_{i-1} —— 一次性 CBC 解密后把链式 XOR 还原即可。
+ * 为使 WebCrypto 的 PKCS#7 校验通过，末尾追加一个「解密后恰好是合法 padding」的伪造块。
+ */
 async function aesEcbDecrypt(key: Uint8Array, data: Uint8Array): Promise<Uint8Array> {
   const k = await importAesKey(key, "AES-CBC");
-  const out = new Uint8Array(data.length);
   const zero = new Uint8Array(16);
-  for (let off = 0; off < data.length; off += 16) {
-    const chunk = data.slice(off, off + 16);
-    const dec = new Uint8Array(await crypto.subtle.decrypt({ name: "AES-CBC", iv: zero }, k, chunk));
-    out.set(dec, off);
+  const n = data.length / 16;
+  const last = data.slice((n - 1) * 16, n * 16);
+  // fake = E(0x10*16 XOR last)，这样 D(fake) XOR last = 0x10*16（合法 padding=16）
+  const padBlock = new Uint8Array(16).fill(16);
+  const xored = new Uint8Array(16);
+  for (let i = 0; i < 16; i++) xored[i] = padBlock[i] ^ last[i];
+  const fakeEnc = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-CBC", iv: zero }, k, xored));
+  const fake = fakeEnc.slice(0, 16);
+  // 解密 data + fake（iv=0）：前 n 块是 P_i = D(C_i) XOR C_{i-1}，最后一块是合法 padding
+  const combined = new Uint8Array(data.length + 16);
+  combined.set(data); combined.set(fake, data.length);
+  const dec = new Uint8Array(await crypto.subtle.decrypt({ name: "AES-CBC", iv: zero }, k, combined));
+  // 还原 ECB：ECB_i = P_i XOR C_{i-1}
+  const out = new Uint8Array(data.length);
+  for (let i = 0; i < n; i++) {
+    const prev = i === 0 ? zero : data.slice((i - 1) * 16, i * 16);
+    for (let j = 0; j < 16; j++) out[i * 16 + j] = dec[i * 16 + j] ^ prev[j];
   }
   return out;
 }
 
 /** 解析响应 data：可能是 hex(AES-128-ECB) 或明文 JSON */
-async function parseQRData(raw: unknown): Promise<Record<string, unknown>> {
+/** 深度递归查找字段名（对齐 LitePan 的 findStringByKeys，支持嵌套 map） */
+function findDeep(obj: unknown, keys: string[]): string {
+  const want = new Set(keys.map((k) => k.toLowerCase()));
+  let found = "";
+  const walk = (v: unknown) => {
+    if (found) return;
+    if (Array.isArray(v)) { for (const x of v) { walk(x); if (found) return; } }
+    else if (v && typeof v === "object") {
+      for (const [k, child] of Object.entries(v as Record<string, unknown>)) {
+        if (want.has(k.toLowerCase())) {
+          const s = scalarToString(child);
+          if (s) { found = s; return; }
+        }
+      }
+      for (const child of Object.values(v as Record<string, unknown>)) { walk(child); if (found) return; }
+    }
+  };
+  walk(obj);
+  return found;
+}
+function scalarToString(v: unknown): string {
+  if (v == null) return "";
+  if (typeof v === "string") return v.trim();
+  if (typeof v === "number") return Number.isFinite(v) ? String(v) : "";
+  if (typeof v === "boolean") return v ? "true" : "false";
+  return "";
+}
+
+async function dbg(env: Env | undefined, msg: string): Promise<void> {
+  if (!env) return;
+  try {
+    const prev = await env.DB.prepare("SELECT value FROM settings WHERE key='d139_debug'").first<{value:string}>();
+    const line = `[${new Date().toISOString()}] ${msg}`;
+    const val = ((prev?.value || "") + "\n" + line).slice(-4000);
+    await env.DB.prepare("INSERT INTO settings(key,value) VALUES('d139_debug',?1) ON CONFLICT(key) DO UPDATE SET value=?1").bind(val).run();
+  } catch { /* ignore */ }
+}
+
+async function parseQRData(raw: unknown, env?: Env): Promise<Record<string, unknown>> {
+  await dbg(env, `data type=${typeof raw} len=${String(raw ?? "").length} head=${String(raw ?? "").slice(0,80)}`);
   if (raw == null) return {};
   if (typeof raw === "object") return raw as Record<string, unknown>;
   const str = String(raw).trim();
@@ -320,8 +376,9 @@ async function parseQRData(raw: unknown): Promise<Record<string, unknown>> {
     const key = new TextEncoder().encode(QR_DATA_KEY);
     const dec = pkcs7Unpad(await aesEcbDecrypt(key, bytes));
     const text = new TextDecoder().decode(dec);
+    await dbg(env, `ECB解密结果 head=${text.slice(0,120)}`);
     return JSON.parse(text);
-  } catch { return {}; }
+  } catch (e) { await dbg(env, `ECB解密失败: ${String(e).slice(0,80)}`); return {}; }
 }
 
 /** AES-256-CBC 解密传输层（前 16 字节是 IV） */
@@ -402,21 +459,31 @@ export async function qrPoll(env: Env, token: string): Promise<{ status: string;
     let text = await r.text();
     if (!text.trim()) return { status: "waiting", message: "等待扫码" };
     let envelope: Record<string, unknown> | null = null;
+    await dbg(env, `轮询响应 len=${text.length} head=${text.slice(0,40)}`);
     const decrypted = await qrDecryptTransport(text);
-    if (decrypted) { try { envelope = JSON.parse(decrypted); } catch { /* ignore */ } }
+    if (decrypted) { await dbg(env, `CBC解密OK len=${decrypted.length}`); try { envelope = JSON.parse(decrypted); } catch { /* ignore */ } }
     if (!envelope) { try { envelope = JSON.parse(text); } catch { return { status: "waiting", message: "等待扫码" }; } }
+    await dbg(env, `envelope keys=${envelope ? Object.keys(envelope).join(",") : "null"} code=${envelope?.code} success=${envelope?.success} statusCode=${envelope?.statusCode}`);
 
     const success = envelope?.success === true || envelope?.success === "true";
     const code = String(envelope?.code ?? "");
     const statusCode = String(envelope?.statusCode ?? "");
-    const data = await parseQRData(envelope?.data);
-    const hasCreds = Boolean(data.account || data.msisdn || data.phoneNumber || data.authToken || data.token);
+    const data = await parseQRData(envelope?.data, env);
+    const hasCreds = Boolean(
+      scalarToString(data.account) || scalarToString(data.msisdn) || scalarToString(data.phoneNumber)
+      || scalarToString(data.authToken) || scalarToString(data.token)
+      || findDeep(data, ["account", "msisdn", "phoneNumber", "encryptAccount", "authToken", "token", "accessToken"]),
+    );
     if (hasCreds || success || code === "0" || code === "0000" || statusCode === "200") {
-      const account = String(data.account || data.msisdn || data.phoneNumber || "");
-      const encAcc = String(data.encryptAccount || "");
+      await dbg(env, `成功分支 data keys=${Object.keys(data).join(",")}`);
+      let account = scalarToString(data.account) || scalarToString(data.msisdn) || scalarToString(data.phoneNumber)
+        || findDeep(data, ["account", "msisdn", "phoneNumber"]);
+      const encAcc = scalarToString(data.encryptAccount) || findDeep(data, ["encryptAccount"]);
       let realAccount = account;
-      if (!realAccount && encAcc) { try { realAccount = atob(encAcc).trim(); } catch { /* ignore */ } }
-      const token2 = String(data.token || data.authToken || data.accessToken || "");
+      if (!realAccount && encAcc) { try { realAccount = atob(encAcc).trim(); } catch { realAccount = encAcc; } }
+      const token2 = scalarToString(data.token) || scalarToString(data.authToken) || scalarToString(data.accessToken)
+        || findDeep(data, ["authToken", "token", "accessToken"]);
+      await dbg(env, `提取 account=${realAccount ? "有(" + realAccount.length + ")" : "空"} token=${token2 ? "有(" + token2.length + ")" : "空"}`);
       if (realAccount && token2) {
         const auth = btoa(unescape(encodeURIComponent(`pc:${realAccount}:${token2}`)));
         await setAuth(env, auth);
