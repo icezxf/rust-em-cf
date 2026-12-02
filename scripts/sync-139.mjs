@@ -344,7 +344,9 @@ async function main() {
   catch (e) { console.warn(`状态写入失败: ${e.message}`); }
 
   console.log(`完成：生成 ${generated} 个 strm，复制 ${copied} 个旁挂文件，跳过 ${skipped}，失败 ${failed}，API 调用 ${apiCalls}`);
-  if (failed) process.exitCode = 1;
+  // 个别文件下载超时（网络抖动）不该把整次同步判为失败：
+  // 只要有产出就算成功，失败数量记录在日志里。
+  if (failed && generated + copied === 0) process.exitCode = 1;
 }
 
 main().catch((e) => {
