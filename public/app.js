@@ -1127,7 +1127,22 @@ function renderSelectedDirs() {
     el.onclick = () => { selSync[el.dataset.k].splice(Number(el.dataset.i), 1); renderSelectedDirs(); };
   });
   root.querySelectorAll(".acc-add").forEach((el) => {
-    el.onclick = () => { selSync[el.dataset.k].push({ name: "default", dirs: [] }); renderSelectedDirs(); };
+    el.onclick = () => {
+      const k = el.dataset.k;
+      const avail = ((window.syncAccounts || {})[k] || []).map((x) => x.name);
+      const used = new Set((selSync[k] || []).map((a) => a.name));
+      // 只能用「已授权的账号」，且不重复；不再硬编码 default
+      const pick = avail.find((n) => !used.has(n));
+      if (!pick) {
+        const st = $("sync-dirs-state");
+        if (st) st.textContent = avail.length
+          ? "该驱动的可用账号都已添加，请先在上方授权新账号"
+          : "还没有可用账号，请先在上方完成授权";
+        return;
+      }
+      selSync[k].push({ name: pick, dirs: [] });
+      renderSelectedDirs();
+    };
   });
   root.querySelectorAll(".chip[data-ai]").forEach((el) => {
     el.onclick = () => { selSync[el.dataset.k][Number(el.dataset.ai)].dirs.splice(Number(el.dataset.di), 1); renderSelectedDirs(); };
@@ -1139,13 +1154,22 @@ function renderSelectedDirs() {
 
 async function loadSyncDirs() {
   const d = await japi("/api/sync-dirs");
+  const accs = d.accounts || {};
+  // 保存的账号名如果已经不存在（例如已改名/删除），
+  // 且该驱动只有一个可用账号时自动切换过去，避免下拉里残留 default
+  const heal = (k, list) => (list || []).map((a) => {
+    const names = (accs[k] || []).map((x) => x.name);
+    if (names.includes(a.name)) return a;
+    if (names.length === 1) return { ...a, name: names[0] };
+    return a;
+  });
   selSync = {
-    v115: d.saved?.v115 || [],
-    v139: d.saved?.v139 || [],
-    openlist: d.saved?.openlist || [],
+    v115: heal("v115", d.saved?.v115),
+    v139: heal("v139", d.saved?.v139),
+    openlist: heal("openlist", d.saved?.openlist),
   };
   window.syncDirOptions = d.options || {};
-  window.syncAccounts = d.accounts || {};
+  window.syncAccounts = accs;
   renderSelectedDirs();
 }
 async function saveSyncDirs() {

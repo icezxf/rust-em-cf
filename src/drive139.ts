@@ -258,7 +258,27 @@ async function makeCtx(env: Env, account = "default"): Promise<Ctx | null> {
     }
   }
   let authRow = await env.DB.prepare("SELECT value FROM settings WHERE key = 'drive139_auth'").first<{ value: string }>();
-  if (!authRow?.value) return null;
+  // 默认账号没配置时，退回账号表里第一个 139 账号（多账号场景下 settings 是空的）
+  if (!authRow?.value) {
+    try {
+      const first = await env.DB.prepare(
+        "SELECT name FROM drive_accounts WHERE driver='139' ORDER BY id LIMIT 1",
+      ).first<{ name: string }>();
+      if (first?.name) {
+        const acc = await env.DB.prepare(
+          "SELECT credentials FROM drive_accounts WHERE driver='139' AND name=?1",
+        ).bind(first.name).first<{ credentials: string }>();
+        let raw0 = "";
+        try { raw0 = String(JSON.parse(acc?.credentials || "{}").authorization || ""); } catch { /* ignore */ }
+        if (raw0) {
+          const auth0 = raw0.trim().replace(/^Basic\s+/i, "");
+          const info0 = parseAuthorization(auth0);
+          if (info0) return { auth: auth0, account: info0.account, host: "" };
+        }
+      }
+    } catch { /* ignore */ }
+    return null;
+  }
   let auth = authRow.value.trim().replace(/^Basic\s+/i, "");
   const info = parseAuthorization(auth);
   if (!info) return null;
