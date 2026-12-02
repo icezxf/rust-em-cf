@@ -1303,7 +1303,7 @@ async function startV115() {
       return;
     }
     if (p.status === 5) { $("v115-poll").textContent = "二维码已过期，请重新获取"; return; }
-    $("v115-poll").textContent = p.error ? p.error : "等待扫码…";
+    $("v115-poll").textContent = p.status === -1 ? ("失败：" + (p.error || "未知错误")) : (p.error || "等待扫码并在手机上确认…");
   }
 }
 

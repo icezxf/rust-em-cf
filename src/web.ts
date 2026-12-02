@@ -748,11 +748,29 @@ export async function webV115AuthPoll(request: Request, env: Env): Promise<Respo
       await setSetting(env, "v115_pending", "");
       return json({ status: 2, ok: true });
     }
-    if (!direct.pending) return json({ status: -1, error: direct.error || "授权失败" });
-    // 还没确认：尝试用 qrcodeapi 拿到更细的状态（失败也无妨，继续等待）
-    let status = 0;
+    // 没拿到 token：用 status 接口判断真实状态。
+    // 115 在「还没扫码」时会返回「老乡验证失败」，那不是错误，不能当失败处理。
+    let status = -1;
     try { status = await qrStatus(pending.uid, pending.time, pending.sign); } catch { /* 超时忽略 */ }
-    return json({ status: status === 2 ? 2 : 0, pending: true });
+
+    if (status === 2) {
+      // 已扫码确认：再换一次 token
+      const retry = await pollTokenDirect(pending.uid, pending.verifier, pending.app_id);
+      if (retry.token) {
+        await saveToken(env, retry.token, pending.account || "default");
+        await sync115Account(env, retry.token, pending.account || "default");
+        await setSetting(env, "v115_pending", "");
+        return json({ status: 2, ok: true });
+      }
+      return json({ status: 1, pending: true, error: retry.error || "已扫码，正在换取令牌" });
+    }
+    if (status === 3 || status === 5) return json({ status: 5, error: "二维码已过期，请重新获取" });
+
+    const weird = /老乡验证失败|验证失败/i.test(direct.error || "");
+    if (direct.pending || weird || status === 0 || status === 1) {
+      return json({ status: 1, pending: true });
+    }
+    return json({ status: -1, error: direct.error || "授权失败" });
   } catch (e) {
     return json({ status: -1, error: String(e instanceof Error ? e.message : e) });
   }
