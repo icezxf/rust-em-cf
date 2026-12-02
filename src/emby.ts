@@ -259,7 +259,12 @@ function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolean } = {
     IsFolder: isFolder(rawType),
     MediaType: "Video",
     ProductionYear: Number(row.year) || 0,
-    PremiereDate: row.premiered || (row.year ? `${row.year}-01-01T00:00:00.0000000Z` : null),
+    // Emby 的 PremiereDate 必须是完整 ISO 时间戳；NFO 里的 <premiered> 常是纯日期
+    PremiereDate: (() => {
+      const v = String(row.premiered || "").trim();
+      if (v) return /^\d{4}-\d{2}-\d{2}$/.test(v) ? `${v}T00:00:00.0000000Z` : v;
+      return row.year ? `${row.year}-01-01T00:00:00.0000000Z` : null;
+    })(),
     ReleaseDate: row.releasedate || row.premiered || (row.year ? `${row.year}-01-01T00:00:00.0000000Z` : null),
     Overview: row.plot || "",
     OriginalTitle: row.original_title || row.title,
@@ -280,7 +285,8 @@ function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolean } = {
     Size: row.size || 0,
     Bitrate: (row.size && row.runtime) ? Math.floor((row.size * 8) / row.runtime) : 0,
     DateCreated: isoDate(row.mtime || nowSec()),
-    EndDate: isoDate(row.mtime || nowSec()),
+    // EndDate 在 Emby 里表示剧集完结日期，电影不该有值（之前错误地填了 mtime）
+    EndDate: null,
     PrimaryImageAspectRatio: aspectRatio,
     Container: containerFromUrl(row.strm_url),
     MediaSourceCount: isPlayable ? 1 : 0,
@@ -1151,6 +1157,24 @@ export async function embyLatest(env: Env, url: URL, user?: UserRow): Promise<Re
   const items = rows.results.map((r) => itemDto(r, udMap.get(String(r.id)), opts));
   await fillSeriesCounts(env, items, userId);
   return json(items);
+}
+
+/** /Items/{id}/ExternalUrls：部分客户端刮削时单独请求 */
+export async function embyExternalUrls(env: Env, id: string): Promise<Response> {
+  const row = await env.DB.prepare(
+    "SELECT type, tmdb_id, imdb_id, title FROM items WHERE id = ?1",
+  ).bind(Number(id)).first<{ type: string; tmdb_id: string | null; imdb_id: string | null; title: string }>();
+  if (!row) return json({ Items: [], TotalRecordCount: 0 });
+  return json({
+    Items: externalUrls(itemType(row.type), String(row.tmdb_id || ""), String(row.imdb_id || ""), row.title),
+  });
+}
+
+/** /Items/{id}/RemoteImages：刮削客户端请求远程图片 */
+export async function embyRemoteImages(env: Env, id: string): Promise<Response> {
+  const row = await env.DB.prepare("SELECT type FROM items WHERE id = ?1").bind(Number(id)).first<{ type: string }>();
+  if (!row) return json({ Images: [] });
+  return json({ Images: [] });
 }
 
 /** /Items/{id}/LocalTrailers：Emby 客户端详情页的「预告片」入口会先问这个 */

@@ -9,6 +9,8 @@ import {
   embyItemDetail,
   embyItems,
   embyVideo139,
+  embyExternalUrls,
+  embyRemoteImages,
   embyLocalTrailers,
   embyLatest,
   embyLogout,
@@ -402,6 +404,8 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
   }
   if (segments[0] === "Items" && segments.length === 3 && segments[2] === "Download") return embyDownload(request, env, segments[1]);
   if (segments[0] === "Items" && segments.length === 3 && segments[2] === "LocalTrailers") return embyLocalTrailers(env, segments[1]);
+  if (segments[0] === "Items" && segments.length === 3 && segments[2] === "ExternalUrls") return embyExternalUrls(env, segments[1]);
+  if (segments[0] === "Items" && segments.length === 3 && segments[2] === "RemoteImages") return embyRemoteImages(env, segments[1]);
   // 演员：/Persons[/{id}[/Items|/Images/{type}]]
   if (segments[0] === "Persons") {
     if (segments.length >= 3 && segments[2] === "Items") return embyPersonItems(env, segments[1], new URL(request.url));
