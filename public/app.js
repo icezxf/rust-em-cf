@@ -1467,7 +1467,11 @@ async function loadV115() {
   let r;
   try { r = await japi("/api/115/status"); } catch (e) { r = { error: e.message }; }
   const box = $("v115-status");
-  if (box) box.textContent = r.error ? ("获取失败：" + r.error) : (r.authorized ? "已授权" : "未授权");
+  if (box) {
+    const n = (r.accounts || []).length;
+    box.textContent = r.error ? ("获取失败：" + r.error)
+      : (n > 0 ? `已授权（${n} 个账号）` : (r.authorized ? "已授权" : "未授权"));
+  }
   renderDriveAccounts("115", "v115-accounts").catch(() => {});
   // 应用列表来自 /api/115/apps（与授权状态分开的接口）
   const sel = $("v115-app");

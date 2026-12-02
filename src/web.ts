@@ -787,11 +787,22 @@ export async function webV115Status(request: Request, env: Env): Promise<Respons
   if (!await requireAdmin(request, env)) return json({ error: "unauthorized" }, 401);
   try {
     const tok = await loadToken(env);
+    // 多账号：凭据在 drive_accounts，v115_auth 可能为空
+    let accs: { name: string; uid?: string; expires_at?: number }[] = [];
+    try {
+      const rows = await listDriveAccounts(env, "115");
+      accs = rows.map((r) => {
+        let uid = "", exp = 0;
+        try { const c = JSON.parse(r.credentials); uid = String(c.uid || ""); exp = Number(c.expires_at || 0); } catch { /* ignore */ }
+        return { name: r.name, uid, expires_at: exp };
+      });
+    } catch { /* ignore */ }
     return json({
-      authorized: !!tok,
-      uid: tok?.uid || "",
+      authorized: !!tok || accs.length > 0,
+      uid: tok?.uid || accs[0]?.uid || "",
       app_id: tok?.app_id || "",
-      expires_at: tok?.expires_at || 0,
+      expires_at: tok?.expires_at || accs[0]?.expires_at || 0,
+      accounts: accs,
     });
   } catch (e) {
     return json({ authorized: false, error: String(e instanceof Error ? e.message : e) });

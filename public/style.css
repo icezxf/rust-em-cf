@@ -1155,3 +1155,75 @@ table { width: 100%; border-collapse: collapse; }
   body { font-size: 14px; }
   .chip { font-size: 12px; }
 }
+
+/* ============================================================
+   流式尺寸（fluid）：随视口宽度自动放大，手机小、桌面大
+   ============================================================ */
+:root {
+  --fs-base: clamp(15px, 0.42vw + 12.6px, 18.5px);
+  --fs-sm:   clamp(12.5px, 0.25vw + 11.4px, 15px);
+  --fs-h:    clamp(16px, 0.5vw + 13.6px, 21px);
+  --fs-h4:   clamp(13px, 0.25vw + 11.8px, 16px);
+  --ico:     clamp(22px, 0.85vw + 17px, 30px);
+  --tap:     clamp(44px, 0.9vw + 38px, 52px);
+  --sp-3:    clamp(12px, 0.5vw + 9px, 20px);
+  --sp-4:    clamp(16px, 0.8vw + 11px, 28px);
+}
+
+body { font-size: var(--fs-base); }
+.hint, .acc-meta, .chip, button.small { font-size: var(--fs-sm); }
+details.card > summary { font-size: var(--fs-h); min-height: var(--tap); }
+details.card h4 { font-size: var(--fs-h4); }
+input, select, textarea, button { font-size: var(--fs-base); min-height: var(--tap); }
+button.small { min-height: calc(var(--tap) - 8px); }
+
+/* 图标跟着放大 */
+.ico { width: var(--ico); height: var(--ico); }
+.bottom-nav .ico { width: calc(var(--ico) + 2px); height: calc(var(--ico) + 2px); }
+details.card > summary .ico { width: calc(var(--ico) - 2px); height: calc(var(--ico) - 2px); }
+
+/* 桌面：把宽度真正用满，不做小窄条 */
+@media (min-width: 1024px) {
+  .page {
+    max-width: min(100% - 32px, 1720px);
+    padding: var(--sp-4) clamp(20px, 2.2vw, 44px);
+  }
+  /* 设置页用 auto-fit，宽屏自动铺满、不留大片空白 */
+  section[data-page="settings"] {
+    grid-template-columns: repeat(auto-fit, minmax(min(460px, 100%), 1fr));
+    gap: var(--sp-3);
+  }
+  section[data-page="settings"] > details.card.wide { grid-column: 1 / -1; }
+
+  /* 按钮在桌面更大气 */
+  button { padding: 0 20px; }
+  button.small { padding: 0 14px; }
+
+  /* 媒体网格：卡片随屏幕变宽 */
+  .media-grid, .actor-grid {
+    grid-template-columns: repeat(auto-fill, minmax(clamp(160px, 11vw, 230px), 1fr));
+    gap: var(--sp-3);
+  }
+
+  /* 表单控件也放大 */
+  input, select { min-height: var(--tap); padding: 0 14px; }
+  .acc-row { padding: var(--sp-3) var(--sp-4); }
+  .acc-row .acc-name { font-size: calc(var(--fs-base) + 1px); }
+}
+
+/* 超宽屏（2K/4K）：字体和卡片继续放大，不留白 */
+@media (min-width: 1700px) {
+  :root {
+    --fs-base: 19px;
+    --fs-h: 22px;
+    --ico: 30px;
+    --tap: 54px;
+  }
+  .page { max-width: min(100% - 48px, 2000px); }
+  .media-grid, .actor-grid { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+}
+
+/* 手机横屏/小平板：不要因为 vw 变大把小屏字号顶爆 */
+@media (max-width: 1023px) {
+  :root { --fs-base: 15px; --fs-h: 16px; --ico: 22px; --tap: 44px; }
+}

@@ -124,8 +124,15 @@ export async function getAuth(env: Env, account = "default"): Promise<AuthInfo |
     } catch { /* 回退 */ }
   }
   const row = await env.DB.prepare("SELECT value FROM settings WHERE key = 'drive139_auth'").first<{ value: string }>();
-  if (!row?.value) return null;
-  return parseAuthorization(row.value);
+  if (row?.value) return parseAuthorization(row.value);
+  // 默认账号没配置时，退回账号表里第一个 139 账号
+  try {
+    const first = await env.DB.prepare(
+      "SELECT name FROM drive_accounts WHERE driver='139' ORDER BY id LIMIT 1",
+    ).first<{ name: string }>();
+    if (first?.name && first.name !== "default") return getAuth(env, first.name);
+  } catch { /* ignore */ }
+  return null;
 }
 
 export async function setAuth(env: Env, value: string, account = "default"): Promise<void> {
