@@ -78,6 +78,9 @@ jobs:
     timeout-minutes: 90
     permissions:
       contents: write
+    # 矩阵为空时 GitHub 会直接把 job 判为失败（Matrix vector 不含任何值），
+    # 所以在展开矩阵之前先用 if 跳过，让「没选目录」只是不跑而不是报错。
+    if: ${{ needs.prepare.outputs.j115 != '[]' && needs.prepare.outputs.j115 != '' }}
     strategy:
       matrix:
         acc: ${{ fromJSON(needs.prepare.outputs.j115) }}
@@ -139,6 +142,7 @@ jobs:
     timeout-minutes: 90
     permissions:
       contents: write
+    if: ${{ needs.prepare.outputs.j139 != '[]' && needs.prepare.outputs.j139 != '' }}
     strategy:
       matrix:
         acc: ${{ fromJSON(needs.prepare.outputs.j139) }}
@@ -198,6 +202,7 @@ jobs:
     timeout-minutes: 120
     permissions:
       contents: write
+    if: ${{ needs.prepare.outputs.jopenlist != '[]' && needs.prepare.outputs.jopenlist != '' }}
     strategy:
       matrix:
         acc: ${{ fromJSON(needs.prepare.outputs.jopenlist) }}
