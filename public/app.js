@@ -1405,9 +1405,51 @@ async function startD139Qr(accountArg) {
 }
 
 /**
- * 标题行的「+ 添加」：弹出小面板（账号名，115 额外选应用），确认后进扫码流程。
- * 用自建弹层而不是 prompt：115 需要同时选应用，prompt 做不到。
+ * 弹出「添加账号」面板，返回 Promise<{name, appId} | null>。
+ * 添加账号、以及授权失效后重新扫码，都复用这一个面板。
  */
+async function askAccountDialog({ title = "添加账号", withApp = false, defaultName = "" } = {}) {
+  let apps = [];
+  if (withApp) {
+    try { apps = (await japi("/api/115/apps")).apps || []; } catch { apps = []; }
+    if (!apps.length) apps = [{ id: "100197847", name: "MoviePilot-115" }];
+  }
+  const appOpts = apps.map((a) => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join("");
+
+  return new Promise((resolve) => {
+    const back = document.createElement("div");
+    back.className = "modal";
+    back.innerHTML = `
+      <div class="modal-box" style="max-width:420px">
+        <div style="display:flex;align-items:center;gap:8px">
+          <b class="grow">${esc(title)}</b>
+          <button class="ghost small" data-x>关闭</button>
+        </div>
+        <div class="modal-box-body" style="padding:0 16px 16px">
+          <label class="flabel">账号名</label>
+          <input id="acc-name-input" placeholder="如 main" autocomplete="off" value="${esc(defaultName)}">
+          ${withApp ? `<label class="flabel" style="margin-top:12px">应用</label><select id="acc-app-input">${appOpts}</select>` : ""}
+          <div class="btn-row" style="margin-top:16px">
+            <button id="acc-ok" class="small">生成二维码</button>
+          </div>
+        </div>
+      </div>`;
+    document.body.appendChild(back);
+    const input = back.querySelector("#acc-name-input");
+    const done = (val) => { back.remove(); resolve(val); };
+    back.querySelector("[data-x]").onclick = () => done(null);
+    back.onclick = (e) => { if (e.target === back) done(null); };
+    input.focus();
+    input.onkeydown = (e) => { if (e.key === "Enter") back.querySelector("#acc-ok").click(); };
+    back.querySelector("#acc-ok").onclick = () => {
+      const name = String(input.value || "").trim().replace(/[^a-zA-Z0-9_-]/g, "") || "default";
+      const appSel = back.querySelector("#acc-app-input");
+      done({ name, appId: appSel ? appSel.value : "" });
+    };
+  });
+}
+
+/** 标题行的「+ 添加」：弹面板 → 直接进扫码流程 */
 function bindAddAccount(btnId, cardSelector, starter, pollId, withApp) {
   const btn = $(btnId);
   if (!btn) return;
@@ -1416,50 +1458,15 @@ function bindAddAccount(btnId, cardSelector, starter, pollId, withApp) {
     ev.stopPropagation();                 // 不要触发展开/收起
     const card = btn.closest("details");
     if (card) card.open = true;
-
-    // 115 的应用选项
-    let apps = [];
-    if (withApp) {
-      try { apps = (await japi("/api/115/apps")).apps || []; } catch { apps = []; }
-      if (!apps.length) apps = [{ id: "100197847", name: "MoviePilot-115" }];
-    }
-    const appOpts = apps.map((a) => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join("");
-
-    const back = document.createElement("div");
-    back.className = "modal";
-    back.innerHTML = `
-      <div class="modal-box" style="max-width:420px">
-        <div style="display:flex;align-items:center;gap:8px">
-          <b class="grow">添加账号</b>
-          <button class="ghost small" data-x>关闭</button>
-        </div>
-        <div class="modal-box-body" style="padding:0 16px 16px">
-          <label class="flabel">账号名</label>
-          <input id="acc-name-input" placeholder="如 main" autocomplete="off">
-          ${withApp ? `<label class="flabel" style="margin-top:12px">应用</label><select id="acc-app-input">${appOpts}</select>` : ""}
-          <div class="btn-row" style="margin-top:16px">
-            <button id="acc-ok" class="small">生成二维码</button>
-          </div>
-        </div>
-      </div>`;
-    document.body.appendChild(back);
-    const close = () => back.remove();
-    back.querySelector("[data-x]").onclick = close;
-    back.onclick = (e) => { if (e.target === back) close(); };
-    const input = back.querySelector("#acc-name-input");
-    input.focus();
-    back.querySelector("#acc-ok").onclick = () => {
-      const clean = String(input.value || "").trim().replace(/[^a-zA-Z0-9_-]/g, "") || "default";
-      const appSel = back.querySelector("#acc-app-input");
-      if (appSel && $("v115-app")) $("v115-app").value = appSel.value;
-      close();
-      const p = $(pollId);
-      if (p) p.textContent = "";
-      starter(clean).catch((e) => { if (p) p.textContent = e.message; });
-    };
-    input.onkeydown = (e) => { if (e.key === "Enter") back.querySelector("#acc-ok").click(); };
+    const r = await askAccountDialog({ withApp });
+    if (!r) return;
+    if (r.appId && $("v115-app")) $("v115-app").value = r.appId;
+    const p = $(pollId);
+    if (p) p.textContent = "";
+    starter(r.name).catch((e) => { if (p) p.textContent = e.message; });
   };
 }
+
 bindAddAccount("v115-add", "#set-v115", startV115, "v115-poll", true);
 bindAddAccount("d139-add", "#set-d139", startD139Qr, "d139-poll");
 
@@ -1471,16 +1478,33 @@ if ($("v115-refresh")) $("v115-refresh").onclick = async () => {
     const accts = (window.syncAccounts?.v115 || []).map((x) => x.name);
     const name = accts[0] || "default";
     const r = await japi("/api/115/refresh?account=" + encodeURIComponent(name), { method: "POST" });
-    if (st) st.textContent = r.ok ? "令牌已刷新" : "刷新失败：" + (r.error || "");
-    loadV115().catch(() => {});
-    renderDriveAccounts("115", "v115-accounts").catch(() => {});
+    if (r.ok) {
+      if (st) st.textContent = "令牌已刷新";
+      loadV115().catch(() => {});
+      renderDriveAccounts("115", "v115-accounts").catch(() => {});
+      return;
+    }
+    // 刷新失败 = refresh_token 已废，直接引导重新扫码（账号名预填）
+    if (st) st.textContent = (r.error || "刷新失败") + " —— 请扫码重新授权";
+    const pick = await askAccountDialog({ title: "重新授权 115", withApp: true, defaultName: name });
+    if (!pick) return;
+    if (pick.appId && $("v115-app")) $("v115-app").value = pick.appId;
+    await startV115(pick.name).catch((e) => { if (st) st.textContent = e.message; });
   } catch (e) { if (st) st.textContent = e.message; }
 };
 if ($("d139-refresh")) $("d139-refresh").onclick = async () => {
-  const r = await japi("/api/drive/139/refresh", { method: "POST" });
   const st = $("d139-poll");
-  if (st) st.textContent = r.ok ? "令牌已刷新" : "刷新失败";
-  loadD139().catch(() => {});
+  const r = await japi("/api/drive/139/refresh", { method: "POST" });
+  if (r.ok) {
+    if (st) st.textContent = "令牌已刷新";
+    loadD139().catch(() => {});
+    return;
+  }
+  if (st) st.textContent = "刷新失败 —— 请扫码重新授权";
+  const name = (window.syncAccounts?.v139 || [])[0]?.name || "default";
+  const pick = await askAccountDialog({ title: "重新授权 移动云盘", defaultName: name });
+  if (!pick) return;
+  await startD139Qr(pick.name).catch((e) => { if (st) st.textContent = e.message; });
 };
 if ($("ol-add")) $("ol-add").onclick = async () => {
   const name = $("ol-name").value.trim(), address = $("ol-addr").value.trim(), username = $("ol-user").value.trim(), password = $("ol-pass").value;
