@@ -122,15 +122,31 @@ function corsAllowOrigin(request: Request, env: Env): string {
 function corsHeadersFor(request: Request, env: Env): Record<string, string> {
   const allowOrigin = corsAllowOrigin(request, env);
   const headers: Record<string, string> = {
-    Vary: "Origin",
     "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS, HEAD",
-    "Access-Control-Allow-Headers":
-      "Authorization, Content-Type, X-Emby-Token, X-Emby-Authorization, X-MediaBrowser-Token, api_key, apikey",
+    // Emby 网页客户端会带一堆 X-Emby-* 自定义头，预检里必须列全，
+    // 否则报的不是 CORS origin 错误而是「请求头不被允许」，很难查。
+    "Access-Control-Allow-Headers": [
+      "Authorization",
+      "Content-Type",
+      "api_key",
+      "apikey",
+      "X-Emby-Token",
+      "X-Emby-Authorization",
+      "X-Emby-Client",
+      "X-Emby-Client-Version",
+      "X-Emby-Device-Id",
+      "X-Emby-Device-Name",
+      "X-Emby-UserId",
+      "X-Emby-Language",
+      "X-MediaBrowser-Token",
+    ].join(", "),
     "Access-Control-Max-Age": "86400",
   };
   if (allowOrigin) {
     headers["Access-Control-Allow-Origin"] = allowOrigin;
     headers["Access-Control-Allow-Credentials"] = "true";
+    // 只在真正按 Origin 变化时才加 Vary，避免把静态资源的边缘缓存拆碎
+    headers.Vary = "Origin";
   }
   return headers;
 }
@@ -138,14 +154,19 @@ function corsHeadersFor(request: Request, env: Env): Record<string, string> {
 function withHeader(response: Response, name: string, value: string): Response {
   const headers = new Headers(response.headers);
   headers.set(name, value);
-  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+  const nullBody = response.status === 204 || response.status === 304;
+  return new Response(nullBody ? null : response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
 }
 
 /* ------------------------------------------------------------------ *
  * 日志脱敏
  *
  * auth_log / req_log 里的 token、Authorization 头、query 中的密码，
- * 以前原样返回给管理页。这里在响应侧统一打码（写库侧的根治见 PR 说明里的 TODO）。
+ * 以前原样返回给管理页。这里在响应侧统一打码（写库侧的根治见 docs/security-p0.md）。
  * ------------------------------------------------------------------ */
 const SENSITIVE_LOG_KEY = /^(token|auth|authorization|auth_hdr|x-emby-authorization|password|pw|pwd|api_key|apikey|secret)$/i;
 
@@ -170,7 +191,14 @@ async function redactLogResponse(response: Response): Promise<Response> {
   if (!contentType.includes("json")) return response;
   try {
     const data = await response.json();
-    return json(redactJsonValue(data), response.status);
+    // 保留原响应头（Content-Type 等），并强制不缓存诊断日志
+    const headers = new Headers(response.headers);
+    headers.set("Cache-Control", "no-store");
+    return new Response(JSON.stringify(redactJsonValue(data)), {
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+    });
   } catch {
     return response;
   }
@@ -313,9 +341,12 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
       && segments.length >= 4 && segments[2] === "Images";
     if (isItemImage || isUserOrPersonImage) {
       const q = new URL(request.url).searchParams;
-      const index = segments.length === 5
-        ? (Number(segments[4]) || undefined)
-        : (Number(q.get("index")) || undefined);
+      // 只有 item 图片才有 index 概念；用户/演员图保持原来的「不传 index」
+      const index = isItemImage
+        ? (segments.length === 5
+          ? (Number(segments[4]) || undefined)
+          : (Number(q.get("index")) || undefined))
+        : undefined;
       const size = {
         w: intParam(new URL(request.url), "maxWidth", 0),
         h: intParam(new URL(request.url), "maxHeight", 0),
