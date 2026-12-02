@@ -8,6 +8,17 @@ export interface Env {
   MEDIA_BRANCH?: string;
   ACTOR_REPO?: string;
   EDGEONE_RELAY?: string;
+  /**
+   * CORS 白名单：逗号分隔的完整 Origin（如 `https://re.icefire000.eu.org,https://rust-em-cf.2435817633.workers.dev`）。
+   * 不配置时只允许「同源」请求跨域访问，等于关闭第三方网页调用。
+   */
+  ALLOWED_ORIGINS?: string;
+  /**
+   * 图片接口鉴权模式：
+   *  - `warn`（默认）：不带 token 时放行，只在响应头里打 `X-Img-Auth: no-token` 方便观察；
+   *  - `enforce`：不带 token 直接 401，带 token 但无库权限 403。
+   */
+  IMG_AUTH?: string;
 }
 
 export interface UserRow {
