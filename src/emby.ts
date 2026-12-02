@@ -1255,8 +1255,7 @@ export async function embyTrailerStream(request: Request, env: Env, id: string):
       const token = await loadV115Token(env);
       if (!token) return new Response("115 not authorized", { status: 503 });
       const ua = request.headers.get("User-Agent") || "Mozilla/5.0 (compatible; rust-em-cf/1.0)";
-      target = (await getDirectUrl(token, pc, ua))
-        || (await getDirectUrlViaEdgeOne(token, pc, ua, env.EDGEONE_RELAY || "")) || "";
+      target = (await getDirectUrl(token, pc, ua)) || "";
       if (!target) return new Response("trailer resolve failed", { status: 502 });
     } catch { return new Response("trailer resolve failed", { status: 502 }); }
   }
@@ -2004,11 +2003,8 @@ async function resolveClientDirectLink(env: Env, row: ItemRow, clientUa: string,
       const now = Date.now();
       const hitCached = directLinkCache.get(ck);
       if (hitCached && hitCached.exp > now) return hitCached.url;
-      // 中转和直连并行，谁先返回用谁（两者都只做解析，不转发视频流量）
-      const link = await firstNonEmpty([
-        getDirectUrlViaEdgeOne(token, pc, ua, env.EDGEONE_RELAY || "").then((v) => v || "").catch(() => ""),
-        getDirectUrl(token, pc, ua).then((v) => v || "").catch(() => ""),
-      ]);
+      // 只用直连解析（中转生成的直链签名绑定中转侧 IP，客户端多半用不了）
+      const link = await getDirectUrl(token, pc, ua).catch(() => "") || "";
       if (link) {
         const ttl = Math.max(60, Math.min(v115Ttl(link) - 60, 300));  // 最多缓存 5 分钟
         directLinkCache.set(ck, { url: link, exp: now + ttl * 1000 });
@@ -2456,7 +2452,7 @@ export async function embyStream(request: Request, env: Env, id: string, ctx?: E
     // 只要直链：签名绑【生成时的 UA】，所以用客户端自己的 UA 生成（它随后用同一 UA 取 CDN）
     const pu = request.headers.get("User-Agent") || "QMediaSync-GoClient/1.0";
     try { target = await getDirectUrl(token, pc, pu); } catch { /* fallback */ }
-    if (!target) { try { target = await getDirectUrlViaEdgeOne(token, pc, pu, env.EDGEONE_RELAY || ""); } catch { /* ignore */ } }
+
     if (!target) return new Response("115 resolve failed", { status: 502 });
     const ttl2 = Math.max(60, Math.min(v115Ttl(target), PLAY_CACHE_MAX_TTL));
     try {
@@ -3531,7 +3527,7 @@ export async function embyViewsAsItems(env: Env, user: UserRow, _kind: string): 
 }
 
 /* ============ 115 官方 API 播放（OAuth，pickcode 直链）============ */
-import { getDirectUrl, getDirectUrlViaEdgeOne, loadToken as loadV115Token } from "./v115";
+import { getDirectUrl, loadToken as loadV115Token } from "./v115";
 import { accountFromPath } from "./driveaccounts";
 
 /** 解析 115 签名 URL 的有效期（秒），用于缓存 TTL */
@@ -3608,17 +3604,7 @@ export async function embyV115Video(request: Request, env: Env, ctx?: ExecutionC
   try { target = await getDirectUrl(token, pickcode, ua); via = "downurl"; } catch (e) {
     errs.push("downurl:" + String(e instanceof Error ? e.message : e).slice(0, 60));
   }
-  // 直连拿不到 -> EdgeOne 中转（注意：中转生成的直链签名绑定中转侧 IP，客户端多半用不了）
-  if (!target) {
-    via = "relay";
-    try {
-      const relayUrl = await getDirectUrlViaEdgeOne(token, pickcode, ua, env.EDGEONE_RELAY || "");
-      if (relayUrl) { target = relayUrl; errs.push("relay:ip-bound"); }
-      else errs.push("relay:empty");
-    } catch (e) {
-      errs.push("relay:" + String(e instanceof Error ? e.message : e).slice(0, 60));
-    }
-  }
+  // 不再回退 EdgeOne 中转：中转签发的直链绑定中转侧 IP，客户端取不到视频
   // 只要直链：不再回退 HLS（用户要求）。拿不到就报错，让问题暴露出来
   if (!target) {
     return new Response("115 resolve failed", {
