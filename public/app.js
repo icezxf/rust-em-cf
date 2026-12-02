@@ -69,7 +69,16 @@ async function showApp() {
     b.onclick = () => switchPage(b.dataset.nav);
   });
   await loadLibraries();
-  await switchPage("movies");
+  // 刷新后停在上次看的页面（首页/剧集/演员/设置），不再强制跳回电影
+  let page = "movies";
+  try {
+    const saved = localStorage.getItem("dsh_page") || "";
+    const hash = (location.hash || "").replace(/^#\/?/, "");
+    const valid = ["movies", "tvshows", "actors", "settings"];
+    if (valid.includes(hash)) page = hash;
+    else if (valid.includes(saved)) page = saved;
+  } catch { /* ignore */ }
+  await switchPage(page);
 }
 
 async function loadLibraries() {
@@ -79,6 +88,10 @@ async function loadLibraries() {
 
 function switchPage(page) {
   state.page = page;
+  try {
+    localStorage.setItem("dsh_page", page);
+    if (location.hash !== "#" + page) history.replaceState(null, "", "#" + page);
+  } catch { /* ignore */ }
   document.querySelectorAll("[data-nav]").forEach((b) => b.classList.toggle("active", b.dataset.nav === page));
   document.querySelectorAll("[data-page]").forEach((p) => p.classList.toggle("visible", p.dataset.page === page));
   if (page === "movies") openFirstLib("movies");
