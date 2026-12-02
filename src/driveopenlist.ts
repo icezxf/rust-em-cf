@@ -96,3 +96,31 @@ export async function resolveOpenList(env: Env, strmUrl: string, ua = ""): Promi
   }
   return null;
 }
+
+
+/** 列出目录下的子项（供同步目录选择器用，与 115 的 listDir 模式一致） */
+export async function listDir(env: Env, accountId: number, path: string): Promise<{ name: string; isDir: boolean }[]> {
+  const all = await listAccounts(env);
+  const acc = all.find((a) => a.id === accountId) || all[0];
+  if (!acc) return [];
+  const token = await tokenFor(env, acc);
+  if (!token) return [];
+  const base = acc.address.replace(/\/+$/, "");
+  try {
+    const res = await fetch(`${base}/api/fs/list`, {
+      method: "POST",
+      headers: { Authorization: token, "Content-Type": "application/json", "User-Agent": PLAY_UA },
+      body: JSON.stringify({ path: path || "/", password: "", page: 1, per_page: 500, refresh: false }),
+      signal: AbortSignal.timeout(25000),
+    });
+    const j = await res.json() as { code: number; data?: { content?: { name: string; is_dir: boolean }[] } };
+    if (j.code !== 200) return [];
+    return (j.data?.content || []).map((e) => ({ name: e.name, isDir: !!e.is_dir }));
+  } catch { return []; }
+}
+
+/** 取第一个实例（诊断/下拉选项用） */
+export async function firstAccount(env: Env): Promise<OpenListAccount | null> {
+  const all = await listAccounts(env);
+  return all[0] || null;
+}

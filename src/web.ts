@@ -1,4 +1,3 @@
-import { Alist } from "./alist";
 import { authenticate, createToken, getSetting, setSetting, updatePassword, userByToken } from "./db";
 import type { Env, ItemRow, LibraryRow, UserRow } from "./types";
 import { json, nowSec, sha256, tokenFromRequest } from "./util";
@@ -304,7 +303,7 @@ export async function webReqLog(request: Request, env: Env): Promise<Response> {
 
 /* ---------- 网盘驱动管理（139 / OpenList） ---------- */
 import { getAuth as get139Auth, setAuth as set139Auth, refreshAuth as refresh139Auth, qrStart, qrPoll } from "./drive139";
-import { listAccounts as listOL, saveAccounts as saveOL } from "./driveopenlist";
+import { listAccounts as listOL, saveAccounts as saveOL, listDir as olListDir, firstAccount as olFirst } from "./driveopenlist";
 
 export async function webDrive139Auth(request: Request, env: Env): Promise<Response> {
   if (!await requireAdmin(request, env)) return json({ error: "unauthorized" }, 401);
@@ -461,12 +460,14 @@ export async function webDebug(request: Request, env: Env): Promise<Response> {
       : { ok: false, error: "未授权" };
   } catch (e) { v115 = { ok: false, error: String(e instanceof Error ? e.message : e).slice(0, 120) }; }
 
-  // AList 连通性
+  // OpenList 驱动连通性（新）
   let alist: Record<string, unknown> = { ok: false };
   try {
-    const client = await Alist.fromEnv(env);
-    const data = await client.list("/", 1, 5);
-    alist = { ok: true, base: client.getBase(), entries: (data.entries || []).map((x) => x.name) };
+    const acc = await olFirst(env);
+    if (acc) {
+      const entries = await olListDir(env, acc.id, "/");
+      alist = { ok: true, base: acc.address, entries: entries.map((x) => x.name) };
+    } else alist = { ok: false, error: "未配置 OpenList 实例" };
   } catch (e) { alist = { ok: false, error: String(e instanceof Error ? e.message : e).slice(0, 120) }; }
 
   // EdgeOne 取链中转可用性（只检查函数 ping，不消耗 115 取链）
@@ -738,15 +739,11 @@ export async function webSyncDirs(request: Request, env: Env): Promise<Response>
   const saved = await readSyncDirs(env);
   let alistOptions: string[] = [];
   try {
-    const client = await Alist.fromEnv(env);
-    const r = await fetch(`${client.getBase()}/api/fs/list`, {
-      method: "POST",
-      headers: { Authorization: client.tokenForApi(), "Content-Type": "application/json" },
-      body: JSON.stringify({ path: "/strm", password: "", page: 1, per_page: 100, refresh: false }),
-      signal: AbortSignal.timeout(20000),
-    });
-    const j = await r.json() as { code: number; data?: { content?: { name: string; is_dir: boolean }[] } };
-    if (j.code === 200) alistOptions = (j.data?.content || []).filter((x: { is_dir: boolean }) => x.is_dir).map((x: { name: string }) => x.name);
+    const acc = await olFirst(env);
+    if (acc) {
+      const entries = await olListDir(env, acc.id, "/strm");
+      alistOptions = entries.filter((x) => x.isDir).map((x) => x.name);
+    }
   } catch { /* ignore */ }
   let v115Options: string[] = [];
   try {
@@ -1119,20 +1116,15 @@ export async function webEditUser(request: Request, env: Env, id: number): Promi
 export async function webAlistBrowse(request: Request, env: Env, url: URL): Promise<Response> {
   if (!await requireAdmin(request, env)) return json({ error: "forbidden" }, 403);
   const sub = (url.searchParams.get("path") || "").replace(/^\/+|\/+$/g, "");
+  const accountId = Number(url.searchParams.get("account_id") || 0);
   try {
-    const client = await Alist.fromEnv(env);
+    const acc = await olFirst(env);
+    if (!acc) return json({ error: "未配置 OpenList 实例" }, 400);
     const path = sub ? `/strm/${sub}` : "/strm";
-    const r = await fetch(`${client.getBase()}/api/fs/list`, {
-      method: "POST",
-      headers: { Authorization: client.tokenForApi(), "Content-Type": "application/json" },
-      body: JSON.stringify({ path, password: "", page: 1, per_page: 500, refresh: false }),
-      signal: AbortSignal.timeout(25000),
-    });
-    const j = await r.json() as { code: number; message?: string; data?: { content?: { name: string; is_dir: boolean }[] } };
-    if (j.code !== 200) return json({ error: j.message || `AList ${j.code}` }, 500);
+    const entries = await olListDir(env, accountId || acc.id, path);
     return json({
       path: sub,
-      entries: (j.data?.content || []).filter((e) => e.is_dir).map((e) => ({
+      entries: entries.filter((e) => e.isDir).map((e) => ({
         name: e.name, path: sub ? `${sub}/${e.name}` : e.name,
       })),
     });
