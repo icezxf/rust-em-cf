@@ -7,7 +7,7 @@
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="alternate icon" type="image/png" href="/favicon.png">
   <link rel="shortcut icon" href="/favicon.ico">
-  <link rel="stylesheet" href="/style.css?v=20261210a">
+  <link rel="stylesheet" href="/style.css?v=20261211a">
 </head>
 <body>
   <!-- 图标符号表：内联 SVG，避免 emoji 在桌面端缺字体渲染成叉 -->
@@ -265,7 +265,33 @@
       <div id="modal-body"></div>
     </div>
   </div>
+  <script>
+    // 加载/运行出错时直接显示到页面上，避免「点了没反应」却看不到原因
+    (function () {
+      function show(msg) {
+        var el = document.getElementById("boot-error");
+        if (!el) {
+          el = document.createElement("div");
+          el.id = "boot-error";
+          el.style.cssText = "position:fixed;left:8px;right:8px;bottom:8px;z-index:9999;padding:10px 12px;border-radius:10px;background:#3a1418;border:1px solid #e2564d;color:#ffd9d6;font:13px/1.5 system-ui,sans-serif;white-space:pre-wrap";
+          document.body.appendChild(el);
+        }
+        el.textContent = "页面脚本出错：" + msg;
+      }
+      window.addEventListener("error", function (e) {
+        if (e.target && e.target.tagName === "SCRIPT") show("脚本加载失败 " + (e.target.src || ""));
+        else show((e.message || "未知错误") + (e.filename ? " @" + e.filename.split("/").pop() + ":" + e.lineno : ""));
+      }, true);
+      window.addEventListener("unhandledrejection", function (e) {
+        var r = e.reason;
+        show((r && (r.message || r)) || "Promise 异常");
+      });
+      window.__bootWatch = setTimeout(function () {
+        if (!window.__appReady) show("app.js 未在 3 秒内完成初始化（可能被缓存或未加载）");
+      }, 3000);
+    })();
+  </script>
   <script src="/qrcode.min.js"></script>
-  <script src="/app.js?v=20261210a"></script>
+  <script src="/app.js?v=20261211a"></script>
 </body>
 </html>
