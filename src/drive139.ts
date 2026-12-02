@@ -150,6 +150,13 @@ export async function setAuth(env: Env, value: string, account = "default"): Pro
 }
 
 /** 刷新 Authorization（POST authTokenRefresh.do） */
+function withTimeout139<T>(p: Promise<T>, ms: number, label: string): Promise<T> {
+  return Promise.race([
+    p,
+    new Promise<T>((_, rej) => setTimeout(() => rej(new Error(`${label} 超时（${ms / 1000}s）`)), ms)),
+  ]);
+}
+
 export async function refreshAuth(env: Env): Promise<string | null> {
   const auth = await getAuth(env);
   if (!auth) return null;
@@ -284,8 +291,10 @@ async function makeCtx(env: Env, account = "default"): Promise<Ctx | null> {
   if (!info) return null;
   // 过期前 5 分钟刷新
   if (info.expires && info.expires - Date.now() < 5 * 60 * 1000) {
-    const fresh = await refreshAuth(env);
-    if (fresh) auth = fresh.replace(/^Basic\s+/i, "");
+    try {
+      const fresh = await withTimeout139(refreshAuth(env), 4000, "139 刷新令牌");
+      if (fresh) auth = fresh.replace(/^Basic\s+/i, "");
+    } catch { /* 刷新失败就继续用旧凭据 */ }
   }
   return { auth, account: info.account, host: "" };
 }
