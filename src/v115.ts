@@ -140,6 +140,14 @@ export async function refreshToken(refreshTokenValue: string, appId: string, uid
 }
 
 /** 从 D1 读取 token，过期则自动刷新 */
+/** 给任意 Promise 加超时，避免 115 刷新接口挂死拖住整个请求 */
+function withTimeout<T>(p: Promise<T>, ms: number, label: string): Promise<T> {
+  return Promise.race([
+    p,
+    new Promise<T>((_, rej) => setTimeout(() => rej(new Error(`${label} 超时（${ms / 1000}s）`)), ms)),
+  ]);
+}
+
 export async function loadToken(env: Env, account = "default"): Promise<V115Token | null> {
   // 非 default 账号从 drive_accounts 读（多账号）
   if (account && account !== "default") {
@@ -150,9 +158,11 @@ export async function loadToken(env: Env, account = "default"): Promise<V115Toke
         const c = JSON.parse(acc.credentials) as V115Token;
         if (c?.access_token && c.access_token.length > 30) {
           if ((c.expires_at || 0) - 300 < Math.floor(Date.now() / 1000) && c.refresh_token) {
-            const fresh = await refreshToken(c.refresh_token, c.app_id || DEFAULT_115_APPID, c.uid);
-            await saveToken(env, fresh, account);
-            return fresh;
+            try {
+              const fresh = await withTimeout(refreshToken(c.refresh_token, c.app_id || DEFAULT_115_APPID, c.uid), 3000, "115 刷新令牌");
+              await saveToken(env, fresh, account);
+              return fresh;
+            } catch { return null; }
           }
           return { ...c, app_id: c.app_id || DEFAULT_115_APPID, refresh_token: c.refresh_token || "" };
         }
@@ -181,9 +191,15 @@ export async function loadToken(env: Env, account = "default"): Promise<V115Toke
   };
   // 提前 5 分钟刷新
   if (tok.expires_at - 300 < Math.floor(Date.now() / 1000) && tok.refresh_token) {
-    const fresh = await refreshToken(tok.refresh_token, tok.app_id, tok.uid);
-    await saveToken(env, fresh);
-    return fresh;
+    try {
+      // 3 秒超时：115 的刷新接口在过期后经常挂住不返回，
+      // 不设超时会把 /api/115/status、播放解析等全部拖死。
+      const fresh = await withTimeout(refreshToken(tok.refresh_token, tok.app_id, tok.uid), 3000, "115 刷新令牌");
+      await saveToken(env, fresh);
+      return fresh;
+    } catch {
+      return null;   // 刷新失败：当作未授权，让前端提示重新扫码
+    }
   }
   return tok;
 }
@@ -361,32 +377,3 @@ export const V115_APPS = [
   { id: "100195313", name: "CloudDrive" },
   { id: "100195125", name: "媒体播放器" },
 ];
-
-/** EdgeOne 中转取链：腾讯云出口 IP 未被 115 封，能拿到【原画】CDN 直链 */
-export const EDGEONE_115_RELAY = "https://eo115relay.edgeone.dev/api?op=downurl";
-/** 中转地址可被 env.EDGEONE_RELAY 覆盖（绑定自定义域名后直接换，不用改代码） */
-
-/**
- * 通过 EdgeOne 函数取 115 原画直链。
- * Cloudflare 出口 IP 调 downurl 会被 115 拒（590031），腾讯云 IP 不会。
- */
-export async function getDirectUrlViaEdgeOne(
-  token: V115Token, pickcode: string, clientUa = "", relayBase = "",
-): Promise<string | null> {
-  if (!pickcode) return null;
-  try {
-    // 115 签名直链带 f=1 绑定 UA：必须用客户端 UA 生成，否则 CDN 403 invalid signature
-    const uaParam = clientUa ? `&ua=${encodeURIComponent(clientUa)}` : "";
-    const base = (relayBase || EDGEONE_115_RELAY).replace(/\/+$/, "");
-    const u = `${base}&pickcode=${encodeURIComponent(pickcode)}${uaParam}`;
-    const r = await fetch(u, {
-      headers: { "x-115-token": token.access_token, "User-Agent": UA },
-      signal: AbortSignal.timeout(30000),
-    });
-    const j = (await r.json()) as { ok?: boolean; direct?: string; host?: string };
-    if (j.ok && j.direct) return j.direct;
-    return null;
-  } catch {
-    return null;
-  }
-}
