@@ -1078,25 +1078,28 @@ function renderSelectedDirs() {
       const opts = avail.map((x) => `<option value="${esc(x.name)}"${x.name === a.name ? " selected" : ""}>${esc(x.name)}${x.meta ? " · " + esc(x.meta) : ""}</option>`).join("");
       const isOrphan = !avail.some((x) => x.name === a.name);
       return `
-      <div class="acc-block" style="border:1px solid #2a2f3a;border-radius:8px;padding:8px;margin:6px 0">
-        <div class="frow">
-          <label>账号</label>
-          <select class="acc-name" data-k="${k}" data-i="${ai}" style="min-width:130px">
-            ${isOrphan ? `<option value="${esc(a.name)}" selected>${esc(a.name)}（未授权）</option>` : ""}
-            ${opts}
-          </select>
-          <button class="ghost small acc-del" data-k="${k}" data-i="${ai}">移除</button>
+      <div class="acc-row" data-k="${k}" data-i="${ai}">
+        <div class="acc-main">
+          <div class="frow" style="margin:0">
+            <select class="acc-name" data-k="${k}" data-i="${ai}">
+              ${isOrphan ? `<option value="${esc(a.name)}" selected>${esc(a.name)}（未授权）</option>` : ""}
+              ${opts}
+            </select>
+          </div>
+          <div class="chips" style="margin-top:6px">
+            ${(a.dirs || []).map((d, di) => `<span class="chip active" data-k="${k}" data-ai="${ai}" data-di="${di}">${esc(d)} ✕</span>`).join("") || '<span class="hint">未选目录 → 不同步</span>'}
+          </div>
         </div>
-        <div class="frow">
-          <label>目录</label>
-          <div class="chips grow">${(a.dirs || []).map((d, di) => `<span class="chip active" data-k="${k}" data-ai="${ai}" data-di="${di}">${esc(d)} ×</span>`).join("") || '<span class="hint">（未选，不同步）</span>'}</div>
-          <button class="ghost small acc-pick" data-k="${k}" data-i="${ai}">+ 选择</button>
+        <div class="acc-ops">
+          <button class="ghost small acc-pick" data-k="${k}" data-i="${ai}">选目录</button>
+          <button class="danger small acc-del" data-k="${k}" data-i="${ai}">移除</button>
         </div>
       </div>`;
     }).join("");
-    return `<div class="driver-block"><h4>${DRIVER_LABELS[k]}</h4>${accHtml || '<div class="hint">未配置账号</div>'}
-      ${avail.length ? `<button class="ghost small acc-add" data-k="${k}">+ 添加账号</button>`
-        : '<div class="hint">还没有授权账号，请先在上方完成对应驱动的授权/添加实例</div>'}</div>`;
+    return `<div class="driver-block"><h4>${DRIVER_LABELS[k]}</h4>
+      ${accHtml ? `<div class="acc-list">${accHtml}</div>` : '<div class="hint" style="padding:8px 0">未配置账号</div>'}
+      ${avail.length ? `<div class="btn-row"><button class="ghost small acc-add" data-k="${k}">+ 添加账号</button></div>`
+        : '<div class="hint" style="padding:8px 0">还没有授权账号，请先在上方完成对应驱动的授权 / 添加实例</div>'}</div>`;
   }).join("");
 
   root.querySelectorAll(".acc-name").forEach((el) => {
@@ -1355,13 +1358,18 @@ async function renderDriveAccounts(driver, boxId) {
   try { d = await japi("/api/drive/accounts?driver=" + encodeURIComponent(driver)); }
   catch (e) { box.textContent = "读取失败：" + e.message; return; }
   const items = d.Items || [];
-  if (!items.length) { box.innerHTML = '<span class="hint">还没有账号</span>'; return; }
-  box.innerHTML = items.map((a, i) => `
-    <span class="chip active" data-acc="${esc(a.name)}" data-i="${i}">
-      ${esc(a.name)}${a.meta ? " · " + esc(a.meta) : ""}
-      <a href="javascript:void(0)" data-ren="${esc(a.name)}" title="改名">✎</a>
-      <a href="javascript:void(0)" data-del="${esc(a.name)}" title="删除">×</a>
-    </span>`).join("");
+  if (!items.length) { box.innerHTML = '<div class="hint" style="padding:10px 0">还没有账号 · 填写下方「新账号名」后扫码授权即可新增</div>'; return; }
+  box.innerHTML = items.map((a) => `
+    <div class="acc-row">
+      <div class="acc-main">
+        <div class="acc-name">${esc(a.name)}</div>
+        ${a.meta ? `<div class="acc-meta">${esc(a.meta)}</div>` : ""}
+      </div>
+      <div class="acc-ops">
+        <button class="ghost small" data-ren="${esc(a.name)}">改名</button>
+        <button class="danger small" data-del="${esc(a.name)}">删除</button>
+      </div>
+    </div>`).join("");
   box.querySelectorAll("[data-ren]").forEach((el) => {
     el.onclick = async () => {
       const from = el.dataset.ren;
