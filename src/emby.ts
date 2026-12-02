@@ -354,8 +354,9 @@ function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolean } = {
         return h ? h >= 720 : false;
       } catch { return false; }
     })(),
+    // 预告片走 CF 代理（用户要求：仅预告片代理流量，正片仍 302 直连）
     RemoteTrailers: row.trailer && /^https?:\/\//i.test(String(row.trailer))
-      ? [{ Name: "预告片", Url: String(row.trailer) }]
+      ? [{ Name: "预告片", Url: `/Trailer/${row.id}/stream` }]
       : [],
     // HasTrailer / LocalTrailerCount：与 /Items/{id}/LocalTrailers 端点保持一致，
     // 客户端优先展示本地预告片，会先看这两个字段再决定要不要调端点。
@@ -1180,6 +1181,80 @@ export async function embyRemoteImages(env: Env, id: string): Promise<Response> 
   return json({ Images: [] });
 }
 
+/**
+ * 预告片代理：/Trailer/{id}/stream —— 仅预告片走 CF 代理流量（用户要求，正片仍 302 直连）。
+ * trailer 可能是外部直链，也可能是我们自己的 /115/url/video?...（需内部解析出不自取的 CDN 地址）。
+ */
+export async function embyTrailerStream(request: Request, env: Env, id: string): Promise<Response> {
+  const row = await env.DB.prepare("SELECT id, trailer FROM items WHERE id = ?1")
+    .bind(Number(id)).first<{ id: number; trailer: string | null }>();
+  const raw = String(row?.trailer || "");
+  if (!raw || !/^https?:\/\//i.test(raw)) return new Response("no trailer", { status: 404 });
+
+  let target = raw;
+  // 如果 trailer 指向我们自己的 115 播放接口，内部解析成真实 CDN 直链（不能 self-fetch Worker）
+  if (/\/115\/url\/video/i.test(raw)) {
+    try {
+      const u = new URL(raw);
+      const pc = u.searchParams.get("pickcode") || "";
+      if (!pc) return new Response("no pickcode", { status: 400 });
+      const token = await loadV115Token(env);
+      if (!token) return new Response("115 not authorized", { status: 503 });
+      const ua = request.headers.get("User-Agent") || "Mozilla/5.0 (compatible; rust-em-cf/1.0)";
+      target = (await getDirectUrl(token, pc, ua))
+        || (await getDirectUrlViaEdgeOne(token, pc, ua, env.EDGEONE_RELAY || "")) || "";
+      if (!target) return new Response("trailer resolve failed", { status: 502 });
+    } catch { return new Response("trailer resolve failed", { status: 502 }); }
+  }
+
+  // 探测一跳：115 里的预告片文件本身可能是 .strm 文本（内容是真正的外部直链），
+  // 若上游返回的是文本且内容是 http 链接，就跟随到真正的视频地址再代理。
+  try {
+    const probe = await fetch(target, {
+      headers: { "User-Agent": request.headers.get("User-Agent") || "Mozilla/5.0", Range: "bytes=0-2047" },
+      signal: AbortSignal.timeout(30000),
+    });
+    if (probe.ok) {
+      // 不能靠 Content-Type：115 CDN 把 .strm 文本也返回成 application/octet-stream。
+      // 直接读前 2KB 判内容：若整体是一行 http(s) 链接（strm 文本），就跟随到真正的视频地址。
+      const head = (await probe.text()).replace(/^\uFEFF/, "").trim();
+      const firstLine = head.split(/\r?\n/)[0].trim();
+      // 内容很短（<2KB）且首行就是完整 URL，且不含二进制控制字符 → 判定为 strm 文本
+      const hasBinary = /[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(head);
+      if (!hasBinary && head.length < 2048 && /^https?:\/\/\S+$/i.test(firstLine)) {
+        if (firstLine !== target) target = firstLine;
+      }
+    }
+  } catch { /* 探测失败就用原地址 */ }
+
+  // 代理流量：转发 Range 与客户端 UA，把上游响应字节流直接返回
+  const headers: Record<string, string> = {};
+  for (const k of ["Range", "User-Agent", "Accept"]) {
+    const v = request.headers.get(k);
+    if (v) headers[k] = v;
+  }
+  // DMM 等外链 CDN 需要来源页 Referer，否则 403
+  if (!headers["Referer"]) {
+    try {
+      const h = new URL(target).hostname;
+      headers["Referer"] = h.includes("dmm") ? "https://www.dmm.co.jp/" : `${new URL(target).origin}/`;
+    } catch { /* ignore */ }
+  }
+  try {
+    const upstream = await fetch(target, { headers, signal: AbortSignal.timeout(30000) });
+    const outHeaders = new Headers();
+    for (const k of ["Content-Type", "Content-Length", "Content-Range", "Accept-Ranges", "ETag"]) {
+      const v = upstream.headers.get(k);
+      if (v) outHeaders.set(k, v);
+    }
+    outHeaders.set("X-Trailer-Proxy", raw.startsWith("https://re.icefire000.eu.org") ? "115-nested" : "external");
+    outHeaders.set("X-Trailer-Target", target.slice(0, 100));
+    return new Response(upstream.body, { status: upstream.status, headers: outHeaders });
+  } catch (e) {
+    return new Response("trailer proxy failed: " + String(e instanceof Error ? e.message : e).slice(0, 80), { status: 502 });
+  }
+}
+
 /** /Items/{id}/LocalTrailers：Emby 客户端详情页的「预告片」入口会先问这个 */
 export async function embyLocalTrailers(env: Env, id: string): Promise<Response> {
   const row = await env.DB.prepare("SELECT id, title, trailer, runtime FROM items WHERE id = ?1")
@@ -1196,7 +1271,7 @@ export async function embyLocalTrailers(env: Env, id: string): Promise<Response>
     RunTimeTicks: 0,
     MediaSources: [{
       Id: `${row!.id}-trailer`,
-      Path: url,
+      Path: `/Trailer/${row!.id}/stream`,
       Protocol: "Http",
       Type: "Default",
       Container: "mp4",

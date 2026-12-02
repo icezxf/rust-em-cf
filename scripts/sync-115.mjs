@@ -39,6 +39,8 @@ const MAX_FILE_SIZE = 20 * 1024 * 1024;
 const MEDIA_IMG = /^(poster|fanart|thumb|logo|clearlogo|banner|backdrop|disc|folder|cover|extrafanart)/i;
 // 明确跳过的大目录（AI换脸图集等非媒体内容）
 const SKIP_DIRS = /^(云下载|最近接收)$/;
+// 预告片/花絮目录：里面的 .strm 内容是外部直链，必须原样保留，不能改写成 115 播放地址
+const TRAILER_DIR = /(^|\/)(trailers?|extras?|featurettes?)(\/|$)/i;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // 从环境变量读 token（由 workflow 从 D1 导出注入）
@@ -225,11 +227,20 @@ async function walk(fid, relDir, depth = 0) {
     // strm 文件：生成指向本服务 115 播放接口的【完整 URL】。
     // 扫描器 readStrmUrl() 只认 http 开头，所以必须写完整地址，不能写相对路径。
     if (ext === '.strm') {
+      fs.mkdirSync(path.dirname(localFile), { recursive: true });
+      // 预告片目录里的 strm 内容是外部直链：下载原始文本原样保留（不走 115 播放包装）
+      if (TRAILER_DIR.test(relDir)) {
+        const buf = await downloadFile(e.pickcode);
+        if (buf) {
+          fs.writeFileSync(localFile, buf);
+          downloaded++;
+        } else { failed++; }
+        continue;
+      }
       const videoName = e.name.replace(/\.strm$/i, '');
       const videoPath = `${relDir}/${videoName}`.replace(/^\/+/, '');
       const origin = process.env.PLAY_ORIGIN || 'https://re.icefire000.eu.org';
       const playUrl = `${origin}/115/url/video?pickcode=${encodeURIComponent(e.pickcode)}&path=${encodeURIComponent(videoPath)}`;
-      fs.mkdirSync(path.dirname(localFile), { recursive: true });
       fs.writeFileSync(localFile, playUrl);
       seen.set(localRel, { remoteDir: fid, pickcode: e.pickcode });
       downloaded++;

@@ -9,6 +9,7 @@ import {
   embyItemDetail,
   embyItems,
   embyVideo139,
+  embyTrailerStream,
   embyExternalUrls,
   embyRemoteImages,
   embyLocalTrailers,
@@ -201,6 +202,8 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
   if (path === "/Auth/Keys") return json({ Items: [], TotalRecordCount: 0 });
   if (path === "/115/url/video" && method === "GET") return embyV115Video(request, env, ctx);
   if (path === "/115/url/video139" && method === "GET") return embyVideo139(request, env, ctx);
+  // 预告片代理：仅预告片走 CF 流量，正片永远 302 直连
+  if (segments[0] === "Trailer" && segments.length === 3 && segments[2] === "stream") return embyTrailerStream(request, env, segments[1]);
   if (path === "/Sessions/Logout" && method === "POST") return embyLogout(request, env);
   // 客户端能力上报 / 离线同步：官方安卓客户端会调，没有返回会显示错误
   if (path.startsWith("/Sessions/Capabilities")) return new Response(null, { status: 204 });
