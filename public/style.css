@@ -945,3 +945,38 @@ details.card h4:first-of-type { border-top: 0; padding-top: 0; }
   .bottom-nav { padding-top: var(--s3); }
   .bottom-nav::before { margin-bottom: var(--s3); padding-bottom: var(--s3); }
 }
+
+/* ---------- 同步：一行一个账号（账号 │ 目录 │ 操作） ---------- */
+.driver-block {
+  margin: 0 0 var(--s4);
+  padding: var(--s3);
+  background: var(--surface-2);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--r2);
+}
+.driver-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+  margin-bottom: var(--s2);
+}
+.driver-name {
+  font-size: var(--fs-sub);
+  font-weight: 700;
+  color: var(--fg-2);
+  letter-spacing: .02em;
+}
+
+.erow-sync { grid-template-columns: 1fr; }
+.erow-sync .e-name > .acc-name { width: 100%; }
+
+@media (min-width: 640px) {
+  .erow-sync { grid-template-columns: minmax(9rem, 13rem) minmax(0, 1fr); }
+  .erow-sync > .e-act { grid-column: 1 / -1; }
+}
+@media (min-width: 1024px) {
+  /* 桌面：账号 │ 目录（占满剩余） │ 操作 */
+  .erow-sync { grid-template-columns: minmax(10rem, 14rem) minmax(0, 1fr) auto; }
+  .erow-sync > .e-act { grid-column: auto; justify-content: flex-end; }
+}

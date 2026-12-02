@@ -1099,18 +1099,18 @@ function renderSelectedDirs() {
     const accHtml = accounts.map((a, ai) => {
       const opts = avail.map((x) => `<option value="${esc(x.name)}"${x.name === a.name ? " selected" : ""}>${esc(x.name)}${x.meta ? " · " + esc(x.meta) : ""}</option>`).join("");
       const isOrphan = !avail.some((x) => x.name === a.name);
+      // 一行 = 一个账号：账号 │ 同步目录 │ 操作
       return `
-      <div class="erow" data-k="${k}" data-i="${ai}">
-        <div class="acc-main">
-          <div class="frow" style="margin:0">
-            <select class="acc-name" data-k="${k}" data-i="${ai}">
-              ${isOrphan ? `<option value="${esc(a.name)}" selected>${esc(a.name)}（未授权）</option>` : ""}
-              ${opts}
-            </select>
-          </div>
-          <div class="chips" style="margin-top:6px">
-            ${(a.dirs || []).map((d, di) => `<span class="chip active" data-k="${k}" data-ai="${ai}" data-di="${di}">${esc(d)} ×</span>`).join("") || '<span class="hint">未选目录 → 不同步</span>'}
-          </div>
+      <div class="erow erow-sync" data-k="${k}" data-i="${ai}">
+        <div class="e-name">
+          <select class="acc-name" data-k="${k}" data-i="${ai}" aria-label="账号">
+            ${isOrphan ? `<option value="${esc(a.name)}" selected>${esc(a.name)}（未授权）</option>` : ""}
+            ${opts}
+          </select>
+        </div>
+        <div class="e-body">
+          ${(a.dirs || []).map((d, di) => `<span class="chip active" data-k="${k}" data-ai="${ai}" data-di="${di}">${esc(d)} ×</span>`).join("")
+            || '<span class="hint">未选目录 → 不同步</span>'}
         </div>
         <div class="e-act">
           <button class="ghost small acc-pick" data-k="${k}" data-i="${ai}">选目录</button>
@@ -1118,10 +1118,13 @@ function renderSelectedDirs() {
         </div>
       </div>`;
     }).join("");
-    return `<div class="driver-block"><h4>${DRIVER_LABELS[k]}</h4>
-      ${accHtml ? `<div class="acc-list">${accHtml}</div>` : '<div class="hint" style="padding:8px 0">未配置账号</div>'}
-      ${avail.length ? `<div class="btn-row"><button class="ghost small acc-add" data-k="${k}">+ 添加账号</button></div>`
-        : '<div class="hint" style="padding:8px 0">还没有授权账号，请先在上方完成对应驱动的授权 / 添加实例</div>'}</div>`;
+    return `<div class="driver-block">
+      <div class="driver-head"><span class="driver-name">${DRIVER_LABELS[k]}</span>
+        ${avail.length ? `<button class="ghost small acc-add" data-k="${k}">+ 添加账号</button>` : ""}
+      </div>
+      ${accHtml ? `<div class="acc-list">${accHtml}</div>`
+        : `<div class="hint" style="padding:4px 0">${avail.length ? "还没有配置同步账号" : "还没有授权账号，请先在上方完成授权 / 添加实例"}</div>`}
+    </div>`;
   }).join("");
 
   root.querySelectorAll(".acc-name").forEach((el) => {
