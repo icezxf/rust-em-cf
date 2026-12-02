@@ -541,10 +541,12 @@ export async function qrPoll(env: Env, token: string, account = "default"): Prom
     );
     if (hasCreds || success || code === "0" || code === "0000" || statusCode === "200") {
       await dbg(env, `成功分支 data keys=${Object.keys(data).join(",")}`);
-      let account = scalarToString(data.account) || scalarToString(data.msisdn) || scalarToString(data.phoneNumber)
+      // 注意：变量名不能叫 account —— 会遮蔽函数参数（用户指定的账号名），
+      // 之前这里遮蔽后把手机号当成账号名写进了 drive_accounts。
+      let phoneAcct = scalarToString(data.account) || scalarToString(data.msisdn) || scalarToString(data.phoneNumber)
         || findDeep(data, ["account", "msisdn", "phoneNumber"]);
       const encAcc = scalarToString(data.encryptAccount) || findDeep(data, ["encryptAccount"]);
-      let realAccount = account;
+      let realAccount = phoneAcct;
       if (!realAccount && encAcc) { try { realAccount = atob(encAcc).trim(); } catch { realAccount = encAcc; } }
       const token2 = scalarToString(data.token) || scalarToString(data.authToken) || scalarToString(data.accessToken)
         || findDeep(data, ["authToken", "token", "accessToken"]);

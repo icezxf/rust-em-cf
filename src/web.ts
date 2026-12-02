@@ -311,7 +311,14 @@ export async function webDrive139Auth(request: Request, env: Env): Promise<Respo
   const m = request.method;
   if (m === "GET") {
     const auth = await get139Auth(env);
-    return json({ configured: !!auth, expires: auth?.expires ? new Date(auth.expires).toISOString() : null });
+    // 多账号：凭据可能只存在 drive_accounts（settings 里没有），两者都算已配置
+    let names: string[] = [];
+    try { names = (await listDriveAccounts(env, "139")).map((r) => r.name); } catch { /* ignore */ }
+    return json({
+      configured: Boolean(auth) || names.length > 0,
+      expires: auth?.expires ? new Date(auth.expires).toISOString() : null,
+      accounts: names,
+    });
   }
   if (m === "POST") {
     const body = (await request.json().catch(() => ({}))) as { authorization?: string };
@@ -321,7 +328,9 @@ export async function webDrive139Auth(request: Request, env: Env): Promise<Respo
     return json({ ok: true });
   }
   if (m === "DELETE") {
+    const name = safeName(String(new URL(request.url).searchParams.get("name") || "default"));
     await env.DB.prepare("DELETE FROM settings WHERE key = 'drive139_auth'").run();
+    await deleteDriveAccount(env, "139", name).catch(() => {});
     return json({ ok: true });
   }
   return json({ error: "method not allowed" }, 405);

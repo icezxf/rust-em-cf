@@ -1329,15 +1329,18 @@ async function startD139Qr() {
     await new Promise((res) => setTimeout(res, 3000));
     let p;
     try { p = await japi("/api/drive/139/qr/poll?token=" + encodeURIComponent(tok) + "&account=" + encodeURIComponent(account)); } catch (e) { $("d139-poll").textContent = e.message; return; }
-    if (p.ok && p.saved) {
-      $("d139-poll").textContent = `成功：账号「${account}」授权成功`;
+    // 后端返回 {status, message, saved, authorization}；没有 ok 字段
+    if (p.saved || p.status === "success") {
+      $("d139-poll").textContent = `成功：账号「${account}」已授权`;
       $("d139-qr").innerHTML = "";
       loadD139().catch(() => {});
+      renderDriveAccounts("139", "d139-accounts").catch(() => {});
       loadSyncDirs().catch(() => {});
       return;
     }
-    if (p.error) { $("d139-poll").textContent = p.error; }
-    else $("d139-poll").textContent = p.status ? String(p.status) : "等待扫码…";
+    if (p.status === "expired") { $("d139-poll").textContent = "二维码已过期，请重新获取"; return; }
+    if (p.status === "failed") { $("d139-poll").textContent = "失败：" + (p.message || "扫码失败"); return; }
+    $("d139-poll").textContent = p.message || "等待扫码并在手机上确认…";
   }
 }
 
