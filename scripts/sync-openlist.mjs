@@ -365,6 +365,23 @@ async function retryPending() {
       if (want.modified) dirHint.set(cur, want.modified);
     }
     if (ok) await collectDirs(cur, parts.join('/'), dirs, parts.length);
+  } else if (process.env.SYNC_DIRS_OPENLIST) {
+    // 页面配置的同步目录（逗号分隔），只同步这些顶层分支
+    const targets = process.env.SYNC_DIRS_OPENLIST.split(',').map((x) => x.trim().replace(/^\/+|\/+$/g, '')).filter(Boolean);
+    console.log(`同步目录（页面配置）：${targets.join(', ')}`);
+    for (const t of targets) {
+      const parts = t.split('/').filter(Boolean);
+      let cur = SRC_ROOT;
+      let ok = true;
+      for (const part of parts) {
+        const top = await listDir(cur).catch(() => []);
+        const want = top.find((e) => e.is_dir && e.name === part);
+        if (!want) { console.warn(`目录 "${t}" 在 ${cur} 下不存在，跳过`); ok = false; break; }
+        cur += '/' + part;
+        if (want.modified) dirHint.set(cur, want.modified);
+      }
+      if (ok) await collectDirs(cur, parts.join('/'), dirs, parts.length);
+    }
   } else {
     // 默认：完整镜像 /strm -> strm/（localDir 从 '' 开始，层级原样保留）
     await collectDirs(SRC_ROOT, '', dirs, 0);

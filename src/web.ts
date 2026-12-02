@@ -302,7 +302,7 @@ export async function webReqLog(request: Request, env: Env): Promise<Response> {
 }
 
 /* ---------- 网盘驱动管理（139 / OpenList） ---------- */
-import { getAuth as get139Auth, setAuth as set139Auth, refreshAuth as refresh139Auth, qrStart, qrPoll } from "./drive139";
+import { getAuth as get139Auth, setAuth as set139Auth, refreshAuth as refresh139Auth, qrStart, qrPoll, listDir as d139ListDir, getAuth as d139Auth } from "./drive139";
 import { listAccounts as listOL, saveAccounts as saveOL, listDir as olListDir, firstAccount as olFirst } from "./driveopenlist";
 
 export async function webDrive139Auth(request: Request, env: Env): Promise<Response> {
@@ -329,6 +329,23 @@ export async function webDrive139Debug(request: Request, env: Env): Promise<Resp
   if (!await requireAdmin(request, env)) return json({ error: "unauthorized" }, 403);
   const row = await env.DB.prepare("SELECT value FROM settings WHERE key='d139_debug'").first<{value:string}>();
   return json({ log: row?.value || "" });
+}
+
+/** 139 目录浏览（与 115 的 webV115Browse 同模式） */
+export async function webDrive139Browse(request: Request, env: Env, url: URL): Promise<Response> {
+  if (!await requireAdmin(request, env)) return json({ error: "forbidden" }, 403);
+  const path = (url.searchParams.get("path") || "").trim();
+  try {
+    const auth = await d139Auth(env);
+    if (!auth) return json({ error: "移动云盘未授权" }, 400);
+    const entries = await d139ListDir(env, path);
+    return json({
+      path,
+      entries: entries.map((e) => ({ name: e.name, id: e.id, path: [path, e.name].filter(Boolean).join("/"), isDir: e.isDir })),
+    });
+  } catch (e) {
+    return json({ error: String(e instanceof Error ? e.message : e).slice(0, 200) }, 500);
+  }
 }
 
 export async function webDrive139QrStart(request: Request, env: Env): Promise<Response> {
@@ -724,41 +741,57 @@ export async function webV115Clear(request: Request, env: Env): Promise<Response
 }
 
 /* ============ 同步目录配置 ============ */
-async function readSyncDirs(env: Env): Promise<{ alist: string[]; v115: string[] }> {
+type SyncDirs = { v115: string[]; v139: string[]; openlist: string[] };
+const SYNC_DIR_KEYS: Record<keyof SyncDirs, string> = {
+  v115: "sync_dirs_v115", v139: "sync_dirs_v139", openlist: "sync_dirs_openlist",
+};
+
+async function readSyncDirs(env: Env): Promise<SyncDirs> {
   const parse = (v: string | null): string[] => {
     try { const a = JSON.parse(v || "[]"); return Array.isArray(a) ? a.map(String) : []; } catch { return []; }
   };
-  return {
-    alist: parse(await getSetting(env, "sync_dirs_alist")),
-    v115: parse(await getSetting(env, "sync_dirs_115")),
-  };
+  const out: SyncDirs = { v115: [], v139: [], openlist: [] };
+  for (const k of Object.keys(out) as (keyof SyncDirs)[]) {
+    // 新 key 优先，回退旧 key（alist -> openlist, 115 -> v115）
+    let v = await getSetting(env, SYNC_DIR_KEYS[k]);
+    if (!v && k === "openlist") v = await getSetting(env, "sync_dirs_alist");
+    if (!v && k === "v115") v = await getSetting(env, "sync_dirs_115");
+    out[k] = parse(v);
+  }
+  return out;
 }
 
 export async function webSyncDirs(request: Request, env: Env): Promise<Response> {
   if (!await requireAdmin(request, env)) return json({ error: "unauthorized" }, 401);
   const saved = await readSyncDirs(env);
-  let alistOptions: string[] = [];
+  let openlistOptions: string[] = [];
   try {
     const acc = await olFirst(env);
-    if (acc) {
-      const entries = await olListDir(env, acc.id, "/strm");
-      alistOptions = entries.filter((x) => x.isDir).map((x) => x.name);
-    }
+    if (acc) openlistOptions = (await olListDir(env, acc.id, "/strm")).filter((x) => x.isDir).map((x) => x.name);
   } catch { /* ignore */ }
   let v115Options: string[] = [];
   try {
     const tok = await loadToken(env);
     if (tok) v115Options = (await listDir(tok, "0")).filter((x: { is_dir: boolean }) => x.is_dir).map((x: { name: string }) => x.name);
   } catch { /* ignore */ }
-  return json({ saved, options: { alist: alistOptions, v115: v115Options }, v115Authorized: Boolean(await loadToken(env).catch(() => null)) });
+  let v139Options: string[] = [];
+  try {
+    v139Options = (await d139ListDir(env, "/")).filter((x) => x.isDir).map((x) => x.name);
+  } catch { /* ignore */ }
+  return json({
+    saved,
+    options: { v115: v115Options, v139: v139Options, openlist: openlistOptions },
+    authorized: { v115: Boolean(await loadToken(env).catch(() => null)), v139: Boolean(await d139Auth(env).catch(() => null)) },
+  });
 }
 
 export async function webSyncDirsSave(request: Request, env: Env): Promise<Response> {
   if (!await requireAdmin(request, env)) return json({ error: "unauthorized" }, 401);
-  const body = await request.json().catch(() => ({})) as { alist?: string[]; v115?: string[] };
+  const body = await request.json().catch(() => ({})) as Partial<SyncDirs>;
   const norm = (a?: string[]) => JSON.stringify((Array.isArray(a) ? a : []).map((x) => String(x).trim()).filter(Boolean));
-  await setSetting(env, "sync_dirs_alist", norm(body.alist));
-  await setSetting(env, "sync_dirs_115", norm(body.v115));
+  for (const k of Object.keys(SYNC_DIR_KEYS) as (keyof SyncDirs)[]) {
+    await setSetting(env, SYNC_DIR_KEYS[k], norm(body[k]));
+  }
   return json({ ok: true });
 }
 

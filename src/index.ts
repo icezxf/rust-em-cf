@@ -8,6 +8,7 @@ import {
   embyImage,
   embyItemDetail,
   embyItems,
+  embyVideo139,
   embyLocalTrailers,
   embyLatest,
   embyLogout,
@@ -83,6 +84,7 @@ import {
   webDrive139QrStart,
   webDrive139QrPoll,
   webDrive139Debug,
+  webDrive139Browse,
   webOpenListAccounts,
 } from "./web";
 
@@ -196,6 +198,7 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
   if (path === "/Users/AuthenticateByName" && method === "POST") return embyAuthenticate(request, env);
   if (path === "/Auth/Keys") return json({ Items: [], TotalRecordCount: 0 });
   if (path === "/115/url/video" && method === "GET") return embyV115Video(request, env, ctx);
+  if (path === "/115/url/video139" && method === "GET") return embyVideo139(request, env, ctx);
   if (path === "/Sessions/Logout" && method === "POST") return embyLogout(request, env);
   // 客户端能力上报 / 离线同步：官方安卓客户端会调，没有返回会显示错误
   if (path.startsWith("/Sessions/Capabilities")) return new Response(null, { status: 204 });
@@ -508,6 +511,7 @@ async function handleWeb(request: Request, env: Env, segments: string[]): Promis
   if (path === "/api/drive/139/qr/start" && method === "POST") return webDrive139QrStart(request, env);
   if (path === "/api/drive/139/qr/poll") return webDrive139QrPoll(request, env);
   if (path === "/api/drive/139/debug") return webDrive139Debug(request, env);
+  if (path === "/api/drive/139/browse") return webDrive139Browse(request, env, new URL(request.url));
   if (path === "/api/drive/openlist/accounts") return webOpenListAccounts(request, env);
   if (path === "/api/debug") return webDebug(request, env);
   if (path === "/api/items") return webItems(request, env);

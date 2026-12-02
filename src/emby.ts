@@ -12,7 +12,7 @@ import {
 import type { Env, ItemRow, LibraryRow, SessionRow, UserRow } from "./types";
 import { intParam, isoDate, json, nowSec, sha256, tokenFromRequest } from "./util";
 import { allowedLibs, libFilterClause } from "./perms";
-import { resolve139 } from "./drive139";
+import { resolve139, directById as d139Direct } from "./drive139";
 import { resolveOpenList } from "./driveopenlist";
 
 const PNG = Uint8Array.from([
@@ -3294,6 +3294,27 @@ function v115Ttl(url: string): number {
  * 用 OAuth token 调 115 官方 API 拿签名直链，缓存后 302 给客户端。
  * 与 AList 方式并存：本接口只在 strm 指向 /115/url/video 时使用。
  */
+/** 移动云盘 139 播放：strm 指向 /115/url/video139?fileId=...&path=... */
+export async function embyVideo139(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
+  const url = new URL(request.url);
+  const fileId = url.searchParams.get("fileId") || "";
+  if (!fileId) return new Response("missing fileId", { status: 400 });
+  const ua = request.headers.get("User-Agent") || "Mozilla/5.0 (compatible; rust-em-cf/1.0)";
+  const cache = (caches as unknown as { default: Cache }).default;
+  const key = new Request(`https://v139-play.internal/${encodeURIComponent(fileId)}/${shortHash(ua.slice(0, 48))}`);
+  try {
+    const hit = await cache.match(key);
+    if (hit) {
+      const target = await hit.text();
+      return new Response(null, { status: 302, headers: { Location: target, "Cache-Control": "private, max-age=60", "X-139-Cache": "hit" } });
+    }
+  } catch { /* ignore */ }
+  const target = await d139Direct(env, fileId, ua);
+  if (!target) return new Response("139 resolve failed", { status: 502 });
+  if (ctx) ctx.waitUntil(cache.put(key, new Response(target, { headers: { "Cache-Control": "public, max-age=240" } })).catch(() => {}));
+  return new Response(null, { status: 302, headers: { Location: target, "Cache-Control": "private, max-age=60", "X-139-Cache": "miss" } });
+}
+
 export async function embyV115Video(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
   const url = new URL(request.url);
   const pickcode = url.searchParams.get("pickcode") || "";

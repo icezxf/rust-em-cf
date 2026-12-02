@@ -501,3 +501,56 @@ export async function qrPoll(env: Env, token: string): Promise<{ status: string;
     return { status: "waiting", message: "等待扫码" };
   }
 }
+
+
+/** 公开：路径 → fileId（供同步脚本/目录选择器用） */
+export async function pathToId(env: Env, path: string): Promise<string | null> {
+  const ctx = await makeCtx(env);
+  if (!ctx) return null;
+  return pathToFileId(ctx, path);
+}
+
+/** 公开：列出目录内容（与 115 的 listDir / OpenList 的 listDir 同接口） */
+export async function listDir(env: Env, path: string): Promise<{ name: string; isDir: boolean; id: string }[]> {
+  const ctx = await makeCtx(env);
+  if (!ctx) return [];
+  const host = await personalHost(ctx);
+  if (!host) return [];
+  const parent = path && path !== "/" ? await pathToFileId(ctx, path) : "/";
+  if (!parent) return [];
+  let cursor = "";
+  const out: { name: string; isDir: boolean; id: string }[] = [];
+  for (let page = 0; page < 50; page++) {
+    const j = await signedRequest(ctx, `${host}/file/list`, {
+      imageThumbnailStyleList: ["Small", "Large"],
+      orderBy: "updated_at", orderDirection: "DESC",
+      pageInfo: { pageCursor: cursor, pageSize: 100 },
+      parentFileId: parent,
+    });
+    if (j?.code === "AUTH_EXPIRED") break;
+    const items = j?.data?.items || [];
+    for (const it of items) {
+      out.push({
+        name: String(it.name || it.catalogName || ""),
+        isDir: String(it.type || "").toLowerCase() === "folder",
+        id: String(it.fileId || it.catalogId || ""),
+      });
+    }
+    cursor = String(j?.data?.nextPageCursor || "");
+    if (!cursor) break;
+    await new Promise((r) => setTimeout(r, OP_DELAY_MS));
+  }
+  return out;
+}
+
+
+/** 按 fileId 直接取直链（供 /115/url/video139 播放端点用） */
+export async function directById(env: Env, fileId: string, ua = ""): Promise<string | null> {
+  const ctx = await makeCtx(env);
+  if (!ctx) return null;
+  const host = await personalHost(ctx);
+  if (!host) return null;
+  const j = await signedRequest(ctx, `${host}/file/getDownloadUrl`, { fileId });
+  if (j?.code === "AUTH_EXPIRED") { await refreshAuth(env); return null; }
+  return String(j?.data?.cdnUrl || j?.data?.url || "") || null;
+}

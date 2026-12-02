@@ -399,8 +399,7 @@ async function openItem(id) {
 function play(id) { window.open(`/emby/Videos/${id}/stream`, "_blank"); }
 
 /* ---------- 演员 ---------- */
-let selAlist = [];
-let selV115 = [];
+let selSync = { v115: [], v139: [], openlist: [] };
 let actorsAll = [];
 let actorsView = [];
 let fpLib = 0;        // 0 = 全部媒体库
@@ -1068,166 +1067,80 @@ async function addUser() {
   loadUsers().catch(() => {});
 }
 function renderSelectedDirs() {
-  const a = $("alist-selected"), v = $("v115-selected");
-  if (a) a.innerHTML = selAlist.map((p, i) => `<span class="chip active" data-ra="${i}">${esc(p)} ×</span>`).join("") || '<span class="hint">（未选，将全量同步）</span>';
-  if (v) v.innerHTML = selV115.map((p, i) => `<span class="chip active" data-rv="${i}">${esc(p)} ×</span>`).join("") || '<span class="hint">（未选，将全量同步）</span>';
-  if (a) a.querySelectorAll("[data-ra]").forEach((el) => { el.onclick = () => { selAlist.splice(Number(el.dataset.ra), 1); renderSelectedDirs(); }; });
-  if (v) v.querySelectorAll("[data-rv]").forEach((el) => { el.onclick = () => { selV115.splice(Number(el.dataset.rv), 1); renderSelectedDirs(); }; });
+  const map = { v115: "v115-selected", v139: "v139-selected", openlist: "openlist-selected" };
+  for (const [k, domId] of Object.entries(map)) {
+    const box = $(domId);
+    if (!box) continue;
+    const arr = selSync[k] || [];
+    box.innerHTML = arr.map((p, i) => `<span class="chip active" data-k="${k}" data-i="${i}">${esc(p)} ×</span>`).join("") || '<span class="hint">（未选，将全量同步）</span>';
+    box.querySelectorAll("[data-k]").forEach((el) => {
+      el.onclick = () => { selSync[el.dataset.k].splice(Number(el.dataset.i), 1); renderSelectedDirs(); };
+    });
+  }
 }
+
 async function loadSyncDirs() {
   const d = await japi("/api/sync-dirs");
-  selAlist = d.saved?.alist || [];
-  selV115 = d.saved?.v115 || [];
+  selSync = {
+    v115: d.saved?.v115 || [],
+    v139: d.saved?.v139 || [],
+    openlist: d.saved?.openlist || [],
+  };
+  window.syncDirOptions = d.options || {};
   renderSelectedDirs();
 }
 async function saveSyncDirs() {
-  const r = await japi("/api/sync-dirs", { method: "POST", body: JSON.stringify({ alist: selAlist, v115: selV115 }) });
-  $("sync-dirs-state").textContent = r.ok ? `✅ 已保存：AList ${selAlist.length} 项，115 ${selV115.length} 项` : "❌ 保存失败";
+  const r = await japi("/api/sync-dirs", { method: "POST", body: JSON.stringify(selSync) });
+  $("sync-dirs-state").textContent = r.ok
+    ? `✅ 已保存：115 ${selSync.v115.length} · 移动 ${selSync.v139.length} · OpenList ${selSync.openlist.length} 项`
+    : "❌ 保存失败";
 }
 
 /** 通用目录选择弹窗：kind=alist|v115 */
+/** 统一目录选择弹窗：kind = v115 | v139 | openlist */
 async function openDirPicker(kind) {
-  const isA = kind === "alist";
-  const title = isA ? "选择 AList 目录" : "选择 115 目录";
-  const apiBase = isA ? "/api/alist/browse?path=" : "/api/115/browse?cid=";
-  const selected = isA ? selAlist : selV115;
-  let cur = ""; // alist 相对路径 / 115 cid
-  const stack = []; // 面包屑：{label, key, full}
-
-  const curPath = () => stack.map((s) => s.label).join("/");
+  const titles = { v115: "选择 115 目录", v139: "选择移动云盘目录", openlist: "选择 OpenList 目录" };
+  const selected = selSync[kind] || [];
+  const apiBase = {
+    v115: "/api/115/browse?cid=",
+    v139: "/api/drive/139/browse?path=",
+    openlist: "/api/alist/browse?path=",
+  }[kind];
+  let cur = "";   // v115: cid；v139/openlist: 路径
+  const stack = [];
+  const curPath = () => stack.map((x) => x.label).join("/");
 
   const render = async () => {
     const d = await japi(apiBase + encodeURIComponent(cur));
-    const crumb = stack.map((s, i) => `<a href="javascript:void(0)" data-crumb="${i}">${esc(s.label)}</a>`).join(" / ") || "根目录";
+    const crumb = stack.map((x, i) => `<a href="javascript:void(0)" data-crumb="${i}">${esc(x.label)}</a>`).join(" / ") || "根目录";
     const rows = (d.entries || []).map((e) => {
-      const key = isA ? e.path : e.fid;
-      const label = isA ? e.name.split("/").pop() : e.name;
-      // 115 保存完整路径（避免不同父目录下同名子目录冲突）；AList 的 e.path 已是完整路径
-      const pathLabel = isA ? e.path : [curPath(), label].filter(Boolean).join("/");
+      const key = kind === "v115" ? e.fid : (e.path || e.id);
+      const label = kind === "v115" ? e.name : String(e.name || "").split("/").pop();
+      const pathLabel = kind === "v115" ? [curPath(), label].filter(Boolean).join("/") : (e.path || [curPath(), label].filter(Boolean).join("/"));
       const picked = selected.includes(pathLabel);
-      return `<div class="row"><span>${isA ? "📁" : "📂"} <a href="javascript:void(0)" data-enter="${esc(key)}" data-label="${esc(label)}">${esc(label)}</a></span>
+      return `<div class="row"><span>📂 <a href="javascript:void(0)" data-enter="${esc(key)}" data-label="${esc(label)}">${esc(label)}</a></span>
         <button class="ghost small" data-pick="${esc(pathLabel)}">${picked ? "✓ 已选" : "+ 选"}</button></div>`;
     }).join("") || '<span class="hint">（空目录）</span>';
-    $("modal-body").innerHTML = `<h3>${title}</h3>
+    $("modal-body").innerHTML = `<h3>${titles[kind]}</h3>
       <p class="hint">位置：${crumb}</p>
       <div style="max-height:45vh;overflow:auto">${rows}</div>
       <div class="btn-row"><button id="dp-pick-current">+ 选当前目录</button><button id="dp-back" class="ghost">返回上层</button><button id="dp-done" class="ghost">完成</button></div>
       ${d.error ? `<p class="hint" style="color:#f87171">${esc(d.error)}</p>` : ""}`;
     hidden($("modal"), false);
     $("modal-body").querySelectorAll("[data-enter]").forEach((el) => {
-      el.onclick = () => { stack.push({ label: el.dataset.label, key: cur, full: el.dataset.enter }); cur = el.dataset.enter; render().catch(() => {}); };
+      el.onclick = () => { stack.push({ label: el.dataset.label, key: cur }); cur = el.dataset.enter; render().catch(() => {}); };
     });
     $("modal-body").querySelectorAll("[data-pick]").forEach((el) => {
-      el.onclick = () => {
-        const p = el.dataset.pick;
-        if (!selected.includes(p)) selected.push(p);
-        renderSelectedDirs(); render().catch(() => {});
-      };
+      el.onclick = () => { const pth = el.dataset.pick; if (!selected.includes(pth)) selected.push(pth); renderSelectedDirs(); render().catch(() => {}); };
     });
     $("modal-body").querySelectorAll("[data-crumb]").forEach((el) => {
       el.onclick = () => { const i = Number(el.dataset.crumb); cur = stack[i].key; stack.length = i; render().catch(() => {}); };
     });
-    $("dp-back").onclick = () => { if (stack.length) { const s = stack.pop(); cur = s.key; render().catch(() => {}); } };
-    $("dp-pick-current").onclick = () => {
-      const label = isA ? cur : curPath();
-      if (label && !selected.includes(label)) selected.push(label);
-      renderSelectedDirs(); render().catch(() => {});
-    };
+    $("dp-back").onclick = () => { if (stack.length) { cur = stack.pop().key; render().catch(() => {}); } };
+    $("dp-pick-current").onclick = () => { const label = curPath(); if (label && !selected.includes(label)) selected.push(label); renderSelectedDirs(); render().catch(() => {}); };
     $("dp-done").onclick = () => hidden($("modal"), true);
   };
   await render();
-}
-
-async function loadV115() {
-  const d = await japi("/api/115/apps");
-  $("v115-app").innerHTML = (d.apps || []).map((a) => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join("");
-  const st = await japi("/api/115/status");
-  $("v115-status").innerHTML = st.authorized ? '<span style="color:#4ade80">● 已授权</span>' : '<span style="color:#fbbf24">○ 未授权</span>';
-}
-async function startV115() {
-  $("v115-qr").textContent = "获取二维码…";
-  const r = await japi("/api/115/auth/start", { method: "POST", body: JSON.stringify({ app_id: $("v115-app").value }) });
-  if (!r.qrcode) { $("v115-qr").textContent = r.error || "失败"; return; }
-  $("v115-qr").innerHTML = `
-    <p>用 115 App 扫码确认：</p>
-    <canvas id="v115-qr-canvas" width="220" height="220" style="background:#fff;padding:8px;border-radius:8px"></canvas>
-    <p class="hint">扫不出来？<a href="${esc(r.qrcode)}" target="_blank" style="color:#60a5fa">点此打开授权链接</a></p>`;
-  // 本地 canvas 生成二维码（不依赖国外图片服务，国内可用）
-  try {
-    const canvas = $("v115-qr-canvas");
-    if (canvas && window.QRCode) {
-      await window.QRCode.toCanvas(canvas, r.qrcode, {
-        width: 220, margin: 2, errorCorrectionLevel: "M",
-        color: { dark: "#1f2937", light: "#ffffff" },
-      });
-    }
-  } catch (e) {
-    $("v115-qr").innerHTML += `<p class="hint" style="color:#f87171">二维码生成失败：${esc(String(e.message || e))}</p>`;
-  }
-  if (window.v115t) clearInterval(window.v115t);
-  let n = 0;
-  window.v115t = setInterval(async () => {
-    n++;
-    try {
-      const p = await japi("/api/115/auth/poll");
-      if (p.ok || p.status === 2) { clearInterval(window.v115t); $("v115-poll").innerHTML = '<span style="color:#4ade80">✅ 授权成功</span>'; loadV115().catch(() => {}); }
-      else if (p.error) { clearInterval(window.v115t); $("v115-poll").innerHTML = `<span style="color:#f87171">❌ ${esc(p.error)}</span>`; }
-      else if (p.status === 5 || n > 40) { clearInterval(window.v115t); $("v115-poll").textContent = "二维码过期，请重新获取"; }
-      else $("v115-poll").textContent = `等待扫码确认…（${n}）`;
-    } catch {}
-  }, 3000);
-}
-async function clearV115() {
-  if (!confirm("清除 115 授权？")) return;
-  await japi("/api/115/auth/clear", { method: "POST" });
-  $("v115-qr").innerHTML = ""; $("v115-poll").textContent = ""; loadV115().catch(() => {});
-}
-/* ---------- 网盘驱动管理 ---------- */
-async function loadD139() {
-  const r = await japi("/api/drive/139/auth");
-  $("d139-status").textContent = r.configured
-    ? `已授权${r.expires ? "（过期 " + r.expires.slice(0, 10) + "）" : ""}`
-    : "未授权";
-}
-async function startD139Qr() {
-  const r = await japi("/api/drive/139/qr/start", { method: "POST" });
-  if (!r.qrUrl) { $("d139-poll").textContent = r.error || "失败"; return; }
-  $("d139-qr").innerHTML = `
-    <p>用「中国移动云盘」App 扫码确认：</p>
-    <canvas id="d139-qr-canvas" width="220" height="220" style="background:#fff;padding:8px;border-radius:8px"></canvas>
-    <p class="hint">扫不出来？<a href="${esc(r.qrUrl)}" target="_blank" style="color:#60a5fa">点此打开</a></p>`;
-  const canvas = $("d139-qr-canvas");
-  if (canvas && window.QRCode) {
-    try { await window.QRCode.toCanvas(canvas, r.qrUrl, { width: 220, margin: 2, errorCorrectionLevel: "M", color: { dark: "#1f2937", light: "#ffffff" } }); }
-    catch (e) { $("d139-qr").innerHTML += `<p class="hint" style="color:#f87171">二维码失败：${esc(String(e.message || e))}</p>`; }
-  }
-  if (window.d139t) clearInterval(window.d139t);
-  let n = 0;
-  window.d139t = setInterval(async () => {
-    n++;
-    try {
-      const p = await japi("/api/drive/139/qr/poll?token=" + encodeURIComponent(r.token));
-      if (p.status === "success") { clearInterval(window.d139t); $("d139-poll").innerHTML = '<span style="color:#4ade80">✅ ' + esc(p.message) + '</span>'; loadD139().catch(() => {}); }
-      else if (p.status === "failed" || p.status === "expired") { clearInterval(window.d139t); $("d139-poll").innerHTML = `<span style="color:#f87171">❌ ${esc(p.message)}</span>`; }
-      else $("d139-poll").textContent = `等待扫码确认…（${n}）`;
-    } catch {}
-  }, 3000);
-}
-async function loadOL() {
-  const r = await japi("/api/drive/openlist/accounts");
-  const box = $("ol-list");
-  if (!box) return;
-  const items = r.Items || [];
-  box.innerHTML = items.length
-    ? items.map((a) => `<div class="frow"><span class="grow">${esc(a.name)} · ${esc(a.address)} (${esc(a.username)})</span><button class="ghost small" data-olid="${a.id}">删除</button></div>`).join("")
-    : '<div class="hint">暂无实例</div>';
-  box.querySelectorAll("[data-olid]").forEach((b) => {
-    b.onclick = async () => {
-      if (!confirm("删除这个 OpenList 实例？")) return;
-      await japi("/api/drive/openlist/accounts?id=" + b.dataset.olid, { method: "DELETE" });
-      loadOL().catch(() => {});
-    };
-  });
 }
 
 async function showDebug() {
@@ -1255,9 +1168,10 @@ if ($("add-lib")) $("add-lib").onclick = () => addLibrary().catch((e) => { $("li
 if ($("lib-edit-cancel")) $("lib-edit-cancel").onclick = () => resetLibForm();
 if ($("browse-btn")) $("browse-btn").onclick = () => browse("");
 if ($("add-user")) $("add-user").onclick = () => addUser().catch((e) => { $("users-state").textContent = e.message; });
-if ($("sync-dirs-save")) $("pick-alist").onclick = () => openDirPicker("alist").catch((e) => { $("sync-dirs-state").textContent = e.message; });
-$("pick-v115").onclick = () => openDirPicker("v115").catch((e) => { $("sync-dirs-state").textContent = e.message; });
-$("sync-dirs-save").onclick = () => saveSyncDirs().catch((e) => { $("sync-dirs-state").textContent = e.message; });
+if ($("pick-v115")) $("pick-v115").onclick = () => openDirPicker("v115").catch((e) => { $("sync-dirs-state").textContent = e.message; });
+if ($("pick-v139")) $("pick-v139").onclick = () => openDirPicker("v139").catch((e) => { $("sync-dirs-state").textContent = e.message; });
+if ($("pick-openlist")) $("pick-openlist").onclick = () => openDirPicker("openlist").catch((e) => { $("sync-dirs-state").textContent = e.message; });
+if ($("sync-dirs-save")) $("sync-dirs-save").onclick = () => saveSyncDirs().catch((e) => { $("sync-dirs-state").textContent = e.message; });
 if ($("sync-dirs-reload")) $("sync-dirs-reload").onclick = () => loadSyncDirs().catch((e) => { $("sync-dirs-state").textContent = e.message; });
 if ($("actors-search")) $("actors-search").oninput = () => applyActorFilters();
 if ($("actors-sort")) $("actors-sort").onchange = () => applyActorFilters();

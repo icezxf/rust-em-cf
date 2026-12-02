@@ -100,7 +100,7 @@ jobs:
           ' "$OUT"
           # 读取页面配置的 115 同步目录（如 片片/完成）
           DIRS=$(npx wrangler d1 execute "$CF_D1_DATABASE_ID" --remote --json \
-                --command "SELECT value FROM settings WHERE key='sync_dirs_115'" 2>/dev/null || echo "[]")
+                --command "SELECT value FROM settings WHERE key='sync_dirs_v115'" 2>/dev/null || echo "[]")
           node -e '
             const fs=require("fs");let j=[];try{j=JSON.parse(process.argv[1])}catch{}
             const raw=(j[0]&&j[0].results&&j[0].results[0]&&j[0].results[0].value)||"[]";
@@ -129,7 +129,59 @@ jobs:
             git push && break || sleep 5
           done
 
-  # ② 单 job 串行跑所有分片（并行会抢 push，改串行）
+  # ②b 移动云盘 139 走原生驱动（不走 AList）
+  sync139:
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Read 139 auth & sync dirs from D1
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CF_D1_DATABASE_ID: ${{ secrets.CF_D1_DATABASE_ID }}
+        run: |
+          set -e
+          AUTH=$(npx wrangler d1 execute "$CF_D1_DATABASE_ID" --remote --json \
+                --command "SELECT value FROM settings WHERE key='drive139_auth'" 2>/dev/null || echo "[]")
+          DIRS=$(npx wrangler d1 execute "$CF_D1_DATABASE_ID" --remote --json \
+                --command "SELECT value FROM settings WHERE key='sync_dirs_v139'" 2>/dev/null || echo "[]")
+          node -e '
+            const fs=require("fs");
+            const gv=(arg)=>{let j=[];try{j=JSON.parse(arg)}catch{};return (j[0]&&j[0].results&&j[0].results[0]&&j[0].results[0].value)||""};
+            const auth=gv(process.argv[1]);
+            let dirs=[];try{dirs=JSON.parse(gv(process.argv[2])||"[]")}catch{}
+            fs.appendFileSync(process.env.GITHUB_ENV,
+              `D139_AUTHORIZATION=${auth}\nSYNC_DIRS_139=${Array.isArray(dirs)?dirs.join(","):""}\n`);
+            console.log("139 授权:",auth?"有":"无","| 同步目录:",Array.isArray(dirs)?dirs.join(","):"(全量)");
+          ' "$AUTH" "$DIRS"
+      - name: Sync 139
+        if: env.D139_AUTHORIZATION != ''
+        env:
+          PLAY_ORIGIN: https://re.icefire000.eu.org
+        run: |
+          EXTRA=""
+          if [ "${{ github.event.inputs.full }}" = "true" ]; then EXTRA="$EXTRA --full"; fi
+          node scripts/sync-139.mjs $EXTRA || echo "139 同步出错，继续"
+      - name: Commit 139 files
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add strm/139 2>/dev/null || true
+          git diff --cached --quiet || git commit -m "chore: sync 139"
+          for i in 1 2 3; do
+            git fetch origin main
+            git rebase origin/main 2>/dev/null || git rebase --abort 2>/dev/null || true
+            git push && break || sleep 5
+          done
+
+  # ③ 单 job 串行跑所有分片（并行会抢 push，改串行）
   sync:
     needs: prepare
     runs-on: ubuntu-24.04
@@ -141,6 +193,22 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Read sync dirs from D1
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CF_D1_DATABASE_ID: ${{ secrets.CF_D1_DATABASE_ID }}
+        run: |
+          D=$(npx wrangler d1 execute "$CF_D1_DATABASE_ID" --remote --json \
+                --command "SELECT value FROM settings WHERE key='sync_dirs_openlist'" 2>/dev/null || echo "[]")
+          node -e '
+            const fs=require("fs");let j=[];try{j=JSON.parse(process.argv[1])}catch{}
+            const raw=(j[0]&&j[0].results&&j[0].results[0]&&j[0].results[0].value)||"[]";
+            let dirs=[];try{dirs=JSON.parse(raw)}catch{}
+            fs.appendFileSync(process.env.GITHUB_ENV,`SYNC_DIRS_OPENLIST=${Array.isArray(dirs)?dirs.join(","):""}\n`);
+            console.log("OpenList 同步目录配置:",Array.isArray(dirs)?dirs.join(","):"(未配置，全量)");
+          ' "$D"
+
       - name: Sync all shards
         env:
           OPENLIST_URL: ${{ secrets.OPENLIST_URL }}
@@ -148,6 +216,7 @@ jobs:
           ALIST_STRM_ROOT: ${{ secrets.ALIST_STRM_ROOT }}
           OPENLIST_USER: ${{ secrets.OPENLIST_USER }}
           OPENLIST_PASSWORD: ${{ secrets.OPENLIST_PASSWORD }}
+          SYNC_DIRS_OPENLIST: ${{ env.SYNC_DIRS_OPENLIST }}
         run: |
           EXTRA=""
           if [ "${{ github.event.inputs.full }}" = "true" ]; then EXTRA="$EXTRA --full"; fi
