@@ -69,6 +69,7 @@ import {
   webV115AuthStart,
   webV115AuthPoll,
   webV115Clear,
+  webV115Refresh,
   webSyncDirs,
   webSyncDirsSave,
   webDriveAccounts,
@@ -79,7 +80,7 @@ import {
   webActorsRefresh,
   webEditUser,
   webV115Browse,
-  webAlistBrowse,
+  webOpenListBrowse,
   webHome,
   webAuthLog,
   webGhBlob,
@@ -618,13 +619,16 @@ async function handleWeb(request: Request, env: Env, segments: string[]): Promis
   const method = request.method;
   const path = `/${segments.join("/")}`;
   if (path === "/api/login" && method === "POST") return webLogin(request, env);
-  if (path === "/api/alist/browse") return webAlistBrowse(request, env, new URL(request.url));
+  if (path === "/api/drive/openlist/browse") return webOpenListBrowse(request, env, new URL(request.url));
+  // 旧路径保留兼容（前端已切到新路径）
+  if (path === "/api/alist/browse") return webOpenListBrowse(request, env, new URL(request.url));
   if (path === "/api/115/browse") return webV115Browse(request, env, new URL(request.url));
   if (path === "/api/115/apps") return webV115Apps(request, env);
   if (path === "/api/115/status") return webV115Status(request, env);
   if (path === "/api/115/auth/start" && method === "POST") return webV115AuthStart(request, env);
   if (path === "/api/115/auth/poll") return webV115AuthPoll(request, env);
   if (path === "/api/115/auth/clear" && method === "POST") return webV115Clear(request, env);
+  if (path === "/api/115/refresh" && method === "POST") return webV115Refresh(request, env);
   if (path === "/api/config") return webConfig(request, env);
   if (path === "/api/drive/accounts") return webDriveAccounts(request, env);
   if (path === "/api/sync-dirs" && method === "GET") return webSyncDirs(request, env);
