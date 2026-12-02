@@ -376,7 +376,8 @@ function renderEpisodes(containerId, items) {
 
 async function openItem(id) {
   const d = await japi(`/emby/Items/${id}`);
-  const ms = (d.MediaSources || [])[0];
+  const sources = d.MediaSources || [];
+  const ms = sources[0];
   const streams = (ms?.MediaStreams || []);
   const v = streams.find((s) => s.Type === "Video");
   const audios = streams.filter((s) => s.Type === "Audio");
@@ -402,14 +403,27 @@ async function openItem(id) {
         ${audios.length ? `<div>音轨：${audios.map((a) => esc(a.DisplayLanguage || a.Language || a.Codec || "")).join(" / ")}</div>` : ""}
         ${subs.length ? `<div>字幕：${subs.map((x) => esc(x.DisplayLanguage || x.Language || "")).join(" / ")}</div>` : ""}
       </div>` : ""}
-      <div class="btn-row"><button id="modal-play">▶ 播放</button><button id="modal-close2" class="ghost">关闭</button></div>
+      <div class="btn-row">
+        ${sources.length > 1
+          ? sources.map((x, i) => `<button data-ms="${esc(x.Id)}">${esc(x.Name || ("第 " + (i + 1) + " 段"))}</button>`).join("")
+          : `<button id="modal-play">播放</button>`}
+        <button id="modal-close2" class="ghost">关闭</button>
+      </div>
     </div>`;
   hidden($("modal"), false);
-  $("modal-play").onclick = () => { play(id); hidden($("modal"), true); };
+  const pbtn = $("modal-play");
+  if (pbtn) pbtn.onclick = () => { play(id); hidden($("modal"), true); };
+  // 多分片：每段一个按钮，避免只能播第一段
+  $("modal-body").querySelectorAll("[data-ms]").forEach((el) => {
+    el.onclick = () => { play(id, el.dataset.ms); hidden($("modal"), true); };
+  });
   $("modal-close2").onclick = () => hidden($("modal"), true);
 }
 
-function play(id) { window.open(`/emby/Videos/${id}/stream`, "_blank"); }
+function play(id, mediaSourceId) {
+  const q = mediaSourceId ? `?MediaSourceId=${encodeURIComponent(mediaSourceId)}` : "";
+  window.open(`/emby/Videos/${id}/stream${q}`, "_blank");
+}
 
 /* ---------- 演员 ---------- */
 let selSync = { v115: [], v139: [], openlist: [] };  // 每项: {name, dirs:[]}
@@ -1558,6 +1572,51 @@ async function renderDriveAccounts(driver, boxId) {
       loadSyncDirs().catch(() => {});
     };
   });
+}
+
+/**
+ * 把文本渲染成二维码。
+ * 优先用 SVG（纯字符串，不依赖 canvas，移动端最稳）；失败退回 canvas；
+ * 都不行就显示可复制链接，避免"什么都没有"。
+ */
+function renderQr(boxId, text) {
+  const box = $(boxId);
+  if (!box) return;
+  box.innerHTML = "";
+  const wrap = document.createElement("div");
+  wrap.style.cssText = "background:#fff;padding:10px;border-radius:10px;display:inline-block;max-width:100%;line-height:0";
+  box.appendChild(wrap);
+
+  const showLink = (why) => {
+    box.innerHTML =
+      `<div class="hint">二维码生成失败${why ? "：" + esc(String(why).slice(0, 60)) : ""}，请复制链接扫码：</div>` +
+      `<div class="hint mono" style="word-break:break-all">${esc(text)}</div>` +
+      `<div class="btn-row"><button class="ghost small" id="qr-copy">复制链接</button></div>`;
+    const b = $("qr-copy");
+    if (b) b.onclick = () => {
+      if (navigator.clipboard) navigator.clipboard.writeText(text).then(() => { b.textContent = "已复制"; }).catch(() => {});
+    };
+  };
+
+  const Q = window.QRCode;
+  try {
+    if (Q && typeof Q.toString === "function") {
+      Q.toString(text, { type: "svg", margin: 1, width: 200, errorCorrectionLevel: "M" }, (err, svg) => {
+        if (err || !svg) { showLink(err && (err.message || err)); return; }
+        wrap.innerHTML = svg;
+        const el = wrap.querySelector("svg");
+        if (el) { el.setAttribute("width", "200"); el.setAttribute("height", "200"); el.style.cssText = "display:block;width:200px;height:200px"; }
+      });
+      return;
+    }
+    if (Q && typeof Q.toCanvas === "function") {
+      const cv = document.createElement("canvas");
+      wrap.appendChild(cv);
+      Q.toCanvas(cv, text, { width: 200, margin: 1, errorCorrectionLevel: "M" }, (err) => { if (err) showLink(err.message || err); });
+      return;
+    }
+  } catch (e) { showLink(e.message); return; }
+  showLink("二维码库未加载");
 }
 
 async function loadV115() {
