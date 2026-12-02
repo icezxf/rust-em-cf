@@ -27,6 +27,12 @@ jobs:
         run: npm install --no-save sharp 2>&1 | tail -2
       - name: Generate thumbnails
         run: node scripts/thumbs.mjs
+      - name: Migrate actor filenames (hash → 演员名)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CF_D1_DATABASE_ID: ${{ secrets.CF_D1_DATABASE_ID }}
+        run: node scripts/migrate-actor-names.mjs || echo "改名迁移跳过"
       - name: Download actor portraits
         run: node scripts/actors.mjs
       - name: Commit thumbnails

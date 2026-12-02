@@ -1005,3 +1005,59 @@ button.danger:not(.ghost) { background: var(--danger); color: #fff; border-color
 
 /* ---- 禁止文字被系统放大后溢出 ---- */
 .acc-name, .chip, .hint { overflow-wrap: anywhere; }
+
+/* ============================================================
+   桌面端（Web）专属布局：宽屏双栏、更大信息密度
+   ============================================================ */
+@media (min-width: 1024px) {
+  /* 主内容区在宽屏下更宽，但不至于拉满导致可读性差 */
+  .page { max-width: 1280px; }
+
+  /* 设置页：卡片两栏瀑布流，模块并列更省滚动 */
+  section[data-page="settings"] {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--sp-3);
+    align-items: start;
+  }
+  section[data-page="settings"] > details.card { margin: 0; }
+  /* 需要整行显示的模块（同步配置内容长） */
+  section[data-page="settings"] > details.card.wide { grid-column: 1 / -1; }
+
+  /* 表单行：桌面标签固定宽度，控件对齐更整齐 */
+  .frow > label { min-width: 96px; }
+  input, select { min-width: 180px; }
+  input[type="text"], input:not([type]) { min-width: 220px; }
+
+  /* 账号行：桌面更舒展 */
+  .acc-row { padding: var(--sp-2) var(--sp-4); }
+  .acc-row .acc-main { flex: 1 1 auto; }
+
+  /* 媒体网格：桌面更大封面 */
+  .media-grid, .actor-grid { grid-template-columns: repeat(auto-fill, minmax(184px, 1fr)); }
+
+  /* 目录选择弹窗：桌面居中固定宽度，而不是全屏 */
+  .modal {
+    width: min(720px, 92vw) !important;
+    max-height: 80vh !important;
+    margin: auto;
+  }
+  .modal-body { overflow-y: auto; }
+
+  /* 底部导航在桌面转为更紧凑的居中条 */
+  .bottom-nav { justify-content: center; gap: 8px; }
+  .bottom-nav button { min-width: 140px; }
+}
+
+/* 超宽屏：设置页三栏 */
+@media (min-width: 1600px) {
+  section[data-page="settings"] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* 桌面鼠标设备：hover 才显示的操作更明显 */
+@media (hover: hover) and (pointer: fine) {
+  .acc-row:hover { border-color: var(--brand-dim); }
+  details.card:hover { border-color: #2d3542; }
+}

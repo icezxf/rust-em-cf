@@ -30,6 +30,15 @@ const PNG = Uint8Array.from([
  * 所以这里用 Cache API 显式缓存，第二次起直接从 CF 边缘返回，不再回源 GitHub。
  */
 /** 与 scripts/thumbs.mjs 一致的 thumb key：sha1(repoPath) 前 16 位 */
+/** 演员名 → 头像文件名（与 scripts/actors.mjs 的 safeActorFile 保持一致） */
+function actorFileSafe(name: string): string {
+  let n = String(name || "").trim();
+  n = n.replace(/[\\/:*?"<>|\x00-\x1f]/g, "_");
+  n = n.replace(/\s+/g, " ").trim();
+  n = n.replace(/^\.+/, "").slice(0, 80);
+  return n || "unknown";
+}
+
 async function thumbKeyOf(repoPath: string): Promise<string> {
   const data = new TextEncoder().encode(repoPath.replace(/^\/+/, ""));
   const digest = await crypto.subtle.digest("SHA-1", data);
@@ -2961,8 +2970,14 @@ export async function embyPersonImage(env: Env, rawId: string, ctx?: ExecutionCo
     // 优先用仓库里预下载的副本（scripts/actors.mjs 生成）：
     // CF Worker 直连 image.tmdb.org 不稳定，走 GitHub + 边缘缓存才可靠。
     try {
-      const key = await thumbKeyOf(thumb);
-      const cached = await githubRaw(`actors/${key}.jpg`, env, ctx);
+      // 新命名：actors/<演员名>.jpg（直观好维护）
+      const named = `actors/${encodeURIComponent(actorFileSafe(name))}.jpg`;
+      let cached = await githubRaw(named, env, ctx);
+      // 兼容旧数据：actors/<sha1(url) 前16位>.jpg
+      if (!cached) {
+        const key = await thumbKeyOf(thumb);
+        cached = await githubRaw(`actors/${key}.jpg`, env, ctx);
+      }
       if (cached) {
         return new Response(cached.body, {
           headers: { "Content-Type": "image/jpeg", "Cache-Control": "public, max-age=86400" },

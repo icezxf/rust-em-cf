@@ -3,7 +3,8 @@
 // 为什么需要：Cloudflare Worker 直连 image.tmdb.org 不稳定（共享出口 IP 被限流），
 // 而 GitHub Actions 的出口正常。下载进仓库后走 CF 边缘缓存，不再依赖 TMDB 实时可用。
 //
-// 命名：actors/<sha1(url) 前 16 位>.jpg —— 与 Worker 端 thumbKeyOf 完全一致。
+// 命名：actors/<演员名>.jpg —— 文件名直接是演员名（好认好维护）。
+// 同一演员多张图时取第一张；不同演员同名时加 -2 / -3 后缀。
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -18,6 +19,16 @@ export function actorKey(url) {
   return crypto.createHash('sha1').update(url.trim()).digest('hex').slice(0, 16);
 }
 
+/** 演员名 → 安全文件名（保留中文，去掉路径分隔符等非法字符） */
+export function safeActorFile(name) {
+  let n = String(name || '').trim();
+  // 去掉文件系统/URL 敏感字符
+  n = n.replace(/[\\/:*?"<>|\x00-\x1f]/g, '_');
+  n = n.replace(/\s+/g, ' ').trim();
+  n = n.replace(/^\.+/, '').slice(0, 80);
+  return n || 'unknown';
+}
+
 function walk(dir, out = []) {
   let entries = [];
   try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return out; }
@@ -30,7 +41,7 @@ function walk(dir, out = []) {
 }
 
 /** 从 NFO 里收集所有 <actor><thumb>URL</thumb></actor> 的 URL */
-function collectUrls() {
+function collectPairs() {
   const set = new Set();
   for (const f of walk(STRM_ROOT)) {
     if (!/\.nfo$/i.test(f)) continue;
@@ -44,10 +55,12 @@ function collectUrls() {
       if (!/^https?:\/\//i.test(u)) continue;
       // 与扫描入库保持一致：TMDB original 会 404，统一改 w500
       u = u.replace(/image\.tmdb\.org\/t\/p\/original\//i, 'image.tmdb.org/t/p/w500/');
-      set.add(u);
+      const nm = m[0].match(/<name[^>]*>([\s\S]*?)<\/name>/i);
+      const name = nm ? nm[1].replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/<[^>]+>/g, '').trim() : '';
+      set.add(JSON.stringify([name, u]));
     }
   }
-  return [...set];
+  return [...set].map((x) => JSON.parse(x));
 }
 
 async function download(url) {
@@ -64,8 +77,18 @@ async function download(url) {
 
 export async function generateActors() {
   fs.mkdirSync(ACTORS_DIR, { recursive: true });
-  const urls = collectUrls();
-  console.log(`  [actors] NFO 里发现 ${urls.length} 个头像地址`);
+  const pairs = collectPairs();
+  // 同名不同图时加后缀，避免互相覆盖
+  const used = new Map();
+  const jobs = pairs.map(({ name, url }) => {
+    const base = safeActorFile(name);
+    const n = (used.get(base) || 0) + 1;
+    used.set(base, n);
+    const file = (n === 1 ? base : `${base}-${n}`) + '.jpg';
+    return { url, file, base };
+  });
+  const urls = jobs;
+  console.log(`  [actors] NFO 里发现 ${jobs.length} 个头像（按演员名命名）`);
 
   let done = 0, skipped = 0, failed = 0;
   let cursor = 0;
@@ -73,8 +96,9 @@ export async function generateActors() {
     for (;;) {
       const i = cursor++;
       if (i >= urls.length) return;
-      const url = urls[i];
-      const out = path.join(ACTORS_DIR, actorKey(url) + '.jpg');
+      const job = urls[i];
+      const url = job.url;
+      const out = path.join(ACTORS_DIR, job.file);
       if (fs.existsSync(out) && fs.statSync(out).size > 1000) { skipped++; continue; }
       const buf = await download(url);
       if (!buf) { failed++; continue; }
@@ -85,7 +109,7 @@ export async function generateActors() {
   // 清理：删掉不再被任何 NFO 引用的演员头像
   let removed = 0;
   if (urls.length > 0) {
-    const keep = new Set(urls.map((u) => actorKey(u) + '.jpg'));
+    const keep = new Set(urls.map((j) => j.file));
     let existing = [];
     try { existing = fs.readdirSync(ACTORS_DIR); } catch { existing = []; }
     for (const f of existing) {
