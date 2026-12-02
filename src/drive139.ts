@@ -28,10 +28,32 @@ export function parseAuthorization(raw: string): AuthInfo | null {
 }
 
 /** mcloud-sign：urlencode → 字符排序 → base64 → 三层 MD5 */
+/** 深度按 key 排序（等价 Go json.Marshal 对 map 的排序） */
+function goSorted(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(goSorted);
+  if (v && typeof v === "object") {
+    const out: Record<string, unknown> = {};
+    for (const k of Object.keys(v as Record<string, unknown>).sort()) {
+      out[k] = goSorted((v as Record<string, unknown>)[k]);
+    }
+    return out;
+  }
+  return v;
+}
+
+/** 精确等价 Go 的 url.QueryEscape 后再把 + 替换为 %20（LitePan 的 encodeURIComponent） */
+function goQueryEscape(s: string): string {
+  return encodeURIComponent(s)
+    .replace(/!/g, "%21").replace(/\*/g, "%2A").replace(/'/g, "%27")
+    .replace(/\(/g, "%28").replace(/\)/g, "%29");
+}
+
 function calcSign(body: string, ts: string, rand: string): string {
-  const encoded = encodeURIComponent(body); // JS encodeURIComponent 与 Go url.QueryEscape(+→%20) 基本一致
+  // Go json.Marshal 的 map key 按字母序排序；我们的 body 字段已按同样顺序插入，
+  // 但为了保险这里对顶层 key 显式排序后再序列化。
+  const encoded = goQueryEscape(body);
   const sorted = encoded.split("").sort().join("");
-  const b64 = btoa(unescape(encodeURIComponent(sorted)));
+  const b64 = btoa(sorted);
   const md5a = md5(b64);
   const md5b = md5(`${ts}:${rand}`);
   return md5(md5a + md5b).toUpperCase();
@@ -131,8 +153,11 @@ function escapeXml(s: string): string {
 type Ctx = { auth: string; account: string; host: string };
 
 async function signedRequest(ctx: Ctx, url: string, body: unknown): Promise<{ data?: any; code?: string; success?: boolean; message?: string } | null> {
-  const raw = JSON.stringify(body);
-  const ts = new Date().toISOString().replace("T", " ").slice(0, 19); // UTC "YYYY-MM-DD HH:mm:ss"
+  // Go json.Marshal(map) 会按 key 字母序排序（含嵌套）。
+  // 必须用【同一个排序后的字符串】既签名又发送，否则服务端重算签名对不上。
+  const raw = JSON.stringify(goSorted(body));
+  // LitePan 用 time.Now()（本地时间=北京时间 UTC+8）签名；Worker 的 Date 是 UTC，必须 +8 小时
+  const ts = new Date(Date.now() + 8 * 3600 * 1000).toISOString().replace("T", " ").slice(0, 19);
   const rand = randomStr(16);
   const sign = calcSign(raw, ts, rand);
   const headers: Record<string, string> = {
@@ -156,14 +181,19 @@ async function signedRequest(ctx: Ctx, url: string, body: unknown): Promise<{ da
     "x-m4c-caller": "PC",
     "x-m4c-src": "10002",
     "x-SvcType": "1",
+    "x-yun-api-version": "v1",
+    "x-yun-app-channel": "10000034",
+    "x-yun-channel-source": "10000034",
+    "x-yun-client-info": "||9|7.14.0|chrome|120.0.0.0|||windows 10||zh-CN|||dW5kZWZpbmVk||",
     "x-yun-module-type": "100",
     "x-yun-svc-type": "1",
   };
   try {
-    const r = await fetch(url, { method: "POST", headers, body: raw, signal: AbortSignal.timeout(25000) });
+      const r = await fetch(url, { method: "POST", headers, body: raw, signal: AbortSignal.timeout(25000) });
     if (r.status === 401) return { code: "AUTH_EXPIRED" };
-    if (!r.ok) return null;
-    return await r.json() as any;
+    const txt = await r.text();
+    if (!r.ok) { await dbg(undefined, `signedRequest HTTP=${r.status} body=${txt.slice(0,150)}`); return null; }
+    try { return JSON.parse(txt); } catch { return null; }
   } catch { return null; }
 }
 
@@ -352,12 +382,13 @@ function scalarToString(v: unknown): string {
 }
 
 async function dbg(env: Env | undefined, msg: string): Promise<void> {
-  if (!env) return;
+  const e = env;
+  if (!e) return;
   try {
-    const prev = await env.DB.prepare("SELECT value FROM settings WHERE key='d139_debug'").first<{value:string}>();
+    const prev = await e.DB.prepare("SELECT value FROM settings WHERE key='d139_debug'").first<{value:string}>();
     const line = `[${new Date().toISOString()}] ${msg}`;
     const val = ((prev?.value || "") + "\n" + line).slice(-4000);
-    await env.DB.prepare("INSERT INTO settings(key,value) VALUES('d139_debug',?1) ON CONFLICT(key) DO UPDATE SET value=?1").bind(val).run();
+    await e.DB.prepare("INSERT INTO settings(key,value) VALUES('d139_debug',?1) ON CONFLICT(key) DO UPDATE SET value=?1").bind(val).run();
   } catch { /* ignore */ }
 }
 
@@ -435,7 +466,7 @@ export async function qrPoll(env: Env, token: string): Promise<{ status: string;
   payload.set(iv); payload.set(encrypted, iv.length);
   const b64 = btoa(Array.from(payload, (c) => String.fromCharCode(c)).join(""));
 
-  const ts = new Date().toISOString().replace("T", " ").slice(0, 19);
+  const ts = new Date(Date.now() + 8 * 3600 * 1000).toISOString().replace("T", " ").slice(0, 19);
   const rand = randomStr(16);
   const sign = calcSign(plain, ts, rand);
   const headers: Record<string, string> = {
