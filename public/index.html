@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Rust-Em CF</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="alternate icon" type="image/png" href="/favicon.png">
+  <link rel="shortcut icon" href="/favicon.ico">
+  <link rel="stylesheet" href="/style.css?v=20261211a">
+</head>
+<body>
+  <!-- 图标符号表：内联 SVG，避免 emoji 在桌面端缺字体渲染成叉 -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-movie" viewBox="0 0 24 24"><rect x="2.5" y="4.5" width="19" height="15" rx="2.5"/><path d="M7 4.5v15M17 4.5v15M2.5 9.5h19M2.5 14.5h19"/></symbol>
+    <symbol id="i-tv" viewBox="0 0 24 24"><rect x="2.5" y="7" width="19" height="12.5" rx="2.5"/><path d="M8 3.5l4 3.5 4-3.5"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.6"/><path d="M4.5 20c1.2-3.6 4-5.4 7.5-5.4S18.3 16.4 19.5 20"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.4M12 18.8v2.4M4.6 7.2l2 1.2M17.4 15.6l2 1.2M4.6 16.8l2-1.2M17.4 8.4l2-1.2"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.2"/><path d="M15.2 15.2L20.5 20.5"/></symbol>
+    <symbol id="i-sync" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-3.2-6.4"/><path d="M20 4.2v4.6h-4.6"/></symbol>
+    <symbol id="i-library" viewBox="0 0 24 24"><path d="M4 5.5h5v14H4zM10.5 5.5h5v14h-5z"/><path d="M17.4 6.4l3.2.9-3.6 12.5-3.2-.9z"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8.5" r="3.2"/><path d="M2.8 19.5c1-3.2 3.4-4.8 6.2-4.8s5.2 1.6 6.2 4.8"/><path d="M16 6.2a3.2 3.2 0 0 1 0 6.1M18.4 19.5c-.3-1.6-.9-2.9-1.8-3.9"/></symbol>
+    <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="12" r="4.2"/><path d="M12.2 12H21M18 12v3.4M15.2 12v2.6"/></symbol>
+    <symbol id="i-phone" viewBox="0 0 24 24"><rect x="7" y="2.8" width="10" height="18.4" rx="2.4"/><path d="M10.6 18.2h2.8"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7.5a2 2 0 0 1 2-2h4.2l2 2.4H19a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.2"/><path d="M3.8 12h16.4M12 3.8c2.4 2.3 3.6 5.1 3.6 8.2S14.4 17.9 12 20.2C9.6 17.9 8.4 15.1 8.4 12S9.6 6.1 12 3.8z"/></symbol>
+  </svg>
+  <div id="login" class="login">
+    <h1><img src="/favicon.svg" alt="" class="logo"> Rust-Em CF</h1>
+    <p class="hint">Cloudflare Worker + D1 的 Emby 兼容服务</p>
+    <input id="username" placeholder="用户名" value="admin">
+    <input id="password" type="password" placeholder="密码">
+    <button id="login-btn">登录</button>
+    <p id="login-error" class="error"></p>
+  </div>
+
+  <div id="app" class="app-shell hidden">
+
+    <!-- 主内容 -->
+    <main id="main" class="main-scroll">
+      <!-- 电影 / 剧集：爱奇艺式首页 -->
+      <section data-page="movies" class="page visible home-page">
+        <div class="lib-bar">
+          <div id="movie-libs" class="chips chips-scroll"></div>
+          <button id="m-filter" class="ghost small">筛选<span id="m-fbadge" class="fbadge hidden">0</span></button>
+          <select id="m-sort" class="sort-sel">
+            <option value="recent">最近</option>
+            <option value="title">名称</option>
+            <option value="year">年份</option>
+            <option value="rating">评分</option>
+          </select>
+          <span id="m-count" class="lib-count"></span>
+        </div>
+        <div id="m-fpanel" class="filter-panel hidden">
+          <div class="fp-group"><span class="fp-label">类型</span><div class="fp-opts" id="mf-genres"></div></div>
+          <div class="fp-group"><span class="fp-label">标签</span><div class="fp-opts" id="mf-tags"></div></div>
+          <div class="fp-group"><span class="fp-label">年份</span><div class="fp-opts" id="mf-years"></div></div>
+          <div class="fp-group"><span class="fp-label">评分</span><div class="fp-opts" id="mf-rating"></div></div>
+          <div class="fp-foot">
+            <span id="mf-count" class="hint"></span>
+            <button id="mf-reset" class="ghost small">重置</button>
+            <button id="mf-done" class="small">完成</button>
+          </div>
+        </div>
+        <div id="movie-rows" class="rows"></div>
+      </section>
+      <section data-page="tvshows" class="page home-page">
+        <div id="tv-breadcrumb" class="chips"></div>
+        <div class="lib-bar">
+          <div id="tv-libs" class="chips chips-scroll"></div>
+          <button id="t-filter" class="ghost small">筛选<span id="t-fbadge" class="fbadge hidden">0</span></button>
+          <select id="t-sort" class="sort-sel">
+            <option value="recent">最近</option>
+            <option value="title">名称</option>
+            <option value="year">年份</option>
+            <option value="rating">评分</option>
+          </select>
+          <span id="t-count" class="lib-count"></span>
+        </div>
+        <div id="t-fpanel" class="filter-panel hidden">
+          <div class="fp-group"><span class="fp-label">类型</span><div class="fp-opts" id="tf-genres"></div></div>
+          <div class="fp-group"><span class="fp-label">标签</span><div class="fp-opts" id="tf-tags"></div></div>
+          <div class="fp-group"><span class="fp-label">年份</span><div class="fp-opts" id="tf-years"></div></div>
+          <div class="fp-group"><span class="fp-label">评分</span><div class="fp-opts" id="tf-rating"></div></div>
+          <div class="fp-foot">
+            <span id="tf-count" class="hint"></span>
+            <button id="tf-reset" class="ghost small">重置</button>
+            <button id="tf-done" class="small">完成</button>
+          </div>
+        </div>
+        <div id="tv-rows" class="rows"></div>
+      </section>
+
+      <!-- 演员 -->
+      <section data-page="actors" class="page">
+        <div class="actor-bar">
+          <input id="actors-search" placeholder="搜索演员…">
+          <button id="actors-filter" class="ghost small">筛选<span id="actor-fbadge" class="fbadge hidden">0</span></button>
+          <select id="actors-sort" class="sort-sel">
+            <option value="works">作品</option>
+            <option value="name">姓名</option>
+            <option value="birthday">生日</option>
+          </select>
+          <button id="actors-select" class="ghost small">选择</button>
+        </div>
+        <div id="actor-filter-panel" class="filter-panel hidden">
+          <div class="fp-group"><span class="fp-label">媒体库</span><div class="fp-opts" id="fp-libs"></div></div>
+          <div class="fp-group"><span class="fp-label">头像</span><div class="fp-opts" id="fp-avatar"></div></div>
+          <div class="fp-group"><span class="fp-label">档案</span><div class="fp-opts" id="fp-profile"></div></div>
+          <div class="fp-foot">
+            <span id="fp-count" class="hint"></span>
+            <button id="fp-reset" class="ghost small">重置</button>
+            <button id="fp-done" class="small">完成</button>
+          </div>
+        </div>
+        <div id="actor-selbar" class="actor-selbar hidden">
+          <span id="actor-selcount" class="hint">已选 0 位</span>
+          <button id="actor-sel-page" class="ghost small">选中本页</button>
+          <button id="actor-sel-clear" class="ghost small">清空</button>
+          <button id="actor-sel-reload" class="ghost small">重新载入</button>
+          <button id="actor-sel-refresh" class="small" disabled>刷新选中</button>
+        </div>
+        <div id="actor-grid" class="actor-grid"></div>
+        <div id="actor-more-wrap" class="hidden"><button id="actor-more" class="ghost">加载更多</button></div>
+        <details class="card actor-admin">
+          <summary>演员数据管理</summary>
+          <div class="btn-row">
+            <button id="actors-reload" class="ghost small">重新载入</button>
+            <button id="actors-refresh-all" class="ghost small">全部刷新</button>
+          </div>
+          <div id="actors-state" class="hint">点「选择」勾选演员后，只刷新勾选的那些。</div>
+        </details>
+      </section>
+
+      <!-- 设置 -->
+      <section data-page="settings" class="page">
+        <details class="card" id="set-debug">
+          <summary><svg class="ico" aria-hidden="true"><use href="#i-search"/></svg>系统诊断</summary>
+          <div class="frow">
+            <button id="debug-btn" class="ghost small">运行诊断</button>
+          </div>
+          <div id="debug-output" class="hint mono"></div>
+        </details>
+        <details class="card admin-only wide">
+            <summary><svg class="ico" aria-hidden="true"><use href="#i-sync"/></svg>同步</summary>
+            <div class="sync-toolbar">
+              <button class="small" data-action="sync-incremental">增量同步</button>
+              <button class="ghost small" data-action="sync-full">全量同步</button>
+              <button class="ghost small" data-action="sync-force">强制重下</button>
+            </div>
+            <p id="sync-state" class="hint"></p>
+            <p class="hint">同步：把网盘里选定的目录生成 strm 放进仓库；扫描：把仓库里的 strm 读进媒体库（在「媒体库管理」里手动触发）。</p>
+            <h4>同步目录</h4>
+            <p class="hint">一行一个账号。仓库路径为 strm/驱动/账号/目录，不同账号分开存放。</p>
+            <div id="sync-accounts"></div>
+            <div class="frow">
+              <button id="sync-dirs-save" class="small">保存配置</button>
+              <button id="sync-dirs-reload" class="ghost small">重新读取</button>
+              <span id="sync-dirs-state" class="hint grow"></span>
+            </div>
+        </details>
+        <details class="card admin-only">
+            <summary><svg class="ico" aria-hidden="true"><use href="#i-library"/></svg>媒体库管理</summary>
+            <div class="eadd eadd-lib">
+              <div>
+                <label for="lib-name">名称</label>
+                <input id="lib-name" placeholder="如 日本4K">
+              </div>
+              <div>
+                <label for="lib-type">类型</label>
+                <select id="lib-type">
+                  <option value="movies">电影</option>
+                  <option value="tvshows">剧集</option>
+                </select>
+              </div>
+              <div>
+                <label>目录</label>
+                <div id="lib-paths" class="chips"></div>
+                <button id="browse-btn" class="ghost small">+ 添加目录</button>
+              </div>
+              <div class="eadd-act">
+                <button id="add-lib" class="small">添加</button>
+                <button id="lib-edit-cancel" class="ghost small hidden">取消</button>
+              </div>
+            </div>
+            <div class="sync-toolbar">
+              <button class="ghost small" data-action="scan-incremental">增量扫描</button>
+              <button class="ghost small" data-action="scan-full">全量扫描</button>
+            </div>
+            <p id="library-scan-state" class="hint"></p>
+            <h4>现有媒体库</h4>
+            <div id="library-list" class="library-list"></div>
+            <div id="library-state" class="hint"></div>
+        </details>
+        <details class="card admin-only">
+            <summary><svg class="ico" aria-hidden="true"><use href="#i-users"/></svg>用户与账号</summary>
+            <div class="eadd eadd-user">
+              <div>
+                <label for="new-user-name">用户名</label>
+                <input id="new-user-name" placeholder="至少 2 位">
+              </div>
+              <div>
+                <label for="new-user-pass">密码</label>
+                <input id="new-user-pass" type="password" placeholder="至少 4 位">
+              </div>
+              <div class="eadd-act">
+                <button id="add-user" class="small">添加</button>
+              </div>
+            </div>
+            <h4>用户列表</h4>
+            <div id="users-list" class="library-list"></div>
+            <div id="users-state" class="hint"></div>
+        </details>
+        <details class="card admin-only" id="set-v115">
+            <summary><svg class="ico" aria-hidden="true"><use href="#i-key"/></svg>115 授权
+            <button id="v115-add" class="ghost small summary-act" type="button">+ 添加</button>
+          </summary>
+            <div id="v115-accounts" class="acc-list"></div>
+            <input id="v115-new-name" type="hidden">
+            <div class="frow" style="margin-top:var(--s3)">
+              <label for="v115-app">应用</label>
+              <select id="v115-app"></select>
+            </div>
+            <div id="v115-qr" class="hint"></div>
+            <div id="v115-poll" class="hint"></div>
+        </details>
+        <details class="card admin-only" id="set-d139">
+            <summary><svg class="ico" aria-hidden="true"><use href="#i-phone"/></svg>移动云盘授权（139）
+            <button id="d139-add" class="ghost small summary-act" type="button">+ 添加</button>
+          </summary>
+            <div id="d139-accounts" class="acc-list"></div>
+            <input id="d139-new-name" type="hidden">
+            <div id="d139-qr" class="hint"></div>
+            <div id="d139-poll" class="hint"></div>
+        </details>
+        <details class="card admin-only">
+            <summary><svg class="ico" aria-hidden="true"><use href="#i-globe"/></svg>OpenList 实例</summary>
+            <div id="ol-list" class="library-list"></div>
+            <div class="frow">
+              <input id="ol-name" placeholder="名称" style="flex:1">
+              <input id="ol-addr" placeholder="https://openlist.example.com" style="flex:2">
+            </div>
+            <div class="frow">
+              <input id="ol-user" placeholder="用户名" style="flex:1">
+              <input id="ol-pass" type="password" placeholder="密码" style="flex:1">
+              <button id="ol-add" class="small">添加</button>
+            </div>
+            <div id="ol-state" class="hint"></div>
+        </details>
+      </section>
+    </main>
+
+    <!-- 底部导航 -->
+    <nav class="bottom-nav">
+      <button data-nav="movies" class="active"><svg class="ico" aria-hidden="true"><use href="#i-movie"/></svg><span>电影</span></button>
+      <button data-nav="tvshows"><svg class="ico" aria-hidden="true"><use href="#i-tv"/></svg><span>剧集</span></button>
+      <button data-nav="actors"><svg class="ico" aria-hidden="true"><use href="#i-user"/></svg><span>演员</span></button>
+      <button data-nav="settings"><svg class="ico" aria-hidden="true"><use href="#i-gear"/></svg><span>设置</span></button>
+    </nav>
+  </div>
+
+  <div id="modal" class="modal hidden">
+    <div class="modal-box">
+      <button id="modal-close" class="ghost close">×</button>
+      <div id="modal-body"></div>
+    </div>
+  </div>
+  <script>
+    // 加载/运行出错时直接显示到页面上，避免「点了没反应」却看不到原因
+    (function () {
+      function show(msg) {
+        var el = document.getElementById("boot-error");
+        if (!el) {
+          el = document.createElement("div");
+          el.id = "boot-error";
+          el.style.cssText = "position:fixed;left:8px;right:8px;bottom:8px;z-index:9999;padding:10px 12px;border-radius:10px;background:#3a1418;border:1px solid #e2564d;color:#ffd9d6;font:13px/1.5 system-ui,sans-serif;white-space:pre-wrap";
+          document.body.appendChild(el);
+        }
+        el.textContent = "页面脚本出错：" + msg;
+      }
+      window.addEventListener("error", function (e) {
+        if (e.target && e.target.tagName === "SCRIPT") show("脚本加载失败 " + (e.target.src || ""));
+        else show((e.message || "未知错误") + (e.filename ? " @" + e.filename.split("/").pop() + ":" + e.lineno : ""));
+      }, true);
+      window.addEventListener("unhandledrejection", function (e) {
+        var r = e.reason;
+        show((r && (r.message || r)) || "Promise 异常");
+      });
+      window.__bootWatch = setTimeout(function () {
+        if (!window.__appReady) show("app.js 未在 3 秒内完成初始化（可能被缓存或未加载）");
+      }, 3000);
+    })();
+  </script>
+  <script src="/qrcode.min.js"></script>
+  <script src="/app.js?v=20261211a"></script>
+</body>
+</html>
