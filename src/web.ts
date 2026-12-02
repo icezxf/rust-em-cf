@@ -785,10 +785,13 @@ export async function webV115Status(request: Request, env: Env): Promise<Respons
     let accs: { name: string; uid?: string; expires_at?: number }[] = [];
     try {
       const rows = await listDriveAccounts(env, "115");
+      const nowSec = Math.floor(Date.now() / 1000);
       accs = rows.map((r) => {
         let uid = "", exp = 0;
         try { const c = JSON.parse(r.credentials); uid = String(c.uid || ""); exp = Number(c.expires_at || 0); } catch { /* ignore */ }
-        return { name: r.name, uid, expires_at: exp };
+        // valid 表示这条凭据的 access_token 现在还能用（过期即无效，
+        // 前端徽标要用这个，否则凭据失效也会显示"已授权"）
+        return { name: r.name, uid, expires_at: exp, valid: exp > nowSec };
       });
     } catch { /* ignore */ }
     return json({
