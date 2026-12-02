@@ -17,6 +17,61 @@ export type OpenListAccount = {
   tokenAt: number;
 };
 
+/* ------------------------------------------------------------------ *
+ * SSRF 防护
+ *
+ * 这是个「拿 URL 去服务端 fetch」的模块，必须假设 URL 可能来自请求方：
+ *  - 只允许 http/https；
+ *  - 目标是内网/回环/链路本地/保留地址时直接拒绝；
+ *  - 首跳主机必须是已配置的实例（不再有「只有一个实例就谁都放行」的兜底）。
+ * 网盘 CDN 的域名和实例不同，所以对 raw_url / 跳转只做「公网 + http(s)」校验，
+ * 不做主机白名单，否则正常播放会被拦掉。
+ * ------------------------------------------------------------------ */
+
+function isPrivateHostname(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/^\[/, "").replace(/\]$/, "");
+  if (!host) return true;
+  if (host === "localhost" || host.endsWith(".localhost")) return true;
+  if (host.endsWith(".local") || host.endsWith(".internal") || host.endsWith(".lan") || host.endsWith(".home")) return true;
+
+  const v4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (v4) {
+    const a = Number(v4[1]);
+    const b = Number(v4[2]);
+    if (a === 0 || a === 10 || a === 127) return true;          // 本机/私有
+    if (a === 169 && b === 254) return true;                     // 链路本地（云元数据）
+    if (a === 172 && b >= 16 && b <= 31) return true;            // 172.16/12
+    if (a === 192 && b === 168) return true;                     // 192.168/16
+    if (a === 100 && b >= 64 && b <= 127) return true;           // CGNAT
+    if (a >= 224) return true;                                   // 组播/保留
+    return false;
+  }
+
+  // IPv6：::1 / fc00::/7（ULA）/ fe80::/10（链路本地）
+  if (host === "::1" || host === "::") return true;
+  if (/^f[cd][0-9a-f]{2}:/.test(host)) return true;
+  if (/^fe[89ab][0-9a-f]:/.test(host)) return true;
+  return false;
+}
+
+/** 解析并校验一个可安全 fetch 的 URL；不合格返回 null */
+function safeHttpUrl(raw: string): URL | null {
+  if (!raw) return null;
+  let u: URL;
+  try {
+    u = new URL(raw);
+  } catch {
+    return null;
+  }
+  if (u.protocol !== "http:" && u.protocol !== "https:") return null;
+  if (isPrivateHostname(u.hostname)) return null;
+  return u;
+}
+
+function sameHost(a: string, b: string): boolean {
+  return a.toLowerCase().replace(/:\d+$/, "") === b.toLowerCase().replace(/:\d+$/, "");
+}
+
 /** 读取所有 OpenList 实例（settings 里的 JSON） */
 export async function listAccounts(env: Env): Promise<OpenListAccount[]> {
   const row = await env.DB.prepare("SELECT value FROM settings WHERE key = 'openlist_accounts'").first<{ value: string }>();
@@ -47,54 +102,73 @@ async function tokenFor(env: Env, acc: OpenListAccount): Promise<string | null> 
     if (j.code !== 200 || !j.data?.token) return null;
     acc.token = j.data.token;
     acc.tokenAt = Date.now();
+    // 只把 token 字段合并回去，避免整份数组覆盖别人刚写入的改动
     const all = await listAccounts(env);
     const idx = all.findIndex((a) => a.id === acc.id);
-    if (idx >= 0) { all[idx] = acc; await saveAccounts(env, all); }
+    if (idx >= 0) {
+      all[idx] = { ...all[idx], token: acc.token, tokenAt: acc.tokenAt };
+      await saveAccounts(env, all);
+    }
     return acc.token;
   } catch { return null; }
 }
 
 /** 解析 /d/ 路径为真实 CDN 直链 */
 export async function resolveOpenList(env: Env, strmUrl: string, ua = ""): Promise<string | null> {
-  const u = new URL(strmUrl);
+  const u = safeHttpUrl(strmUrl);
+  if (!u) return null;
   const accounts = await listAccounts(env);
   if (!accounts.length) return null;
   const realPath = decodeURIComponent(u.pathname.replace(/^\/d/, ""));
   if (!realPath) return null;
 
-  for (const acc of accounts) {
-    // 只处理 URL 主机名与该实例匹配的（或唯一实例时兜底）
-    const hostMatch = u.host === new URL(acc.address).host;
-    if (!hostMatch && accounts.length > 1) continue;
-    const token = await tokenFor(env, acc);
-    if (!token) continue;
-    const base = acc.address.replace(/\/+$/, "");
-    let raw = "";
-    for (let attempt = 0; attempt < 2 && !raw; attempt++) {
-      try {
-        const res = await fetch(`${base}/api/fs/get`, {
-          method: "POST",
-          headers: { Authorization: token, "Content-Type": "application/json", "User-Agent": PLAY_UA },
-          body: JSON.stringify({ path: realPath, password: "" }),
-          signal: AbortSignal.timeout(25000),
-        });
-        const p = await res.json() as { code: number; data?: { raw_url?: string } };
-        if (p.code === 200) {
-          raw = p.data?.raw_url || "";
-          if (raw.startsWith("/")) raw = `${base}${raw}`;
-        }
-      } catch { /* 重试 */ }
-    }
-    if (!raw) continue;
-    // 跟一跳到最终 CDN 签名直链
+  // 首跳必须命中某个已配置实例；以前「只有一个实例」时会无视 host 直接放行，
+  // 等于把服务端 fetch 变成了任意 URL 代理。
+  const acc = accounts.find((a) => {
     try {
-      const hop = await fetch(raw, { redirect: "manual", signal: AbortSignal.timeout(20000), headers: { "User-Agent": ua || PLAY_UA } });
-      const loc = hop.headers.get("Location");
-      if (loc) return new URL(loc, raw).toString();
-    } catch { /* 用 raw_url */ }
-    return raw;
+      return sameHost(u.host, new URL(a.address).host);
+    } catch {
+      return false;
+    }
+  });
+  if (!acc) return null;
+
+  const token = await tokenFor(env, acc);
+  if (!token) return null;
+  const base = acc.address.replace(/\/+$/, "");
+
+  let raw = "";
+  for (let attempt = 0; attempt < 2 && !raw; attempt++) {
+    try {
+      const res = await fetch(`${base}/api/fs/get`, {
+        method: "POST",
+        headers: { Authorization: token, "Content-Type": "application/json", "User-Agent": PLAY_UA },
+        body: JSON.stringify({ path: realPath, password: "" }),
+        signal: AbortSignal.timeout(25000),
+      });
+      const p = await res.json() as { code: number; data?: { raw_url?: string } };
+      if (p.code === 200) {
+        const candidate = p.data?.raw_url || "";
+        if (!candidate) continue;
+        // raw_url 可能是实例的相对路径，也可能是外部 CDN 绝对地址 —— 两种都要过校验
+        const resolved = candidate.startsWith("/") ? safeHttpUrl(`${base}${candidate}`) : safeHttpUrl(candidate);
+        if (resolved) raw = resolved.toString();
+      }
+    } catch { /* 重试 */ }
   }
-  return null;
+  if (!raw) return null;
+
+  // 跟一跳到最终 CDN 签名直链（只跟一跳，且落地 URL 必须仍然合法）
+  try {
+    const hop = await fetch(raw, { redirect: "manual", signal: AbortSignal.timeout(20000), headers: { "User-Agent": ua || PLAY_UA } });
+    const loc = hop.headers.get("Location");
+    if (loc) {
+      const next = safeHttpUrl(new URL(loc, raw).toString());
+      if (next) return next.toString();
+      return null; // 跳到了内网/非法协议，宁可不播
+    }
+  } catch { /* 用 raw_url */ }
+  return raw;
 }
 
 
@@ -103,11 +177,12 @@ export async function listDir(env: Env, accountId: number, path: string): Promis
   const all = await listAccounts(env);
   const acc = all.find((a) => a.id === accountId) || all[0];
   if (!acc) return [];
+  const base = safeHttpUrl(acc.address);
+  if (!base) return [];
   const token = await tokenFor(env, acc);
   if (!token) return [];
-  const base = acc.address.replace(/\/+$/, "");
   try {
-    const res = await fetch(`${base}/api/fs/list`, {
+    const res = await fetch(`${base.toString().replace(/\/+$/, "")}/api/fs/list`, {
       method: "POST",
       headers: { Authorization: token, "Content-Type": "application/json", "User-Agent": PLAY_UA },
       body: JSON.stringify({ path: path || "/", password: "", page: 1, per_page: 500, refresh: false }),
