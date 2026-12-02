@@ -1950,9 +1950,12 @@ async function fullMediaSource(row: ItemRow, env: Env, clientUa: string, token: 
     IgnoreDts: false,
     IgnoreIndex: false,
     GenPtsInput: false,
-    // 标准 Emby 的 Formats 是 "hevc,mp4" 这种，媒体信息页会显示
-    Formats: [String(mediaStreams.find((x) => x.Type === "Video")?.Codec || ""), containerFromUrl(row.strm_url)]
-      .filter(Boolean).join(","),
+    // Formats 必须是数组：强类型客户端（Gson）声明为 List<String>，
+    // 传字符串会抛 "Expected BEGIN_ARRAY but was STRING"。去重后保留数组形态。
+    Formats: [...new Set(
+      [String(mediaStreams.find((x) => x.Type === "Video")?.Codec || ""), containerFromUrl(row.strm_url)]
+        .filter(Boolean).map((x) => String(x)),
+    )],
     MediaStreams: mediaStreams,
   };
 }
