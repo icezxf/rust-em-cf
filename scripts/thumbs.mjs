@@ -2,7 +2,7 @@
 // 原图 200KB+ 一张，一屏 20 张就 4MB。Cloudflare 免费版没有图片缩放，
 // 因此在 GitHub Actions 里用 sharp 预生成缩略图存进仓库，Worker 按参数选文件。
 //
-// 命名：thumbs/<sha1(仓库路径) 前 16 位>.jpg
+// 命名：meta/thumbs/<sha1(仓库路径) 前 16 位>.jpg
 // Worker 端用同一算法算 key，命中就返回缩略图。
 import fs from 'node:fs';
 import path from 'node:path';
@@ -10,8 +10,8 @@ import crypto from 'node:crypto';
 
 const ROOT = process.cwd();
 const STRM_ROOT = path.join(ROOT, 'strm');
-const COVERS_DIR = path.join(ROOT, 'covers');
-const THUMBS_DIR = path.join(ROOT, 'thumbs');
+const COVERS_DIR = path.join(ROOT, 'meta/covers');
+const THUMBS_DIR = path.join(ROOT, 'meta/thumbs');
 
 // 手机海报墙常见尺寸；超过这个尺寸就不值得用缩略图
 const MAX_W = 400;
@@ -78,7 +78,7 @@ export async function generateThumbs() {
       // 所以只有它们需要拉伸成 400×600。
       const baseName = path.basename(src).toLowerCase();
       const isVideoThumbAsPoster =
-        !rel.startsWith('covers/') && /[-_]thumb\.(jpe?g|png|webp)$/.test(baseName);
+        !rel.startsWith('meta/covers/') && /[-_]thumb\.(jpe?g|png|webp)$/.test(baseName);
       let pipe = sharp(src);
       pipe = isVideoThumbAsPoster
         ? pipe.resize({ width: MAX_W, height: MAX_H, fit: 'fill' })
