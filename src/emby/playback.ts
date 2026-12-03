@@ -783,8 +783,9 @@ export async function embyTrailerStream(request: Request, env: Env, id: string):
  */
 export async function embyTrailerItem(env: Env, rawId: string, origin: string): Promise<Response> {
   const parentId = Number(String(rawId).replace(/-trailer$/i, ""));
-  const row = await env.DB.prepare("SELECT id, title, trailer, overview, poster FROM items WHERE id = ?1")
-    .bind(parentId).first<{ id: number; title: string; trailer: string | null; overview: string | null; poster: string | null }>();
+  // 注意：items 表里简介列叫 plot，不是 overview（写错会 D1_ERROR 直接 500）
+  const row = await env.DB.prepare("SELECT id, title, trailer, plot, poster FROM items WHERE id = ?1")
+    .bind(parentId).first<{ id: number; title: string; trailer: string | null; plot: string | null; poster: string | null }>();
   const url = String(row?.trailer || "");
   if (!url || !/^https?:\/\//i.test(url)) return json({ error: "not found" }, 404);
   return json({
@@ -795,7 +796,7 @@ export async function embyTrailerItem(env: Env, rawId: string, origin: string): 
     MediaType: "Video",
     IsFolder: false,
     RunTimeTicks: 0,
-    Overview: "",
+    Overview: String(row?.plot || ""),
     CommunityRating: 0,
     ImageTags: {},
     BackdropImageTags: [],
