@@ -337,7 +337,7 @@ function renderLibChips(type) {
   const libs = libsOf(type);
   box.innerHTML = libs.map((l) =>
     '<button class="chip ' + (l.id === state.libId ? "active" : "") + '" data-lib="' + l.id + '" type="button">' +
-    esc(l.name) + ' <span class="hint">' + (l.itemCount == null ? 0 : l.itemCount) + '</span></button>'
+    esc(l.name) + '</button>'
   ).join("") || '<span class="hint">（还没有该类型的媒体库，去设置里添加）</span>';
   box.querySelectorAll("[data-lib]").forEach((el) => {
     el.onclick = () => {
@@ -424,7 +424,6 @@ function applyHomeFilters() {
   const badge = $(p + "-fbadge");
   if (badge) { badge.textContent = String(n); hidden(badge, n === 0); }
   const cnt = $(p + "-count");
-  if (cnt) cnt.textContent = items.length + " 部";
   const fc = $(p + "f-count");
   if (fc) fc.textContent = homeRaw.length + " 项 → 筛出 " + items.length + " 项";
 
