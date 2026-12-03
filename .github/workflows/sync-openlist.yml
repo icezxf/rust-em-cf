@@ -1,8 +1,7 @@
 name: Sync openlist strm
 
 on:
-  schedule:
-    - cron: '37 1,13 * * *'   # UTC，约北京 09:37 / 21:37
+  # 只保留手动触发：115/139 的额度有限，定时跑容易在 token 失效时连续失败
   workflow_dispatch:
     inputs:
       full:
