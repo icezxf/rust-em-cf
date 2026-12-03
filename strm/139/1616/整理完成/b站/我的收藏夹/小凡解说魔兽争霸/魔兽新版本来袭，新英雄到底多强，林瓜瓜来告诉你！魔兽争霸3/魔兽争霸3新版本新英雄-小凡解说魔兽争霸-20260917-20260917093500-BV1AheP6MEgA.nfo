@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<movie>
+    <title>魔兽争霸3新版本新英雄-小凡解说魔兽争霸-20260917</title>
+    <originaltitle>魔兽争霸3新版本新英雄-小凡解说魔兽争霸-20260917</originaltitle>
+    <sorttitle>魔兽争霸3新版本新英雄-小凡解说魔兽争霸-20260917</sorttitle>
+    <plot><![CDATA[]]></plot>
+    <outline/>
+    <lockdata>true</lockdata>
+    <uniqueid type="bilibili" default="true">BV1AheP6MEgA</uniqueid>
+    <genre>游戏解说</genre>
+    <genre>魔兽</genre>
+    <genre>魔兽争霸3</genre>
+    <genre>电竞赛事</genre>
+    <genre>魔兽争霸</genre>
+    <genre>电子竞技</genre>
+    <genre>林瓜瓜</genre>
+    <genre>即时战略</genre>
+    <country>中国</country>
+    <year>2026</year>
+    <premiered>2026-09-18</premiered>
+    <aired>2026-09-18</aired>
+    <dateadded>2026-09-18 14:16:55</dateadded>
+    <studio>哔哩哔哩</studio>
+    <actor>
+        <name>小凡解说魔兽争霸</name>
+        <role>UP主</role>
+        <thumb>https://i2.hdslb.com/bfs/face/bdd77bffa7733505c85c6f5f19766f4fafb2f848.jpg</thumb>
+        <profile>https://space.bilibili.com/644647499</profile>
+        <order>1</order>
+    </actor>
+    <runtime>25</runtime>
+    <thumb>http://i2.hdslb.com/bfs/archive/4ba756e7666a98fad05843db044e8cd4bc7f5137.jpg</thumb>
+</movie>
