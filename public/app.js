@@ -337,7 +337,7 @@ function renderLibChips(type) {
   const libs = libsOf(type);
   box.innerHTML = libs.map((l) =>
     '<button class="chip ' + (l.id === state.libId ? "active" : "") + '" data-lib="' + l.id + '" type="button">' +
-    esc(l.name) + '</button>'
+    esc(l.name) + ' <span class="chip-n">' + (l.itemCount == null ? 0 : l.itemCount) + '</span></button>'
   ).join("") || '<span class="hint">（还没有该类型的媒体库，去设置里添加）</span>';
   box.querySelectorAll("[data-lib]").forEach((el) => {
     el.onclick = () => {
@@ -1140,13 +1140,11 @@ async function loadLibraryAdmin() {
   box.innerHTML = list.map((l) => {
     const ps = l.repoPaths && l.repoPaths.length ? l.repoPaths : [];
     return '<div class="erow" title="' + esc(ps.join('\n') || l.name) + '">' +
+      // 一行装完：名称 · 类型 · 部数（目录不显示，路径在整行 title 里）
       '<div class="e-head"><span class="e-name">' + esc(l.name) + '</span>' +
-      '<span class="estate ' + (l.type === "tvshows" ? "warn" : "neutral") + '">' + (l.type === "tvshows" ? "剧集" : "电影") + '</span></div>' +
-      '<div class="e-meta"><span>' + (l.itemCount == null ? 0 : l.itemCount) + ' 部' +
-        (l.episodeCount ? '（' + l.episodeCount + ' 集）' : '') + '</span>' +
-        '<span class="e-meta-path" title="' + esc(ps.join(' · ')) + '">' + esc(ps.join(' · ') || '无目录') + '</span></div>' +
-      '<div class="e-paths"><span class="e-path-line" title="' + esc(ps.join(' · ')) + '">' +
-        (ps.length ? esc(ps.join(' · ')) : '<span class="hint">无目录</span>') + '</span></div>' +
+      '<span class="estate ' + (l.type === "tvshows" ? "warn" : "neutral") + '">' + (l.type === "tvshows" ? "剧集" : "电影") + '</span>' +
+      '<span class="e-count">' + (l.itemCount == null ? 0 : l.itemCount) + ' 部' +
+        (l.episodeCount ? ' · ' + l.episodeCount + ' 集' : '') + '</span></div>' +
       '<div class="e-act"><button class="btn-ghost small" data-editlib="' + esc(l.id) + '" type="button">编辑</button>' +
       '<button class="btn-danger small" data-dellib="' + esc(l.id) + '" type="button">删除</button></div></div>';
   }).join("") || '<div class="hint">（无）</div>';
@@ -1277,11 +1275,20 @@ function renderSelectedDirs() {
         '<div class="e-body">' + ((a.dirs || []).map((d, di) =>
           '<span class="chip active" data-k="' + k + '" data-ai="' + ai + '" data-di="' + di + '">' + esc(d) + ' ×</span>').join("") || '<span class="hint">未选目录 → 不同步</span>') + '</div>' +
         '<div class="e-act"><button class="btn-ghost small acc-pick" data-k="' + k + '" data-i="' + ai + '" type="button">选目录</button>' +
-        '<button class="btn-danger small acc-del" data-k="' + k + '" data-i="' + ai + '" type="button">移除</button></div></div>';
+        '<button class="btn-danger small acc-del" data-k="' + k + '" data-i="' + ai + '" type="button">移除</button>' +
+        (ai === accounts.length - 1 && avail.length ? '<button class="btn-ghost small acc-add" data-k="' + k + '" type="button" aria-label="添加账号">+</button>' : "") +
+        '</div></div>';
     }).join("");
-    return '<div class="driver-block"><div class="driver-head"><span class="driver-name">' + DRIVER_LABELS[k] + '</span>' +
-      (avail.length ? '<button class="btn-ghost small acc-add" data-k="' + k + '" type="button">+ 添加账号</button>' : "") + '</div>' +
-      (accHtml || '<div class="hint">' + (avail.length ? "还没有配置同步账号" : "还没有授权账号，请先在下方完成授权 / 添加实例") + '</div>') + '</div>';
+    // 驱动名并进账号行，不再单独占一行；「+」收进操作区
+    return '<div class="driver-block">' +
+      (accHtml
+        ? accHtml.replace('<div class="e-head">', '<div class="e-head"><span class="driver-name">' + DRIVER_LABELS[k] + '</span>')
+            .replace('</div><div class="e-body">', '</div><div class="e-body">')
+        : '<div class="erow"><div class="e-head"><span class="driver-name">' + DRIVER_LABELS[k] + '</span>' +
+          '<span class="hint">' + (avail.length ? "未配置同步账号" : "未授权") + '</span></div>' +
+          (avail.length ? '<div class="e-act"><button class="btn-ghost small acc-add" data-k="' + k + '" type="button" aria-label="添加账号">+</button></div>' : '') +
+          '</div>') +
+      '</div>';
   }).join("");
 
   root.querySelectorAll(".acc-name").forEach((el) => {
