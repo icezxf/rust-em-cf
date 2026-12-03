@@ -8,7 +8,7 @@
  *  - 单元格 400×600，JPEG 质量 75
  *  - 只使用顶层条目（Movie/Series）的海报，Season/Episode 不参与
  *
- * 输出：covers/{lib_N,genre_xxx,tag_xxx,boxset_xxx}.jpg
+ * 输出：meta/covers/{lib_N,genre_xxx,tag_xxx,boxset_xxx}.jpg
  * 类型/标签同时生成库内版本 genre_l{lib}_{名}.jpg，避免跨库混图。
  */
 import fs from 'node:fs';
