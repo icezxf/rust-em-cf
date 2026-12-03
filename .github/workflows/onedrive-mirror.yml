@@ -1,12 +1,6 @@
 name: Mirror strm to OneDrive
 
 on:
-  push:
-    paths:
-      - 'strm/**'
-      - 'scripts/upload-onedrive.mjs'
-  schedule:
-    - cron: '37 4 * * *'   # UTC 04:37，每天一次兜底
   workflow_dispatch:
     inputs:
       dry_run:
