@@ -1143,7 +1143,9 @@ async function loadLibraryAdmin() {
     return '<div class="erow" title="' + esc(ps.join('\n') || l.name) + '">' +
       '<div class="e-head"><span class="e-name">' + esc(l.name) + '</span>' +
       '<span class="estate ' + (l.type === "tvshows" ? "warn" : "neutral") + '">' + (l.type === "tvshows" ? "剧集" : "电影") + '</span></div>' +
-      '<div class="e-meta"><span>' + (l.itemCount == null ? 0 : l.itemCount) + ' 条</span><span>' + ps.length + ' 个目录</span></div>' +
+      '<div class="e-meta"><span>' + (l.itemCount == null ? 0 : l.itemCount) + ' 部' +
+        (l.episodeCount ? '（' + l.episodeCount + ' 集）' : '') + '</span>' +
+        '<span class="e-meta-path" title="' + esc(ps.join(' · ')) + '">' + esc(ps.join(' · ') || '无目录') + '</span></div>' +
       '<div class="e-paths"><span class="e-path-line" title="' + esc(ps.join(' · ')) + '">' +
         (ps.length ? esc(ps.join(' · ')) : '<span class="hint">无目录</span>') + '</span></div>' +
       '<div class="e-act"><button class="btn-ghost small" data-editlib="' + esc(l.id) + '" type="button">编辑</button>' +
