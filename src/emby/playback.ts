@@ -856,11 +856,15 @@ export async function embyV115Video(request: Request, env: Env, ctx?: ExecutionC
 
   // 全局限流闸门（对齐 QMS ThrottleManager）：一旦撞到 770004/406，
   // 所有 115 解析在 60 秒内直接短路，避免每个 isolate 都去撞额度
+  // 播放优先（对齐 QMS QueuedRequest.Playback）：撞限流时播放请求"快速失败"，
+  // 只等 10 秒就允许再试——重试只会打到上面这道闸门，不会再消耗 115 额度。
+  // 缓存命中的请求在闸门之前就返回 302，所以已缓存的片子不受限流影响。
   const gateKey = new Request("https://v115-play.internal/throttled");
   try {
     if (await cache.match(gateKey)) {
-      return new Response("115 限流中（额度恢复约 60 秒），请稍后再试", {
-        status: 429, headers: { "Retry-After": "60", "X-115-Throttled": "1" },
+      return new Response("115 限流中，约 10 秒后可重试（重试不会再打 115）", {
+        status: 429,
+        headers: { "Retry-After": "10", "X-115-Throttled": "1", "X-115-Priority": "playback" },
       });
     }
   } catch { /* ignore */ }
@@ -902,7 +906,7 @@ export async function embyV115Video(request: Request, env: Env, ctx?: ExecutionC
       const g = cache.put(gateKey, new Response("1", { headers: { "Cache-Control": "public, max-age=60" } })).catch(() => {});
       if (ctx) ctx.waitUntil(g);
     }
-    putErr(status, msg, limited ? 60 : 20);
+    putErr(status, msg, limited ? 10 : 20);
     return new Response(msg, {
       status, headers: { "X-115-Diag": errs.join(" | ").slice(0, 300) || "both empty", "Retry-After": limited ? "60" : "20" },
     });
