@@ -55,7 +55,7 @@ const THUMB_VERSION = "v4-nostretch";
 async function thumbRaw(repoPath: string, env: Env, ctx?: ExecutionContext): Promise<Response | null> {
   try {
     const key = await thumbKeyOf(repoPath + THUMB_VERSION);
-    return await githubRaw(`thumbs/${key}.jpg`, env, ctx);
+    return await githubRaw(`meta/thumbs/${key}.jpg`, env, ctx);
   } catch { return null; }
 }
 
@@ -1566,12 +1566,12 @@ export async function embyImage(env: Env, rawId: string, type: string, index?: n
   if (id.startsWith("person_")) {
     return embyPersonImage(env, id, ctx, userId, isAdmin);
   }
-  // 拼接封面：genre_xxx / tag_xxx / boxset_xxx / lib_N -> covers/{id}.jpg
+  // 拼接封面：genre_xxx / tag_xxx / boxset_xxx / lib_N -> meta/covers/{id}.jpg
   // rust-em 封面 tag 格式为 <kind>_<name>_cover（如 genre_剧情_cover）；
   // 同时兼容旧格式（无 _cover 后缀）与我们的嵌套 scope 名。
   if (/^(genre|tag|boxset|lib)_/.test(id)) {
     const coverId = id.replace(/_cover$/i, "");
-    const coverPath = `covers/${coverId}.jpg`;
+    const coverPath = `meta/covers/${coverId}.jpg`;
     let raw = null as Response | null;
     if (size && (size.w > 0 || size.h > 0)) raw = await thumbRaw(coverPath, env, ctx);
     if (!raw) raw = await githubRaw(coverPath, env, ctx);
@@ -2961,13 +2961,13 @@ export async function embyPersonImage(env: Env, rawId: string, ctx?: ExecutionCo
     // 优先用仓库里预下载的副本（scripts/actors.mjs 生成）：
     // CF Worker 直连 image.tmdb.org 不稳定，走 GitHub + 边缘缓存才可靠。
     try {
-      // 新命名：actors/<演员名>.jpg（直观好维护）
-      const named = `actors/${encodeURIComponent(actorFileSafe(name))}.jpg`;
+      // 新命名：meta/actors/<演员名>.jpg（直观好维护）
+      const named = `meta/actors/${encodeURIComponent(actorFileSafe(name))}.jpg`;
       let cached = await githubRaw(named, env, ctx);
-      // 兼容旧数据：actors/<sha1(url) 前16位>.jpg
+      // 兼容旧数据：meta/actors/<sha1(url) 前16位>.jpg
       if (!cached) {
         const key = await thumbKeyOf(thumb);
-        cached = await githubRaw(`actors/${key}.jpg`, env, ctx);
+        cached = await githubRaw(`meta/actors/${key}.jpg`, env, ctx);
       }
       if (cached) {
         return new Response(cached.body, {
