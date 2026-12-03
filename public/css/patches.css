@@ -1,0 +1,587 @@
+/* ==========================================================================
+   断点：只有三档，移动优先，后写覆盖前写
+   ========================================================================== */
+@media (min-width: 640px) {
+  .ep-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); }
+}
+
+@media (min-width: 1024px) {
+  .page { padding: var(--s5) var(--s6); }
+  section[data-page="settings"] {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(30rem, 100%), 1fr));
+    gap: var(--s3);
+    align-items: start;
+  }
+  section[data-page="settings"] > details.card { margin: 0; }
+  section[data-page="settings"] > details.card.wide { grid-column: 1 / -1; }
+  .bottom-nav { justify-content: center; gap: var(--s2); max-width: 42rem; margin: 0 auto; }
+  .bottom-nav button { flex: 0 1 10rem; }
+  .modal-box { max-height: 82dvh; }
+}
+
+@media (min-width: 1440px) {
+  :root { --page-max: 1760px; }
+  .page { padding: var(--s5) var(--s7); }
+}
+
+/* 交互反馈：只在真有指针的设备上用 hover，触屏用 active */
+@media (hover: hover) and (pointer: fine) {
+  button:hover { filter: brightness(1.08); }
+  button.ghost:hover { background: var(--surface-2); }
+  button.danger:hover { background: rgba(226,86,77,.12); }
+  .acc-row:hover, .dir-item:hover, .row:hover, .lib-row:hover { border-color: color-mix(in srgb, var(--brand) 45%, var(--line)); }
+  .poster-card:hover .poster-wrap img { transform: scale(1.03); }
+  .poster-wrap img { transition: transform var(--dur); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}
+
+/* ---------- 补充：脚本里用到的状态与操作类 ---------- */
+.acc-add, .acc-del, .acc-pick { flex: 0 0 auto; }
+.acc-ops .acc-del { color: var(--danger); }
+@media (pointer: coarse) {
+  .acc-ops { width: 100%; }
+  .acc-ops > button { flex: 1 1 0; }
+}
+.on { color: var(--brand); }
+.chip.on, .fchip.on { border-color: var(--brand); color: var(--fg); background: var(--brand-weak); }
+.show { display: block; }
+.home-page { padding-bottom: var(--s5); }
+
+/* ==========================================================================
+   桌面端导航：底部栏 → 左侧边栏（≥1024px）
+   参考 rust-em：左侧固定导航，主内容右移，移动端保持底部栏
+   ========================================================================== */
+@media (min-width: 1024px) {
+  :root { --sidebar-w: 224px; }
+
+  .app-shell { padding-left: var(--sidebar-w); }
+
+  .bottom-nav {
+    position: fixed;
+    inset: 0 auto 0 0;
+    width: var(--sidebar-w);
+    max-width: none;
+    margin: 0;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    align-items: stretch;
+    gap: 2px;
+    padding: var(--s4) var(--s3) var(--s4);
+    background: var(--surface);
+    backdrop-filter: none;
+    border-top: 0;
+    border-right: 1px solid var(--line);
+    overflow-y: auto;
+  }
+  /* 侧栏品牌区 */
+  .bottom-nav::before {
+    content: "Rust-Em CF";
+    display: block;
+    margin-bottom: var(--s4);
+    padding: 0 var(--s3) var(--s4);
+    border-bottom: 1px solid var(--line-soft);
+    font-size: var(--fs-h3);
+    font-weight: 700;
+    letter-spacing: 0;
+    color: var(--fg);
+  }
+
+  .bottom-nav button {
+    flex: 0 0 auto;
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: var(--s3);
+    width: 100%;
+    min-height: var(--tap);
+    padding: 0 var(--s3);
+    border-radius: var(--r1);
+    font-size: var(--fs-body);
+    font-weight: 500;
+    color: var(--fg-2);
+  }
+  .bottom-nav button .ico { width: 1.3em; height: 1.3em; }
+  .bottom-nav button.active {
+    color: var(--brand);
+    background: var(--brand-weak);
+    box-shadow: inset 3px 0 0 var(--brand);
+    font-weight: 600;
+  }
+
+  /* 主区不再需要给底部栏留空间 */
+  .main-scroll { padding-bottom: var(--s5); }
+  /* 内容区内部再居中，避免宽屏下贴边 */
+  .page { margin: 0 auto; }
+}
+
+/* 中等宽度（640–1023）：底部栏仍居中限宽，不拉伸 */
+@media (min-width: 640px) and (max-width: 1023px) {
+  .bottom-nav { max-width: 34rem; margin: 0 auto; left: 0; right: 0; }
+}
+
+/* 侧栏在很矮的窗口里内部滚动 */
+@media (min-width: 1024px) and (max-height: 560px) {
+  .bottom-nav { padding-top: var(--s3); }
+  .bottom-nav::before { margin-bottom: var(--s3); padding-bottom: var(--s3); }
+}
+
+/* ---------- 同步：一行一个账号（账号 │ 目录 │ 操作） ---------- */
+.driver-block {
+  margin: 0 0 var(--s4);
+  padding: var(--s3);
+  background: var(--surface-2);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--r2);
+}
+.driver-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+  margin-bottom: var(--s2);
+}
+.driver-name {
+  font-size: var(--fs-sub);
+  font-weight: 700;
+  color: var(--fg-2);
+  letter-spacing: .02em;
+}
+
+.erow-sync {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "name act" "dirs dirs";
+  gap: var(--s2) var(--s3);
+  align-items: center;
+}
+.erow-sync > .e-name { grid-area: name; }
+.erow-sync > .e-body { grid-area: dirs; }
+.erow-sync > .e-act { grid-area: act; justify-content: flex-end; margin-left: 0; }
+.erow-sync .e-name > .acc-name { width: 100%; }
+
+@media (min-width: 1024px) {
+  /* 桌面：账号 │ 目录（占满剩余） │ 操作 */
+  .erow-sync {
+    grid-template-columns: minmax(10rem, 14rem) minmax(0, 1fr) auto;
+    grid-template-areas: "name dirs act";
+  }
+}
+
+/* ---------- 同步工具条：三个按钮一行 ---------- */
+.sync-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  margin: var(--s3) 0 var(--s1);
+}
+.sync-toolbar > button { flex: 0 1 auto; }
+@media (max-width: 639px) {
+  .sync-toolbar > button { flex: 1 1 0; min-width: 30%; padding: 0 var(--s2); }
+}
+
+/* ---------- 新增实体行：不同模块的列宽 ---------- */
+.eadd-act { display: flex; gap: var(--s2); flex-wrap: wrap; align-items: center; }
+.eadd-act > button { flex: 0 1 auto; }
+.eadd label { margin-bottom: var(--s1); }
+
+@media (min-width: 1024px) {
+  /* 媒体库：名称 │ 类型 │ 目录(占满) │ 操作 */
+  .eadd-lib { grid-template-columns: minmax(8rem, 1fr) minmax(6.5rem, .55fr) minmax(0, 2.2fr) auto; }
+  /* 用户：用户名 │ 密码 │ 操作 */
+  .eadd-user { grid-template-columns: minmax(8rem, 1fr) minmax(8rem, 1fr) auto; }
+}
+@media (pointer: coarse) {
+  .eadd-act { width: 100%; }
+  .eadd-act > button { flex: 1 1 0; }
+}
+
+/* ==========================================================================
+   设置页模块区分：更大间距 + 柔和描边 + 每个模块独立强调色
+   ========================================================================== */
+section[data-page="settings"] {
+  --module-gap: var(--s5);
+}
+
+/* 模块间距：手机上也要明显分开 */
+section[data-page="settings"] > details.card { margin-bottom: var(--module-gap); }
+@media (min-width: 1024px) {
+  section[data-page="settings"] { gap: var(--module-gap); }
+  section[data-page="settings"] > details.card { margin-bottom: 0; }
+}
+
+/* 每个模块一个强调色（按顺序循环） */
+section[data-page="settings"] > details.card:nth-of-type(5n+1) { --accent: #4f8cff; }
+section[data-page="settings"] > details.card:nth-of-type(5n+2) { --accent: #35c07a; }
+section[data-page="settings"] > details.card:nth-of-type(5n+3) { --accent: #e0a638; }
+section[data-page="settings"] > details.card:nth-of-type(5n+4) { --accent: #b06fe8; }
+section[data-page="settings"] > details.card:nth-of-type(5n+5) { --accent: #38b8c4; }
+
+/* 卡片本体：柔和描边 + 极淡渐变，避免所有卡片糊成一片 */
+details.card {
+  --accent: var(--brand);
+  position: relative;
+  border-color: color-mix(in srgb, var(--accent) 18%, var(--line));
+  background:
+    linear-gradient(180deg,
+      color-mix(in srgb, var(--accent) 5%, transparent) 0,
+      transparent 96px),
+    var(--surface);
+  box-shadow: var(--shadow-1), 0 0 0 1px color-mix(in srgb, var(--accent) 6%, transparent);
+}
+details.card[open] {
+  border-color: color-mix(in srgb, var(--accent) 34%, var(--line));
+  box-shadow: var(--shadow-2), 0 0 0 1px color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+/* 标题条：左侧强调色竖条 + 轻微着的底色 */
+details.card > summary {
+  position: relative;
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface-2));
+  color: color-mix(in srgb, var(--accent) 22%, var(--fg));
+  border-left: 3px solid var(--accent);
+  padding-left: calc(var(--s4) - 3px);
+  border-radius: 0;
+}
+details.card > summary .ico { color: var(--accent); }
+details.card[open] > summary { border-bottom-color: color-mix(in srgb, var(--accent) 22%, var(--line)); }
+
+/* 标题右侧的操作按钮（如「+ 添加」）不参与折叠 */
+.summary-act {
+  margin-left: auto;
+  min-height: 32px;
+  padding: 0 var(--s3) !important;
+  font-size: var(--fs-sub) !important;
+  color: var(--accent) !important;
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line)) !important;
+  background: color-mix(in srgb, var(--accent) 10%, transparent) !important;
+}
+/* 有操作按钮时，展开指示符放到按钮左边 */
+details.card > summary:has(.summary-act)::after { margin-left: var(--s2); }
+
+/* 卡片内部内容留白更松一点 */
+details.card > *:not(summary) { padding-inline: var(--s4); }
+details.card[open] > summary + * { margin-top: var(--s2); }
+
+/* 账号行 / 实体行底色略深，和卡片背景分层 */
+
+/* ==========================================================================
+   设置页：模块间距加大 + 内容撑满宽度
+   ========================================================================== */
+section[data-page="settings"] { --module-gap: clamp(20px, 2.2vw, 32px); }
+
+@media (min-width: 1024px) {
+  /* 模块之间留出明显空档，不再贴在一起 */
+  section[data-page="settings"] { gap: var(--module-gap); }
+  /* 内容区用满可用宽度 */
+  section[data-page="settings"] > details.card { width: 100%; }
+}
+
+/* 卡片内部：上下留白更舒展 */
+details.card > summary { padding-block: var(--s3); }
+details.card > *:not(summary) { padding-inline: var(--s4); }
+details.card h4 { margin-top: var(--s4); }
+
+/* 媒体库：目录 chips 与「添加目录」同一行，占满 */
+.eadd-lib > div:nth-child(3) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+}
+.eadd-lib > div:nth-child(3) > .chips { flex: 1 1 auto; margin: 0; }
+.eadd-lib > div:nth-child(3) > button { flex: 0 0 auto; }
+
+/* 扫描按钮行：贴底一条，状态靠右 */
+.sync-toolbar .grow { text-align: right; }
+
+/* 弹层内部容器（添加账号） */
+.modal-box > .modal-box-body { padding: 0 var(--s4) var(--s4); }
+@media (max-width: 560px) {
+  .modal { align-items: flex-end; padding: 0; }
+  .modal-box { width: 100%; max-width: 100%; border-radius: var(--r3) var(--r3) 0 0; max-height: 92dvh; }
+}
+
+/* ==========================================================================
+   审计修复（对照"前端设计审计"报告 9 条 P0）
+   ========================================================================== */
+
+/* 1) 轻提示：之前没有 display:none，第一条消息会永久停在屏幕上 */
+.toast { display: none; }
+.toast.show { display: block; }
+.toast.ok  { border-color: color-mix(in srgb, var(--ok) 45%, var(--line));     color: var(--ok); }
+.toast.err { border-color: color-mix(in srgb, var(--danger) 45%, var(--line)); color: var(--danger); }
+.toast.info{ border-color: var(--line); color: var(--fg); }
+
+/* 2) 设置页桌面两列：`.page.visible`(0,2,0) 压过了 section[data-page]，
+      导致 1024 以上的 grid 是死代码。这里用同等特异度显式打开。 */
+@media (min-width: 1024px) {
+  section[data-page="settings"].page.visible {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(30rem, 100%), 1fr));
+    gap: var(--module-gap, 24px);
+    align-items: start;
+  }
+}
+
+/* 3) 横向滚动的库条：.chips 的 flex-wrap:wrap 没被取消，库一多就换行压屏 */
+.chips.chips-scroll { flex-wrap: nowrap; overflow-x: auto; }
+.chips.chips-scroll > * { flex: 0 0 auto; }
+
+/* 4) 详情页大图高度为 0（只有圆角没有尺寸） */
+.detail-cover {
+  width: 100%;
+  max-width: none;
+  aspect-ratio: 16 / 9;
+  background-color: var(--surface-2);
+  background-size: cover;
+  background-position: center;
+}
+@media (min-width: 640px) {
+  .detail-cover { max-width: 420px; }
+}
+
+/* 5) 演员 hero 背景平铺 / mask 无效 */
+.actor-hero,
+.actor-hero-in,
+.actor-hero-mask { background-size: cover; background-position: center; }
+.actor-hero-mask { display: block; }
+
+/* 6) 演员「选择态」没有任何反馈：check 被永久 display:none，selected 无样式 */
+.actor-grid .actor-cam { display: none; }
+.actor-tile { position: relative; }
+.actor-photo { position: relative; }
+.actor-tile.selected .actor-photo { outline: 2px solid var(--brand); outline-offset: 2px; }
+.actor-check {
+  position: absolute;
+  right: 6px; top: 6px;
+  width: 20px; height: 20px;
+  border-radius: 50%;
+  border: 2px solid rgba(255,255,255,.9);
+  background: rgba(0,0,0,.35);
+  display: none;
+  z-index: 2;
+}
+.actor-check.on, .actor-tile.selected .actor-check {
+  display: block;
+  background: var(--brand);
+  border-color: #fff;
+}
+.actor-dot {
+  position: absolute;
+  left: 6px; top: 6px;
+  width: 9px; height: 9px;
+  border-radius: 50%;
+  z-index: 2;
+  box-shadow: 0 0 0 2px rgba(0,0,0,.35);
+}
+.actor-dot.ok   { background: var(--ok); }
+.actor-dot.warn { background: var(--warn); }
+.actor-dot.bad  { background: var(--danger); }
+
+/* 7) 剧集卡错位：flex 横排把标题/时长挤到缩略图右边 */
+.ep-card {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: var(--s1) var(--s3);
+  align-items: center;
+  padding: var(--s2) var(--s3);
+}
+.ep-card .ep-thumb {
+  grid-row: 1 / span 2;
+  flex: none;
+  position: relative;
+  aspect-ratio: 16 / 9;
+}
+.ep-card .ep-num {
+  position: absolute;
+  left: 4px; bottom: 4px;
+  padding: 0 6px;
+  font-size: max(0.75rem, 12px);
+  line-height: 1.7;
+  color: #fff;
+  background: rgba(0,0,0,.68);
+  border-radius: 6px;
+}
+.ep-card .ep-title { font-size: var(--fs-body); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ep-card .ep-sub { font-size: var(--fs-sub); color: var(--fg-3); }
+@media (max-width: 480px) {
+  .ep-card { grid-template-columns: 78px minmax(0, 1fr); }
+}
+
+/* 8) 弹窗内容点不到播放键：modal-box overflow:hidden 且 body 不能滚 */
+.modal-box { min-height: 0; }
+.modal-box > #modal-body,
+.modal-box-body {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  min-height: 0;
+}
+
+/* 附：平板档海报被 27vw 撑到过大，改小一档 */
+@media (max-width: 1023px) {
+}
+
+
+/* ---------- 密度收尾：空块不占位、单按钮不铺满、列表改竖排 ---------- */
+/* 同步状态 / 轮询状态 / 错误行常常是空的，不该各留一行间距 */
+.hint:empty,
+.error:empty { display: none; }
+
+/* 只有一个按钮时不要铺满整行（「刷新令牌」「重新读取」这类） */
+@media (pointer: coarse) {
+  .btn-row > button:only-child { flex: 0 1 auto; min-width: 0; }
+}
+
+/* 账号列表：行与行之间用 gap，不再叠加 margin */
+.acc-list > .erow { margin-bottom: 0; }
+
+/* 媒体库 / 用户列表：竖排，别让两个 erow 并排挤在一起 */
+.library-list { flex-direction: column; align-items: stretch; }
+
+/* 弹层内字段的节奏 */
+.modal-box-body .flabel { margin-top: var(--s3); }
+.modal-box-body .flabel:first-child { margin-top: 0; }
+.modal-box-body .btn-row { margin-top: var(--s4); }
+.modal-box-body .error { margin: var(--s1) 0 0; }
+
+/* ---------- 用户管理：添加行小屏以外都在一行 ---------- */
+@media (min-width: 640px) {
+  .eadd.eadd-user {
+    grid-template-columns: minmax(8rem, 1fr) minmax(8rem, 1fr) auto;
+    align-items: end;
+  }
+  .eadd.eadd-user .eadd-act { grid-column: auto; }
+  .eadd.eadd-user .eadd-act > button { min-width: 5.5rem; }
+}
+
+/* 编辑用户弹窗：授权媒体库横向排列，不占一整行 */
+.field .eulib-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s3);
+  margin-top: var(--s1);
+}
+.field .eulib-row label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 var(--s2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  font-size: var(--fs-sub);
+  color: var(--fg-2);
+  cursor: pointer;
+}
+.field .eulib-row input[type="checkbox"] { min-height: 0; width: auto; margin: 0; }
+
+/* ---------- 添加行：所有宽度下都尽量一行（超窄才换行） ---------- */
+.eadd.eadd-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  padding: var(--s2) var(--s3);
+}
+.eadd.eadd-row > input,
+.eadd.eadd-row > select { flex: 1 1 7rem; min-width: 0; width: auto; }
+.eadd.eadd-row > button { flex: 0 0 auto; }
+.eadd.eadd-row > .eadd-paths {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  flex: 2 1 12rem;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.eadd.eadd-row .eadd-paths > .chips { flex: 1 1 auto; margin: 0; min-width: 0; }
+.eadd.eadd-row .eadd-paths > button { flex: 0 0 auto; }
+
+/* 媒体库类型下拉不需要太宽 */
+.eadd.eadd-lib > select { flex: 0 1 6.5rem; }
+
+@media (max-width: 430px) {
+  .eadd.eadd-row > input,
+  .eadd.eadd-row > select { flex: 1 1 100%; }
+  .eadd.eadd-row > button { flex: 1 1 100%; }
+}
+
+/* ---------- 卡片标题：始终一行，标题过长用省略号，不把「+ 添加」挤下去 ---------- */
+details.card > summary { flex-wrap: nowrap; }
+details.card > summary .sum-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+details.card > summary .summary-act { flex: 0 0 auto; margin-left: var(--s2); }
+/* 展开箭头固定在最后 */
+details.card > summary::after { flex: 0 0 auto; }
+
+/* ---------- 弹窗里的并排字段（名称 / 类型） ---------- */
+.pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 7.5rem;
+  gap: var(--s3);
+  align-items: end;
+}
+@media (max-width: 420px) {
+  .pair { grid-template-columns: 1fr; }
+}
+
+/* ---------- 诊断工具条：一个按钮 + 结果，极简 ---------- */
+.diag-bar {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s3);
+  padding: var(--s2) 0 var(--s4);
+  border-top: 1px solid var(--line-soft);
+  margin-top: var(--s2);
+}
+.diag-bar > button { flex: 0 0 auto; }
+.diag-bar > #debug-output { flex: 1 1 auto; min-width: 0; }
+.diag-bar .diag-ok   { color: var(--ok); }
+.diag-bar .diag-bad  { color: var(--danger); }
+.diag-bar .diag-row { display: flex; gap: var(--s2); font-size: var(--fs-sub); }
+.diag-bar .diag-row + .diag-row { margin-top: 2px; }
+@media (max-width: 480px) {
+  .diag-bar { flex-direction: column; gap: var(--s2); }
+  .diag-bar > button { width: 100%; }
+}
+
+/* ---------- 按钮行铺满：按钮等分剩余宽度 ---------- */
+.btn-row.fill { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.btn-row.fill > button {
+  flex: 1 1 0;
+  min-width: 0;
+  padding-inline: var(--s2);
+}
+@media (max-width: 380px) {
+  .btn-row.fill > button { flex: 1 1 100%; }
+}
+
+/* 按钮行后面的状态文字独占一行，不挤压按钮 */
+.btn-row.fill + .hint,
+.btn-row.fill ~ .hint { flex-basis: 100%; }
+
+/* ---------- 统一：按钮行自适应铺满（不再固定宽度） ---------- */
+.btn-row > button,
+.sync-toolbar > button {
+  flex: 1 1 auto;
+  min-width: min(100%, 6.5rem);
+}
+/* 只有 1 个按钮时不至于太宽 */
+.btn-row > button:only-child { flex: 0 1 auto; }
+/* 三个及以上时等分 */
+.btn-row > button:nth-child(3) { flex: 1 1 0; }
+
+@media (max-width: 420px) {
+  .btn-row > button,
+  .sync-toolbar > button { flex: 1 1 100%; }
+}
