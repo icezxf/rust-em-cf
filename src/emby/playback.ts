@@ -439,7 +439,11 @@ async function sealPlayCache(
   if (res.status !== 302) return res;
   const loc = res.headers.get("Location");
   if (!loc) return res;
-  const ttl = Math.max(60, Math.min(signatureTtl(loc, PLAY_CACHE_DEFAULT_TTL), PLAY_CACHE_MAX_TTL));
+  // 安全边距：签名剩余时间减去 120 秒再作 TTL。
+  // 否则可能缓存一条还剩 10 秒的直链，客户端播到一半就 403，只能重新解析（表现为卡顿）。
+  const left = signatureTtl(loc, PLAY_CACHE_DEFAULT_TTL);
+  if (left < 180) return res;   // 快过期了：这次照常返回，但不入缓存
+  const ttl = Math.max(60, Math.min(left - 120, PLAY_CACHE_MAX_TTL));
   // 直接 await：包体只有一个 URL（几十字节），代价几毫秒；
   // 用 waitUntil 会留一个竞态——「刚起播就拖动进度」时缓存还没写完，又去重新解析
   try {
@@ -716,7 +720,8 @@ export async function embyVideo139(request: Request, env: Env, ctx?: ExecutionCo
   if (!target) return new Response("139 resolve failed", { status: 502 });
   // TTL 按签名有效期算（139 直链 X-Amz-Expires 通常 900s），别再用固定 240s：
   // 过期太早会让「播放一段时间后再拖动进度」重新解析，表现为卡 2~3 秒
-  const ttl139 = Math.max(60, Math.min(signatureTtl(target, 240), 1800));
+  const left139 = signatureTtl(target, 240);
+  const ttl139 = left139 < 300 ? 60 : Math.max(60, Math.min(left139 - 120, 1800));
   if (ctx) ctx.waitUntil(cache.put(key, new Response(target, { headers: { "Cache-Control": `public, max-age=${ttl139}` } })).catch(() => {}));
   return new Response(null, { status: 302, headers: { Location: target, "Cache-Control": "private, max-age=60", "X-139-Cache": "miss" } });
 }
