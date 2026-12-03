@@ -390,7 +390,10 @@ export async function getDirectUrl(token: V115Token, pickcode: string, ua = UA):
     token.refresh_token = fresh.refresh_token;
     return getDirectUrl(token, pickcode, ua);
   }
-  if (!j.state || !j.data) return null;
+  if (!j.state || !j.data) {
+    // 把 115 的 code/message 带出去，上层才能区分「限流 770004」和「权限 590031」
+    throw new Error(`downurl code=${j.code ?? "?"} msg=${(j as { message?: string }).message ?? ""}`);
+  }
   for (const v of Object.values(j.data)) {
     if (v.url?.url) return v.url.url;
   }
