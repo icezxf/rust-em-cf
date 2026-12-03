@@ -1555,6 +1555,73 @@ function askUserDialog() {
   });
 }
 
+/** 新增 / 编辑实例的弹层。后端四个字段都要，编辑时密码需重填（不回显）。 */
+function askOpenListDialog({ title = "添加 OpenList 实例", item = null } = {}) {
+  return new Promise((resolve) => {
+    const back = document.createElement("div");
+    back.className = "modal";
+    back.innerHTML = `
+      <div class="modal-box" style="max-width:460px">
+        <div style="display:flex;align-items:center;gap:8px">
+          <b class="grow">${esc(title)}</b>
+          <button class="ghost small" data-x type="button">关闭</button>
+        </div>
+        <div class="modal-box-body">
+          <label class="flabel" for="ol-d-name">名称</label>
+          <input id="ol-d-name" placeholder="如 alist-main" autocomplete="off" value="${esc(item?.name || "")}">
+          <label class="flabel" for="ol-d-addr">地址</label>
+          <input id="ol-d-addr" inputmode="url" autocapitalize="off" spellcheck="false"
+                 placeholder="https://openlist.example.com" value="${esc(item?.address || "")}">
+          <label class="flabel" for="ol-d-user">用户名</label>
+          <input id="ol-d-user" autocomplete="off" value="${esc(item?.username || "")}">
+          <label class="flabel" for="ol-d-pass">密码</label>
+          <input id="ol-d-pass" type="password" autocomplete="new-password"
+                 placeholder="${item ? "为安全起见请重新输入" : ""}">
+          <p class="error" id="ol-d-err"></p>
+          <div class="btn-row">
+            <button id="ol-d-ok" class="small" type="button">${item ? "保存修改" : "添加"}</button>
+          </div>
+        </div>
+      </div>`;
+    document.body.appendChild(back);
+    const q = (sel) => back.querySelector(sel);
+    const done = (r) => { back.remove(); resolve(r); };
+    const submit = () => {
+      const name = String(q("#ol-d-name").value || "").trim();
+      const address = String(q("#ol-d-addr").value || "").trim();
+      const username = String(q("#ol-d-user").value || "").trim();
+      const password = q("#ol-d-pass").value;
+      const err = q("#ol-d-err");
+      if (!name || !address || !username || !password) {
+        err.textContent = "四项都要填；编辑时密码也需重新输入";
+        return;
+      }
+      if (!/^https?:\/\//i.test(address)) { err.textContent = "地址要以 http:// 或 https:// 开头"; return; }
+      done({ id: item?.id, name, address, username, password });
+    };
+    q("[data-x]").onclick = () => done(null);
+    back.onclick = (e) => { if (e.target === back) done(null); };
+    q("#ol-d-ok").onclick = submit;
+    back.querySelectorAll("input").forEach((el) => {
+      el.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); submit(); } };
+    });
+    q("#ol-d-name").focus();
+  });
+}
+
+async function saveOpenList(payload, okMsg) {
+  const st = $("ol-state");
+  try {
+    const r = await japi("/api/drive/openlist/accounts", { method: "POST", body: JSON.stringify(payload) });
+    if (r.error) throw new Error(r.error);
+    if (st) st.textContent = okMsg || "已保存";
+    await loadOL();
+    loadSyncDirs().catch(() => {});
+  } catch (e) {
+    if (st) st.textContent = "保存失败：" + e.message;
+  }
+}
+
 async function renderDriveAccounts(driver, boxId) {
   const box = $(boxId);
   if (!box) return;
