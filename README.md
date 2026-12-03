@@ -85,7 +85,7 @@ schema.sql      D1 建表（14 张表，唯一 DDL）
 | `thumbs.yml` | 手动 / 脚本变更 | 生成缩略图与演员头像 |
 | `actor-sync.yml` | 手动 | 从 actor-em 拉演员资料 |
 | `diag-139.yml` | 手动 | 139 网络诊断 |
-| `gdrive-mirror.yml` / `onedrive-mirror.yml` | 手动 | 上传镜像（备用） |
+| `gdrive-mirror.yml` / `onedrive-mirror.yml` | 手动 | 把仓库 `strm/` 镜像上传到 Google Drive / OneDrive（备份用） |
 
 ## 网页管理端
 
