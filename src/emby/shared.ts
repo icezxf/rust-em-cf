@@ -1,0 +1,901 @@
+import {
+  authenticate, createSession, createToken, deleteToken, listSessions,
+  removeUserSessions, stopPlaying, updatePlaying, userByToken,
+} from "../db";
+import type { Env, ItemRow, LibraryRow, SessionRow, UserRow } from "../types";
+import { intParam, isoDate, json, nowSec, sha256, tokenFromRequest } from "../util";
+import { allowedLibs, libFilterClause } from "../perms";
+import { resolve139, directById as d139Direct } from "../drive139";
+import { resolveOpenList } from "../driveopenlist";
+import { getDirectUrl, loadToken as loadV115Token } from "../v115";
+import { accountFromPath } from "../driveaccounts";
+
+
+export const PNG = Uint8Array.from([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+  0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1f, 0x15, 0xc4,
+  0x89, 0x00, 0x00, 0x00, 0x0a, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9c, 0x63, 0x00, 0x01, 0x00, 0x00,
+  0x05, 0x00, 0x01, 0x0d, 0x0a, 0x2d, 0xb4, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae,
+  0x42, 0x60, 0x82,
+]);
+
+/** 从 GitHub raw 读取仓库媒体文件（私有仓库需带 GH_TOKEN）。repoPath 形如 strm/电影/xxx.jpg */
+/**
+ * 从 GitHub raw 取仓库文件。
+ * 注意：带 Authorization 头的响应 Cloudflare 默认不缓存（cf.cacheTtl 不生效），
+ * 所以这里用 Cache API 显式缓存，第二次起直接从 CF 边缘返回，不再回源 GitHub。
+ */
+/** 与 scripts/thumbs.mjs 一致的 thumb key：sha1(repoPath) 前 16 位 */
+/** 演员名 → 头像文件名（与 scripts/actors.mjs 的 safeActorFile 保持一致） */
+export function actorFileSafe(name: string): string {
+  let n = String(name || "").trim();
+  n = n.replace(/[\\/:*?"<>|\x00-\x1f]/g, "_");
+  n = n.replace(/\s+/g, " ").trim();
+  n = n.replace(/^\.+/, "").slice(0, 80);
+  return n || "unknown";
+}
+
+export async function thumbKeyOf(repoPath: string): Promise<string> {
+  const data = new TextEncoder().encode(repoPath.replace(/^\/+/, ""));
+  const digest = await crypto.subtle.digest("SHA-1", data);
+  return Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 16);
+}
+
+/**
+ * 客户端要小图（maxWidth/maxHeight）时，优先返回预生成的缩略图。
+ * Cloudflare 免费版没有图片缩放，缩略图在 GitHub Actions 里用 sharp 预生成。
+ */
+// 必须与 scripts/thumbs.mjs 的 THUMB_VERSION 一致（生成方式变更时同步改）
+export const THUMB_VERSION = "v4-nostretch";
+
+export async function thumbRaw(repoPath: string, env: Env, ctx?: ExecutionContext): Promise<Response | null> {
+  try {
+    const key = await thumbKeyOf(repoPath + THUMB_VERSION);
+    return await githubRaw(`meta/thumbs/${key}.jpg`, env, ctx);
+  } catch { return null; }
+}
+
+export async function githubRaw(repoPath: string, env: Env, ctx?: ExecutionContext): Promise<Response | null> {
+  const token = env.GH_TOKEN;
+  const repo = env.MEDIA_REPO || "icezxf/rust-em-cf";
+  const branch = env.MEDIA_BRANCH || "main";
+  const cleanKey = repoPath.replace(/^\/+/, "");
+
+  // 1) 先查 CF 边缘缓存（key 用内部域名，与 repoPath 一一对应）
+  const cache = (caches as unknown as { default: Cache }).default;
+  const cacheKey = new Request(`https://img-cache.internal/${branch}/${cleanKey.split("/").map(encodeURIComponent).join("/")}`);
+  if (cache) {
+    try {
+      const hit = await cache.match(cacheKey);
+      if (hit) {
+        const h = new Response(hit.body, hit);
+        h.headers.set("X-Img-Cache", "hit");
+        return h;
+      }
+    } catch { /* ignore */ }
+  }
+
+  if (!token) return null;
+  const url = `https://raw.githubusercontent.com/${repo}/${branch}/${cleanKey.split("/").map(encodeURIComponent).join("/")}`;
+  try {
+    const res = await fetch(url, {
+      headers: { Authorization: `Bearer ${token}`, "User-Agent": "rust-em-cf" },
+      cf: { cacheTtl: 86400, cacheEverything: true } as Record<string, unknown>,
+    } as RequestInit);
+    if (!res.ok) return null;
+
+    const body = await res.arrayBuffer();
+    const type = res.headers.get("Content-Type") || "application/octet-stream";
+    const out = new Response(body, {
+      headers: {
+        "X-Img-Cache": "miss",
+        "Content-Type": type,
+        // 仓库内容按 commit 变，图片基本不变，缓存 1 天；刷图靠 path 变化
+        "Cache-Control": "public, max-age=86400",
+      },
+    });
+    if (cache) {
+      const put = cache.put(cacheKey, out.clone()).catch(() => {});
+      if (ctx) ctx.waitUntil(put);
+    }
+    return out;
+  } catch {
+    return null;
+  }
+}
+
+export function itemType(type: string): string {
+  switch (type) {
+    case "movies":
+    case "Movie": return "Movie";
+    case "tvshows":
+    case "Series": return "Series";
+    case "Season": return "Season";
+    case "Episode": return "Episode";
+    default: return "Video";
+  }
+}
+
+export function isFolder(type: string): boolean {
+  // 与 rust-em 的 dto::is_folder 一致：只有剧集/季才算文件夹
+  return type === "tvshows" || type === "Series" || type === "Season";
+}
+
+/** 用户观看状态（user_data 表） */
+export type UserDataMap = { playCount: number; isFavorite: number; positionTicks: number; lastPlayed: number | null };
+
+/** 批量取某用户对这批条目的 user_data，避免逐条查询 */
+export async function loadUserData(env: Env, ids: (number | string)[], userId: number): Promise<Map<string, UserDataMap>> {
+  const out = new Map<string, UserDataMap>();
+  const nums = ids.map((x) => Number(x)).filter((n) => Number.isFinite(n));
+  if (!nums.length) return out;
+  const CHUNK = 90; // 规避 SQLite 变量上限
+  for (let i = 0; i < nums.length; i += CHUNK) {
+    const chunk = nums.slice(i, i + CHUNK);
+    if (!chunk.length) continue;
+    const ph = chunk.map(() => "?").join(",");
+    try {
+      const rows = await env.DB.prepare(
+        `SELECT item_id, play_count, is_favorite, playback_position_ticks, last_played_date
+           FROM user_data WHERE user_id = ? AND item_id IN (${ph})`,
+      ).bind(userId, ...chunk.map(String)).all<{
+        item_id: string; play_count: number; is_favorite: number;
+        playback_position_ticks: number; last_played_date: string | null;
+      }>();
+      for (const r of rows.results) {
+        const ts = r.last_played_date ? Number(r.last_played_date) : 0;
+        out.set(String(r.item_id), {
+          playCount: Number(r.play_count) || 0,
+          isFavorite: Number(r.is_favorite) || 0,
+          positionTicks: Number(r.playback_position_ticks) || 0,
+          lastPlayed: Number.isFinite(ts) && ts > 0 ? ts : null,
+        });
+      }
+    } catch { /* 表缺失时忽略 */ }
+  }
+  return out;
+}
+
+/** 从条目的 strm_content / strm_url 还原网盘真实路径（客户端详情页 Path 显示用） */
+export function realPathOf(row: ItemRow | Record<string, unknown>): string {
+  // 客户端"媒体信息"页显示 strm 里的原始内容（网盘链接），不是解码后的本地路径。
+  const content = String(row.strm_content || "").trim();
+  if (content) return content;
+  const url = String(row.strm_url || "");
+  if (url) return url;
+  return String(row.strm_path || "");
+}
+
+/** 解析 ?Fields=MediaSources,MediaStreams 这类参数（Emby 标准） */
+export function wantsMediaStreams(url: URL | null | undefined): boolean {
+  if (!url) return false;
+  const raw = (url.searchParams.get("Fields") || "").toLowerCase();
+  if (!raw) return false;
+  return raw.split(",").map((x) => x.trim()).some((f) => f === "mediasources" || f === "mediastreams" || f === "all");
+}
+
+/** 条目有几个分片（parts 数组长度），没有 parts 时为 1 */
+export function itemPartCount(row: ItemRow): number {
+  try {
+    const a = row.parts ? JSON.parse(String(row.parts)) : [];
+    return Array.isArray(a) && a.length > 0 ? a.length : 1;
+  } catch { return 1; }
+}
+
+/** 取第 i 个分片的文件名（不含 .strm），用于区分多版本显示 */
+export function partStemOf(row: ItemRow, i: number): string {
+  try {
+    const a = row.parts ? JSON.parse(String(row.parts)) : [];
+    if (Array.isArray(a) && a[i]) {
+      const stem = String(a[i]).split("/").pop()?.replace(/\.strm$/i, "") || "";
+      if (stem) return stem;
+    }
+  } catch { /* ignore */ }
+  return `第${i + 1}段`;
+}
+
+/** 详情接口用的 MediaSources：每个分片一条，Id 规则与 PlaybackInfo 完全一致 */
+export function itemPartSources(row: ItemRow, ticks: number, withStreams?: boolean): Record<string, unknown>[] {
+  const n = itemPartCount(row);
+  const streams = withStreams && row.media_streams ? normalizeStreams(row.media_streams, 0, ticks) : undefined;
+  const container = containerFromUrl(row.strm_url);
+  return Array.from({ length: n }, (_, i) => ({
+    Id: i > 0 ? `${row.id}_cd${i}` : String(row.id),
+    ItemId: String(row.id),
+    Protocol: "Http",
+    SupportsDirectPlay: true,
+    SupportsDirectStream: true,
+    SupportsProbing: true,
+    SupportsTranscoding: false,
+    AddApiKeyToDirectStreamUrl: false,
+    RequiresClosing: false,
+    RequiresOpening: false,
+    Container: container,
+    VideoType: "VideoFile",
+    Size: row.size || 0,
+    Type: "Default",
+    Name: n > 1 ? partStemOf(row, i) : row.title,
+    RunTimeTicks: ticks,
+    ...(streams ? { MediaStreams: streams } : {}),
+  }));
+}
+
+export function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolean } = {}): Record<string, unknown> {
+  const ticks = Math.max(0, row.runtime) * 10_000_000;
+  const rawType = row.type || "";
+  const type = itemType(rawType);
+  const isEpisode = type === "Episode";
+  const isSeason = type === "Season";
+  const isSeries = type === "Series";
+  const libraryId = row.library_id;
+  const parentId = row.parent_id;
+  const seriesId = row.series_id;
+
+  // ParentId：客户端靠它构建层级导航（Series/Season 用负数 ID，不能用 >0 判断）
+  const parentIdOut = isSeason
+    ? (parentId ? String(parentId) : `lib_${libraryId}`)
+    : isEpisode
+    ? (parentId ? String(parentId) : seriesId ? String(seriesId) : `lib_${libraryId}`)
+    : `lib_${libraryId}`;
+
+  // 该库无 series 名称列，SeriesName 留给客户端靠 SeriesId 关联
+  // 与 rust-em 一致：没有 poster 时，单集用 thumb 兜底
+  const isEp = row.type === "Episode";
+  const finalPoster = row.poster || (isEp ? (row.thumb_path || "") : "");
+  const hasPoster = Boolean(finalPoster);
+  const posterTag = hasPoster ? `tag_${row.id}_${shortHash(finalPoster)}` : "";
+  const hasFanart = Boolean(row.fanart);
+  const genresArr = row.genres ? row.genres.split(" / ").filter(Boolean) : [];
+  const tagsArr = row.tags ? row.tags.split(" / ").filter(Boolean) : [];
+  const isPlayable = type === "Movie" || type === "Episode";
+  const split = (v?: string | null) => (v ? v.split(" / ").map((x) => x.trim()).filter(Boolean) : []);
+  const studiosArr = split(row.studios);
+  const countries = split(row.country);
+  let people: Record<string, unknown>[] = [];
+  // 导演：rust-em 把 directors 拆进 People(Type=Director)，且演员里同名的不再重复列。
+  const directorNames = split(row.directors as string | null);
+  const directorSet = new Set(directorNames);
+  const personTag = (name: string) => `tag_person_${encodeURIComponent(name)}_${shortHash(name)}`;
+  const directorPeople: Record<string, unknown>[] = directorNames.map((d) => ({
+    Name: d,
+    Id: `person_${encodeURIComponent(d)}`,
+    Role: "",
+    Type: "Director",
+    PrimaryImageTag: personTag(d),
+    ImageTags: { Primary: personTag(d) },
+  }));
+  try {
+    const arr = row.actors ? JSON.parse(row.actors) : [];
+    if (Array.isArray(arr)) {
+      let i = 0;
+      for (const a of arr) {
+        if (!a || !a.name || directorSet.has(a.name)) continue;
+        const tag = personTag(a.name);
+        people.push({
+          Name: a.name,
+          Id: `person_${encodeURIComponent(a.name)}`,
+          Role: a.role || "",
+          Type: "Actor",
+          PrimaryImageTag: a.thumb || a.tmdbid ? tag : undefined,
+          ImageTags: a.thumb || a.tmdbid ? { Primary: tag } : {},
+        });
+        i++;
+      }
+    }
+  } catch { /* ignore */ }
+  // 导演排在演员后面：客户端把 People 全当演职人员显示时，导演就排在最后
+  people.push(...directorPeople);
+  const providerIds: Record<string, string> = {};
+  if (row.tmdb_id) providerIds.Tmdb = String(row.tmdb_id);
+  if (row.imdb_id) providerIds.Imdb = String(row.imdb_id);
+  // 番号（NFO 的 <num>）：Emby 没有专门字段，客户端只有 Name 一定显示，
+  // 所以把番号拼在标题前面；标题里已经含番号时不重复添加。
+  const numStr = String(row.num || "").trim();
+  // 同时写进 Taglines（Emby 的副标题位，部分客户端显示在标题下方）
+  const taglineList: string[] = [];
+  if (numStr) taglineList.push(numStr);
+  if (row.tagline && row.tagline !== numStr) taglineList.push(row.tagline);
+  const taglines = taglineList;
+  const displayName = numStr && !row.title.toUpperCase().includes(numStr.toUpperCase())
+    ? `${numStr} ${row.title}`
+    : row.title;
+  const aspectRatio = type === "Episode" ? 1.7777777777777777 : 0.6666666666666666;
+
+  return {
+    Name: displayName,
+    Id: String(row.id),
+    ServerId: "rust-em-server",
+    ParentId: parentIdOut,
+    Type: type,
+    IsFolder: isFolder(rawType),
+    MediaType: "Video",
+    ProductionYear: Number(row.year) || 0,
+    // Emby 的 PremiereDate 必须是完整 ISO 时间戳；NFO 里的 <premiered> 常是纯日期
+    PremiereDate: (() => {
+      const v = String(row.premiered || "").trim();
+      if (v) return /^\d{4}-\d{2}-\d{2}$/.test(v) ? `${v}T00:00:00.0000000Z` : v;
+      return row.year ? `${row.year}-01-01T00:00:00.0000000Z` : null;
+    })(),
+    ReleaseDate: row.releasedate || row.premiered || (row.year ? `${row.year}-01-01T00:00:00.0000000Z` : null),
+    Overview: row.plot || "",
+    OriginalTitle: row.original_title || row.title,
+    SortName: row.sort_title || row.title,
+    ForcedSortName: row.sort_title || row.title,
+    IndexNumber: isEpisode ? row.episode_number : isSeason ? row.season_number : null,
+    ParentIndexNumber: isEpisode ? row.season_number : null,
+    SeriesId: (isEpisode || isSeason) && seriesId ? String(seriesId) : null,
+    SeasonId: isEpisode ? (parentId ? String(parentId) : null) : isSeason ? String(row.id) : null,
+    // 只有单集/季才带所属剧名，否则客户端会把 Movie 当剧集处理
+    SeriesName: (isEpisode || isSeason) ? (row.series || null) : null,
+    // 与媒体库里季条目的命名保持一致（标准 Emby 返回季的真实名字，不是固定 "Season N"）
+    SeasonName: isEpisode ? `第 ${row.season_number || 1} 季` : null,
+    EpisodeTitle: isEpisode ? row.title : null,
+    CommunityRating: Number(row.rating) || 0,
+    OfficialRating: row.mpaa || null,
+    RunTimeTicks: ticks,
+    Size: row.size || 0,
+    Bitrate: (row.size && row.runtime) ? Math.floor((row.size * 8) / row.runtime) : 0,
+    DateCreated: isoDate(row.mtime || nowSec()),
+    // EndDate 在 Emby 里表示剧集完结日期，电影不该有值（之前错误地填了 mtime）
+    EndDate: null,
+    PrimaryImageAspectRatio: aspectRatio,
+    Container: containerFromUrl(row.strm_url),
+    CanDelete: false,
+    CanDownload: false,
+    CanDeleteFromFolders: [],
+    LocationType: "FileSystem",
+    Status: "Released",
+    Genres: genresArr,
+    GenreItems: genresArr.map((g) => ({ Name: g, Id: g })),
+    Tags: tagsArr,
+    TagItems: tagsArr.map((t) => ({ Name: t, Id: t })),
+    Taglines: taglines,
+    Studios: studiosArr.map((n) => ({ Name: n, Id: n })),
+    People: people,
+    ProviderIds: providerIds,
+    ProductionLocations: countries,
+    OriginalLanguage: row.original_language || row.language || "",
+    SetName: row.set_name || "",
+    ProbeEngine: "cf-native",
+    HideMissingActorImages: true,
+    ExternalUrls: externalUrls(itemType(row.type), String(row.tmdb_id || ""), String(row.imdb_id || ""), String(row.title || "")),
+    ImageTags: (() => {
+      const tags: Record<string, string> = {};
+      if (hasPoster) tags.Primary = posterTag;
+      if (row.logo_path) tags.Logo = `logo_${row.id}`;
+      if (row.thumb_path) tags.Thumb = `thumb_${row.id}`;
+      if (row.banner_path) tags.Banner = `banner_${row.id}`;
+      return tags;
+    })(),
+    // 背景/剧照：extrafanart 里的多张图存在 items.stills，要逐张声明，
+    // 客户端才会显示全部剧照（之前只声明了 1 张）。索引对应 Images/Backdrop/{index}。
+    BackdropImageTags: (() => {
+      let arr: string[] = [];
+      try {
+        const a = JSON.parse(String(row.stills || "[]"));
+        if (Array.isArray(a)) arr = a.filter((x) => typeof x === "string" && x);
+      } catch { /* ignore */ }
+      if (arr.length) return arr.map((v, i) => `backdrop_${row.id}_${i}_${shortHash(v)}`);
+      return hasFanart ? [`backdrop_${row.id}_${shortHash(row.fanart || "")}`] : [];
+    })(),
+    // 预告片：扫描时把 trailers/ 里的地址挂到 items.trailer（标准 Emby 的 RemoteTrailers）
+    // Emby 标准字段补齐（客户端会读这些）
+    // Etag 带上预告片/标签摘要：否则客户端缓存住旧 DTO，新加的预告片看不到
+    Etag: `${row.id}-${row.mtime || 0}-${shortHash(`${row.trailer || ""}|${row.tags || ""}`)}`,
+    CriticRating: 0,
+    PlayAccess: "Full",
+    IsPlaceHolder: false,
+    LockedFields: [],
+    LockData: false,
+    Chapters: [],
+    FileName: (() => {
+      const raw = String(realPathOf(row));
+      const noQuery = raw.split("?")[0].replace(/\/+$/, "");
+      const last = decodeURIComponent(noQuery.split("/").pop() || "");
+      return last || row.title;
+    })(),
+    VideoType: isPlayable ? "VideoFile" : null,
+    IsHD: (() => {
+      try {
+        const arr = JSON.parse(String(row.media_streams || "[]"));
+        if (!Array.isArray(arr)) return false;
+        const v = arr.find((x: any) => String(x?.Type || "").toLowerCase() === "video");
+        const h = Number(v?.Height) || 0;
+        return h ? h >= 720 : false;
+      } catch { return false; }
+    })(),
+    // 预告片走 CF 代理（用户要求：仅预告片代理流量，正片仍 302 直连）
+    RemoteTrailers: row.trailer && /^https?:\/\//i.test(String(row.trailer))
+      ? [{ Name: "预告片", Url: `/Trailer/${row.id}/stream` }]
+      : [],
+    // HasTrailer / LocalTrailerCount：与 /Items/{id}/LocalTrailers 端点保持一致，
+    // 客户端优先展示本地预告片，会先看这两个字段再决定要不要调端点。
+    HasTrailer: Boolean(row.trailer && /^https?:\/\//i.test(String(row.trailer))),
+    LocalTrailerCount: row.trailer && /^https?:\/\//i.test(String(row.trailer)) ? 1 : 0,
+    SupportsRemoteControl: true,
+    RecursiveItemCount: 0,
+    ChildCount: 0,
+    SeasonCount: 0,
+    // 客户端"源文件路径"应显示网盘真实路径（rust-em 的 file_path），
+    // 不是仓库里的 strm 相对路径。优先用 strm_content（若有），否则从 strm_url 解码。
+    Path: realPathOf(row),
+    // 分段视频(cd1/cd2)：与 PlaybackInfo 保持一致地展开成多个 MediaSource，
+    // 否则详情页只有 1 个源、PlaybackInfo 有 N 个，客户端会识别错。
+    MediaSources: isPlayable ? itemPartSources(row, ticks, opts.streams) : [],
+    MediaSourceCount: isPlayable ? Math.max(1, itemPartCount(row)) : 0,
+    UserData: {
+      ItemId: String(row.id),
+      Key: String(row.id),
+      Played: (ud?.playCount ?? 0) > 0,
+      PlayCount: ud?.playCount ?? 0,
+      IsFavorite: (ud?.isFavorite ?? 0) > 0,
+      PlaybackPositionTicks: ud?.positionTicks ?? 0,
+      PlayedPercentage: ticks > 0 ? Math.round(((ud?.positionTicks ?? 0) / ticks) * 1000) / 10 : 0,
+      LastPlayedDate: ud?.lastPlayed ? isoDate(ud.lastPlayed) : null,
+    },
+    // rust-em 也在顶层暴露这两个（部分客户端读顶层）
+    PlayedPercentage: ticks > 0 ? Math.round(((ud?.positionTicks ?? 0) / ticks) * 1000) / 10 : 0,
+    UnplayedItemCount: (ud?.playCount ?? 0) > 0 ? 0 : 1,
+  };
+}
+
+/** 稳定短 hash（用于 ImageTag，海报变了 tag 就变，客户端才会刷新缓存） */
+/** 与 rust-em build_external_urls 一致：TMDB/IMDb/JavStash/StashDB/TPDB/Wikidata/Wikipedia 链接 */
+export function externalUrls(itemType: string, tmdbId: string, imdbId: string, name = "", providerIds: Record<string, string> = {}): Record<string, string>[] {
+  const urls: Record<string, string>[] = [];
+  const tmdb = String(tmdbId || "");
+  const imdb = String(imdbId || "");
+  if (tmdb && tmdb !== "0") {
+    const path = itemType === "Series" || itemType === "tvshows" ? "tv"
+      : itemType === "Person" ? "person" : "movie";
+    urls.push({ Name: "TheMovieDb", Url: `https://www.themoviedb.org/${path}/${tmdb}` });
+  }
+  if (imdb && imdb !== "0" && imdb.startsWith("tt")) {
+    const path = itemType === "Person" ? "name" : "title";
+    urls.push({ Name: "IMDb", Url: `https://www.imdb.com/${path}/${imdb}` });
+  }
+  for (const [key, label, tmpl] of [
+    ["JavStash", "JavStash", "https://javstash.org/performers/{}"],
+    ["StashDB", "StashDB", "https://stashdb.org/performers/{}"],
+    ["TPDB", "TPDB", "https://theporndb.net/performers/{}"],
+  ] as const) {
+    const v = String(providerIds[key] || "").trim();
+    if (v) urls.push({ Name: label, Url: tmpl.replace("{}", v) });
+  }
+  const wikidata = String(providerIds.Wikidata || "").trim();
+  if (wikidata) urls.push({ Name: "Wikidata", Url: `https://www.wikidata.org/wiki/${wikidata}` });
+  const wikipedia = String(providerIds.Wikipedia || "").trim();
+  if (wikipedia) urls.push({
+    Name: "Wikipedia",
+    Url: wikipedia.startsWith("http") ? wikipedia : `https://en.wikipedia.org/wiki/${wikipedia}`,
+  });
+  return urls;
+}
+
+export function shortHash(input: string): string {
+  let h1 = 0x811c9dc5, h2 = 0x01000193;
+  for (let i = 0; i < input.length; i++) {
+    const c = input.charCodeAt(i);
+    h1 = (h1 ^ c) * 0x01000193 >>> 0;
+    h2 = (h2 + c) * 0x811c9dc5 >>> 0;
+  }
+  return (h1.toString(16).padStart(8, "0") + h2.toString(16).padStart(8, "0")).slice(0, 8);
+}
+
+export function viewDto(library: LibraryRow, childCount = 0, hasLibCover = false): Record<string, unknown> {
+  const idStr = `lib_${library.id}`;
+  const zeroTime = "0001-01-01T00:00:00.0000000Z";
+  const collectionType = library.type === "movies" ? "movies" : "tvshows";
+  return {
+    Name: library.name,
+    ServerId: "rust-em-server",
+    Id: idStr,
+    Guid: idStr,
+    Etag: `libetag_${library.id}`,
+    DateCreated: zeroTime,
+    DateModified: zeroTime,
+    CanDelete: false,
+    CanDownload: false,
+    PresentationUniqueKey: idStr,
+    SortName: library.name,
+    ForcedSortName: library.name,
+    ExternalUrls: [],
+    Taglines: [],
+    RemoteTrailers: [],
+    ProviderIds: {},
+    IsFolder: true,
+    ParentId: "2",
+    Type: "CollectionFolder",
+    MediaType: "Video",
+    CollectionType: collectionType,
+    UserData: { Played: false, PlayCount: 0, IsFavorite: false, PlaybackPositionTicks: 0 },
+    ChildCount: childCount > 0 ? childCount : 1,
+    DisplayPreferencesId: idStr,
+    ImageTags: hasLibCover ? { Primary: `cover_lib_${library.id}` } : {},
+    BackdropImageTags: [],
+    LockedFields: [],
+    LockData: false,
+  };
+}
+
+export function publicUser(user: UserRow): Record<string, unknown> {
+  return {
+    Id: String(user.id),
+    Name: user.username,
+    ServerId: "rust-em-server",
+    HasPassword: true,
+    HasConfiguredPassword: true,
+    PrimaryImageTag: null,
+  };
+}
+
+export function policy(admin: boolean, enabledFolders: string[] = []): Record<string, unknown> {
+  // 与 rust-em user_policy() 完全一致（网易爆米花/Hills 等会读这些开关决定能力）
+  return {
+    IsAdministrator: admin,
+    IsHidden: false,
+    IsDisabled: false,
+    EnableAllFolders: admin,          // rust-em: 仅管理员 true，普通用户要按授权库收窄
+    EnabledFolders: enabledFolders,
+    EnableMediaPlayback: true,
+    EnableAudioPlaybackTranscoding: true,
+    EnableVideoPlaybackTranscoding: true,
+    EnablePlaybackRemuxing: true,
+    EnableContentDownloading: true,
+    EnableSyncTranscoding: true,
+    EnableSubtitleDownloading: true,
+    EnableSubtitleManagement: true,
+    EnableRemoteControlOfOtherUsers: admin,
+    EnableSharedDeviceControl: true,
+    EnableRemoteAccess: true,
+    EnableLiveTvAccess: true,
+    EnableLiveTvManagement: admin,
+    EnableAllDevices: true,
+    EnableAllChannels: true,
+    EnableContentDeletion: false,
+    EnableContentDeletionFromFolders: [],
+    EnableMediaConversion: true,
+    EnableUserPreferenceAccess: true,
+    EnableCameraUpload: false,
+    EnablePhotoPlayback: true,
+  };
+}
+
+export function userDto(user: UserRow): Record<string, unknown> {
+  return {
+    Id: String(user.id),
+    Name: user.username,
+    ServerId: "rust-em-server",
+    HasPassword: true,
+    HasConfiguredPassword: true,
+    Policy: policy(user.is_admin === 1),
+  };
+}
+
+export function clientInfo(headers: Headers): { client: string; device: string } {
+  const directClient = headers.get("X-Emby-Client");
+  const directDevice = headers.get("X-Emby-Device-Name") || headers.get("X-Emby-Device-Id");
+  const auth = headers.get("X-Emby-Authorization") || "";
+  const match = (key: string) => auth.match(new RegExp(`${key}="([^"]+)"`, "i"))?.[1];
+  return {
+    client: directClient || match("Client") || "unknown",
+    device: directDevice || match("Device") || match("DeviceId") || "unknown",
+  };
+}
+
+export async function bodyJson(request: Request): Promise<Record<string, unknown>> {
+  const type = (request.headers.get("Content-Type") || "").toLowerCase();
+  if (type.includes("application/x-www-form-urlencoded")) {
+    const text = await request.text();
+    const data: Record<string, string> = {};
+    new URLSearchParams(text).forEach((v, k) => (data[k] = v));
+    return data;
+  }
+  // 不管 Content-Type 是什么都先试 JSON：
+  // 爆米花(Filmly) 认证时可能不写 Content-Type 或写成 text/plain
+  const text = await request.text();
+  if (text.trim()) {
+    try {
+      const j = JSON.parse(text);
+      if (j && typeof j === "object") return j as Record<string, unknown>;
+    } catch { /* 不是 JSON，继续按 form 解析 */ }
+    const data: Record<string, string> = {};
+    new URLSearchParams(text).forEach((v, k) => (data[k] = v));
+    return data;
+  }
+  return {};
+}
+
+export function pickDefault(streams: Record<string, unknown>[], type: string): number {
+  const candidates = streams.filter((s) => s.Type === type);
+  if (!candidates.length) return -1;
+
+  if (type === "Audio") {
+    // 音轨：优先英文，其次 IsDefault，其次第一条
+    const eng = candidates.find((s) => String(s.Language || "").toLowerCase() === "eng");
+    if (eng) return Number(eng.Index);
+    const def = candidates.find((s) => s.IsDefault === true);
+    return Number((def || candidates[0]).Index);
+  }
+
+  if (type === "Subtitle") {
+    const score = (s: Record<string, unknown>): number => {
+      const lang = String(s.Language || "").toLowerCase();
+      const title = String(s.Title || s.DisplayTitle || "").toLowerCase();
+      const both = /bilingual|双语|chi.*eng|eng.*chi|chinese.*english|english.*chinese/.test(title);
+      if (both) return 100;                                        // 中英双语
+      if (lang === "chi" || lang === "zh") {
+        if (/simple|simplified|简体|zh-hans|zh-cn/.test(title)) return 90;  // 简体中文
+        if (/trad|繁体|zh-hant/.test(title)) return 80;             // 繁体中文
+        return 85;                                                  // 中文（未标明）
+      }
+      if (lang === "eng") return 70;                               // 英语
+      return 10;
+    };
+    let best = candidates[0];
+    let bestScore = -1;
+    for (const s of candidates) {
+      // 用户偏好（双语/简体）优先；源 IsDefault 只作同分时的微弱加分
+      const sc = score(s) + (s.IsDefault === true ? 1 : 0);
+      if (sc > bestScore) { bestScore = sc; best = s; }
+    }
+    return Number(best.Index);
+  }
+
+  const def = candidates.find((s) => s.IsDefault === true);
+  return Number((def || candidates[0]).Index);
+}
+
+/** 从 strm 里的直链推断容器（mkv/mp4/ts...），rust-em 同款 */
+export function containerFromUrl(url?: string | null): string {
+  if (!url) return "mp4";
+  try {
+    const path = url.split("?")[0];
+    const idx = path.lastIndexOf(".");
+    if (idx > 0) {
+      const ext = path.slice(idx + 1).toLowerCase();
+      if (ext && ext.length <= 5 && /^[a-z0-9]+$/.test(ext)) return ext;
+    }
+  } catch { /* ignore */ }
+  return "mp4";
+}
+
+/** 补齐媒体流必填字段（严格客户端缺 IsDefault/IsForced/IsExternal 会解码失败） */
+/** 语言代码 → 中文显示名（客户端中文界面用） */
+export const LANG_ZH: Record<string, string> = {
+  chi: "中文", zho: "中文", zh: "中文", "zh-cn": "简体中文", "zh-hans": "简体中文",
+  "zh-hant": "繁体中文", cmn: "普通话", yue: "粤语",
+  eng: "英语", jpn: "日语", kor: "韩语", fre: "法语", fra: "法语", ger: "德语", deu: "德语",
+  spa: "西班牙语", ita: "意大利语", por: "葡萄牙语", rus: "俄语", tha: "泰语", vie: "越南语",
+  ara: "阿拉伯语", cat: "加泰罗尼亚语", cze: "捷克语", ces: "捷克语", dan: "丹麦语",
+  gre: "希腊语", ell: "希腊语", baq: "巴斯克语", euq: "巴斯克语", fin: "芬兰语",
+  fil: "菲律宾语", glg: "加利西亚语", heb: "希伯来语", hrv: "克罗地亚语", hun: "匈牙利语",
+  ind: "印度尼西亚语", may: "马来语", msa: "马来语", nob: "挪威语", nor: "挪威语",
+  dut: "荷兰语", nld: "荷兰语", pol: "波兰语", rum: "罗马尼亚语", ron: "罗马尼亚语",
+  swe: "瑞典语", tur: "土耳其语", ukr: "乌克兰语",
+  und: "未知",
+};
+/** 语言码 → 英文名，用来去掉 Title 里重复的语言前缀（"German EAC3 5.1" + 中文「德语」） */
+export const LANG_EN: Record<string, string> = {
+  eng: "English", en: "English", ger: "German", deu: "German", de: "German",
+  jpn: "Japanese", ja: "Japanese", chi: "Chinese", zho: "Chinese", zh: "Chinese",
+  kor: "Korean", ko: "Korean", fre: "French", fra: "French", fr: "French",
+  spa: "Spanish", es: "Spanish", ita: "Italian", it: "Italian", rus: "Russian", ru: "Russian",
+  por: "Portuguese", pt: "Portuguese", tha: "Thai", th: "Thai", vie: "Vietnamese", vi: "Vietnamese",
+  hin: "Hindi", ara: "Arabic", tur: "Turkish", dut: "Dutch", nld: "Dutch", swe: "Swedish",
+  pol: "Polish", cze: "Czech", hun: "Hungarian", gre: "Greek", heb: "Hebrew", ind: "Indonesian",
+};
+
+
+/** 3840x2160 → "16:9"；除不尽就退化成 "2.39:1" */
+export function aspectRatioStr(w: number, h: number): string {
+  if (!w || !h) return "";
+  const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
+  const d = gcd(w, h);
+  const rw = w / d, rh = h / d;
+  if (rw <= 40 && rh <= 40) return `${rw}:${rh}`;
+  return `${(w / h).toFixed(2)}:1`;
+}
+
+/** Emby 的音轨标题用中文声道名：stereo → 立体声 */
+export function channelLayoutZh(layout: string, channels: number): string {
+  const l = layout.toLowerCase().replace(/\s+/g, "");
+  if (l === "stereo") return "立体声";
+  if (l === "mono") return "单声道";
+  if (l === "quad") return "4.0";
+  if (l.startsWith("5.1")) return "5.1";
+  if (l.startsWith("7.1")) return "7.1";
+  if (l) return layout;
+  if (channels === 1) return "单声道";
+  if (channels === 2) return "立体声";
+  if (channels > 2) return `${channels}声道`;
+  return "";
+}
+
+/** "25/1" / 25 / "23.976" → 数值帧率 */
+export function parseFrameRate(v: unknown): number {
+  if (typeof v === "number") return Number.isFinite(v) ? v : 0;
+  const str = String(v ?? "").trim();
+  if (!str) return 0;
+  const m = str.match(/^(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)$/);
+  if (m) {
+    const den = Number(m[2]);
+    return den ? Number(m[1]) / den : 0;
+  }
+  const n = Number(str);
+  return Number.isFinite(n) ? n : 0;
+}
+
+/**
+ * 对已有的流数组补齐必需字段（IsForced/IsExternal 等）。
+ * Yamby 等 kotlinx.serialization 客户端缺字段会直接抛 SerializationException，
+ * 所以任何出口都要过一遍这里，不能只依赖 normalizeStreams。
+ */
+export function fillStreamDefaults(arr: unknown, estBitrate: number, runTimeTicks = 0): Record<string, unknown>[] {
+  if (!Array.isArray(arr) || !arr.length) return [];
+  return normalizeStreams(JSON.stringify(arr), estBitrate, runTimeTicks);
+}
+
+/** 把一个 DTO 里所有 MediaSources[].MediaStreams 补齐字段 */
+export function finalizeDtoStreams(dto: Record<string, unknown>, estBitrate = 0, ticks = 0): Record<string, unknown> {
+  const list = dto.MediaSources;
+  if (Array.isArray(list)) {
+    for (const ms of list as Record<string, unknown>[]) {
+      if (ms && Array.isArray(ms.MediaStreams)) {
+        ms.MediaStreams = fillStreamDefaults(ms.MediaStreams, estBitrate, ticks);
+      }
+    }
+  }
+  if (Array.isArray(dto.MediaStreams)) {
+    dto.MediaStreams = fillStreamDefaults(dto.MediaStreams, estBitrate, ticks);
+  }
+  return dto;
+}
+
+export function normalizeStreams(raw: string | null | undefined, estBitrate: number, runTimeTicks = 0): Record<string, unknown>[] {
+  let arr: any[] = [];
+  try { const p = raw ? JSON.parse(raw) : []; if (Array.isArray(p)) arr = p; } catch { /* ignore */ }
+  // 没有 mediainfo 就返回空数组，不伪造编码/分辨率（否则客户端会显示不存在的 "1080p H264"）
+  if (!arr.length) return [];
+  return arr.map((s, i) => {
+    const o: Record<string, unknown> = { ...s };
+    // 键名迁移（rust-em 同款）：老字段名 → 标准字段名
+    for (const [oldK, newK] of [
+      ["Default", "IsDefault"], ["Forced", "IsForced"], ["External", "IsExternal"],
+      ["CodecType", "Type"], ["codec_type", "Type"],
+    ] as const) {
+      if (o[newK] === undefined && o[oldK] !== undefined) { o[newK] = o[oldK]; delete o[oldK]; }
+    }
+    // Type 归一到标准大小写
+    const typeMap: Record<string, string> = {
+      video: "Video", audio: "Audio", subtitle: "Subtitle", attachment: "Attachment", data: "Data",
+    };
+    if (typeof o.Type === "string") o.Type = typeMap[o.Type.toLowerCase()] || o.Type;
+    if (typeof o.Index !== "number") o.Index = i;
+    if (typeof o.IsDefault !== "boolean") o.IsDefault = o.Type === "Video";
+    if (typeof o.IsForced !== "boolean") o.IsForced = false;
+    if (typeof o.IsExternal !== "boolean") o.IsExternal = false;
+    if (typeof o.SupportsExternalStream !== "boolean") o.SupportsExternalStream = o.Type === "Subtitle";
+    if (typeof o.IsTextSubtitleStream !== "boolean") o.IsTextSubtitleStream = o.Type === "Subtitle";
+    if (typeof o.IsHDR !== "boolean") o.IsHDR = false;
+    if (!o.Protocol) o.Protocol = "File";
+    if (typeof o.BitRate !== "number") o.BitRate = Number(o.BitRate) || 0;
+    if (typeof o.RunTimeTicks !== "number" || !o.RunTimeTicks) o.RunTimeTicks = runTimeTicks || 0;
+    if (typeof o.StartTimeTicks !== "number") o.StartTimeTicks = 0;
+    if (!o.TimeBase) o.TimeBase = "1/1000";
+    // 按类型补必填字段（rust-em 同款）+ 中文 DisplayLanguage
+    const lang = String(o.Language || "").toLowerCase();
+    const zh = LANG_ZH[lang];
+    if (lang && zh) o.DisplayLanguage = zh;
+    if (o.Type === "Video") {
+      for (const k of ["Width","Height","BitDepth","Level","RefFrames"]) if (typeof o[k] !== "number") o[k] = 0;
+      for (const k of ["AverageFrameRate","RealFrameRate"]) if (typeof o[k] !== "number") o[k] = 0;
+      for (const k of ["PixelFormat","Profile","ColorSpace","ColorTransfer","ColorPrimaries","ColorRange","AspectRatio"]) if (!o[k]) o[k] = "";
+      if (!o.VideoRange) o.VideoRange = "SDR";
+      if (!o.VideoRangeType) o.VideoRangeType = "SDR";
+      if (typeof o.IsInterlaced !== "boolean") o.IsInterlaced = false;
+      if (!o.CodecTag) o.CodecTag = "";
+      // 源里常见 AvgFrameRate="25/1"，之前一直留 0，客户端媒体信息里帧率是空的
+      if (!Number(o.RealFrameRate)) o.RealFrameRate = parseFrameRate(o.RealFrameRate) || parseFrameRate(o.AvgFrameRate);
+      if (!Number(o.AverageFrameRate)) o.AverageFrameRate = Number(o.RealFrameRate) || parseFrameRate(o.AvgFrameRate);
+      if (!o.AspectRatio) o.AspectRatio = aspectRatioStr(Number(o.Width) || 0, Number(o.Height) || 0);
+    } else if (o.Type === "Audio") {
+      if (!o.Language) o.Language = "";
+      if (!o.DisplayLanguage) o.DisplayLanguage = "";
+      for (const k of ["Channels","SampleRate"]) if (typeof o[k] !== "number") o[k] = 0;
+      if (!o.ChannelLayout) o.ChannelLayout = "";
+    } else if (o.Type === "Subtitle") {
+      if (!o.Language) o.Language = "";
+      if (!o.DisplayLanguage) o.DisplayLanguage = "";
+      // 去掉 SDH 标记：部分客户端会无条件优先选 SDH 字幕，导致中文默认失效
+      if (typeof o.Title === "string" && /sdh/i.test(o.Title)) o.Title = "";
+      o.IsTextSubtitleStream = true;
+      o.SupportsExternalStream = true;
+    }
+    // DisplayTitle：源里的 Title 常是英文（"English EAC3 5.1"），中文界面要翻译语言部分。
+    // 用 DisplayLanguage（已中文化）替换 Title 开头的英文语言名。
+    const codec = String(o.Codec || "").toUpperCase();
+    if (o.Type === "Video") {
+      if (!o.DisplayTitle) {
+        const h = Number(o.Height) || 0;
+        const res = h >= 2160 ? "4K" : h >= 1080 ? "1080p" : h > 0 ? "720p" : "";
+        o.DisplayTitle = `${res} ${codec}`.trim();
+      }
+    } else {
+      // 源的 DisplayTitle 经常只有编码名（40 个字幕全是 "SUBRIP"，无法区分），
+      // 必须用 Language + Title 重建，客户端才分得清每条语言/版本。
+      const dl = String(o.DisplayLanguage || "");
+      const srcTitle = String(o.Title || "");
+      const code = String(o.Codec || "").toUpperCase();
+      const parts: string[] = [];
+      if (dl && dl !== "未知") parts.push(dl);
+      // 注意：某些客户端（Yamby 等）会把 Title 含 "SDH" 的字幕当成默认字幕，
+      // 即使 IsDefault=false 也会优先选它。把 SDH 标记去掉，避免覆盖我们的中文默认。
+      let safeTitle = srcTitle;
+      if (/^sdh$/i.test(safeTitle) || /^dub\s*\|\s*stripped_sdh$/i.test(safeTitle)) safeTitle = "";
+      // Title 里常带英文语言名（"German EAC3 5.1"），中文界面再拼「德语」就重复了，去掉前缀
+      if (safeTitle && dl && dl !== "未知") {
+        const en = LANG_EN[lang];
+        if (en) safeTitle = safeTitle.replace(new RegExp(`^${en}[\\s:_-]*`, "i"), "").trim();
+      }
+      // Title 里有有效描述（Simplified/Traditional/Brazilian/HiFi无损声...）就保留
+      if (safeTitle && !/^(eng|chi|jpn|und|subrip)$/i.test(safeTitle)) parts.push(safeTitle);
+      parts.push(code);
+      // 音轨补声道和码率，否则界面上只有个 "AAC"，看不出立体声还是 5.1
+      if (o.Type === "Audio") {
+        const cl = channelLayoutZh(String(o.ChannelLayout || ""), Number(o.Channels) || 0);
+        const br = Number(o.BitRate) || 0;
+        // 源 Title 已经写明声道（如 "EAC3 5.1"）时不再重复
+        if (cl && !/5\.1|7\.1|立体声|单声道/.test(safeTitle)) parts.push(cl);
+        if (br > 0) parts.push(`${Math.round(br / 1000)}kbps`);
+      }
+      o.DisplayTitle = [...new Set(parts)].join(" ").trim() || codec;
+    }
+    return o;
+  });
+}
+
+/** 构造完整的 Emby MediaSource（详情和 PlaybackInfo 共用；Hills 等客户端直接从详情取 DirectStreamUrl 播放） */
+/** 播放直链缓存 key：不含 UA（UA 只影响后端解析请求，不该让不同客户端各缓存一份） */
+
+export async function edgeJson(
+  request: Request,
+  ctx: ExecutionContext | undefined,
+  userId: number,
+  ttl: number,
+  produce: () => Promise<Response>,
+): Promise<Response> {
+  const url = new URL(request.url);
+  let cache: Cache | null = null;
+  try { cache = (caches as unknown as { default: Cache }).default; } catch { cache = null; }
+  const key = new Request(
+    `https://edge-json.internal/u${userId}${url.pathname}${url.search}`,
+  );
+  if (cache) {
+    try {
+      const hit = await cache.match(key);
+      if (hit) {
+        const body = await hit.text();
+        return new Response(body, {
+          status: 200,
+          headers: { "Content-Type": "application/json; charset=utf-8", "X-Edge-Cache": "hit" },
+        });
+      }
+    } catch { /* ignore */ }
+  }
+  const resp = await produce();
+  // 只缓存成功响应，并且要把 body 读出来（原响应体已消费，需重建）
+  if (cache && resp.status === 200) {
+    try {
+      const body = await resp.clone().text();
+      const put = cache.put(
+        key,
+        new Response(body, {
+          headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": `public, max-age=${ttl}` },
+        }),
+      );
+      if (ctx) ctx.waitUntil(put.catch(() => {}));
+    } catch { /* ignore */ }
+  }
+  return resp;
+}
