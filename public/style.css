@@ -790,22 +790,80 @@ details.card h4:first-of-type { border-top: 0; padding-top: 0; }
    ========================================================================== */
 .erow {
   display: grid;
-  grid-template-columns: 1fr;
-  gap: var(--s2) var(--s3);
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "head act"
+    "meta meta";
+  gap: 2px var(--s3);
   align-items: center;
   padding: var(--s3);
   background: var(--surface-2);
   border: 1px solid var(--line);
   border-radius: var(--r2);
   margin-bottom: var(--s2);
+  min-width: 0;
 }
 .erow:last-child { margin-bottom: 0; }
 
-.e-name { font-weight: 600; font-size: var(--fs-body); min-width: 0; }
-.e-meta { color: var(--fg-3); font-size: var(--fs-sub); min-width: 0; }
+/* 第一行：名称 + 状态徽标（同一行，名字太长才省略） */
+.erow > .e-head {
+  grid-area: head;
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+}
+.e-head .estate { flex: 0 0 auto; }
+
+.e-name {
+  font-weight: 600;
+  font-size: var(--fs-body);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 第二行：到期日 / 条数 / 地址这类次要信息 */
+.erow > .e-meta {
+  grid-area: meta;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px var(--s2);
+  min-width: 0;
+  color: var(--fg-3);
+  font-size: var(--fs-sub);
+}
+.e-meta > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 .e-body { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); min-width: 0; }
-.e-act { display: flex; flex-wrap: wrap; gap: var(--s2); }
-.e-act > button { flex: 0 1 auto; }
+
+.erow > .e-act {
+  grid-area: act;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--s2);
+  min-width: 0;
+}
+.e-act > button { flex: 0 0 auto; }
+
+/* 带目录的媒体库行：多一行目录 chips */
+.erow-paths {
+  grid-template-areas:
+    "head act"
+    "meta meta"
+    "paths paths";
+}
+.erow-paths > .e-paths {
+  grid-area: paths;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s2);
+  min-width: 0;
+}
 
 /* 状态徽标 */
 .estate {
@@ -828,23 +886,28 @@ details.card h4:first-of-type { border-top: 0; padding-top: 0; }
 .estate.bad  { color: var(--danger); background: color-mix(in srgb, var(--danger) 14%, transparent); border-color: color-mix(in srgb, var(--danger) 40%, transparent); }
 .estate.warn { color: var(--warn); background: color-mix(in srgb, var(--warn) 14%, transparent); border-color: color-mix(in srgb, var(--warn) 40%, transparent); }
 
-/* 手机：操作按钮铺满一行 */
+/* 中性徽标（电影 / 普通用户这类没有状态色的标签） */
+.estate.neutral { color: var(--fg-2); background: var(--surface); border-color: var(--line); }
+
+/* 触屏：操作按钮保持紧凑，别各自铺满一行（两个按钮会被撑成整行） */
 @media (pointer: coarse) {
-  .e-act { width: 100%; }
-  .e-act > button { flex: 1 1 0; min-width: 40%; }
+  .e-act > button { flex: 0 0 auto; min-width: 0; }
 }
 
-@media (min-width: 640px) {
-  .erow { grid-template-columns: minmax(7rem, 1fr) auto; }
-  .erow > .e-body { grid-column: 1 / -1; }
-}
-
+/* 桌面：名称+状态 │ 次要信息 │ 操作 一行排完 */
 @media (min-width: 1024px) {
   .erow {
-    grid-template-columns: minmax(9rem, 1.1fr) minmax(7rem, 0.9fr) minmax(0, 2fr) auto;
+    grid-template-columns: minmax(10rem, 18rem) minmax(0, 1fr) auto;
+    grid-template-areas: "head meta act";
+    row-gap: 0;
   }
-  .erow > .e-body { grid-column: auto; }
-  .e-act { justify-content: flex-end; }
+  .erow-paths {
+    grid-template-areas:
+      "head meta act"
+      "paths paths paths";
+    row-gap: var(--s1);
+  }
+  .e-name { max-width: 20rem; }
 }
 
 /* 新增实体的「输入行」：手机堆叠，桌面一行 */
@@ -867,6 +930,24 @@ details.card h4:first-of-type { border-top: 0; padding-top: 0; }
   .eadd > .span-all { grid-column: 1 / -1; }
 }
 .eadd label { display: block; margin-bottom: var(--s1); font-size: var(--fs-sub); color: var(--fg-2); }
+
+/* 短字段并排：别让「类型」「密码」这种两三个字各占一整行 */
+@media (max-width: 639px) {
+  .eadd-lib { grid-template-columns: minmax(0, 1fr) 7rem; }
+  .eadd-lib > div:nth-child(1) { grid-column: 1; grid-row: 1; }
+  .eadd-lib > div:nth-child(2) { grid-column: 2; grid-row: 1; }
+  .eadd-lib > div:nth-child(3) { grid-column: 1 / -1; grid-row: 2; }
+  .eadd-lib > .eadd-act { grid-column: 1 / -1; grid-row: 3; }
+
+  .eadd-user { grid-template-columns: 1fr 1fr; }
+  .eadd-user > div:nth-child(1) { grid-column: 1; grid-row: 1; }
+  .eadd-user > div:nth-child(2) { grid-column: 2; grid-row: 1; }
+  .eadd-user > .eadd-act { grid-column: 1 / -1; grid-row: 2; }
+}
+
+/* 提交按钮靠右，不给它铺满整行 */
+.eadd .eadd-act { justify-content: flex-end; }
+.eadd .eadd-act > button { flex: 0 0 auto; min-width: 7rem; }
 
 /* ==========================================================================
    桌面端导航：底部栏 → 左侧边栏（≥1024px）
@@ -968,17 +1049,24 @@ details.card h4:first-of-type { border-top: 0; padding-top: 0; }
   letter-spacing: .02em;
 }
 
-.erow-sync { grid-template-columns: 1fr; }
+.erow-sync {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "name act" "dirs dirs";
+  gap: var(--s2) var(--s3);
+  align-items: center;
+}
+.erow-sync > .e-name { grid-area: name; }
+.erow-sync > .e-body { grid-area: dirs; }
+.erow-sync > .e-act { grid-area: act; justify-content: flex-end; margin-left: 0; }
 .erow-sync .e-name > .acc-name { width: 100%; }
 
-@media (min-width: 640px) {
-  .erow-sync { grid-template-columns: minmax(9rem, 13rem) minmax(0, 1fr); }
-  .erow-sync > .e-act { grid-column: 1 / -1; }
-}
 @media (min-width: 1024px) {
   /* 桌面：账号 │ 目录（占满剩余） │ 操作 */
-  .erow-sync { grid-template-columns: minmax(10rem, 14rem) minmax(0, 1fr) auto; }
-  .erow-sync > .e-act { grid-column: auto; justify-content: flex-end; }
+  .erow-sync {
+    grid-template-columns: minmax(10rem, 14rem) minmax(0, 1fr) auto;
+    grid-template-areas: "name dirs act";
+  }
 }
 
 /* ---------- 同步工具条：三个按钮一行 ---------- */
@@ -1237,3 +1325,26 @@ details.card h4 { margin-top: var(--s4); }
 @media (max-width: 1023px) {
   :root { --col-min: clamp(96px, 22vw, 156px); }
 }
+
+
+/* ---------- 密度收尾：空块不占位、单按钮不铺满、列表改竖排 ---------- */
+/* 同步状态 / 轮询状态 / 错误行常常是空的，不该各留一行间距 */
+.hint:empty,
+.error:empty { display: none; }
+
+/* 只有一个按钮时不要铺满整行（「刷新令牌」「重新读取」这类） */
+@media (pointer: coarse) {
+  .btn-row > button:only-child { flex: 0 1 auto; min-width: 0; }
+}
+
+/* 账号列表：行与行之间用 gap，不再叠加 margin */
+.acc-list > .erow { margin-bottom: 0; }
+
+/* 媒体库 / 用户列表：竖排，别让两个 erow 并排挤在一起 */
+.library-list { flex-direction: column; align-items: stretch; }
+
+/* 弹层内字段的节奏 */
+.modal-box-body .flabel { margin-top: var(--s3); }
+.modal-box-body .flabel:first-child { margin-top: 0; }
+.modal-box-body .btn-row { margin-top: var(--s4); }
+.modal-box-body .error { margin: var(--s1) 0 0; }
