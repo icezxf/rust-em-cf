@@ -766,3 +766,32 @@ section[data-page="settings"] > .card { padding: 0 var(--s3); }
   color: var(--fg-3);
 }
 .e-meta-path::before { content: "·"; margin-right: var(--s1); color: var(--line); }
+
+/* ---------- 顶栏收紧：目标是 4 个库时完全不横向滑动 ---------- */
+/* 排序框按内容收窄，不再固定占一大块 */
+.lib-bar > select.sort-sel,
+.actor-bar > select.sort-sel {
+  max-width: 4.6rem;
+  min-width: 0;
+  width: auto;
+  padding-left: var(--s2);
+  padding-right: var(--s4);
+  font-size: var(--fs-sub);
+}
+@media (max-width: 480px) {
+  /* 手机上更紧一档：标签内距 8px、字号 14，4 个库不横滑 */
+  .lib-bar { gap: var(--s1); }
+  .lib-bar .chip, .actor-bar .chip { padding: 0 var(--s2); }
+  .lib-bar > button, .actor-bar > button { padding: 0 var(--s2); }
+  .lib-bar > select.sort-sel, .actor-bar > select.sort-sel { max-width: 4.2rem; padding-right: var(--s3); }
+}
+
+/* 排序下拉：内容多宽就多宽，别被 base 的 min-width:80px 撑住 */
+.toolbar > .sort-sel, .lib-bar > .sort-sel, .actor-bar > .sort-sel {
+  min-width: 0;
+  width: auto;
+  max-width: 4.6rem;
+}
+@media (max-width: 480px) {
+  .toolbar > .sort-sel, .lib-bar > .sort-sel, .actor-bar > .sort-sel { max-width: 4.2rem; }
+}
