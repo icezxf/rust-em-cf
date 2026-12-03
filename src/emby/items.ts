@@ -10,7 +10,7 @@ import { resolveOpenList } from "../driveopenlist";
 import { getDirectUrl, loadToken as loadV115Token } from "../v115";
 import { accountFromPath } from "../driveaccounts";
 import { fromHex, parseDictParent, toHex } from "./shared";
-import { fullMediaSource } from "./playback";
+import { fullMediaSource, embyTrailerItem } from "./playback";
 
 import { embyViews } from "./users";
 import { boxsetId, embyBoxSetDetail, embyBoxSetItems, embyBoxSets, embyPerson } from "./people";
@@ -550,6 +550,9 @@ export async function embyItemDetail(env: Env, id: string, token: string, origin
   // 也要能返回演员详情（客户端点演员会走这个路由，而不是 /Persons/...）
   let decodedId = id;
   try { decodedId = decodeURIComponent(id); } catch { /* 保留原值 */ }
+  // 预告片条目（30702-trailer）：兜底在这里处理，
+  // 否则 Number("30702-trailer") = NaN 绑进 D1 会抛异常，客户端拿到 1101/500
+  if (/-trailer$/i.test(decodedId)) return embyTrailerItem(env, decodedId, origin);
   if (decodedId.startsWith("person_")) {
     return embyPerson(env, decodedId);
   }
