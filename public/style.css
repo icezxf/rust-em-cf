@@ -1485,3 +1485,48 @@ details.card > summary::after { flex: 0 0 auto; }
   .btn-row > button,
   .sync-toolbar > button { flex: 1 1 100%; }
 }
+
+/* ==========================================================================
+  首页顶栏（媒体库切换 + 筛选 + 排序 + 数量）：强制一行
+   ========================================================================== */
+.lib-bar {
+  flex-wrap: nowrap;
+  gap: var(--s2);
+  overflow: hidden;                 /* 防止子项撑破后换行 */
+}
+
+/* 库列表占剩余宽度，多余的直接横向滚动 */
+.lib-bar > .chips,
+.lib-bar > .chips-scroll {
+  flex: 1 1 auto;
+  min-width: 0;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.lib-bar > .chips::-webkit-scrollbar { display: none; }
+
+/* 右侧控件不收缩、不换行 */
+.lib-bar > button,
+.lib-bar > select,
+.lib-bar > .lib-count { flex: 0 0 auto; }
+
+/* 排序下拉收窄，别把一行撑满 */
+.lib-bar > select.sort-sel {
+  width: auto;
+  max-width: 6.5rem;
+  padding-right: var(--s5);
+  text-overflow: ellipsis;
+}
+
+/* 筛选按钮紧凑一些 */
+.lib-bar > button { padding-inline: var(--s3); }
+
+/* 手机：数量文字隐藏（信息冗余），控件再收一档 */
+@media (max-width: 480px) {
+  .lib-bar > .lib-count { display: none; }
+  .lib-bar > select.sort-sel { max-width: 5.2rem; padding-left: var(--s2); }
+  .lib-bar > button { padding-inline: var(--s2); }
+}
