@@ -187,6 +187,9 @@ button:disabled { opacity: .45; cursor: not-allowed; }
   min-height: 100dvh;
   padding: var(--s4) var(--s4) calc(72px + var(--safe-b));
   max-width: 1920px;
+  /* 关键：作为 grid item 时 margin:auto 会让它按内容收缩居中（各页宽度不一致）；
+     width:100% 才会撑满网格列，超宽屏再由 max-width + auto margin 居中 */
+  width: 100%;
   margin: 0 auto;
 }
 .page { display: none; }
@@ -718,7 +721,9 @@ main:focus-visible {
 
 /* 桌面宽屏：设置页两列瀑布流，纵向长度直接腰斩 */
 @media (min-width: 1024px) {
-  section[data-page="settings"] {
+  /* 必须带 .visible：否则 display:block 会覆盖 .page{display:none}，
+     导致设置页在电影/剧集页下面也显示出来 */
+  section[data-page="settings"].visible {
     display: block;
     column-count: 2;
     column-gap: var(--module-gap);
