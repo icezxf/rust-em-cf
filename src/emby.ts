@@ -3588,8 +3588,30 @@ export async function embyV115Video(request: Request, env: Env, ctx?: ExecutionC
     }
   } catch { /* ignore */ }
 
+  // 失败/限流标记也走同一个边缘缓存：客户端一重试就会连续打 115，
+  // 实测会把账号打进 770004「已达到当前访问上限」，表现为「以前秒播现在播不了」
+  const errKey = new Request(`https://v115-play.internal/v3err/${encodeURIComponent(pickcode)}/${shortHash(ua.slice(0, 48))}`);
+  try {
+    const bad = await cache.match(errKey);
+    if (bad) {
+      const info = await bad.json<{ status: number; msg: string; retry?: number }>();
+      return new Response(info.msg, {
+        status: info.status,
+        headers: { "Retry-After": String(info.retry || 30), "X-115-Cache": "errhit" },
+      });
+    }
+  } catch { /* ignore */ }
+
   const token = await loadV115Token(env);
   if (!token) return new Response("115 not authorized", { status: 503 });
+
+  const putErr = (status: number, msg: string, retry = 30) => {
+    const body = JSON.stringify({ status, msg, retry });
+    const p = cache.put(errKey, new Response(body, {
+      headers: { "Content-Type": "application/json", "Cache-Control": `public, max-age=${retry}` },
+    })).catch(() => {});
+    if (ctx) ctx.waitUntil(p);
+  };
 
   // 只取原文件直链：CF 直连 downurl -> EdgeOne 中转解析，两者都不转发视频字节。
   // 签名绑定上面的客户端 UA；拿不到直链就 502，绝不降级 HLS / 代理。
@@ -3602,10 +3624,16 @@ export async function embyV115Video(request: Request, env: Env, ctx?: ExecutionC
   // 不再回退 EdgeOne 中转：中转签发的直链绑定中转侧 IP，客户端取不到视频
   // 只要直链：不再回退 HLS（用户要求）。拿不到就报错，让问题暴露出来
   if (!target) {
-    return new Response(
-      "115 拒绝直链：网盘返回 590031/911。多为账号需在 115 App 验证激活，或该文件已移动导致 pickcode 失效。",
-      { status: 502, headers: { "X-115-Diag": errs.join(" | ").slice(0, 300) || "both empty" } },
-    );
+    // 770004 = 115 访问频率上限：短期别再打它，返回 429 让客户端退避
+    const limited = errs.some((x) => x.includes("770004"));
+    const status = limited ? 429 : 502;
+    const msg = limited
+      ? "115 访问过于频繁（770004），请稍后重试"
+      : "115 拒绝直链：网盘返回 590031/911（应用权限或文件已移动）";
+    putErr(status, msg, limited ? 60 : 20);
+    return new Response(msg, {
+      status, headers: { "X-115-Diag": errs.join(" | ").slice(0, 300) || "both empty", "Retry-After": limited ? "60" : "20" },
+    });
   }
 
   const ttl = v115Ttl(target);
