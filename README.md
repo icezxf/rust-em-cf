@@ -52,7 +52,10 @@ src/            Worker 服务端（13 个文件）
     index.ts        统一出口（re-export）
     shared.ts       基础工具 / DTO 构造 / 边缘缓存
     playback.ts     播放链路：PlaybackInfo / 302 直链 / 字幕 / 预热
-    core.ts         条目 / 列表 / 图片 / 用户 / 会话 / 人物
+    items.ts        条目列表 / 详情 / 分集 / 筛选 / 搜索 / 相似
+    images.ts       条目图片 / 人物图片 / 远程图片
+    users.ts        认证 / 用户 / 会话 / 播放进度 / 收藏 / 已看
+    people.ts       人物 / 合集(BoxSet)
   web.ts          管理端 API
   v115.ts         115 驱动（OAuth / 令牌刷新 / 直链）
   drive139.ts     移动云盘驱动
