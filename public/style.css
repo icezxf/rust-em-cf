@@ -35,11 +35,11 @@
     "Noto Sans Mono CJK SC", monospace;
 
   /* 字阶：rem，尊重用户字号设置；中文正文 ≥15px */
+  --fs-sub:   clamp(0.875rem, 0.18vw + 0.84rem, 0.9375rem); /* 14 → 15 */
   --fs-body:  clamp(0.9375rem, 0.28vw + 0.86rem, 1.0625rem); /* 15 → 17 */
-  --fs-sub:   clamp(0.8125rem, 0.16vw + 0.775rem, 0.875rem); /* 13 → 14 */
-  --fs-h3:    clamp(1rem, 0.3vw + 0.93rem, 1.125rem);
-  --fs-h2:    clamp(1.125rem, 0.5vw + 1rem, 1.375rem);
-  --fs-h1:    clamp(1.25rem, 0.7vw + 1.06rem, 1.625rem);
+  --fs-h3:    clamp(1.0625rem, 0.3vw + 0.99rem, 1.1875rem);
+  --fs-h2:    clamp(1.1875rem, 0.5vw + 1.06rem, 1.4375rem);
+  --fs-h1:    clamp(1.3125rem, 0.7vw + 1.12rem, 1.6875rem);
   --fs-input: 1rem;                                           /* 16px：iOS 不缩放 */
 
   /* 间距刻度（8 的倍数，唯一一套） */
@@ -1593,19 +1593,6 @@ details.card > summary::after { flex: 0 0 auto; }
 #library-scan-state,
 #sync-state { margin: var(--s1) 0 0; }
 
-/* ==========================================================================
-   字体尺度校准（中文可读性）：统一到 4 档，最小 12px
-   正文 15–17 / 次级 14–15 / 标题 16–21 / 角标 12
-   ========================================================================== */
-:root {
-  /* 次级信息抬到 14px 起（原 13px，中文偏挤） */
-  --fs-sub: clamp(0.875rem, 0.18vw + 0.84rem, 0.9375rem);
-  /* 正文 15–17px 保持 */
-  --fs-body: clamp(0.9375rem, 0.28vw + 0.86rem, 1.0625rem);
-  --fs-h3: clamp(1.0625rem, 0.3vw + 0.99rem, 1.1875rem);
-  --fs-h2: clamp(1.1875rem, 0.5vw + 1.06rem, 1.4375rem);
-  --fs-h1: clamp(1.3125rem, 0.7vw + 1.12rem, 1.6875rem);
-}
 
 body { line-height: 1.7; }            /* 中文正文行高再松一点 */
 h1, h2, h3, h4 { line-height: 1.4; letter-spacing: 0; }
