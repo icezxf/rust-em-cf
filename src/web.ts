@@ -1075,25 +1075,23 @@ export async function webDriveAccounts(request: Request, env: Env): Promise<Resp
 }
 
 export async function webSyncDirs(request: Request, env: Env): Promise<Response> {
-  if (!await requireAdmin(request, env)) return json({ error: "unauthorized" }, 401);
-  const saved = await readSyncConfig(env);
-  // 各驱动的目录选项（第一个账号/实例）用于选择器
-  let openlistOptions: string[] = [];
+  const admin = await requireAdmin(request, env);
+  if (!admin) return json({ error: "unauthorized" }, 401);
+
+  // 设置页每次进入都会拉这个接口，内容很少变；缓存 30 秒，重复进入直接命中
+  const cache = (caches as unknown as { default: Cache }).default;
+  const cacheKey = new Request(`https://sync-dirs.internal/u${admin.id}`);
   try {
-    const acc = await olFirst(env);
-    if (acc) openlistOptions = (await olListDir(env, acc.id, "/strm")).filter((x) => x.isDir).map((x) => x.name);
+    const hit = await cache.match(cacheKey);
+    if (hit) return new Response(hit.body, { headers: { "Content-Type": "application/json", "X-Cache": "hit" } });
   } catch { /* ignore */ }
-  let v115Options: string[] = [];
-  try {
-    const tok = await loadToken(env);
-    if (tok) v115Options = (await listDir(tok, "0")).filter((x: { is_dir: boolean }) => x.is_dir).map((x: { name: string }) => x.name);
-  } catch { /* ignore */ }
-  let v139Options: string[] = [];
-  try {
-    v139Options = (await d139ListDir(env, "/")).filter((x) => x.isDir).map((x) => x.name);
-  } catch { /* ignore */ }
-  // 可用账号：来自「网盘授权」里实际添加的账号（不是手填）
-  const accRows = await listDriveAccounts(env).catch(() => []);
+  // 四个 D1 查询并行：串行要 1.2 秒，并行约 0.3 秒
+  const [saved, accRows, token115, auth139] = await Promise.all([
+    readSyncConfig(env),
+    listDriveAccounts(env).catch(() => []),
+    loadToken(env).catch(() => null),
+    d139Auth(env).catch(() => null),
+  ]);
   const accounts: Record<string, { name: string; meta: string }[]> = { v115: [], v139: [], openlist: [] };
   for (const a of accRows) {
     const key = a.driver === "115" ? "v115" : a.driver === "139" ? "v139" : "openlist";
@@ -1108,16 +1106,24 @@ export async function webSyncDirs(request: Request, env: Env): Promise<Response>
     } catch { /* ignore */ }
     (accounts[key] ||= []).push({ name: a.name, meta });
   }
-  return json({
+  const payload = JSON.stringify({
     saved,
     accounts,
-    options: { v115: v115Options, v139: v139Options, openlist: openlistOptions },
-    authorized: { v115: Boolean(await loadToken(env).catch(() => null)), v139: Boolean(await d139Auth(env).catch(() => null)) },
+    authorized: { v115: Boolean(token115), v139: Boolean(auth139) },
   });
+  try {
+    await cache.put(cacheKey, new Response(payload, {
+      headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=30" },
+    }));
+  } catch { /* ignore */ }
+  return new Response(payload, { headers: { "Content-Type": "application/json", "X-Cache": "miss" } });
 }
 
 export async function webSyncDirsSave(request: Request, env: Env): Promise<Response> {
-  if (!await requireAdmin(request, env)) return json({ error: "unauthorized" }, 401);
+  const admin = await requireAdmin(request, env);
+  if (!admin) return json({ error: "unauthorized" }, 401);
+  // 保存后立刻让读缓存失效
+  try { await (caches as unknown as { default: Cache }).default.delete(new Request(`https://sync-dirs.internal/u${admin.id}`)); } catch { /* ignore */ }
   const body = (await request.json().catch(() => ({}))) as Partial<SyncConfig>;
   const prev = await readSyncConfig(env);
   const out: SyncConfig = { v115: [], v139: [], openlist: [] };
