@@ -1347,13 +1347,16 @@ function askAccountDialog({ title = "添加账号", withApp = false, defaultName
     let apps = [];
     if (withApp) {
       try { apps = (await japi("/api/115/apps")).apps || []; } catch { apps = []; }
-      if (!apps.length) apps = [{ id: "100197847", name: "MoviePilot-115" }];
+      // 兜底用 OpenList（100197303）：与 QMS 同一个应用，才有 downurl 下载权限。
+      // MoviePilot-115（100197847）只能列目录，取直链会被 115 拒绝（590031）
+      if (!apps.length) apps = [{ id: "100197303", name: "OpenList" }];
     }
     const m = openModal(title,
       '<label class="flabel" for="acc-name-input">账号名</label>' +
       '<input id="acc-name-input" autocomplete="off" placeholder="如 main" value="' + esc(defaultName) + '">' +
       (withApp ? '<label class="flabel" for="acc-app-input">应用</label><select id="acc-app-input">' +
-        apps.map((a) => '<option value="' + esc(a.id) + '">' + esc(a.name || a.id) + '</option>').join("") + '</select>' : ""),
+        apps.map((a) => '<option value="' + esc(a.id) + '"' + (a.id === "100197303" ? " selected" : "") + '>' + esc(a.name || a.id) + (a.id === "100197303" ? "（推荐）" : "") + '</option>').join("") + '</select>' +
+        '<p class="hint">必须用 OpenList 这个应用扫码：只有它有取直链的权限，其它应用能读目录但播不了</p>' : ""),
       '<button class="btn-primary small" id="acc-ok" type="button">生成二维码</button>',
       (v) => resolve(v || null));
     const submit = () => {
