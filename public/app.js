@@ -1275,7 +1275,9 @@ function renderSelectedDirs() {
           '<span class="chip active" data-k="' + k + '" data-ai="' + ai + '" data-di="' + di + '">' + esc(d) + ' ×</span>').join("") || '<span class="hint">未选目录 → 不同步</span>') + '</div>' +
         '<div class="e-act"><button class="btn-ghost small acc-pick" data-k="' + k + '" data-i="' + ai + '" type="button">选目录</button>' +
         '<button class="btn-danger small acc-del" data-k="' + k + '" data-i="' + ai + '" type="button">移除</button>' +
-        (ai === accounts.length - 1 && avail.length ? '<button class="btn-ghost small acc-add" data-k="' + k + '" type="button" aria-label="添加账号">+</button>' : "") +
+        (ai === accounts.length - 1 && avail.length
+          ? '<button class="btn-ghost small acc-add" data-k="' + k + '" type="button" title="为该网盘再添加一个同步账号" aria-label="添加账号">＋账号</button>'
+          : "") +
         '</div></div>';
     }).join("");
     // 驱动名并进账号行，不再单独占一行；「+」收进操作区
@@ -1285,7 +1287,9 @@ function renderSelectedDirs() {
             .replace('</div><div class="e-body">', '</div><div class="e-body">')
         : '<div class="erow"><div class="e-head"><span class="driver-name">' + DRIVER_LABELS[k] + '</span>' +
           '<span class="hint">' + (avail.length ? "未配置同步账号" : "未授权") + '</span></div>' +
-          (avail.length ? '<div class="e-act"><button class="btn-ghost small acc-add" data-k="' + k + '" type="button" aria-label="添加账号">+</button></div>' : '') +
+          (avail.length
+            ? '<div class="e-act"><button class="btn-ghost small acc-add" data-k="' + k + '" type="button" title="为该网盘再添加一个同步账号" aria-label="添加账号">＋账号</button></div>'
+            : '') +
           '</div>') +
       '</div>';
   }).join("");
