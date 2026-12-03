@@ -1723,3 +1723,25 @@ export async function webV115Raw(request: Request, env: Env): Promise<Response> 
   }
   return json(out);
 }
+
+/** 播放埋点查询：最近 50 条（用于定位拖动卡顿走的是哪条路径） */
+export async function webPlayLog(request: Request, env: Env): Promise<Response> {
+  const user = await requireAdmin(request, env);
+  if (!user) return json({ error: "forbidden" }, 403);
+  try {
+    const rows = await env.DB.prepare(
+      "SELECT ts, item_id, driver, path, ms, ok FROM play_log ORDER BY id DESC LIMIT 50",
+    ).all<{ ts: number; item_id: string; driver: string; path: string; ms: number; ok: number }>();
+    const items = rows.results || [];
+    const byPath: Record<string, { n: number; avg: number; max: number }> = {};
+    for (const r of items) {
+      const k = r.driver + "/" + r.path;
+      const e = byPath[k] || (byPath[k] = { n: 0, avg: 0, max: 0 });
+      e.n += 1; e.avg += Number(r.ms) || 0; e.max = Math.max(e.max, Number(r.ms) || 0);
+    }
+    for (const k of Object.keys(byPath)) byPath[k].avg = Math.round(byPath[k].avg / byPath[k].n);
+    return json({ total: items.length, summary: byPath, recent: items.slice(0, 20) });
+  } catch (e) {
+    return json({ error: String(e instanceof Error ? e.message : e), recent: [] });
+  }
+}
