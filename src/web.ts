@@ -1803,7 +1803,7 @@ export async function webPlayCheck(request: Request, env: Env): Promise<Response
   const out: Record<string, unknown> = { item: row.id, title: String(row.title || "").slice(0, 40), src_kind: "" };
   let target = "";
   try {
-    if (/video139/i.test(src)) {
+    if (/video139|\/139\/url\/video/i.test(src)) {
       out.src_kind = "139";
       const fid = new URL(src).searchParams.get("fileId") || "";
       target = (await raceTimeout(d139Direct(env, fid, "EmbyPlayCheck/1.0"), 12000, "139 取链")) || "";
