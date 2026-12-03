@@ -297,11 +297,11 @@ button:disabled { opacity: .45; cursor: not-allowed; }
   border-radius: var(--r-sm);
   padding: var(--s2) var(--s3);
 }
-.erow .e-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); flex: 1 1 160px; min-width: 0; }
+.erow .e-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); flex: 1 1 11rem; min-width: 0; }
 .erow .e-name { font-weight: 600; overflow-wrap: anywhere; }
-.erow .e-meta { display: flex; flex-wrap: wrap; gap: var(--s2); color: var(--fg-2); font-size: var(--fs-sub); flex: 1 1 160px; min-width: 0; }
+.erow .e-meta { display: flex; flex-wrap: wrap; gap: var(--s2); color: var(--fg-2); font-size: var(--fs-sub); flex: 1 1 12rem; min-width: 0; }
 .erow .e-body { display: flex; flex-wrap: wrap; gap: var(--s2); flex: 1 1 100%; }
-.erow .e-act { display: flex; flex-wrap: wrap; gap: var(--s2); margin-left: auto; }
+.erow .e-act { display: flex; flex-wrap: wrap; gap: var(--s2); flex: 0 0 auto; margin-left: auto; }
 .erow .e-paths { display: flex; flex-wrap: wrap; gap: var(--s2); flex: 1 1 100%; }
 .path-tag { display: inline-block; background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 0 var(--s2); font-size: var(--fs-sub); color: var(--fg-2); }
 .estate { display: inline-block; border-radius: 999px; padding: 0 var(--s2); font-size: var(--fs-xs); line-height: 1.7; border: 1px solid currentColor; white-space: nowrap; }
@@ -537,9 +537,6 @@ section[data-page="settings"] > .card:nth-of-type(5n+5) { --accent: var(--accent
 
 /* 6) 实体行：一行一个实体，按钮靠右；手机每块堆叠、按钮等分 */
 .erow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); }
-.erow .e-head { flex: 1 1 11rem; }
-.erow .e-meta { flex: 1 1 12rem; }
-.erow .e-act { flex: 0 0 auto; margin-left: auto; }
 .erow .estate { height: 22px; padding: 0 8px; display: inline-flex; align-items: center; border-radius: 999px; font-size: var(--fs-xs); line-height: 1; }
 .erow .e-act > button { height: 36px; min-height: 36px; padding: 0 var(--s3); border-radius: var(--r-sm); }
 @media (max-width: 640px) {
