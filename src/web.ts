@@ -544,12 +544,25 @@ export async function webDebug(request: Request, env: Env): Promise<Response> {
   const ol = val(olr);
   const playback = val(playbackr);
 
+  // 直链持久缓存统计（play_cache 表）
+  const cacheStat = { valid: 0, expired: 0 };
+  try {
+    const now = Math.floor(Date.now() / 1000);
+    const row = await env.DB.prepare(
+      "SELECT SUM(CASE WHEN expires > ?1 THEN 1 ELSE 0 END) AS valid, " +
+      "SUM(CASE WHEN expires <= ?1 THEN 1 ELSE 0 END) AS expired, COUNT(*) AS total FROM play_cache",
+    ).bind(now).first<{ valid: number | null; expired: number | null; total: number }>();
+    cacheStat.valid = Number(row?.valid || 0);
+    cacheStat.expired = Number(row?.expired || 0);
+  } catch { /* 表不存在时忽略 */ }
+
   const checks = [
     { name: "D1 数据库", ok: (d1.items || 0) > 0, detail: `条目 ${d1.items}，媒体库 ${libraries.results.length}` },
     { name: "OpenList 连通", ok: !!ol.ok, detail: ol.ok ? (ol.base as string) : String(ol.error) },
     { name: "115 授权", ok: !!v115.ok && !v115.expired, detail: v115.ok ? `UID ${String(v115.uid).slice(0, 10)}… 剩余 ${v115.minutesLeft} 分钟` : String(v115.error) },
     { name: "播放探活", ok: !!playback.ok, detail: playback.ok ? `${playback.status} → ${playback.host}` : String(playback.error) },
     { name: "演员元数据", ok: (persons?.bio ?? 0) > 0, detail: `${persons?.bio ?? 0}/${persons?.c ?? 0} 有简介` },
+    { name: "直链缓存", ok: cacheStat.valid > 0, detail: `有效 ${cacheStat.valid} 条，过期 ${cacheStat.expired} 条（D1 持久缓存，跨机房有效）` },
   ];
   const healthy = checks.filter((c) => c.ok).length;
   return json({
