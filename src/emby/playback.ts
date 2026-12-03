@@ -104,7 +104,7 @@ export async function resolveClientDirectLink(env: Env, row: ItemRow, clientUa: 
   const src = overrideSrc || String(row.strm_url || "");
   if (!src) return "";
   try {
-    if (/\/115\/url\/video/i.test(src)) {
+    if (/\/115\/url\/video(?!139)/i.test(src)) {
       let pc = row.pick_code || "";
       if (!pc) { try { pc = new URL(src).searchParams.get("pickcode") || ""; } catch { /* ignore */ } }
       if (!pc) return "";
@@ -704,9 +704,19 @@ export async function embyTrailerStream(request: Request, env: Env, id: string):
   const raw = String(row?.trailer || "");
   if (!raw || !/^https?:\/\//i.test(raw)) return new Response("no trailer", { status: 404 });
 
+  // DMM 等源按地域封锁：直接给明确错误，别把对方的拦截页转给客户端
+  try {
+    const h = new URL(raw).hostname.toLowerCase();
+    if (/(^|\.)dmm\.co\.jp$/.test(h)) {
+      return new Response("预告片源（DMM）对服务器所在地区封锁，无法代理；正片播放不受影响", {
+        status: 502, headers: { "X-Trailer-Blocked": "dmm-geo" },
+      });
+    }
+  } catch { /* ignore */ }
+
   let target = raw;
   // 如果 trailer 指向我们自己的 115 播放接口，内部解析成真实 CDN 直链（不能 self-fetch Worker）
-  if (/\/115\/url\/video/i.test(raw)) {
+  if (/\/115\/url\/video(?!139)/i.test(raw)) {
     try {
       const u = new URL(raw);
       const pc = u.searchParams.get("pickcode") || "";
