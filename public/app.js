@@ -1363,14 +1363,16 @@ async function openDirPicker(kind, accountIdx = 0) {
   const render = async () => {
     let d = {};
     try { d = await japi(apiBase + encodeURIComponent(cur)); } catch (e) { d = { error: e.message }; }
-    const crumb = stack.map((x, i) => '<a href="javascript:void(0)" data-crumb="' + i + '">' + esc(x.label) + '</a>').join(" / ") || "根目录";
+    const crumb = stack.map((x, i) =>
+      '<button class="crumb-link" type="button" data-crumb="' + i + '">' + esc(x.label) + '</button>',
+    ).join(" / ") || "根目录";
     m.q("#dp-crumb").innerHTML = "位置：" + crumb;
     const rows = (d.entries || []).map((e) => {
       const key = kind === "v115" ? e.fid : (e.path || e.id);
       const label = kind === "v115" ? e.name : String(e.name || "").split("/").pop();
       const pathLabel = kind === "v115" ? [curPath(), label].filter(Boolean).join("/") : (e.path || [curPath(), label].filter(Boolean).join("/"));
       const picked = selected.indexOf(pathLabel) >= 0;
-      return '<div class="row"><span><a href="javascript:void(0)" data-enter="' + esc(key) + '" data-label="' + esc(label) + '">' + esc(label) + '</a></span>' +
+      return '<div class="row"><span><button class="crumb-link" type="button" data-enter="' + esc(key) + '" data-label="' + esc(label) + '">' + esc(label) + '</button></span>' +
         '<button class="btn-ghost small" data-pick="' + esc(pathLabel) + '" type="button">' + (picked ? "已选" : "+ 选") + '</button></div>';
     }).join("") || '<span class="hint">（空目录）</span>';
     m.q("#dp-list").innerHTML = rows + (d.error ? '<p class="error">' + esc(d.error) + '</p>' : "");
