@@ -1094,14 +1094,6 @@ function editUser(id, u) {
     setTimeout(() => hidden($("modal"), true), 600);
   };
 }
-async function addUser() {
-  const r = await japi("/api/users", { method: "POST", body: JSON.stringify({
-    username: $("new-user-name").value.trim(), password: $("new-user-pass").value.trim(),
-  }) });
-  $("users-state").textContent = r.error ? `失败：${r.error}` : "成功：已添加";
-  $("new-user-name").value = ""; $("new-user-pass").value = "";
-  loadUsers().catch(() => {});
-}
 const DRIVER_LABELS = { v115: "115", v139: "移动云盘", openlist: "OpenList" };
 
 function renderSelectedDirs() {
@@ -1288,7 +1280,19 @@ document.querySelectorAll("[data-action]").forEach((b) => { b.onclick = () => tr
 if ($("add-lib")) $("add-lib").onclick = () => addLibrary().catch((e) => { $("library-state").textContent = e.message; });
 if ($("lib-edit-cancel")) $("lib-edit-cancel").onclick = () => resetLibForm();
 if ($("browse-btn")) $("browse-btn").onclick = () => browse("");
-if ($("add-user")) $("add-user").onclick = () => addUser().catch((e) => { $("users-state").textContent = e.message; });
+if ($("user-add")) $("user-add").onclick = async (ev) => {
+  ev.preventDefault();
+  ev.stopPropagation();
+  const card = ev.currentTarget.closest("details");
+  if (card) card.open = true;
+  const r = await askUserDialog();
+  if (!r) return;
+  try {
+    const res = await japi("/api/users", { method: "POST", body: JSON.stringify(r) });
+    $("users-state").textContent = res.error ? "失败：" + res.error : `成功：已添加 ${r.username}`;
+    if (!res.error) loadUsers().catch(() => {});
+  } catch (e) { $("users-state").textContent = e.message; }
+};
 if ($("sync-dirs-save")) $("sync-dirs-save").onclick = () => saveSyncDirs().catch((e) => { $("sync-dirs-state").textContent = e.message; });
 if ($("sync-dirs-reload")) $("sync-dirs-reload").onclick = () => loadSyncDirs().catch((e) => { $("sync-dirs-state").textContent = e.message; });
 if ($("actors-search")) $("actors-search").oninput = () => applyActorFilters();
@@ -1510,6 +1514,45 @@ async function refreshAccount(driver, name) {
     await (driver === "115" ? startV115(pick.name) : startD139Qr(pick.name))
       .catch((e) => { if (st) st.textContent = e.message; });
   } catch (e) { if (st) st.textContent = e.message; }
+}
+
+/** 添加用户弹窗：返回 {username, password} 或 null */
+function askUserDialog() {
+  return new Promise((resolve) => {
+    const back = document.createElement("div");
+    back.className = "modal";
+    back.innerHTML = `
+      <div class="modal-box" style="max-width:420px">
+        <div style="display:flex;align-items:center;gap:8px">
+          <b class="grow">添加用户</b>
+          <button class="ghost small" data-x type="button">关闭</button>
+        </div>
+        <div class="modal-box-body" style="padding:0 16px 16px">
+          <label class="flabel" for="nu-name">用户名</label>
+          <input id="nu-name" autocomplete="off" placeholder="至少 2 位">
+          <label class="flabel" for="nu-pass" style="margin-top:12px">密码</label>
+          <input id="nu-pass" type="password" autocomplete="new-password" placeholder="至少 4 位">
+          <p class="error" id="nu-err"></p>
+          <div class="btn-row" style="margin-top:16px">
+            <button id="nu-ok" class="small" type="button">添加</button>
+          </div>
+        </div>
+      </div>`;
+    document.body.appendChild(back);
+    const q = (x) => back.querySelector(x);
+    const done = (v) => { back.remove(); resolve(v); };
+    q("[data-x]").onclick = () => done(null);
+    back.onclick = (e) => { if (e.target === back) done(null); };
+    q("#nu-name").focus();
+    q("#nu-ok").onclick = () => {
+      const username = q("#nu-name").value.trim();
+      const password = q("#nu-pass").value;
+      if (username.length < 2) { q("#nu-err").textContent = "用户名至少 2 位"; return; }
+      if (password.length < 4) { q("#nu-err").textContent = "密码至少 4 位"; return; }
+      done({ username, password });
+    };
+    q("#nu-pass").onkeydown = (e) => { if (e.key === "Enter") q("#nu-ok").click(); };
+  });
 }
 
 async function renderDriveAccounts(driver, boxId) {
