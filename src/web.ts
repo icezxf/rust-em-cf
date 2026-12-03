@@ -3,6 +3,7 @@ import type { Env, ItemRow, LibraryRow, UserRow } from "./types";
 import { json, nowSec, sha256, tokenFromRequest } from "./util";
 import { allowedLibs } from "./perms";
 import { getDirectUrl, loadToken as loadV115Token, forceRefreshToken } from "./v115";
+import { directById as d139Direct } from "./drive139";
 
 async function requireUser(request: Request, env: Env): Promise<UserRow | null> {
   const token = tokenFromRequest(request);
@@ -1744,4 +1745,91 @@ export async function webPlayLog(request: Request, env: Env): Promise<Response> 
   } catch (e) {
     return json({ error: String(e instanceof Error ? e.message : e), recent: [] });
   }
+}
+
+/**
+ * 播放链路体检：从 Worker（Cloudflare 边缘）侧实测 CDN 的 TTFB 与下载速度。
+ * 用来区分「我们服务慢」和「网盘 CDN 慢」——用户拖动卡顿时排查。
+ */
+function raceTimeout<T>(p: Promise<T>, ms: number, label: string): Promise<T> {
+  return Promise.race([
+    p,
+    new Promise<T>((_, rej) => setTimeout(() => rej(new Error(`${label} 超时`)), ms)),
+  ]);
+}
+
+export async function webPlayCheck(request: Request, env: Env): Promise<Response> {
+  const user = await requireAdmin(request, env);
+  if (!user) return json({ error: "forbidden" }, 403);
+  const q = new URL(request.url);
+  const id = q.searchParams.get("id") || "";
+  if (!id) return json({ error: "need id" }, 400);
+  const row = await env.DB.prepare("SELECT id, title, strm_url, pick_code FROM items WHERE id = ?1")
+    .bind(Number(id)).first<{ id: number; title: string; strm_url: string; pick_code: string }>();
+  if (!row) return json({ error: "item not found" }, 404);
+  const src = String(row.strm_url || "");
+  const out: Record<string, unknown> = { item: row.id, title: String(row.title || "").slice(0, 40), src_kind: "" };
+  let target = "";
+  try {
+    if (/video139/i.test(src)) {
+      out.src_kind = "139";
+      const fid = new URL(src).searchParams.get("fileId") || "";
+      target = (await raceTimeout(d139Direct(env, fid, "EmbyPlayCheck/1.0"), 12000, "139 取链")) || "";
+    } else if (/\/115\/url\/video/i.test(src)) {
+      out.src_kind = "115";
+      const pc = new URL(src).searchParams.get("pickcode") || row.pick_code || "";
+      const token = await loadV115Token(env);
+      target = token ? ((await raceTimeout(getDirectUrl(token, pc, "EmbyPlayCheck/1.0"), 12000, "115 取链")) || "") : "";
+    } else {
+      out.src_kind = "other";
+      target = src;
+    }
+  } catch (e) {
+    out.resolve_error = String(e instanceof Error ? e.message : e);
+  }
+  if (!target) return json({ ...out, ok: false, error: "解析失败" });
+  out.host = new URL(target).host;
+  // 从边缘拉 1MB，测 TTFB 与速度
+  try {
+    const t0 = Date.now();
+    const r = await fetch(target, {
+      headers: { Range: "bytes=0-1048575" },
+      signal: AbortSignal.timeout(20000),
+    });
+    const ttfb = Date.now() - t0;
+    const cr = r.headers.get("Content-Range") || "";
+    const total = Number((cr.split("/")[1] || "0")) || 0;
+    out.ok = r.ok;
+    out.http = r.status;
+    out.file_mb = total ? +(total / 1048576).toFixed(1) : null;
+    out.ttfb_ms = ttfb;
+    out.accept_ranges = r.headers.get("Accept-Ranges") || "";
+    out.content_range = r.headers.get("Content-Range") || "";
+    out.content_length = r.headers.get("Content-Length") || "";
+    // 只读前 256KB 就断开：CDN 若无视 Range 会返回整个文件，直接读会把 Worker 内存打爆
+    let got = 0;
+    if (r.body) {
+      const reader = r.body.getReader();
+      try {
+        while (got < 262144) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          got += value ? value.byteLength : 0;
+        }
+      } catch { /* ignore */ }
+      try { await reader.cancel(); } catch { /* ignore */ }
+    }
+    const ms = Date.now() - t0;
+    out.bytes = got;
+    out.speed_kb_s = ms > 0 ? Math.round(got / 1024 / (ms / 1000)) : null;
+    // 是否支持断点/拖动：206 + Content-Range 才算支持
+    out.range_supported = r.status === 206 && !!out.content_range;
+    out.disposition = (await (async () => {
+      try { return new URL(target).searchParams.get("response-content-disposition") || ""; } catch { return ""; }
+    })());
+  } catch (e) {
+    out.ok = false;
+    out.fetch_error = String(e instanceof Error ? e.message : e);
+  }
+  return json(out);
 }
