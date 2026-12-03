@@ -1629,15 +1629,18 @@ export async function webV115Raw(request: Request, env: Env): Promise<Response> 
   } catch (e) {
     out.downurl_error = String(e instanceof Error ? e.message : e);
   }
-  // 变体 A：带 user_id
+  // 变体 A：user_id 传数字 ID（user/info 里的 user_id），而不是 QR 返回的哈希 uid
+  const numUid = new URL(request.url).searchParams.get("uid") || "";
   try {
+    const body = numUid ? { pick_code: pc, user_id: numUid } : { pick_code: pc, user_id: token.uid };
     const r2 = await fetch("https://proapi.115.com/open/ufile/downurl", {
       method: "POST",
       headers: { "Authorization": `Bearer ${token.access_token}`, "Content-Type": "application/x-www-form-urlencoded", "User-Agent": ua },
-      body: new URLSearchParams({ pick_code: pc, user_id: token.uid }).toString(),
+      body: new URLSearchParams(body).toString(),
       signal: AbortSignal.timeout(20000),
     });
     out.downurl_with_uid = (await r2.text()).slice(0, 400);
+    out.downurl_with_uid_used = numUid || token.uid;
   } catch (e) { out.downurl_with_uid_err = String(e); }
   // 变体 B：video/play（m3u8 播放地址）
   try {
@@ -1659,14 +1662,25 @@ export async function webV115Raw(request: Request, env: Env): Promise<Response> 
   const cid = new URL(request.url).searchParams.get("cid");
   if (cid) {
     try {
-      const r5 = await fetch(`https://proapi.115.com/open/ufile/files?cid=${encodeURIComponent(cid)}&limit=6&show_dir=1`, {
+      const lim = new URL(request.url).searchParams.get("limit") || "30";
+      const r5 = await fetch(`https://proapi.115.com/open/ufile/files?cid=${encodeURIComponent(cid)}&limit=${encodeURIComponent(lim)}&show_dir=${new URL(request.url).searchParams.get("files_only") ? "0" : "1"}&o=file_name&asc=1`, {
         headers: { "Authorization": `Bearer ${token.access_token}`, "User-Agent": ua },
         signal: AbortSignal.timeout(20000),
       });
       const j5 = (await r5.json()) as { data?: Array<Record<string, unknown>> };
       // 原样返回前 3 条的字段，避免猜字段名
-      out.files_raw = (j5.data || []).slice(0, 3);
+      out.files_raw = (j5.data || []).slice(0, 40).map((f) => ({ fn: f.fn, fc: f.fc, pc: f.pc, fs: f.fs }));
     } catch (e) { out.files_err = String(e); }
+  }
+  // 账号信息探测：看是否 VIP 过期 / 被风控
+  for (const path of ["/open/user/info", "/open/user/status", "/open/ufile/info"]) {
+    try {
+      const rr = await fetch(`https://proapi.115.com${path}`, {
+        headers: { "Authorization": `Bearer ${token.access_token}`, "User-Agent": ua },
+        signal: AbortSignal.timeout(15000),
+      });
+      out["user" + path.replace(/\W/g, "_")] = (await rr.text()).slice(0, 3000);
+    } catch (e) { out["user_err" + path.replace(/\W/g, "_")] = String(e).slice(0, 80); }
   }
   // 搜索：用一个当前真实存在的文件验证 downurl 是否与 pickcode 新旧有关
   const kw = new URL(request.url).searchParams.get("search");
