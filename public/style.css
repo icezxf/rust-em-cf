@@ -58,6 +58,8 @@
   --accent-3: #e0a638;
   --accent-4: #b06fe8;
   --accent-5: #38b8c4;
+  --accent-6: #e879a6;
+  --accent-7: #9b8bf4;
 
   /* 层级刻度 */
   --z-nav: 10;
@@ -469,11 +471,11 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .admin-panel { --module-gap: clamp(var(--s3), 1.4vw, var(--s5)); }
 section[data-page="settings"] { gap: var(--module-gap); }
 section[data-page="settings"] > .card { margin-bottom: var(--module-gap); }
-section[data-page="settings"] > .card:nth-of-type(5n+1) { --accent: var(--accent-1); }
-section[data-page="settings"] > .card:nth-of-type(5n+2) { --accent: var(--accent-2); }
-section[data-page="settings"] > .card:nth-of-type(5n+3) { --accent: var(--accent-3); }
-section[data-page="settings"] > .card:nth-of-type(5n+4) { --accent: var(--accent-4); }
-section[data-page="settings"] > .card:nth-of-type(5n+5) { --accent: var(--accent-5); }
+section[data-page="settings"] > .card:nth-of-type(7n+1) { --accent: var(--accent-1); }
+section[data-page="settings"] > .card:nth-of-type(7n+2) { --accent: var(--accent-2); }
+section[data-page="settings"] > .card:nth-of-type(7n+3) { --accent: var(--accent-3); }
+section[data-page="settings"] > .card:nth-of-type(7n+4) { --accent: var(--accent-4); }
+section[data-page="settings"] > .card:nth-of-type(7n+5) { --accent: var(--accent-5); }
 .admin-panel .card {
   border-color: color-mix(in srgb, var(--accent, var(--brand)) 22%, var(--line));
   background: linear-gradient(180deg, color-mix(in srgb, var(--accent, var(--brand)) 5%, transparent) 0, transparent 90px), var(--surface);
@@ -795,3 +797,83 @@ section[data-page="settings"] > .card { padding: 0 var(--s3); }
 @media (max-width: 480px) {
   .toolbar > .sort-sel, .lib-bar > .sort-sel, .actor-bar > .sort-sel { max-width: 4.2rem; }
 }
+
+/* 媒体库行里的部数（跟在类型徽标后） */
+.e-count { color: var(--fg-3); font-size: var(--fs-sub); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* 顶部库标签里的部数：比名称弱一档，尽量不占宽度 */
+.chip-n { color: var(--fg-3); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+.chip.active .chip-n, .fchip.active .chip-n { color: var(--on-accent); opacity: .75; }
+
+/* ≤480：标签区再收紧，保证带部数时也不横滑 */
+@media (max-width: 480px) {
+  .lib-bar .chips, .actor-bar .chips { gap: var(--s1); }
+  .lib-bar .chip, .actor-bar .chip { padding: 0 6px; gap: 4px; }
+  .chip-n { font-size: 11px; }
+}
+
+/* ≤480：筛选按钮只留图标，排序压到最窄，标签区才装得下带部数的库 */
+@media (max-width: 480px) {
+  .lib-bar > button .btn-label, .toolbar > button .btn-label { display: none; }
+  .lib-bar > button, .toolbar > button { padding: 0 var(--s2); gap: 0; }
+  .lib-bar > button .ico, .toolbar > button .ico { width: 18px; height: 18px; }
+  .lib-bar > select.sort-sel, .toolbar > select.sort-sel { max-width: 2.9rem; padding-left: var(--s1); padding-right: var(--s3); }
+  .lib-bar .chip { gap: 2px; }
+  .chip-n { font-size: 10px; margin-left: 1px; }
+}
+
+/* ≤380（iPhone SE 级窄屏）：标签里不显示部数，换取不横滑；
+   部数在「设置 → 媒体库管理」与详情里仍可见 */
+@media (max-width: 380px) {
+  .chip-n { display: none; }
+  .toolbar, .lib-bar { gap: 2px; }
+}
+
+/* ==========================================================================
+   设置页配色分区：每个模块的强调色贯穿到内部子项
+   （卡片边框/标题条已有色，这里让行、子块、小标题也带上同一色，便于扫读区分）
+   ========================================================================== */
+
+/* 行：模块色做 6% 底色 + 24% 边框，块与块之间一眼能分开 */
+.admin-panel .erow {
+  background: color-mix(in srgb, var(--accent, var(--brand)) 6%, var(--surface-2));
+  border-color: color-mix(in srgb, var(--accent, var(--brand)) 24%, var(--line));
+}
+@media (hover: hover) and (pointer: fine) {
+  .admin-panel .erow:hover {
+    border-color: color-mix(in srgb, var(--accent, var(--brand)) 48%, var(--line));
+  }
+}
+
+/* 模块内小标题（同步目录、驱动名）用模块色，读起来有归属感 */
+.admin-panel h2,
+.admin-panel .driver-name { color: var(--accent, var(--brand)); }
+.admin-panel h2 { font-size: var(--fs-sub); font-weight: 600; margin: var(--s1) 0; }
+
+/* 子块（如 115 / 139 / OpenList 三段）左侧细色条 */
+.admin-panel .driver-block {
+  border-left: 2px solid color-mix(in srgb, var(--accent, var(--brand)) 55%, transparent);
+  padding-left: var(--s2);
+  margin: var(--s2) 0;
+}
+
+/* 行内状态徽标与模块色呼应 */
+.admin-panel .erow .estate {
+  border-color: color-mix(in srgb, var(--accent, var(--brand)) 45%, var(--line));
+}
+
+/* 模块内的分区标题（同步目录 / 账号）不额外占一整行，与右侧按钮同行 */
+.admin-panel .sec-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin: var(--s1) 0;
+}
+.admin-panel .sec-row h2 { margin: 0; flex: 1 1 auto; min-width: 0; }
+.admin-panel .sec-row .btn-row { flex: 0 0 auto; margin: 0; }
+
+/* 同步卡：驱动名并进行内，去掉独立标题行 */
+.driver-block { border-left: 2px solid color-mix(in srgb, var(--accent, var(--brand)) 55%, transparent); padding-left: var(--s2); margin: var(--s1) 0; }
+.driver-head { display: none; }
+.erow .driver-name { color: var(--accent, var(--brand)); font-weight: 600; font-size: var(--fs-sub); flex: 0 0 auto; }
+.erow .driver-name::after { content: "·"; margin-left: var(--s1); color: var(--line); }
