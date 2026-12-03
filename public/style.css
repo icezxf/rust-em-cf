@@ -1842,3 +1842,73 @@ details.card > summary .summary-act { font-size: var(--fs-sub); }
   .erow > .e-act { justify-content: stretch; }
   .erow > .e-act > button { flex: 1 1 0; height: 34px; }
 }
+
+/* ==========================================================================
+   .erow 最终实现：flex 自动换行（取代之前的网格）
+   优势：不管里面有 2 / 3 / 4 个子项都能自然排布，不会因网格列数不匹配而错位
+   ========================================================================== */
+.erow {
+  display: flex !important;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+  padding: var(--s2) var(--s3);
+  min-height: 0;
+  grid-template-columns: none !important;
+  grid-template-areas: none !important;
+}
+
+/* 名称 + 徽标 */
+.erow > .e-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s2);
+  flex: 1 1 11rem;
+  min-width: 0;
+}
+/* 中间信息（地址 / 类型 / 条目数 / 路径） */
+.erow > .e-meta,
+.erow > .e-body {
+  flex: 1 1 12rem;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s2);
+}
+/* 操作按钮靠右 */
+.erow > .e-act {
+  flex: 0 0 auto;
+  margin-left: auto;
+  display: flex;
+  flex-wrap: nowrap;
+  gap: var(--s1);
+  align-items: center;
+}
+
+/* 名称/徽标/按钮尺寸统一（沿用上一版） */
+.erow .e-name { font-size: var(--fs-body); font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.erow .estate { flex: 0 0 auto; height: 22px; padding: 0 8px; display: inline-flex; align-items: center; font-size: max(0.75rem, 12px); line-height: 1; border-radius: 999px; white-space: nowrap; }
+.erow .e-act > button { height: 30px; min-height: 30px; padding: 0 10px; font-size: var(--fs-sub); line-height: 1; border-radius: 8px; white-space: nowrap; }
+
+/* 窄屏：按钮独占一行、等分 */
+@media (max-width: 560px) {
+  .erow { align-items: flex-start; }
+  .erow > .e-act {
+    flex: 1 1 100%;
+    margin-left: 0;
+    justify-content: stretch;
+  }
+  .erow > .e-act > button { flex: 1 1 0; height: 34px; }
+  .erow > .e-head, .erow > .e-meta, .erow > .e-body { flex: 1 1 100%; }
+}
+
+/* 库/用户行里直接的 .e-name（不在 .e-head 内）也要能正常伸缩 */
+.erow > .e-name {
+  flex: 1 1 9rem;
+  min-width: 0;
+}
+@media (max-width: 560px) {
+  .erow > .e-name { flex: 1 1 100%; }
+}
