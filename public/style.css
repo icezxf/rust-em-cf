@@ -1089,3 +1089,82 @@ select.sort-sel { padding-right: 20px; }
 }
 /* 下拉里的次要信息（UID / 已授权）用括号表达，视觉上降一档 */
 .erow-sync .acc-name option { font-size: var(--fs-sub); }
+
+/* ==========================================================================
+   编辑用户 → 授权媒体库：复选框与标签等高、对齐
+   之前 checkbox 是浏览器默认尺寸（13-14px），和 40px 的 chip 不成比例
+   ========================================================================== */
+.eulib-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  height: 36px;
+  min-height: 36px;
+  padding: 0 var(--s3);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.eulib-chip .eulib-cb {
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  min-height: 16px;
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface);
+  display: inline-block;
+  position: relative;
+  flex: 0 0 auto;
+}
+.eulib-chip .eulib-cb:checked {
+  background: var(--brand);
+  border-color: var(--brand);
+}
+.eulib-chip .eulib-cb:checked::after {
+  content: "";
+  position: absolute;
+  left: 4px; top: 1px;
+  width: 5px; height: 9px;
+  border: solid var(--on-accent);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.eulib-chip:has(.eulib-cb:checked) { border-color: var(--brand); color: var(--fg); }
+@media (pointer: coarse) {
+  .eulib-chip { height: 40px; min-height: 40px; }
+}
+
+/* 用户行：单行显示；数量文字可收缩，避免把行撑成两行 */
+.erow .e-count { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-xs); color: var(--fg-3); }
+.erow .e-head { flex-wrap: nowrap; }
+
+/* 复选框：清掉全局 input 的内距/高度，固定 18×18，和生产环境的 chip 等高对齐 */
+.eulib-chip input[type="checkbox"].eulib-cb {
+  appearance: none;
+  -webkit-appearance: none;
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  min-height: 18px;
+  padding: 0;
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface);
+  flex: 0 0 auto;
+}
+.eulib-chip input[type="checkbox"].eulib-cb:checked {
+  background: var(--brand);
+  border-color: var(--brand);
+}
+.eulib-chip input[type="checkbox"].eulib-cb:checked::after {
+  content: "";
+  position: absolute;
+  left: 5px; top: 2px;
+  width: 5px; height: 9px;
+  border: solid var(--on-accent);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.eulib-chip input[type="checkbox"].eulib-cb:checked { position: relative; }
