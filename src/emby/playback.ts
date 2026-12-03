@@ -35,7 +35,7 @@ export function prefetchPlayback(
   try {
     const key = playCacheKey(userId, String(row.id), partIdx, clientUa);
     const ua = PLAY_RESOLVE_UA;
-    (async () => {
+    const task = (async () => {
       const cache = (caches as unknown as { default: Cache }).default;
       if (await cache.match(key)) return;   // 已有缓存就不重复解析
       let url = partIdx > 0 && row.parts
@@ -43,17 +43,35 @@ export function prefetchPlayback(
         : "";
       if (!url) url = String(row.strm_url || "").replace(/&amp;/g, "&");
       if (!url) return;
-      if (isOpenlistDirectUrl(url, env)) {
-        const resolved = await resolveOpenList(env, url, ua);
-        if (resolved) {
-          const ttl = Math.max(60, Math.min(signatureTtl(resolved, PLAY_CACHE_DEFAULT_TTL), PLAY_CACHE_MAX_TTL));
-          await cache.put(key, new Response(resolved, {
-            headers: { "Content-Type": "text/plain", "Cache-Control": `public, max-age=${ttl}` },
-          }));
+      let resolved = "";
+      const clientAgent = clientUa || PLAY_RESOLVE_UA;
+      if (/\/115\/url\/video139/i.test(url)) {
+        // 139：直链签名绑生成时的 UA，必须用客户端 UA 预热，否则客户端取流会 403
+        let fid = "";
+        try { fid = new URL(url).searchParams.get("fileId") || ""; } catch { /* ignore */ }
+        if (fid) resolved = (await d139Direct(env, fid, clientAgent)) || "";
+      } else if (/\/115\/url\/video/i.test(url)) {
+        // 115：同上，签名绑 UA；这里只是提前把直链放进缓存，播放时直接命中
+        let pc = "";
+        try { pc = new URL(url).searchParams.get("pickcode") || ""; } catch { /* ignore */ }
+        if (!pc && row.pick_code) pc = String(row.pick_code);
+        if (pc) {
+          const token = await loadV115Token(env);
+          if (token) resolved = (await getDirectUrl(token, pc, clientAgent).catch(() => "")) || "";
         }
+      } else if (isOpenlistDirectUrl(url, env)) {
+        resolved = (await resolveOpenList(env, url, ua)) || "";
+      }
+      if (resolved) {
+        const ttl = Math.max(60, Math.min(signatureTtl(resolved, PLAY_CACHE_DEFAULT_TTL), PLAY_CACHE_MAX_TTL));
+        await cache.put(key, new Response(resolved, {
+          headers: { "Content-Type": "text/plain", "Cache-Control": `public, max-age=${ttl}` },
+        }));
       }
     })().catch(() => {});
-    ctx.waitUntil(Promise.resolve());
+    // 必须把真正的任务交给 waitUntil：之前挂的是 Promise.resolve()（空任务），
+    // Worker 在响应发出后就结束，预热根本没跑完 → 首次播放仍然要现场解析
+    ctx.waitUntil(task);
   } catch { /* ignore */ }
 }
 
@@ -410,6 +428,29 @@ export function signatureTtl(url: string, fallback: number): number {
  * CF 免费版没有 KV，caches.default 是唯一的选择，但它就在边缘，命中约 1ms。
  */
 
+/**
+ * 把驱动解析出的 302 直链同时写进 embyStream 的 playKey 缓存。
+ * 不写的话：每次请求（含客户端拖动进度重新请求）都要先查 D1 + 权限，命中也要 ~1s。
+ * TTL 取签名有效期与上限的较小值，避免缓存过期链接。
+ */
+async function sealPlayCache(
+  res: Response, playKey: Request, cache: Cache, _ctx?: ExecutionContext,
+): Promise<Response> {
+  if (res.status !== 302) return res;
+  const loc = res.headers.get("Location");
+  if (!loc) return res;
+  const ttl = Math.max(60, Math.min(signatureTtl(loc, PLAY_CACHE_DEFAULT_TTL), PLAY_CACHE_MAX_TTL));
+  // 直接 await：包体只有一个 URL（几十字节），代价几毫秒；
+  // 用 waitUntil 会留一个竞态——「刚起播就拖动进度」时缓存还没写完，又去重新解析
+  try {
+    await cache.put(
+      playKey,
+      new Response(loc, { headers: { "Content-Type": "text/plain", "Cache-Control": `public, max-age=${ttl}` } }),
+    );
+  } catch { /* 缓存不可用不影响播放 */ }
+  return res;
+}
+
 export async function embyStream(request: Request, env: Env, id: string, ctx?: ExecutionContext, userId = 1, isAdmin = false): Promise<Response> {
   const url0 = new URL(request.url);
   const msid0 = url0.searchParams.get("MediaSourceId") || "";
@@ -503,7 +544,10 @@ export async function embyStream(request: Request, env: Env, id: string, ctx?: E
   // （症状：115 pickcode missing / 115 resolve failed，客户端一播就失败）
   if (/\/115\/url\/video139/i.test(url)) {
     // 复用已投产的 139 解析（自带 fileId+UA 维度的边缘缓存，只 302 到真实 CDN）
-    return await embyVideo139(new Request(url, { method: "GET", headers: request.headers }), env, ctx);
+    return await sealPlayCache(
+      await embyVideo139(new Request(url, { method: "GET", headers: request.headers }), env, ctx),
+      playKey, cache, ctx,
+    );
   }
 
   // 本服务的 115 播放接口（OAuth）：复用 embyV115Video（含 pickcode+UA 边缘缓存），
@@ -515,9 +559,9 @@ export async function embyStream(request: Request, env: Env, id: string, ctx?: E
     if (!pc) return new Response("115 pickcode missing", { status: 404 });
     const u115 = new URL(url);
     u115.searchParams.set("pickcode", pc);
-    return await embyV115Video(
-      new Request(u115.toString(), { method: "GET", headers: request.headers }),
-      env, ctx,
+    return await sealPlayCache(
+      await embyV115Video(new Request(u115.toString(), { method: "GET", headers: request.headers }), env, ctx),
+      playKey, cache, ctx,
     );
   }
 
@@ -670,7 +714,10 @@ export async function embyVideo139(request: Request, env: Env, ctx?: ExecutionCo
   } catch { /* ignore */ }
   const target = await d139Direct(env, fileId, ua);
   if (!target) return new Response("139 resolve failed", { status: 502 });
-  if (ctx) ctx.waitUntil(cache.put(key, new Response(target, { headers: { "Cache-Control": "public, max-age=240" } })).catch(() => {}));
+  // TTL 按签名有效期算（139 直链 X-Amz-Expires 通常 900s），别再用固定 240s：
+  // 过期太早会让「播放一段时间后再拖动进度」重新解析，表现为卡 2~3 秒
+  const ttl139 = Math.max(60, Math.min(signatureTtl(target, 240), 1800));
+  if (ctx) ctx.waitUntil(cache.put(key, new Response(target, { headers: { "Cache-Control": `public, max-age=${ttl139}` } })).catch(() => {}));
   return new Response(null, { status: 302, headers: { Location: target, "Cache-Control": "private, max-age=60", "X-139-Cache": "miss" } });
 }
 
