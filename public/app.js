@@ -555,9 +555,42 @@ function bindCards(box) {
   });
 }
 
+/**
+ * 播放。
+ * 必须带 api_key：stream 接口要鉴权（裸开新标签页会吃到 401）。
+ * 但也不能直接新标签打开：我们 302 到的是网盘 CDN 直链，139/115 返回的
+ * Content-Disposition 常是 attachment（下载链接，如「戏台 (2025).mp4」），
+ * 浏览器按导航处理就变成「下载」而不是播放。
+ * 所以改成弹窗里用 <video> 内联播：媒体元素不吃 attachment；
+ * 容器/编码浏览器解不了的（MKV、HEVC）给出明确提示 + 下载入口。
+ */
 function play(id, mediaSourceId) {
-  const q = mediaSourceId ? "?MediaSourceId=" + encodeURIComponent(mediaSourceId) : "";
-  window.open("/emby/Videos/" + id + "/stream" + q, "_blank");
+  const p = new URLSearchParams({ static: "true" });
+  if (mediaSourceId) p.set("MediaSourceId", mediaSourceId);
+  if (state.token) p.set("api_key", state.token);
+  const src = "/emby/Videos/" + id + "/stream?" + p.toString();
+  const m = openModal("播放",
+    '<div class="player-wrap"><video id="player-v" class="player" controls autoplay playsinline preload="metadata" src="' +
+      esc(src) + '"></video></div>' +
+    '<p class="hint player-hint" id="player-hint">正在加载…</p>',
+    '<a class="btn-primary small" id="player-dl" href="' + esc(src) + '" target="_blank" rel="noopener">下载 / 外部播放器</a>' +
+    '<button class="btn-ghost small" id="player-close" type="button">关闭</button>',
+    () => {
+      // 关闭时必须停掉并清空，否则隐藏后声音还在放
+      const v = $("player-v");
+      if (v) { try { v.pause(); } catch (e) { /* ignore */ } v.removeAttribute("src"); v.load(); }
+    });
+  const v = m.q("#player-v");
+  const hint = m.q("#player-hint");
+  const closeBtn = m.q("#player-close");
+  if (closeBtn) closeBtn.onclick = () => m.close();
+  if (!v) return;
+  v.onloadedmetadata = () => { if (hint) hint.textContent = ""; };
+  v.onerror = () => {
+    if (!hint) return;
+    hint.innerHTML = "浏览器播不了这个格式（MKV / HEVC 最常见）。" +
+      "改用 Emby 客户端播放，或点下面「下载 / 外部播放器」。";
+  };
 }
 
 async function openItem(id) {
