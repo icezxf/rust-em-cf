@@ -1299,7 +1299,7 @@ details.card h4 { margin-top: var(--s4); }
   position: absolute;
   left: 4px; bottom: 4px;
   padding: 0 6px;
-  font-size: max(0.6875rem, 11px);
+  font-size: max(0.75rem, 12px);
   line-height: 1.7;
   color: #fff;
   background: rgba(0,0,0,.68);
@@ -1592,3 +1592,57 @@ details.card > summary::after { flex: 0 0 auto; }
 #sync-dirs-state,
 #library-scan-state,
 #sync-state { margin: var(--s1) 0 0; }
+
+/* ==========================================================================
+   字体尺度校准（中文可读性）：统一到 4 档，最小 12px
+   正文 15–17 / 次级 14–15 / 标题 16–21 / 角标 12
+   ========================================================================== */
+:root {
+  /* 次级信息抬到 14px 起（原 13px，中文偏挤） */
+  --fs-sub: clamp(0.875rem, 0.18vw + 0.84rem, 0.9375rem);
+  /* 正文 15–17px 保持 */
+  --fs-body: clamp(0.9375rem, 0.28vw + 0.86rem, 1.0625rem);
+  --fs-h3: clamp(1.0625rem, 0.3vw + 0.99rem, 1.1875rem);
+  --fs-h2: clamp(1.1875rem, 0.5vw + 1.06rem, 1.4375rem);
+  --fs-h1: clamp(1.3125rem, 0.7vw + 1.12rem, 1.6875rem);
+}
+
+body { line-height: 1.7; }            /* 中文正文行高再松一点 */
+h1, h2, h3, h4 { line-height: 1.4; letter-spacing: 0; }
+
+/* 辅助文字 / 标签：不低于 13px，行高 1.5 以上不贴边 */
+.hint, .e-meta, .acc-meta, .lib-count, .poster-sub,
+.ep-sub, .ep-series, .actor-tile-sub, .actor-orig,
+.diag-bar .diag-row, .path-tag { line-height: 1.55; }
+
+/* 角标类：12px 下限，数字用等宽数字 */
+.badge, .fbadge, .poster-badge, .poster-rating, .ep-num, .estate, .chip-x {
+  font-size: max(0.75rem, 12px);
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 海报标题：桌面跟正文一致，手机上略小但不低于 13px */
+.poster-title { font-size: var(--fs-sub); line-height: 1.45; }
+@media (min-width: 1024px) {
+  .poster-title { font-size: var(--fs-body); }
+}
+
+/* 按钮文字统一，small 不低于 13px */
+button.small, .btn-row > button.small, .sync-toolbar > button { font-size: var(--fs-sub); }
+details.card > summary .summary-act { font-size: var(--fs-sub); }
+
+/* 输入框与下拉保持 16px（iOS 不缩放），桌面可略小 */
+@media (min-width: 1024px) {
+  input, select, textarea { font-size: 0.9375rem; }
+}
+
+/* 详情页正文与简介：读起来更舒服 */
+.detail-overview { font-size: var(--fs-body); line-height: 1.8; }
+.detail-streams > * { font-size: var(--fs-sub); }
+
+/* 登录页标题不要拉太散 */
+.login h1 { letter-spacing: .02em; }
+
+/* 弹窗标题 */
+.modal-box b.grow { font-size: var(--fs-h3); }
