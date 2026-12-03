@@ -3602,6 +3602,17 @@ export async function embyV115Video(request: Request, env: Env, ctx?: ExecutionC
     }
   } catch { /* ignore */ }
 
+  // 全局限流闸门（对齐 QMS ThrottleManager）：一旦撞到 770004/406，
+  // 所有 115 解析在 60 秒内直接短路，避免每个 isolate 都去撞额度
+  const gateKey = new Request("https://v115-play.internal/throttled");
+  try {
+    if (await cache.match(gateKey)) {
+      return new Response("115 限流中（额度恢复约 60 秒），请稍后再试", {
+        status: 429, headers: { "Retry-After": "60", "X-115-Throttled": "1" },
+      });
+    }
+  } catch { /* ignore */ }
+
   const token = await loadV115Token(env);
   if (!token) return new Response("115 not authorized", { status: 503 });
 
@@ -3626,10 +3637,19 @@ export async function embyV115Video(request: Request, env: Env, ctx?: ExecutionC
   if (!target) {
     // 770004 = 115 访问频率上限：短期别再打它，返回 429 让客户端退避
     const limited = errs.some((x) => x.includes("770004"));
-    const status = limited ? 429 : 502;
-    const msg = limited
-      ? "115 访问过于频繁（770004），请稍后重试"
-      : "115 拒绝直链：网盘返回 590031/911（应用权限或文件已移动）";
+    // 406：额度已用完，需要更高等级 VIP；同样属于"别再打"的情况
+    const quota = errs.some((x) => x.includes("code=406"));
+    const status = (limited || quota) ? 429 : 502;
+    const msg = quota
+      ? "115 额度已用完（406）：需要更高等级 VIP 才能提升调用额度"
+      : limited
+        ? "115 访问过于频繁（770004），请稍后重试"
+        : "115 拒绝直链：网盘返回 590031/911（应用权限或文件已移动）";
+    if (limited || quota) {
+      // 打开全局闸门 60 秒（QMS 同样是 1 分钟）
+      const g = cache.put(gateKey, new Response("1", { headers: { "Cache-Control": "public, max-age=60" } })).catch(() => {});
+      if (ctx) ctx.waitUntil(g);
+    }
     putErr(status, msg, limited ? 60 : 20);
     return new Response(msg, {
       status, headers: { "X-115-Diag": errs.join(" | ").slice(0, 300) || "both empty", "Retry-After": limited ? "60" : "20" },
