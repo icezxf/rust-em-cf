@@ -3,7 +3,7 @@
 // 为什么需要：Cloudflare Worker 直连 image.tmdb.org 不稳定（共享出口 IP 被限流），
 // 而 GitHub Actions 的出口正常。下载进仓库后走 CF 边缘缓存，不再依赖 TMDB 实时可用。
 //
-// 命名：actors/<演员名>.jpg —— 文件名直接是演员名（好认好维护）。
+// 命名：meta/actors/<演员名>.jpg —— 文件名直接是演员名（好认好维护）。
 // 同一演员多张图时取第一张；不同演员同名时加 -2 / -3 后缀。
 import fs from 'node:fs';
 import path from 'node:path';
@@ -11,7 +11,7 @@ import crypto from 'node:crypto';
 
 const ROOT = process.cwd();
 const STRM_ROOT = path.join(ROOT, 'strm');
-const ACTORS_DIR = path.join(ROOT, 'actors');
+const ACTORS_DIR = path.join(ROOT, 'meta/actors');
 const MAX_BYTES = 2 * 1024 * 1024;
 const CONCURRENCY = 6;
 
