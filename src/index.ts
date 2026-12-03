@@ -10,6 +10,8 @@ import {
   embyItems,
   embyVideo139,
   embyTrailerStream,
+  embyTrailerItem,
+  embyTrailerPlaybackInfo,
   embyExternalUrls,
   embyRemoteImages,
   embyLocalTrailers,
@@ -318,6 +320,9 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
   if (path === "/Users/AuthenticateByName" && method === "POST") return embyAuthenticate(request, env);
   if (path === "/Auth/Keys") return json({ Items: [], TotalRecordCount: 0 });
   if (path === "/115/url/video" && method === "GET") return embyV115Video(request, env, ctx);
+  // 139 的播放路由曾被挂在 115 命名空间下（/115/url/video139），导致 strm 内容看起来是 115。
+  // 现在提供正式路径 /139/url/video，旧路径保留兼容（已生成的 strm 仍能播）。
+  if (path === "/139/url/video" && method === "GET") return embyVideo139(request, env, ctx);
   if (path === "/115/url/video139" && method === "GET") return embyVideo139(request, env, ctx);
   // 预告片代理：仅预告片走 CF 流量，正片永远 302 直连
   if (segments[0] === "Trailer" && segments.length === 3 && segments[2] === "stream") return embyTrailerStream(request, env, segments[1]);
@@ -514,6 +519,10 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
   if (path.startsWith("/Users/") && segments.length === 5 && segments[2] === "Items" && segments[4] === "LocalTrailers") {
     return embyLocalTrailers(env, segments[3]);
   }
+  // 预告片被客户端当成独立条目（id 形如 30702-trailer），必须在详情路由之前拦下
+  if (path.startsWith("/Users/") && segments.length === 4 && segments[2] === "Items" && /-trailer$/i.test(segments[3])) {
+    return embyTrailerItem(env, segments[3], new URL(request.url).origin);
+  }
   // /Users/{uid}/Items/{itemId} 详情（必须排在列表之前）
   if (path.startsWith("/Users/") && segments.length === 4 && segments[2] === "Items") {
     // 合集不是数字 id，走 itemDetail 会 Number() 成 NaN 直接 404 —— 客户端打开合集就报错
@@ -559,12 +568,21 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
   if (path === "/Items") {
     return embyItems(env, new URL(request.url), user);
   }
+  // 客户端把本地预告片当独立条目（id 形如 30702-trailer）来请求，之前全是 404
+  if (segments[0] === "Items" && segments.length === 3 && segments[2] === "PlaybackInfo"
+      && /-trailer$/i.test(segments[1])) {
+    return embyTrailerPlaybackInfo(env, segments[1], new URL(request.url).origin);
+  }
+  if (segments[0] === "Items" && segments.length === 2 && /-trailer$/i.test(segments[1])) {
+    return embyTrailerItem(env, segments[1], new URL(request.url).origin);
+  }
+
   if (segments[0] === "Items" && segments.length === 3 && segments[2] === "PlaybackInfo") {
     const token = tokenFromRequest(request) || "";
     return embyPlaybackInfo(env, segments[1], token, new URL(request.url).origin, user.id, user.is_admin === 1, ctx, request.headers.get("user-agent") || "");
   }
   if (segments[0] === "Items" && segments.length === 3 && segments[2] === "Download") return embyDownload(request, env, segments[1]);
-  if (segments[0] === "Items" && segments.length === 3 && segments[2] === "LocalTrailers") return embyLocalTrailers(env, segments[1]);
+  if (segments[0] === "Items" && segments.length === 3 && segments[2] === "LocalTrailers") return embyLocalTrailers(env, segments[1], new URL(request.url).origin);
   if (segments[0] === "Items" && segments.length === 3 && segments[2] === "ExternalUrls") return embyExternalUrls(env, segments[1]);
   if (segments[0] === "Items" && segments.length === 3 && segments[2] === "RemoteImages") return embyRemoteImages(env, segments[1]);
   // 演员：/Persons[/{id}[/Items|/Images/{type}]]
@@ -735,7 +753,7 @@ async function dispatch(request: Request, env: Env, segments: string[], ctx?: Ex
   // /Movies/{id}/Similar、/Trailer/{id}/stream、/web/index.html 在根路径全部 404
   // （只有加 /emby 前缀才通）。加新根路由时记得同步这里。
   if ([
-    "115", "System", "Users", "Items", "Videos", "videos", "Shows", "Sessions",
+    "115", "139", "System", "Users", "Items", "Videos", "videos", "Shows", "Sessions",
     "Genres", "Tags", "Years", "Studios", "OfficialRatings", "Library", "Auth",
     "DisplayPreferences", "ScheduledTasks", "Persons", "Movies", "Trailer", "Sync",
     "Search", "UserViews", "Branding", "web",
@@ -758,8 +776,17 @@ async function logRequest(env: Env, request: Request, status: number): Promise<s
       "INSERT INTO req_log (ts, method, path, query, status, token) VALUES (?1,?2,?3,?4,?5,?6)"
     ).bind(
       Math.floor(Date.now() / 1000), request.method, url.pathname,
-      redactQuery(url.search).slice(0, 300), status, token,
+      // 附带客户端 UA（截断）：排查「某个客户端不行」时唯一能区分设备的信息，
+      // query 列本来就有，不用加字段。UA 不含凭据。
+      (redactQuery(url.search) + " |ua=" + String(request.headers.get("User-Agent") || "").slice(0, 70)).slice(0, 400),
+      status, token,
     ).run();
+    // 偶尔裁一次：只保留最近 2000 条，避免 req_log 无限增长拖慢 D1
+    if (Math.random() < 0.02) {
+      await env.DB.prepare(
+        "DELETE FROM req_log WHERE ts < (SELECT ts FROM req_log ORDER BY ts DESC LIMIT 1 OFFSET 2000)",
+      ).run().catch(() => {});
+    }
     return "ok";
   } catch (e) {
     return "ERR:" + (e instanceof Error ? e.message : String(e));
