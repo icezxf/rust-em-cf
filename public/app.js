@@ -60,11 +60,21 @@ async function japi(path, options = {}) {
 
 function toast(msg, tone = "info") {
   let el = $("toast");
-  if (!el) { el = document.createElement("div"); el.id = "toast"; el.className = "toast"; document.body.appendChild(el); }
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "toast";
+    el.className = "toast";
+    // 读屏器需要 live region 才能播报；错误用 assertive 立即打断
+    el.setAttribute("role", "status");
+    el.setAttribute("aria-live", "polite");
+    el.setAttribute("aria-atomic", "true");
+    document.body.appendChild(el);
+  }
+  el.setAttribute("aria-live", tone === "err" ? "assertive" : "polite");
   el.textContent = msg;
   el.className = "toast show " + (tone === "err" ? "err" : tone === "ok" ? "ok" : "");
   clearTimeout(toast._t);
-  toast._t = setTimeout(() => { el.className = "toast"; }, 3800);
+  toast._t = setTimeout(() => { el.className = "toast"; }, 4500);
 }
 
 let activeModalClose = null;
@@ -78,11 +88,37 @@ function openModal(title, bodyHtml, footHtml = "", onClose = null) {
     '<button class="btn-ghost small" data-modal-x type="button">关闭</button></div>' +
     '<div class="modal-content">' + bodyHtml + '</div>' +
     (footHtml ? '<div class="modal-foot">' + footHtml + '</div>' : "");
-  hidden($("modal-root"), false);
+  const root = $("modal-root");
+  root.setAttribute("role", "dialog");
+  root.setAttribute("aria-modal", "true");
+  const prevFocus = document.activeElement;
+  hidden(root, false);
+  // 焦点陷阱：Tab 只在弹窗内循环；打开时把焦点送进来
+  const focusables = () => Array.from(
+    root.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'),
+  ).filter((el) => !el.disabled && el.offsetParent !== null);
+  const focusFirst = () => {
+    const list = focusables();
+    if (list.length) list[0].focus(); else root.focus();
+  };
+  const onTrapKey = (e) => {
+    if (e.key !== "Tab") return;
+    const list = focusables();
+    if (!list.length) return;
+    const first = list[0];
+    const last = list[list.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  };
+  document.addEventListener("keydown", onTrapKey);
+  setTimeout(focusFirst, 0);
   let settled = false;
   const close = () => {
-    if ($("modal-root").classList.contains("hidden")) return;
-    hidden($("modal-root"), true);
+    if (root.classList.contains("hidden")) return;
+    document.removeEventListener("keydown", onTrapKey);
+    hidden(root, true);
+    root.removeAttribute("aria-modal");
+    if (prevFocus && typeof prevFocus.focus === "function") prevFocus.focus();
     if (!settled) { settled = true; if (onClose) onClose(); }
   };
   const q = (sel) => box.querySelector(sel);
@@ -434,8 +470,22 @@ async function loadGrid(reset = true) {
   const scope = state.libId
     ? "library_id=" + encodeURIComponent(state.libId) + pid
     : "type=" + type + pid;
+  // 先铺骨架屏：请求超过 300ms 时不是空白，形状与真实海报卡一致
+  const host = $(rowsId);
+  if (host && reset) {
+    host.innerHTML = '<div class="grid skeleton-grid">' + Array.from({ length: 12 }, () =>
+      '<div class="skeleton-card"><div class="skeleton skeleton-poster"></div>' +
+      '<div class="skeleton skeleton-line"></div><div class="skeleton skeleton-line short"></div></div>',
+    ).join("") + '</div>';
+  }
   // 后端契约：/api/home?type=movies|tvshows；library_id 为可选库视图切换
-  const d = await japi("/api/home?" + scope);
+  let d;
+  try {
+    d = await japi("/api/home?" + scope);
+  } catch (e) {
+    if (host && reset) host.innerHTML = '<p class="hint">加载失败：' + esc(e.message || "") + '（可重试或检查网络）</p>';
+    throw e;
+  }
   state.total = d.total || 0;
   state.level = d.level || "library";
   state.parentTitle = d.parentTitle || "";
