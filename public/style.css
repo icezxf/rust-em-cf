@@ -1041,3 +1041,38 @@ select.sort-sel { padding-right: 20px; }
 .admin-panel .card,
 .admin-panel .erow,
 .admin-panel .card > summary { border-width: 1px; }
+
+/* ==========================================================================
+   同步模块（及全站）控件高度统一为两级：chip 40 / 控件 44
+   之前顶栏 chip 44、同步行 chip 40、下拉 45，看着不齐
+   ========================================================================== */
+@media (pointer: coarse) {
+  .chip, .fchip,
+  .toolbar .chip, .lib-bar .chip, .actor-bar .chip,
+  .filter-panel .fp-opts .fchip,
+  .erow .chip, .e-body .chip { height: 40px; min-height: 40px; }
+  .sync-toolbar > button,
+  .erow .e-act > button,
+  .card > summary .summary-act,
+  .erow-sync .acc-name,
+  select.sort-sel { height: 44px; min-height: 44px; }
+}
+@media (hover: hover) and (pointer: fine) {
+  .chip, .fchip, .toolbar .chip, .erow .chip, .e-body .chip { height: 36px; min-height: 36px; }
+  .sync-toolbar > button, .erow .e-act > button, .erow-sync .acc-name { height: 40px; min-height: 40px; }
+}
+
+/* 同步卡内部：区块之间加一条极淡分隔线，视觉上分段更清楚 */
+.admin-panel .driver-block {
+  border-left: 2px solid color-mix(in srgb, var(--accent, var(--brand)) 55%, transparent);
+  padding-left: var(--s2);
+  margin: 0 0 var(--s2);
+}
+.admin-panel .driver-block:last-child { margin-bottom: 0; }
+
+/* 已选目录 chip：字号与行内文字一致，不加粗 */
+.erow .e-body .chip, .erow-sync .e-body .chip {
+  font-size: var(--fs-sub);
+  font-weight: 400;
+  padding: 0 var(--s2);
+}
