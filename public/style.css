@@ -1646,3 +1646,78 @@ details.card > summary .summary-act { font-size: var(--fs-sub); }
 
 /* 弹窗标题 */
 .modal-box b.grow { font-size: var(--fs-h3); }
+
+/* ==========================================================================
+   顶栏控件统一：媒体库标签 / 筛选 / 排序 / 搜索框 同一套尺寸
+   高度 36px（触屏 40）、字号 14–15、圆角 10、左右内距 12
+   ========================================================================== */
+.lib-bar,
+.actor-bar {
+  --ctl-h: 36px;
+  --ctl-r: 10px;
+  --ctl-px: 12px;
+}
+@media (pointer: coarse) {
+  .lib-bar, .actor-bar { --ctl-h: 40px; }
+}
+@media (max-width: 480px) {
+  .lib-bar, .actor-bar { --ctl-px: 10px; }
+}
+
+/* 库标签、筛选标签 */
+.lib-bar .chip,
+.lib-bar .fchip,
+.actor-bar .chip,
+.actor-bar .fchip {
+  height: var(--ctl-h);
+  min-height: var(--ctl-h);
+  padding: 0 var(--ctl-px);
+  font-size: var(--fs-sub);
+  line-height: 1;
+  border-radius: var(--ctl-r);
+}
+
+/* 按钮 */
+.lib-bar > button,
+.actor-bar > button {
+  height: var(--ctl-h);
+  min-height: var(--ctl-h);
+  padding: 0 var(--ctl-px);
+  font-size: var(--fs-sub);
+  line-height: 1;
+  border-radius: var(--ctl-r);
+}
+
+/* 下拉 */
+.lib-bar > select,
+.actor-bar > select {
+  height: var(--ctl-h);
+  min-height: var(--ctl-h);
+  padding: 0 26px 0 var(--ctl-px);
+  font-size: var(--fs-sub);
+  line-height: 1;
+  border-radius: var(--ctl-r);
+  background-position: calc(100% - 14px) calc(50% + 1px), calc(100% - 9px) calc(50% + 1px);
+}
+
+/* 搜索框 */
+.actor-bar > input {
+  height: var(--ctl-h);
+  min-height: var(--ctl-h);
+  padding: 0 var(--ctl-px);
+  font-size: var(--fs-sub);
+  border-radius: var(--ctl-r);
+}
+
+/* 数量文字与控件基线对齐 */
+.lib-bar > .lib-count { line-height: var(--ctl-h); font-size: var(--fs-sub); }
+
+/* 筛选面板里的标签也跟同一档 */
+.filter-panel .fchip,
+.fp-opts .fchip {
+  height: 32px;
+  min-height: 32px;
+  padding: 0 10px;
+  font-size: var(--fs-sub);
+  border-radius: 8px;
+}
