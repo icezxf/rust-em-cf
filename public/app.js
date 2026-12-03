@@ -1699,7 +1699,17 @@ function bindEvents() {
 
   ["m", "t"].forEach((p) => {
     const fbtn = $(p + "-filter");
-    if (fbtn) fbtn.onclick = () => hidden($(p + "-fpanel"), !$(p + "-fpanel").classList.contains("hidden"));
+    if (fbtn) fbtn.onclick = () => {
+      const panel = $(p + "-fpanel");
+      const opening = panel.classList.contains("hidden");
+      if (opening) {
+        // 面板从筛选按钮下方展开（按钮在顶部，面板也跟到顶部才顺手）
+        const bar = fbtn.closest(".toolbar");
+        const bottom = bar ? bar.getBoundingClientRect().bottom : fbtn.getBoundingClientRect().bottom;
+        panel.style.setProperty("--fp-top", Math.max(0, Math.round(bottom + 4)) + "px");
+      }
+      hidden(panel, !opening);
+    };
     const fdone = $(p + "f-done");
     if (fdone) fdone.onclick = () => hidden($(p + "-fpanel"), true);
     const freset = $(p + "f-reset");
