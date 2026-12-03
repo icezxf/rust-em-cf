@@ -1,0 +1,248 @@
+import {
+  authenticate, createSession, createToken, deleteToken, listSessions,
+  removeUserSessions, stopPlaying, updatePlaying, userByToken,
+} from "../db";
+import type { Env, ItemRow, LibraryRow, SessionRow, UserRow } from "../types";
+import { intParam, isoDate, json, nowSec, sha256, tokenFromRequest } from "../util";
+import { allowedLibs, libFilterClause } from "../perms";
+import { resolve139, directById as d139Direct } from "../drive139";
+import { resolveOpenList } from "../driveopenlist";
+import { getDirectUrl, loadToken as loadV115Token } from "../v115";
+import { accountFromPath } from "../driveaccounts";
+
+import { externalUrls, itemDto, loadUserData, shortHash, wantsMediaStreams } from "./shared";
+
+/* ---------- 演员（Persons） ---------- */
+
+/** /Persons/{id} 或 /Persons/person_{name} */
+export async function embyPerson(env: Env, rawId: string): Promise<Response> {
+  const name = decodeURIComponent(rawId.replace(/^person_/, ""));
+  const row = await env.DB.prepare(
+    "SELECT * FROM persons WHERE id = ?1 OR name = ?2 LIMIT 1",
+  ).bind(Number(rawId) || -1, name).first<Record<string, any>>();
+  if (!row) return new Response(JSON.stringify({ error: "not found" }), { status: 404, headers: { "Content-Type": "application/json" } });
+  const pid = `person_${encodeURIComponent(row.name)}`;
+  const thumb = row.thumb || "";
+  const hasThumb = Boolean(thumb);
+  const thumbTag = hasThumb ? `tag_${pid}_${shortHash(thumb)}` : null;
+  // 身体资料拼进 Overview（与 rust-em 一致）
+  const phys: string[] = [];
+  if (row.height_cm) phys.push(`身高: ${row.height_cm}cm`);
+  if (row.weight_kg) phys.push(`体重: ${row.weight_kg}kg`);
+  if (row.measurements) phys.push(`三围: ${row.measurements}`);
+  if (row.cup_size) phys.push(`罩杯: ${row.cup_size}`);
+  let overview = row.overview || "";
+  if (phys.length) overview = `【人物资料】${phys.join(" · ")}\n\n${overview}`.trimEnd();
+  // 参演数量（与 rust-em MovieCount/SeriesCount 一致）
+  const cnt = await env.DB.prepare(
+    `SELECT SUM(CASE WHEN type IN ('Movie','movies') THEN 1 ELSE 0 END) AS mc,
+            SUM(CASE WHEN type IN ('Series','tvshows') THEN 1 ELSE 0 END) AS sc
+       FROM items WHERE actors LIKE ?1`,
+  ).bind(`%"name":"${row.name}"%`).first<{ mc: number; sc: number }>();
+  const providerIds: Record<string, string> = {};
+  if (row.tmdb_id) providerIds.Tmdb = String(row.tmdb_id);
+  if (row.imdb_id) providerIds.Imdb = String(row.imdb_id);
+  const sortName = row.sort_name || row.name;
+  return json({
+    Name: row.name,
+    Id: pid,
+    ServerId: "rust-em-server",
+    Type: "Person",
+    SortName: sortName,
+    ForcedSortName: sortName,
+    OriginalTitle: row.original_title || "",
+    DateCreated: isoDate(row.date_created || 0),
+    IsFolder: false,
+    MediaType: "Video",
+    Overview: overview,
+    PremiereDate: row.birthday || null,
+    EndDate: row.deathday || null,
+    ProductionLocations: row.birthplace ? [row.birthplace] : [],
+    ImageTags: hasThumb ? { Primary: thumbTag } : {},
+    PrimaryImageTag: thumbTag,
+    ProviderIds: providerIds,
+    ExternalUrls: externalUrls("Person", String(row.tmdb_id || ""), String(row.imdb_id || ""), "", providerIds),
+    BackdropImageTags: [],
+    Taglines: row.taglines ? [row.taglines] : [],
+    ProductionYear: Number(row.production_year) || 0,
+    KnownForDepartment: row.known_for_department || "Acting",
+    Gender: row.gender || "Unknown",
+    HomePageUrl: row.home_page_url || null,
+    MovieCount: Number(cnt?.mc) || 0,
+    SeriesCount: Number(cnt?.sc) || 0,
+    CanDelete: false,
+    CanDownload: false,
+    LocationType: "FileSystem",
+    MediaSources: [],
+    MediaStreams: [],
+    LockedFields: [],
+    LockData: false,
+    RemoteTrailers: [],
+    TagItems: [],
+    GenreItems: [],
+    Tags: [],
+    UserData: { PlaybackPositionTicks: 0, PlayCount: 0, IsFavorite: false, Played: false, Key: pid, ItemId: pid },
+  });
+}
+
+/** /Persons/{id}/Items：该演员参演的作品 */
+
+
+/** /Persons/{id}/Items：该演员参演的作品 */
+export async function embyPersonItems(env: Env, rawId: string, url: URL): Promise<Response> {
+  const name = decodeURIComponent(rawId.replace(/^person_/, ""));
+  const person = await env.DB.prepare("SELECT name FROM persons WHERE id = ?1 OR name = ?2 LIMIT 1")
+    .bind(Number(rawId) || -1, name).first<{ name: string }>();
+  const realName = person?.name || name;
+  const limit = Math.min(200, Number(url.searchParams.get("Limit")) || 100);
+  // actors 列存 JSON，用 LIKE 粗筛后在 JS 里精确匹配
+  const rows = await env.DB.prepare(
+    "SELECT * FROM items WHERE actors LIKE ?1 AND type IN ('Movie','movies','Series') LIMIT ?2",
+  ).bind(`%${realName}%`, limit).all<ItemRow>();
+  const items = rows.results
+    .filter((r) => {
+      try {
+        const arr = r.actors ? JSON.parse(r.actors) : [];
+        return Array.isArray(arr) && arr.some((a: any) => a?.name === realName);
+      } catch { return false; }
+    })
+    .map((r) => itemDto(r, undefined, { streams: wantsMediaStreams(url) }));
+  return json({ Items: items, TotalRecordCount: items.length });
+}
+
+/** /Persons/{id}/Images/{type}：演员头像（远程 URL 直接代理） */
+
+
+/* ---------- BoxSet（合集）列表 ---------- */
+
+/** 合集 ID：boxset_ + 名称 SHA256（与 rust-em 一致） */
+export async function boxsetId(name: string): Promise<string> {
+  return `boxset_${await sha256(name)}`;
+}
+
+/** 列出所有合集（/Items?IncludeItemTypes=BoxSet），支持 IsFavorite 与按库过滤 */
+
+
+/** 列出所有合集（/Items?IncludeItemTypes=BoxSet），支持 IsFavorite 与按库过滤 */
+export async function embyBoxSets(env: Env, url: URL, user: UserRow): Promise<Response> {
+  const isFav = (url.searchParams.get("Filters") || "").toLowerCase().includes("isfavorite");
+  const parent = url.searchParams.get("ParentId") || "";
+
+  let where = "set_name IS NOT NULL AND set_name != ''";
+  const params: unknown[] = [];
+  const libs = await allowedLibs(env, user.id, user.is_admin);
+  const f = libFilterClause(libs);
+  where += f.clause;
+  params.push(...f.params);
+  if (parent.startsWith("lib_")) {
+    where += " AND library_id = ?";
+    params.push(Number(parent.slice(4)));
+  }
+
+  const rows = await env.DB.prepare(
+    `SELECT DISTINCT set_name FROM items WHERE ${where}`,
+  ).bind(...params).all<{ set_name: string }>();
+
+  const favRows = isFav
+    ? await env.DB.prepare("SELECT boxset_id FROM boxset_favorites WHERE user_id = ?1").bind(user.id)
+        .all<{ boxset_id: string }>()
+    : { results: [] as { boxset_id: string }[] };
+  const favSet = new Set(favRows.results.map((r) => r.boxset_id));
+
+  const names = new Set<string>();
+  for (const r of rows.results) {
+    for (const n of (r.set_name || "").split(" / ")) {
+      const name = n.trim();
+      if (name) names.add(name);
+    }
+  }
+
+  const items = [];
+  for (const name of names) {
+    const id = await boxsetId(name);
+    const isFavorite = favSet.has(id);
+    const obj = {
+      Name: name,
+      Id: id,
+      ServerId: "rust-em-server",
+      Type: "BoxSet",
+      IsFolder: true,
+      MediaType: "Video",
+      ImageTags: { Primary: id },
+      BackdropImageTags: [],
+      LocationType: "FileSystem",
+      UserData: {
+        PlaybackPositionTicks: 0, PlayCount: 0, IsFavorite: isFavorite, Played: false,
+        PlayedPercentage: 0, UnplayedItemCount: 0,
+      },
+    };
+    if (!isFav || isFavorite) items.push(obj);
+  }
+
+  return json({ Items: items, TotalRecordCount: items.length });
+}
+
+/** 合集详情：列出该合集中的影片（ListItemIds=boxset_xxx 或 /Items/{id}） */
+/** 打开某个合集：返回其下条目（客户端点合集后拉子项） */
+
+
+/** 合集详情：列出该合集中的影片（ListItemIds=boxset_xxx 或 /Items/{id}） */
+/** 打开某个合集：返回其下条目（客户端点合集后拉子项） */
+export async function embyBoxSetItems(env: Env, key: string, url: URL, user: UserRow): Promise<Response> {
+  const libs = await allowedLibs(env, user.id, user.is_admin);
+  const f = libFilterClause(libs);
+  const rows = await env.DB.prepare(
+    `SELECT * FROM items WHERE set_name IS NOT NULL AND set_name != ''${f.clause}`,
+  ).bind(...f.params).all<ItemRow>();
+  const cache = new Map<string, string>();
+  const matched: ItemRow[] = [];
+  for (const r of rows.results) {
+    for (const n of (r.set_name || "").split(" / ")) {
+      const nm = n.trim();
+      if (!nm) continue;
+      let id = cache.get(nm);
+      if (!id) { id = await boxsetId(nm); cache.set(nm, id); }
+      if (id === key) { matched.push(r); break; }
+    }
+  }
+  const limit = Math.min(200, Math.max(1, intParam(url, "Limit", 100)));
+  const ud = await loadUserData(env, matched.map((r) => r.id), user.id);
+  const items = matched.slice(0, limit).map((r) => itemDto(r, ud.get(String(r.id))));
+  return json({ Items: items, TotalRecordCount: matched.length });
+}
+
+
+export async function embyBoxSetDetail(env: Env, boxsetKey: string, user: UserRow): Promise<Response> {
+  const target = boxsetKey;
+  const libs = await allowedLibs(env, user.id, user.is_admin);
+  const f = libFilterClause(libs);
+  const rows = await env.DB.prepare(
+    `SELECT * FROM items WHERE set_name IS NOT NULL AND set_name != ''${f.clause}`,
+  ).bind(...f.params).all<ItemRow>();
+  const matched: ItemRow[] = [];
+  for (const r of rows.results) {
+    for (const n of (r.set_name || "").split(" / ")) {
+      if ((await boxsetId(n.trim())) === target) { matched.push(r); break; }
+    }
+  }
+  const ud = await loadUserData(env, matched.map((r) => r.id), user.id);
+  return json({
+    Name: (matched[0]?.set_name || "").split(" / ")[0] || "",
+    Id: target,
+    ServerId: "rust-em-server",
+    Type: "BoxSet",
+    IsFolder: true,
+    MediaType: "Video",
+    LocationType: "FileSystem",
+    ChildCount: matched.length,
+    RecursiveItemCount: matched.length,
+    ImageTags: { Primary: target },
+    // 必须是数组：强类型客户端把 {} 反序列化成 String[] 会抛 "is not a subtype"
+    BackdropImageTags: [],
+    ProviderIds: {},
+    Tags: [], TagItems: [], Genres: [], GenreItems: [], People: [], Studios: [], RemoteTrailers: [],
+    UserData: { PlaybackPositionTicks: 0, PlayCount: 0, IsFavorite: false, Played: false },
+  });
+}
+
+/** /Items?ParentId=root 的媒体库列表（与 rust-em library_views_json 一致） */
