@@ -11,7 +11,7 @@
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="alternate icon" type="image/png" href="/favicon.png">
   <link rel="shortcut icon" href="/favicon.ico">
-  <link rel="stylesheet" href="/style.css?v=20261223a">
+  <link rel="stylesheet" href="/style.css?v=20261226a">
 </head>
 <body>
   <!-- 图标符号表：内联 SVG，避免 emoji 在桌面端缺字体渲染成叉 -->
@@ -138,13 +138,6 @@
 
       <!-- 设置 -->
       <section data-page="settings" class="page">
-        <details class="card" id="set-debug">
-          <summary><svg class="ico" aria-hidden="true"><use href="#i-search"/></svg>系统诊断</summary>
-          <div class="frow">
-            <button id="debug-btn" class="ghost small">运行诊断</button>
-          </div>
-          <div id="debug-output" class="hint mono"></div>
-        </details>
         <details class="card admin-only wide">
             <summary><svg class="ico" aria-hidden="true"><use href="#i-sync"/></svg>同步</summary>
             <div class="sync-toolbar">
@@ -205,13 +198,12 @@
             <button id="ol-add" class="ghost small summary-act" type="button">+ 添加</button>
           </summary>
             <div id="ol-accounts" class="acc-list"></div>
-            <div class="btn-row"><button id="ol-refresh" class="ghost small">重新读取</button></div>
             <div id="ol-state" class="hint"></div>
         </details>
-        <details class="card">
-          <summary><svg class="ico" aria-hidden="true"><use href="#i-user"/></svg>账户</summary>
-          <div class="btn-row"><button id="logout" class="ghost small">退出登录</button></div>
-        </details>
+        <div class="diag-bar">
+          <button id="debug-btn" class="ghost small" type="button">运行诊断</button>
+          <div id="debug-output" class="hint"></div>
+        </div>
       </section>
     </main>
 
@@ -257,6 +249,6 @@
     })();
   </script>
   <script src="/qrcode.min.js"></script>
-  <script src="/app.js?v=20261225a"></script>
+  <script src="/app.js?v=20261227a"></script>
 </body>
 </html>
