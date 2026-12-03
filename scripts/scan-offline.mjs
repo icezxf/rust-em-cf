@@ -23,7 +23,7 @@ import { generateThumbs } from './thumbs.mjs';
 const ROOT = path.resolve(import.meta.dirname, '..');
 const STRM_ROOT = path.join(ROOT, 'strm');
 const MEDIA_ROOT = STRM_ROOT;            // 媒体根：仓库 strm/
-const COVERS_DIR = path.join(ROOT, 'covers');
+const COVERS_DIR = path.join(ROOT, 'meta/covers');
 const CFG_PATH = path.join(ROOT, 'config/libraries.yml');
 const FULL = process.argv.includes('--full');
 // 同步阶段记录的源文件真实修改时间（GitHub 检出后本地 mtime 相同，靠它还原"最近添加"）
