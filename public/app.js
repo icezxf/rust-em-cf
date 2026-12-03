@@ -1647,7 +1647,8 @@ async function renderDriveAccounts(driver, boxId) {
 
   box.innerHTML = items.map((a) => {
     const st = state[a.name] || {};
-    const ok = st.ok !== false;
+    // 默认「未授权」：状态没取到（接口失败/账号名对不上）时不能显示成已授权
+    const ok = st.ok === true;
     const exp = Number(st.exp || 0);
     const days = exp ? (exp * 1000 - Date.now()) / 86400000 : 999;
     const tone = !ok ? "bad" : (exp && days <= 7 ? "warn" : "ok");
