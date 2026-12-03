@@ -1471,114 +1471,6 @@ bindAddAccount("v115-add", "#set-v115", startV115, "v115-poll", true);
 bindAddAccount("d139-add", "#set-d139", startD139Qr, "d139-poll");
 
 
-if ($("v115-refresh")) $("v115-refresh").onclick = async () => {
-  const st = $("v115-poll") || $("v115-qr");
-  if (st) st.textContent = "正在刷新…";
-  try {
-    const accts = (window.syncAccounts?.v115 || []).map((x) => x.name);
-    const name = accts[0] || "default";
-    const r = await japi("/api/115/refresh?account=" + encodeURIComponent(name), { method: "POST" });
-    if (r.ok) {
-      if (st) st.textContent = "令牌已刷新";
-      loadV115().catch(() => {});
-      renderDriveAccounts("115", "v115-accounts").catch(() => {});
-      return;
-    }
-    // 刷新失败 = refresh_token 已废，直接引导重新扫码（账号名预填）
-    if (st) st.textContent = (r.error || "刷新失败") + " —— 请扫码重新授权";
-    const pick = await askAccountDialog({ title: "重新授权 115", withApp: true, defaultName: name });
-    if (!pick) return;
-    if (pick.appId && $("v115-app")) $("v115-app").value = pick.appId;
-    await startV115(pick.name).catch((e) => { if (st) st.textContent = e.message; });
-  } catch (e) { if (st) st.textContent = e.message; }
-};
-if ($("d139-refresh")) $("d139-refresh").onclick = async () => {
-  const st = $("d139-poll");
-  const r = await japi("/api/drive/139/refresh", { method: "POST" });
-  if (r.ok) {
-    if (st) st.textContent = "令牌已刷新";
-    loadD139().catch(() => {});
-    return;
-  }
-  if (st) st.textContent = "刷新失败 —— 请扫码重新授权";
-  const name = (window.syncAccounts?.v139 || [])[0]?.name || "default";
-  const pick = await askAccountDialog({ title: "重新授权 移动云盘", defaultName: name });
-  if (!pick) return;
-  await startD139Qr(pick.name).catch((e) => { if (st) st.textContent = e.message; });
-};
-/* --------------------------------------------------------------------------
-   OpenList 实例：改成和 115 / 139 一样的「标题栏 + 添加 → 弹层」流程
-   （原来是页面里常驻 4 个输入框，占了整整两行，还占掉设置页一块空间）
-   -------------------------------------------------------------------------- */
-
-/** 新增 / 编辑实例的弹层。后端四个字段都要，编辑时密码需重填（不回显）。 */
-function askOpenListDialog({ title = "添加 OpenList 实例", item = null } = {}) {
-  return new Promise((resolve) => {
-    const back = document.createElement("div");
-    back.className = "modal";
-    back.innerHTML = `
-      <div class="modal-box" style="max-width:460px">
-        <div style="display:flex;align-items:center;gap:8px">
-          <b class="grow">${esc(title)}</b>
-          <button class="ghost small" data-x type="button">关闭</button>
-        </div>
-        <div class="modal-box-body">
-          <label class="flabel" for="ol-d-name">名称</label>
-          <input id="ol-d-name" placeholder="如 alist-main" autocomplete="off" value="${esc(item?.name || "")}">
-          <label class="flabel" for="ol-d-addr">地址</label>
-          <input id="ol-d-addr" inputmode="url" autocapitalize="off" spellcheck="false"
-                 placeholder="https://openlist.example.com" value="${esc(item?.address || "")}">
-          <label class="flabel" for="ol-d-user">用户名</label>
-          <input id="ol-d-user" autocomplete="off" value="${esc(item?.username || "")}">
-          <label class="flabel" for="ol-d-pass">密码</label>
-          <input id="ol-d-pass" type="password" autocomplete="new-password"
-                 placeholder="${item ? "为安全起见请重新输入" : ""}">
-          <p class="error" id="ol-d-err"></p>
-          <div class="btn-row">
-            <button id="ol-d-ok" class="small" type="button">${item ? "保存修改" : "添加"}</button>
-          </div>
-        </div>
-      </div>`;
-    document.body.appendChild(back);
-    const q = (sel) => back.querySelector(sel);
-    const done = (r) => { back.remove(); resolve(r); };
-    const submit = () => {
-      const name = String(q("#ol-d-name").value || "").trim();
-      const address = String(q("#ol-d-addr").value || "").trim();
-      const username = String(q("#ol-d-user").value || "").trim();
-      const password = q("#ol-d-pass").value;
-      const err = q("#ol-d-err");
-      if (!name || !address || !username || !password) {
-        err.textContent = "四项都要填；编辑时密码也需重新输入";
-        return;
-      }
-      if (!/^https?:\/\//i.test(address)) { err.textContent = "地址要以 http:// 或 https:// 开头"; return; }
-      done({ id: item?.id, name, address, username, password });
-    };
-    q("[data-x]").onclick = () => done(null);
-    back.onclick = (e) => { if (e.target === back) done(null); };
-    q("#ol-d-ok").onclick = submit;
-    back.querySelectorAll("input").forEach((el) => {
-      el.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); submit(); } };
-    });
-    q("#ol-d-name").focus();
-  });
-}
-
-async function saveOpenList(payload, okMsg) {
-  const st = $("ol-state");
-  try {
-    const r = await japi("/api/drive/openlist/accounts", { method: "POST", body: JSON.stringify(payload) });
-    if (r.error) throw new Error(r.error);
-    if (st) st.textContent = okMsg || "已保存";
-    await loadOL();
-    loadSyncDirs().catch(() => {});
-  } catch (e) {
-    if (st) st.textContent = "保存失败：" + e.message;
-  }
-}
-
-const olAddBtn = $("ol-add");
 if (olAddBtn) olAddBtn.onclick = async (ev) => {
   ev.preventDefault();
   ev.stopPropagation();                 // 不要触发展开/收起
@@ -1592,6 +1484,34 @@ if ($("ol-refresh")) $("ol-refresh").onclick = () => { loadOL().catch(() => {});
  * 渲染某个驱动的账号列表：一行一个账号。
  * 授权状态直接并到行内（本身就是和账号绑定的），不再单独占一行。
  */
+/** 刷新某个账号的令牌；失败则直接引导重新扫码 */
+async function refreshAccount(driver, name) {
+  const st = driver === "115" ? $("v115-poll") : $("d139-poll");
+  if (st) st.textContent = "正在刷新…";
+  try {
+    const url = driver === "115"
+      ? "/api/115/refresh?account=" + encodeURIComponent(name)
+      : "/api/drive/139/refresh";
+    const r = await japi(url, { method: "POST" });
+    if (r.ok) {
+      if (st) st.textContent = "令牌已刷新";
+      if (driver === "115") { loadV115().catch(() => {}); renderDriveAccounts("115", "v115-accounts").catch(() => {}); }
+      else { loadD139().catch(() => {}); renderDriveAccounts("139", "d139-accounts").catch(() => {}); }
+      return;
+    }
+    if (st) st.textContent = (r.error || "刷新失败") + " —— 请扫码重新授权";
+    const pick = await askAccountDialog({
+      title: driver === "115" ? "重新授权 115" : "重新授权 移动云盘",
+      withApp: driver === "115",
+      defaultName: name,
+    });
+    if (!pick) return;
+    if (pick.appId && $("v115-app")) $("v115-app").value = pick.appId;
+    await (driver === "115" ? startV115(pick.name) : startD139Qr(pick.name))
+      .catch((e) => { if (st) st.textContent = e.message; });
+  } catch (e) { if (st) st.textContent = e.message; }
+}
+
 async function renderDriveAccounts(driver, boxId) {
   const box = $(boxId);
   if (!box) return;
@@ -1661,12 +1581,17 @@ async function renderDriveAccounts(driver, boxId) {
         </div>
         <div class="e-meta">${metaOf(a, ok, exp)}</div>
         <div class="e-act">
+          ${driver === "115" || driver === "139"
+            ? `<button class="ghost small" data-refresh="${esc(a.name)}">刷新</button>` : ""}
           <button class="ghost small" data-ren="${esc(a.name)}">改名</button>
           <button class="danger small" data-del="${esc(a.name)}">删除</button>
         </div>
       </div>`;
   }).join("");
 
+  box.querySelectorAll("[data-refresh]").forEach((el) => {
+    el.onclick = () => { refreshAccount(driver, el.dataset.refresh).catch(() => {}); };
+  });
   box.querySelectorAll("[data-ren]").forEach((el) => {
     el.onclick = async () => {
       const from = el.dataset.ren;
