@@ -1530,3 +1530,32 @@ details.card > summary::after { flex: 0 0 auto; }
   .lib-bar > select.sort-sel { max-width: 5.2rem; padding-left: var(--s2); }
   .lib-bar > button { padding-inline: var(--s2); }
 }
+
+/* ==========================================================================
+   演员页顶栏：搜索 + 筛选 + 排序 + 选择，强制一行
+   ========================================================================== */
+.actor-bar {
+  flex-wrap: nowrap;
+  gap: var(--s2);
+  overflow: hidden;
+}
+.actor-bar > input {
+  flex: 1 1 auto;
+  min-width: 0;                 /* 搜索框吃掉剩余宽度 */
+  width: auto;
+}
+.actor-bar > button,
+.actor-bar > select { flex: 0 0 auto; }
+.actor-bar > select.sort-sel {
+  width: auto;
+  max-width: 5.6rem;
+  padding-right: var(--s5);
+  text-overflow: ellipsis;
+}
+.actor-bar > button { padding-inline: var(--s3); }
+
+@media (max-width: 480px) {
+  .actor-bar { gap: var(--s1); }
+  .actor-bar > select.sort-sel { max-width: 4.6rem; padding-left: var(--s1); }
+  .actor-bar > button { padding-inline: var(--s2); }
+}
