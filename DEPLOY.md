@@ -157,9 +157,9 @@ https://rust-em-cf.2435817633.workers.dev
 扫描会：
 1. 解析 `.nfo`（标题/简介/年份/类型/标签/评分/演员/导演）
 2. 读 `-mediainfo.json`（时长/大小/音视频字幕流）
-3. 生成拼接封面 → `covers/`
-4. 生成缩略图 → `thumbs/`（供 `maxWidth=400` 用）
-5. 下载演员头像 → `actors/`（避免 Worker 直连 TMDB 不稳定）
+3. 生成拼接封面 → `meta/covers/`
+4. 生成缩略图 → `meta/thumbs/`（供 `maxWidth=400` 用）
+5. 下载演员头像 → `meta/actors/`（避免 Worker 直连 TMDB 不稳定）
 6. 写 D1
 
 ### 5.3 自动触发链
@@ -212,7 +212,7 @@ curl -H "X-Emby-Token: <token>" \
 |---|---|
 | 改了 `src/*.ts` 但线上没变 | 没重新部署：跑 `npm run deploy` 或一次扫描 workflow |
 | 图片 404 | Worker Secret `GH_TOKEN` 失效，或图片没同步进仓库 |
-| 演员头像空白 | `actors/` 没生成：跑 `Generate thumbnails` workflow |
+| 演员头像空白 | `meta/actors/` 没生成：跑 `Generate thumbnails` workflow |
 | 播放 502 | AList token 失效（115 `refresh_token 40140137`），需重新登录 AList |
 | 同步不全 | 脚本失败重试 3 轮 + 清单 pending 自动重试；跑「增量同步」即可补 |
 | 收藏/进度没生效 | D1 免费写入额度耗尽（10 万行/天），次日 UTC 0 点重置 |
@@ -247,7 +247,7 @@ src/                  Worker 源码（index.ts 路由 / emby.ts API / db.ts 数�
 public/               管理页静态文件（index.html/app.js/style.css）
 scripts/
   sync-openlist.mjs   AList /strm → 仓库 strm/
-  scan-offline.mjs    扫描入库 + 生成 covers/thumbs/actors
+  scan-offline.mjs    扫描入库 + 生成 meta/covers/ meta/thumbs/ meta/actors
   covers.mjs          拼接封面
   thumbs.mjs          缩略图（400×600）
   actors.mjs          演员头像缓存
