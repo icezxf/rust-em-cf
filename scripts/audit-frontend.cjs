@@ -121,6 +121,24 @@ if (!fail) console.log("[OK] HTML 主要标签配平");
   else console.log("[OK] 所有 .catch() 目标均为 async");
 }
 
+// 检查：CSS 令牌自引用 / 引用了未定义的令牌
+{
+  const rootMatch = css.match(/:root\s*\{([\s\S]*?)\}/);
+  const root = rootMatch ? rootMatch[1] : "";
+  // 令牌也可能定义在组件选择器上（如 --ctl-h 定义在 .lib-bar），全文件扫描
+  const defined = new Set([...css.matchAll(/(--[\w-]+)\s*:/g)].map((m) => m[1]));
+  const selfRef = [];
+  for (const m of root.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)) {
+    if (m[2].includes("var(" + m[1] + ")")) selfRef.push(m[1]);
+  }
+  const used = new Set([...css.matchAll(/var\((--[\w-]+)/g)].map((m) => m[1]));
+  const undefinedVars = [...used].filter((v) => !defined.has(v));
+  if (selfRef.length) fail("CSS 令牌自引用（值为 var(自身)，等于没定义）: " + selfRef.join(", "));
+  else console.log("[OK] CSS 令牌无自引用");
+  if (undefinedVars.length) console.log("[WARN] 引用了未定义的令牌: " + undefinedVars.join(", "));
+  else console.log("[OK] 所有 var(--x) 都有定义");
+}
+
 console.log("\n行数: index.html=" + html.split("\n").length +
   ", app.js=" + js.split("\n").length + ", style.css=" + css.split("\n").length);
 console.log(fail ? "审计失败: " + fail + " 项" : "审计全部通过");
