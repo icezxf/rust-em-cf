@@ -1721,3 +1721,34 @@ details.card > summary .summary-act { font-size: var(--fs-sub); }
   font-size: var(--fs-sub);
   border-radius: 8px;
 }
+
+/* ==========================================================================
+   同步卡片：上面 3 个按钮、下面 2 个按钮，各自强制一行且等分
+   （.btn-row.fill 早期规则带 wrap，特异性高于 .btn-row，这里按同等特异性覆盖）
+   ========================================================================== */
+.btn-row.fill,
+.sync-toolbar {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: var(--s2);
+}
+
+.btn-row.fill > button,
+.sync-toolbar > button {
+  flex: 1 1 0;
+  min-width: 0;              /* 允许压缩，避免把行撑破后溢出 */
+  padding-inline: 6px;
+  font-size: var(--fs-sub);
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 三个按钮时给一点呼吸，但仍在一行 */
+.sync-toolbar > button { padding-inline: 4px; }
+
+@media (max-width: 380px) {
+  .btn-row.fill > button,
+  .sync-toolbar > button { font-size: 0.8125rem; padding-inline: 2px; }
+}
