@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 115 开放平台 OAuth 同步器（与 AList 方式并存）
+ * 115 开放平台 OAuth 同步器（与 OpenList 方式并存）
  *
  * 用 115 官方 API（proapi.115.com）遍历目录，把元数据文件（.strm/.nfo/.jpg/.json）
  * 镜像到仓库 strm/115/<账号>/。视频本体不下载。
