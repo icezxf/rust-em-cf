@@ -1,12 +1,6 @@
 name: Mirror strm to Google Drive
 
 on:
-  push:
-    paths:
-      - 'strm/**'
-      - 'scripts/upload-gdrive.mjs'
-  schedule:
-    - cron: '47 3 * * *'   # UTC 03:47，每天一次兜底
   workflow_dispatch:
     inputs:
       dry_run:
