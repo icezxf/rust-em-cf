@@ -6,7 +6,7 @@
  * .strm 到仓库 strm/139/<账号>/。视频本体不下载。
  *
  * strm 指向本服务的 139 播放接口：
- *   /115/url/video139?fileId=<fileId>&path=<urlencoded 相对路径>
+ *   /139/url/video?fileId=<fileId>&path=<urlencoded 相对路径>
  * 播放时 Worker 按 fileId 调 /file/getDownloadUrl 拿短时效直链并 302，
  * 所以同步时不把会过期的直链写进 strm。
  *
@@ -301,7 +301,7 @@ async function walk(fileId, relDir, depth = 0) {
       } catch (err) { console.warn(`  直链获取失败 ${videoPath}: ${err.message}`); failed++; continue; }
     }
 
-    const playUrl = `${PLAY_ORIGIN}/115/url/video139?fileId=${encodeURIComponent(e.id)}&path=${encodeURIComponent(videoPath)}&acct=${encodeURIComponent(ACCOUNT)}`;
+    const playUrl = `${PLAY_ORIGIN}/139/url/video?fileId=${encodeURIComponent(e.id)}&path=${encodeURIComponent(videoPath)}&acct=${encodeURIComponent(ACCOUNT)}`;
     try {
       fs.mkdirSync(path.dirname(localFile), { recursive: true });
       fs.writeFileSync(localFile, playUrl);
