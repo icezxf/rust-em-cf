@@ -31,7 +31,7 @@ export async function webConfig(request: Request, env: Env): Promise<Response> {
   if (!user) return json({ error: "forbidden" }, 403);
   return json({
     version: "0.3.0",
-    openlist: "由仓库 config/openlist.yml 管理（GitHub 同步）",
+    openlist: "由网页端「同步」页管理（存储于 D1）",
     user: { id: user.id, username: user.username, isAdmin: user.is_admin === 1 },
   });
 }
