@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 /**
- * AList /strm  ->  仓库 strm/openlist/<账号>/   （整目录镜像，不需要 Worker 指定任何路径）
+ * OpenList /strm  ->  仓库 strm/openlist/<账号>/   （整目录镜像，不需要 Worker 指定任何路径）
  *
  * 设计要点（稳定性优先）：
- *  - 源固定为 AList 的 /strm，目标为仓库 strm/openlist/<账号>/，一一对应
+ *  - 源固定为 OpenList 的 /strm，目标为仓库 strm/openlist/<账号>/，一一对应
  *  - 账号名由环境变量 SYNC_ACCOUNT 指定（缺省 default），避免多账号互相覆盖
- *  - 默认【增量】：本地已存在且大小一致就跳过，不碰 AList
+ *  - 默认【增量】：本地已存在且大小一致就跳过，不碰 OpenList
  *  - 手动全量：node scripts/sync-openlist.mjs --full（忽略本地文件全部重拉）
  *  - 目录下所有文件都同步，不管后缀；超过 20MB 跳过（视频本体留在网盘）
  *  - 风控（借鉴 QMS）：串行/有界并发列目录、下载并发池、429/5xx 指数退避、401 重登、固定 UA
@@ -19,8 +19,8 @@ const ROOT = path.resolve(import.meta.dirname, '..');
 // 账号名由 Actions 传入 SYNC_ACCOUNT，缺省 default；OpenList 输出落到 strm/openlist/<账号>/
 const ACCOUNT = (process.env.SYNC_ACCOUNT || 'default').trim() || 'default';
 const OUT_ROOT = path.join(ROOT, 'strm', 'openlist', ACCOUNT);   // 仓库目标目录
-// 源固定为 AList /strm，目标固定为仓库 strm/openlist/<账号>/，【完整镜像、保留所有层级】。
-// 例：AList /strm/移动/整理完成/电影  ->  仓库 strm/openlist/<账号>/移动/整理完成/电影
+// 源固定为 OpenList /strm，目标固定为仓库 strm/openlist/<账号>/，【完整镜像、保留所有层级】。
+// 例：OpenList /strm/移动/整理完成/电影  ->  仓库 strm/openlist/<账号>/移动/整理完成/电影
 const SRC_ROOT = '/strm';
 // ROOT 级状态文件加账号后缀，避免多账号互相覆盖（当前脚本未使用，保留兼容）
 const STATE_FILE = path.join(ROOT, `.sync-openlist-${ACCOUNT}-state.json`);
@@ -33,7 +33,7 @@ const PAGE_SIZE = 500;
 const MAX_RETRY = 3;
 const MAX_FILE_SIZE = 20 * 1024 * 1024;            // 20MB
 const FULL = process.argv.includes('--full');
-// FULL 语义：忽略目录缓存重新列 + 清理 AList 已不存在的本地文件。
+// FULL 语义：忽略目录缓存重新列 + 清理 OpenList 已不存在的本地文件。
 // 是否重下已有文件由 --force 单独控制（默认跳过已有且大小一致的文件，
 // 否则全量同步每次都要重拉 500+ 文件，慢且浪费网盘配额）。
 const FORCE = process.argv.includes('--force');
@@ -45,7 +45,7 @@ const shardArg = (() => {
   const i = process.argv.indexOf('--shard');
   return i >= 0 ? (process.argv[i + 1] || '') : '';
 })();
-// 防护：防止 AList 挂载异常时把整个网盘拖下来（会跑爆 + 触发网盘限流）
+// 防护：防止 OpenList 挂载异常时把整个网盘拖下来（会跑爆 + 触发网盘限流）
 const MAX_DEPTH = 10;         // b站视频: /strm/移动/整理完成/b站/我的收藏夹/作者/视频/ (7层)
 const MAX_DIRS = 3000;        // 单次同步最多遍历的目录数（含 115 全量）
 const MAX_CONSEC_FAIL = 10;   // 连续失败这么多次就中止，避免无意义重试拖时间
@@ -131,7 +131,7 @@ function isPermanent(msg) {
 async function api(endpoint, body) {
   let retriedAuth = false;
   for (let attempt = 0; attempt < MAX_RETRY; attempt++) {
-    // 对齐 QMS：登录只做一次；仅 401 时才重新登录。避免每次重试都打 AList 登录 API。
+    // 对齐 QMS：登录只做一次；仅 401 时才重新登录。避免每次重试都打 OpenList 登录 API。
     if (!TOKEN || retriedAuth) { await login(); retriedAuth = false; }
     const res = await fetch(`${BASE}${endpoint}`, {
       method: 'POST',
@@ -159,7 +159,7 @@ async function api(endpoint, body) {
 }
 
 // 顶层目录集合（每个分片的第一层）：--full 时这些目录用 refresh=true 强制网盘刷新，
-// 让删除/新增立即可见；其余目录一律 refresh=false 走 AList 缓存。
+// 让删除/新增立即可见；其余目录一律 refresh=false 走 OpenList 缓存。
 // 实测 refresh=true 要 12-17s/次，false 只要 2-4s/次，这是同步慢的真正原因。
 const refreshedDirs = new Set();
 function refreshFor(p) {
@@ -241,7 +241,7 @@ async function runJobs(jobs) {
   return localFailed;
 }
 
-/** 对失败项重试（AList 间歇 500 很常见，隔几秒重试通常就成功） */
+/** 对失败项重试（OpenList 间歇 500 很常见，隔几秒重试通常就成功） */
 async function runWithRetry(jobs, rounds = 3) {
   let pending = jobs;
   for (let r = 0; r < rounds && pending.length; r++) {
@@ -273,14 +273,14 @@ async function collectDirs(remoteDir, localDir, out = [], depth = 0) {
   // 复用缓存：父目录里给过该子目录的 modified，且未变化 -> 直接用上次的列表
   const hint = dirHint.get(remoteDir);
   const cached = dirCache[remoteDir];
-  // 缓存策略：AList 官方 fs/list 只能列一层、无递归 API；虚拟 /strm 目录的 modified
+  // 缓存策略：OpenList 官方 fs/list 只能列一层、无递归 API；虚拟 /strm 目录的 modified
   // 不随子文件变化，所以不能只靠 modified 判断。
   //   - 分片根目录：每次都列（1-2 次 API），保证新增/删除的文件能发现
   //   - 子目录：缓存 13 小时（定时同步间隔 12h），大幅减少网盘 API 调用
   const isShardRoot = remoteDir.replace(/^\/+|\/+$/g, "") === shardArg.replace(/^\/+|\/+$/g, "");
   const CACHE_MAX_AGE = isShardRoot ? 0 : 13 * 3600;
   const cacheFresh = cached && typeof cached.at === "number" && (Math.floor(Date.now() / 1000) - cached.at) < CACHE_MAX_AGE;
-  // 空 entries 的缓存不可信：AList 偶发返回空列表会被缓存下来，导致该目录永远同步不到内容。
+  // 空 entries 的缓存不可信：OpenList 偶发返回空列表会被缓存下来，导致该目录永远同步不到内容。
   // 只允许非空缓存命中，空的一律重新列。
   if (!FULL && !isShardRoot && cached && cacheFresh && Array.isArray(cached.entries) && cached.entries.length > 0
       && (!hint || cached.modified === hint)) {
@@ -297,7 +297,7 @@ async function collectDirs(remoteDir, localDir, out = [], depth = 0) {
     listFailed = true;
     console.warn(`  列目录失败 ${remoteDir}: ${e.message}`);
     if (consecFail >= MAX_CONSEC_FAIL) {
-      console.error(`连续失败 ${consecFail} 次，判定 AList 侧异常，中止本次同步（检查 /strm 挂载与网盘限流）`);
+      console.error(`连续失败 ${consecFail} 次，判定 OpenList 侧异常，中止本次同步（检查 /strm 挂载与网盘限流）`);
     }
     return out;
   }
@@ -361,7 +361,7 @@ async function retryPending() {
     console.log('未配置同步目录 → 不执行 OpenList 同步（在设置页「同步目录」里选择要同步的目录）');
     process.exit(0);
   }
-  console.log(`AList ${SRC_ROOT} -> 仓库 strm/openlist/${ACCOUNT}/  （同步目录：${SYNC_DIRS.join(', ')}，${FULL ? '全量刷新' : '增量'}）`);
+  console.log(`OpenList ${SRC_ROOT} -> 仓库 strm/openlist/${ACCOUNT}/  （同步目录：${SYNC_DIRS.join(', ')}，${FULL ? '全量刷新' : '增量'}）`);
   let dirs = [];
   if (shardArg) {
     // 分片：支持路径式，如 "移动" 或 "移动/整理完成/电视剧"
@@ -406,7 +406,7 @@ async function retryPending() {
   }
   console.log(`遍历完成：${dirs.length} 个目录${consecFail >= MAX_CONSEC_FAIL ? '（因连续失败提前中止）' : ''}`);
   if (consecFail >= MAX_CONSEC_FAIL) {
-    console.error('AList 侧不可用，本次不写入任何内容。');
+    console.error('OpenList 侧不可用，本次不写入任何内容。');
     process.exit(2);
   }
   if (dirs.length >= MAX_DIRS) {
@@ -556,8 +556,8 @@ async function retryPending() {
     console.log(`  待重试样例:`);
     all.filter(([, v]) => v.status === 'pending').slice(0, 5).forEach(([k]) => console.log(`    ${k}`));
   }
-  // --full 时清理该分片范围内、AList 已不再列出的本地文件。
-  // 保留集的依据必须是「AList 实际返回的条目」（dirs 里每个目录的 entries），
+  // --full 时清理该分片范围内、OpenList 已不再列出的本地文件。
+  // 保留集的依据必须是「OpenList 实际返回的条目」（dirs 里每个目录的 entries），
   // 而不是"本次下载/跳过过哪些"——后者会漏掉所有已存在但没走 markFile 的文件（例如 .strm 本身）。
   if (PRUNE && listFailed) {
     console.warn('⚠️ 本次有目录列取失败，跳过清理（防止把临时失败误判为网盘已删除）');
@@ -582,7 +582,7 @@ async function retryPending() {
         if (!keep.has(rel)) { try { fs.unlinkSync(path.join(localDir, e.name)); pruned++; } catch { /* ignore */ } }
       }
     }
-    if (pruned) console.log(`清理 ${pruned} 个 AList 已不存在的本地文件`);
+    if (pruned) console.log(`清理 ${pruned} 个 OpenList 已不存在的本地文件`);
   }
 
   console.log(`完成：下载 ${downloads}，跳过 ${skipped}，失败 ${failed}，API 调用 ${apiCalls}（${PRUNE ? '自动清理' : '不清理'}）`);
