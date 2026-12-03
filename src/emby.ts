@@ -2003,7 +2003,7 @@ async function resolveClientDirectLink(env: Env, row: ItemRow, clientUa: string,
       const now = Date.now();
       const hitCached = directLinkCache.get(ck);
       if (hitCached && hitCached.exp > now) return hitCached.url;
-      // 只用直连解析（中转生成的直链签名绑定中转侧 IP，客户端多半用不了）
+      // 只用直连解析（中转生成的直链签名绑中转侧 IP，客户端用不了）
       const link = await getDirectUrl(token, pc, ua).catch(() => "") || "";
       if (link) {
         const ttl = Math.max(60, Math.min(v115Ttl(link) - 60, 300));  // 最多缓存 5 分钟
@@ -2085,7 +2085,7 @@ async function fullMediaSource(row: ItemRow, env: Env, clientUa: string, token: 
   ).toString();
   // 优先用数据库里 mediainfo 生成的真实媒体流（对齐 rust-em：只补缺失字段，不覆盖）
   // 客户端播放地址：优先直接用网盘 CDN 直链（用户要求，不经中转）。
-  // 解析可能要调 115/AList，给 4 秒预算；超时就用我们自己的 stream 地址（它只做 302，不转发流量）。
+  // 解析可能要调 115 / OpenList，给 4 秒预算；超时就用我们自己的 stream 地址（它只做 302，不转发流量）。
   // 分片的源 URL：从 .strm 文件内容读（parts 里存的是 strm 路径）；读不到就退回条目自身的 strm_url
   let partUrl = "";
   if (partStrmPath) {
@@ -2272,7 +2272,7 @@ function isOpenlistDirectUrl(url: string, _env: Env): boolean {
  * /d/ 不带认证会 500；/api/fs/get 返回的 raw_url 会 302 到 CDN 签名直链，
  * 该直链自带签名、客户端无需 openlist 登录即可播放。
  */
-/** 解析网盘直链时使用的固定 UA（不用客户端 UA，避免被 AList/CDN 拒绝） */
+/** 解析网盘直链时使用的固定 UA（不用客户端 UA，避免被 OpenList / CDN 拒绝） */
 const PLAY_RESOLVE_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36";
 
 /** 播放直链缓存默认时长（秒）。115 等无标准过期字段的网盘用这个值：10 分钟 */
@@ -3547,7 +3547,7 @@ function v115Ttl(url: string): number {
 /**
  * 115 播放：/115/url/video?pickcode=&path=
  * 用 OAuth token 调 115 官方 API 拿签名直链，缓存后 302 给客户端。
- * 与 AList 方式并存：本接口只在 strm 指向 /115/url/video 时使用。
+ * 与 OpenList 方式并存：本接口只在 strm 指向 /115/url/video 时使用。
  */
 /** 移动云盘 139 播放：strm 指向 /115/url/video139?fileId=...&path=... */
 export async function embyVideo139(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
@@ -3624,7 +3624,7 @@ export async function embyV115Video(request: Request, env: Env, ctx?: ExecutionC
     if (ctx) ctx.waitUntil(p);
   };
 
-  // 只取原文件直链：CF 直连 downurl -> EdgeOne 中转解析，两者都不转发视频字节。
+  // 只取原文件直链：直连 115 downurl，不转发任何视频字节。
   // 签名绑定上面的客户端 UA；拿不到直链就 502，绝不降级 HLS / 代理。
   let target: string | null = null;
   let via = "downurl";
@@ -3632,7 +3632,7 @@ export async function embyV115Video(request: Request, env: Env, ctx?: ExecutionC
   try { target = await getDirectUrl(token, pickcode, ua); via = "downurl"; } catch (e) {
     errs.push("downurl:" + String(e instanceof Error ? e.message : e).slice(0, 60));
   }
-  // 不再回退 EdgeOne 中转：中转签发的直链绑定中转侧 IP，客户端取不到视频
+  // 不回退到中转：中转签发的直链绑定中转侧 IP，客户端取不到视频
   // 只要直链：不再回退 HLS（用户要求）。拿不到就报错，让问题暴露出来
   if (!target) {
     // 770004 = 115 访问频率上限：短期别再打它，返回 429 让客户端退避
