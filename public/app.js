@@ -98,7 +98,6 @@ function switchPage(page) {
   if (page === "tvshows") openFirstLib("tvshows");
   if (page === "actors") initActors().catch(() => {});
   if (page === "settings") {
-    renderLibDraft();
     loadLibraryAdmin().catch(() => {}); loadUsers().catch(() => {});
     loadSyncDirs().catch(() => {}); loadV115().catch(() => {}); loadDrives();
   }
@@ -914,32 +913,121 @@ async function triggerAction(action) {
   const box = action.startsWith("scan") || action === "all" ? ($("library-scan-state") || $("sync-state")) : $("sync-state");
   if (box) box.textContent = r.error ? `失败：${r.error}` : "成功：已触发，可在 GitHub Actions 查看进度。";
 }
-let libDraftPaths = [];
-let libEditId = 0;
 
-function renderLibDraft() {
-  const box = $("lib-paths");
-  if (box) {
-    box.innerHTML = libDraftPaths.length
-      ? libDraftPaths.map((p, i) =>
-          `<span class="chip-dir">${esc(p)}<button class="chip-x" data-delpath="${i}" title="移除">×</button></span>`).join("")
-      : '<span class="hint">还没选目录，点右边「+ 浏览」可加多个</span>';
-    box.querySelectorAll("[data-delpath]").forEach((b) => {
-      b.onclick = () => { libDraftPaths.splice(Number(b.dataset.delpath), 1); renderLibDraft(); };
-    });
-  }
-  const btn = $("add-lib");
-  if (btn) btn.textContent = libEditId ? "保存修改" : "添加媒体库";
-  const cancel = $("lib-edit-cancel");
-  if (cancel) hidden(cancel, !libEditId);
-}
 
-function resetLibForm() {
-  libEditId = 0;
-  libDraftPaths = [];
-  if ($("lib-name")) $("lib-name").value = "";
-  if ($("lib-type")) $("lib-type").value = "movies";
-  renderLibDraft();
+/**
+ * 添加 / 编辑媒体库弹窗：名称 + 类型 + 目录（内置仓库浏览，可多选）。
+ * 返回 {name,type,repoPaths} 或 null。
+ */
+function askLibraryDialog(item = null) {
+  return new Promise((resolve) => {
+    const back = document.createElement("div");
+    back.className = "modal";
+    const draft = { name: item?.name || "", type: item?.type || "movies", paths: (item?.repoPaths || []).slice() };
+    let cur = "", stack = [], browsing = false;
+
+    const pathsHtml = () => draft.paths.length
+      ? draft.paths.map((p) => `<span class="chip active" data-delp="${esc(p)}">${esc(p)} ×</span>`).join("")
+      : '<span class="hint">还没选目录</span>';
+
+    const render = () => {
+      back.innerHTML = `
+        <div class="modal-box" style="max-width:560px">
+          <div style="display:flex;align-items:center;gap:8px">
+            <b class="grow">${item ? "编辑媒体库" : "添加媒体库"}</b>
+            <button class="ghost small" data-x type="button">关闭</button>
+          </div>
+          <div class="modal-box-body" style="padding:0 16px 16px">
+            <label class="flabel" for="lb-name">名称</label>
+            <input id="lb-name" placeholder="如 日本4K" value="${esc(draft.name)}" autocomplete="off">
+            <label class="flabel" for="lb-type" style="margin-top:12px">类型</label>
+            <select id="lb-type">
+              <option value="movies"${draft.type === "movies" ? " selected" : ""}>电影</option>
+              <option value="tvshows"${draft.type === "tvshows" ? " selected" : ""}>剧集</option>
+            </select>
+            <label class="flabel" style="margin-top:12px">目录（仓库 strm/ 下）</label>
+            <div class="chips" id="lb-paths">${pathsHtml()}</div>
+            <div class="btn-row"><button class="ghost small" id="lb-browse" type="button">${browsing ? "收起浏览" : "+ 添加目录"}</button></div>
+            <div id="lb-browser"${browsing ? "" : ' class="hidden"'}></div>
+            <p class="error" id="lb-err"></p>
+            <div class="btn-row" style="margin-top:12px">
+              <button id="lb-ok" class="small" type="button">${item ? "保存" : "添加"}</button>
+            </div>
+          </div>
+        </div>`;
+      bind();
+      if (browsing) renderBrowser();
+    };
+
+    const bind = () => {
+      back.querySelector("[data-x]").onclick = () => done(null);
+      back.onclick = (e) => { if (e.target === back) done(null); };
+      const nameEl = back.querySelector("#lb-name");
+      nameEl.oninput = () => { draft.name = nameEl.value; };
+      const typeEl = back.querySelector("#lb-type");
+      typeEl.onchange = () => { draft.type = typeEl.value; };
+      back.querySelectorAll("[data-delp]").forEach((el) => {
+        el.onclick = () => { draft.paths = draft.paths.filter((x) => x !== el.dataset.delp); render(); };
+      });
+      back.querySelector("#lb-browse").onclick = () => { browsing = !browsing; render(); };
+      back.querySelector("#lb-ok").onclick = () => {
+        const nm = (back.querySelector("#lb-name").value || "").trim();
+        if (!nm) { back.querySelector("#lb-err").textContent = "请填写名称"; return; }
+        if (!draft.paths.length) { back.querySelector("#lb-err").textContent = "请至少选一个目录"; return; }
+        done({ name: nm, type: back.querySelector("#lb-type").value, repoPaths: draft.paths.slice() });
+      };
+    };
+
+    const renderBrowser = async () => {
+      const box = back.querySelector("#lb-browser");
+      if (!box) return;
+      let d = {};
+      try { d = await japi("/api/repo/list?path=" + encodeURIComponent(cur)); }
+      catch (e) { d = { error: e.message }; }
+      const parts = cur ? cur.split("/") : [];
+      const rows = (d.entries || []).map((x) => `
+        <div class="dir-item" data-enter="${esc(x.path)}">
+          <span class="dir-ico"><svg class="ico"><use href="#i-folder"/></svg></span>
+          <span class="dir-name">${esc(x.name)}</span>
+          <button class="ghost small" data-pickdir="${esc(x.path)}" type="button">选这个</button>
+        </div>`).join("") || '<p class="hint">（空目录）</p>';
+      box.innerHTML = `
+        <div class="dir-crumb">strm${cur ? " / " + parts.map(esc).join(" / ") : ""}</div>
+        <div class="dir-list" style="max-height:32vh;overflow:auto">${rows}</div>
+        <div class="btn-row">
+          ${cur ? '<button class="ghost small" id="lb-up" type="button">上一级</button>' : ""}
+          <button class="ghost small" id="lb-pickcur" type="button"${cur ? "" : " disabled"}>选当前目录</button>
+        </div>
+        ${d.error ? `<p class="hint" style="color:var(--danger)">${esc(d.error)}</p>` : ""}`;
+      box.querySelectorAll("[data-enter]").forEach((el) => {
+        el.onclick = (ev) => {
+          if (ev.target.closest("[data-pickdir]")) return;
+          cur = el.dataset.enter; renderBrowser();
+        };
+      });
+      box.querySelectorAll("[data-pickdir]").forEach((el) => {
+        el.onclick = (ev) => {
+          ev.stopPropagation();
+          const pth = el.dataset.pickdir;
+          if (!draft.paths.includes(pth)) draft.paths.push(pth);
+          render();
+        };
+      });
+      const up = box.querySelector("#lb-up");
+      if (up) up.onclick = () => { cur = parts.slice(0, -1).join("/"); renderBrowser(); };
+      const pickCur = box.querySelector("#lb-pickcur");
+      if (pickCur) pickCur.onclick = () => {
+        if (cur && !draft.paths.includes(cur)) draft.paths.push(cur);
+        render();
+      };
+    };
+
+    const done = (v) => { back.remove(); resolve(v); };
+    document.body.appendChild(back);
+    render();
+    const n = back.querySelector("#lb-name");
+    if (n) n.focus();
+  });
 }
 
 async function loadLibraryAdmin() {
@@ -961,16 +1049,16 @@ async function loadLibraryAdmin() {
     </div>`;
   }).join("") || "（无）";
   $("library-list").querySelectorAll("[data-editlib]").forEach((b) => {
-    b.onclick = () => {
+    b.onclick = async () => {
       const l = (d.libraries || []).find((x) => x.id === Number(b.dataset.editlib));
       if (!l) return;
-      libEditId = l.id;
-      $("lib-name").value = l.name;
-      $("lib-type").value = l.type;
-      libDraftPaths = (l.repoPaths || []).slice();
-      renderLibDraft();
-      const el = document.querySelector('.admin-only details[open]');
-      void el;
+      const r = await askLibraryDialog(l);
+      if (!r) return;
+      try {
+        const res = await japi(`/api/libraries/${l.id}`, { method: "PUT", body: JSON.stringify(r) });
+        $("library-state").textContent = res.error ? `失败：${res.error}` : "成功：已保存";
+        if (!res.error) { loadLibraryAdmin().catch(() => {}); loadLibraries().catch(() => {}); }
+      } catch (e) { $("library-state").textContent = e.message; }
     };
   });
   $("library-list").querySelectorAll("[data-dellib]").forEach((b) => {
@@ -980,67 +1068,6 @@ async function loadLibraryAdmin() {
       loadLibraryAdmin().catch(() => {}); loadLibraries().catch(() => {});
     };
   });
-}
-async function addLibrary() {
-  const body = {
-    name: $("lib-name").value.trim(),
-    type: $("lib-type").value,
-    repoPaths: libDraftPaths.slice(),
-  };
-  const editing = libEditId > 0;
-  const r = await japi(editing ? `/api/libraries/${libEditId}` : "/api/libraries", {
-    method: editing ? "PUT" : "POST",
-    body: JSON.stringify(body),
-  });
-  $("library-state").textContent = r.error ? `失败：${r.error}` : (editing ? "成功：已保存" : "成功：已添加");
-  if (!r.error) resetLibForm();
-  loadLibraryAdmin().catch(() => {}); loadLibraries().catch(() => {});
-}
-async function browse(sub = "") {
-  const d = await japi(`/api/repo/list?path=${encodeURIComponent(sub)}`);
-  const entries = d.entries || d.items || [];
-  const picked = sub;
-  const parts = sub ? sub.split("/") : [];
-  const up = parts.length ? parts.slice(0, -1).join("/") : "";
-  const crumb = ["strm", ...parts].join(" / ");
-  $("modal-body").innerHTML = `
-    <div class="dir-wrap">
-      <div class="dir-head">
-        ${sub ? '<button id="dir-up" class="ghost small">上一级</button>' : ""}
-        <span class="dir-crumb">${esc(crumb)}</span>
-      </div>
-      ${d.error ? `<p class="hint">失败：${esc(d.error)}</p>` : ""}
-      ${d.note ? `<p class="hint">${esc(d.note)}</p>` : ""}
-      <div class="dir-list">
-        ${entries.map((x) => `
-          <div class="dir-item" data-repo="${esc(x.path)}">
-            <span class="dir-ico"><svg class="ico" aria-hidden="true"><use href="#i-folder"/></svg></span>
-            <span class="dir-name">${esc(x.name)}</span>
-            <span class="dir-arrow">›</span>
-          </div>`).join("")}
-      </div>
-      ${!entries.length && !d.error ? '<p class="hint">这个目录下没有子目录</p>' : ""}
-      <div class="dir-foot">
-        <button id="repo-pick" class="block-btn primary"${picked ? "" : " disabled"}>
-          ${picked ? `选择「${esc(parts[parts.length - 1] || "")}」` : "请先进入一个目录"}
-        </button>
-        <button id="repo-close" class="ghost block-btn">关闭</button>
-      </div>
-    </div>`;
-  hidden($("modal"), false);
-  const upBtn = $("dir-up");
-  if (upBtn) upBtn.onclick = () => browse(up).catch(() => {});
-  $("modal-body").querySelectorAll("[data-repo]").forEach((el) => {
-    el.onclick = () => browse(el.dataset.repo).catch(() => {});
-  });
-  const pick = $("repo-pick");
-  if (pick) pick.onclick = () => {
-    if (picked && !libDraftPaths.includes(picked)) libDraftPaths.push(picked);
-    renderLibDraft();
-    hidden($("modal"), true);
-  };
-  const close = $("repo-close");
-  if (close) close.onclick = () => hidden($("modal"), true);
 }
 async function loadUsers() {
   const d = await japi("/api/users");
@@ -1277,9 +1304,19 @@ if ($("login-btn")) $("login-btn").onclick = () => login().catch((e) => { $("log
 if ($("logout")) $("logout").onclick = logout;
 if ($("modal-close")) $("modal-close").onclick = () => hidden($("modal"), true);
 document.querySelectorAll("[data-action]").forEach((b) => { b.onclick = () => triggerAction(b.dataset.action).catch((e) => { $("sync-state").textContent = e.message; }); });
-if ($("add-lib")) $("add-lib").onclick = () => addLibrary().catch((e) => { $("library-state").textContent = e.message; });
-if ($("lib-edit-cancel")) $("lib-edit-cancel").onclick = () => resetLibForm();
-if ($("browse-btn")) $("browse-btn").onclick = () => browse("");
+if ($("lib-add")) $("lib-add").onclick = async (ev) => {
+  ev.preventDefault();
+  ev.stopPropagation();
+  const card = ev.currentTarget.closest("details");
+  if (card) card.open = true;
+  const r = await askLibraryDialog();
+  if (!r) return;
+  try {
+    const res = await japi("/api/libraries", { method: "POST", body: JSON.stringify(r) });
+    $("library-state").textContent = res.error ? `失败：${res.error}` : `成功：已添加「${r.name}」`;
+    if (!res.error) { loadLibraryAdmin().catch(() => {}); loadLibraries().catch(() => {}); }
+  } catch (e) { $("library-state").textContent = e.message; }
+};
 if ($("user-add")) $("user-add").onclick = async (ev) => {
   ev.preventDefault();
   ev.stopPropagation();
