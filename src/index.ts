@@ -71,6 +71,7 @@ import {
   webV115Clear,
   webV115Refresh,
   webV115Raw,
+  webPlayLog,
   webSyncDirs,
   webSyncDirsSave,
   webDriveAccounts,
@@ -631,6 +632,7 @@ async function handleWeb(request: Request, env: Env, segments: string[]): Promis
   if (path === "/api/115/auth/clear" && method === "POST") return webV115Clear(request, env);
   if (path === "/api/115/refresh" && method === "POST") return webV115Refresh(request, env);
   if (path === "/api/115/raw") return webV115Raw(request, env);
+  if (path === "/api/playlog") return webPlayLog(request, env);
   if (path === "/api/config") return webConfig(request, env);
   if (path === "/api/drive/accounts") return webDriveAccounts(request, env);
   if (path === "/api/sync-dirs" && method === "GET") return webSyncDirs(request, env);
