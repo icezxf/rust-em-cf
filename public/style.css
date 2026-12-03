@@ -40,20 +40,19 @@
   --fs-h1: clamp(1.5rem, 4vw, 2rem);
 
   /* 语义色 */
-  --on-brand: var(--on-brand);
-  --scrim: var(--scrim);
-  --scrim-soft: var(--scrim-soft);
-  --scrim-strong: var(--scrim-strong);
-  --shade: var(--shade);
-  --shade-soft: var(--shade-soft);
-  --brand-wash: var(--brand-wash);
-  --brand-wash-2: var(--brand-wash-2);
-  --brand-wash-3: var(--brand-wash-3);
-  --danger-wash: var(--danger-wash);
-  --hero-glow: var(--hero-glow);
-  --hero-fade: var(--hero-fade);
-
-  /* 设置页模块强调色（固定 5 个循环） */
+  --on-brand: #fff;
+  --on-accent: #0f1115;      /* 品牌亮色底上的文字：5.87:1 */
+  --scrim: rgba(0,0,0,.62);
+  --scrim-soft: rgba(0,0,0,.35);
+  --scrim-strong: rgba(0,0,0,.45);
+  --shade: rgba(15,17,21,.85);
+  --shade-soft: rgba(15,17,21,.6);
+  --brand-wash: rgba(79,140,255,.12);
+  --brand-wash-2: rgba(79,140,255,.16);
+  --brand-wash-3: rgba(79,140,255,.22);
+  --danger-wash: rgba(248,113,113,.12);
+  --hero-glow: #1b2740;
+  --hero-fade: rgba(22,26,33,.4);
   --accent-1: #4f8cff;
   --accent-2: #35c07a;
   --accent-3: #e0a638;
@@ -121,7 +120,7 @@ select { appearance: none; padding-right: var(--s5); background-image: linear-gr
   border-radius: var(--r-sm);
   border: 1px solid transparent;
   background: var(--brand);
-  color: var(--on-brand);
+  color: var(--on-accent);   /* 亮蓝底上用深字，5.87:1；白字仅 3.22:1 */
   font-weight: 600;
   font-size: var(--fs-sub);
   white-space: nowrap;
@@ -209,7 +208,7 @@ button:disabled { opacity: .45; cursor: not-allowed; }
   flex: 0 0 auto;
 }
 .chip.active, .fchip.active { color: var(--on-brand); background: var(--brand-wash-3); border-color: var(--brand); }
-.fbadge { display: inline-block; min-width: 1.2em; padding: 0 .3em; border-radius: 999px; background: var(--brand); color: var(--on-brand); font-size: var(--fs-xs); line-height: 1.5; text-align: center; }
+.fbadge { display: inline-block; min-width: 1.2em; padding: 0 .3em; border-radius: 999px; background: var(--brand); color: var(--on-accent); font-size: var(--fs-xs); line-height: 1.5; text-align: center; }
 
 .filter-panel {
   background: var(--surface);
@@ -510,7 +509,7 @@ section[data-page="settings"] > .card:nth-of-type(5n+5) { --accent: var(--accent
 
 /* 4) 顶栏控件统一：电影/剧集/演员 的库标签、筛选、排序、搜索同高同字号 */
 .lib-bar, .actor-bar, .toolbar { --ctl-h: 36px; --ctl-r: 10px; --ctl-px: 12px; flex-wrap: nowrap; }
-@media (pointer: coarse) { .lib-bar, .actor-bar, .toolbar { --ctl-h: 40px; } }
+@media (pointer: coarse) { .lib-bar, .actor-bar, .toolbar { --ctl-h: 44px; } }
 .lib-bar .chip, .actor-bar .chip, .toolbar .chip,
 .lib-bar .fchip, .actor-bar .fchip {
   height: var(--ctl-h); min-height: var(--ctl-h);
@@ -569,4 +568,13 @@ section[data-page="settings"] > .card:nth-of-type(5n+5) { --accent: var(--accent
 @keyframes skeleton-shimmer {
   0% { background-position: 100% 50%; }
   100% { background-position: 0 50%; }
+}
+
+/* 触屏（pointer: coarse）下所有可点控件统一 ≥44px，放在最后确保覆盖 */
+@media (pointer: coarse) {
+  .btn-primary.small, .btn-ghost.small, .btn-danger.small,
+  .chip, .fchip, .actor-bar > button, .actor-bar > select,
+  .lib-bar > button, .lib-bar > select { min-height: 44px; }
+  .erow .e-act > button { height: 44px; min-height: 44px; }
+  .bottom-nav button { min-height: 56px; }
 }
