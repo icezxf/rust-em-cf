@@ -9,7 +9,7 @@
  * 环境变量:
  *   CF_D1_DATABASE_ID, CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID
  *
- * 配置: config/libraries.yml
+ * 配置: 无（媒体库以 D1 为准）
  *   paths 填 strm/ 下的相对路径（即 OpenList /strm 的子目录名）
  *
  * 逻辑（NFO/分组/剧集识别/mtime 增量/稳定 ID）与原实现一致，只是数据源换成仓库文件。
@@ -24,7 +24,7 @@ const ROOT = path.resolve(import.meta.dirname, '..');
 const STRM_ROOT = path.join(ROOT, 'strm');
 const MEDIA_ROOT = STRM_ROOT;            // 媒体根：仓库 strm/
 const COVERS_DIR = path.join(ROOT, 'meta/covers');
-const CFG_PATH = path.join(ROOT, 'config/libraries.yml');
+const CFG_PATH = path.join(ROOT, 'config/libraries.yml');   // 已废弃，仅兼容旧仓库（缺失即用默认值）
 const FULL = process.argv.includes('--full');
 // 同步阶段记录的源文件真实修改时间（GitHub 检出后本地 mtime 相同，靠它还原"最近添加"）
 let SOURCE_MTIME = {};
@@ -70,7 +70,11 @@ function parseYaml(text) {
 }
 function unquote(s) { const v = String(s || '').trim(); return v.replace(/^['"]|['"]$/g, ''); }
 
-const cfg = parseYaml(fs.readFileSync(CFG_PATH, 'utf8'));
+// 媒体库以 D1 为准；配置文件已废弃，缺失时用空默认值（保留读能力仅为兼容旧仓库）
+const cfg = (() => {
+  try { return parseYaml(fs.readFileSync(CFG_PATH, 'utf8')); }
+  catch { return { libraries: [], defaults: { incremental: true } }; }
+})();
 
 /* ---------- D1 辅助 ---------- */
 function d1Exec(commands) {
@@ -700,7 +704,7 @@ async function scanLibrary(lib, existing) {
 }
 
 (async () => {
-  // 媒体库以 D1 为准（网页端可增删改），D1 为空时回退 config/libraries.yml
+  // 媒体库以 D1 为准（网页端可增删改）
   let libraries = cfg.libraries;
   try {
     const rows = d1Query("SELECT id, name, type, path, local_dir FROM libraries ORDER BY sort_order, id");
