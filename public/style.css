@@ -877,3 +877,125 @@ section[data-page="settings"] > .card { padding: 0 var(--s3); }
 .driver-head { display: none; }
 .erow .driver-name { color: var(--accent, var(--brand)); font-weight: 600; font-size: var(--fs-sub); flex: 0 0 auto; }
 .erow .driver-name::after { content: "·"; margin-left: var(--s1); color: var(--line); }
+
+/* ==========================================================================
+   同步行：下拉 + 按钮同行，目录另起一行（不再重叠、不再被隐藏）
+   ========================================================================== */
+@media (max-width: 640px) {
+  .erow-sync {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "head act"
+      "body body";
+    gap: var(--s1) var(--s2);
+  }
+  .erow-sync .e-head { grid-area: head; }
+  .erow-sync .e-act { grid-area: act; }
+  /* 同步行必须显示已选目录，之前被通用的隐藏规则吞掉了 */
+  .erow-sync .e-body {
+    grid-area: body;
+    display: flex;
+    flex-wrap: nowrap;
+    gap: var(--s1);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .erow-sync .e-body::-webkit-scrollbar { display: none; }
+  .erow-sync .acc-name { max-width: 100%; min-width: 0; }
+  .erow-sync .e-act > button { padding: 0 var(--s1); }
+}
+
+/* 同步工具条：三个按钮强制一行，按内容收缩 */
+.sync-toolbar { flex-wrap: nowrap; }
+.sync-toolbar > button {
+  flex: 1 1 0;
+  min-width: 0;
+  padding-inline: var(--s2);
+  font-size: var(--fs-sub);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ==========================================================================
+   筛选面板：从「页面内长列表」改为「底部抽屉 + 每组一行」
+   改前：面板高 1678px（视口 844），31 个类型 chip 铺 685px
+   改后：整体 ~220px，组内横向滑动，纵向不再拉长页面
+   ========================================================================== */
+.filter-panel {
+  position: fixed;
+  left: 0; right: 0; bottom: 0;
+  z-index: var(--z-modal);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  max-height: 74vh;
+  padding: var(--s3) var(--s3) calc(var(--s3) + var(--safe-b));
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+  border-radius: var(--r-lg) var(--r-lg) 0 0;
+  box-shadow: 0 -16px 48px var(--scrim-strong);
+  overflow: hidden;
+}
+.filter-panel.hidden { display: none; }
+
+/* 每组：左侧标签固定宽，右侧 chips 单行横滑 */
+.filter-panel .fp-group {
+  display: grid;
+  grid-template-columns: 3.4rem minmax(0, 1fr);
+  align-items: center;
+  gap: var(--s2);
+  min-height: 32px;
+}
+.filter-panel .fp-label { color: var(--fg-3); font-size: var(--fs-sub); }
+.filter-panel .fp-opts {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: var(--s1);
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-bottom: 2px;
+  scrollbar-width: none;
+}
+.filter-panel .fp-opts::-webkit-scrollbar { display: none; }
+.filter-panel .fp-opts .fchip {
+  flex: 0 0 auto;
+  height: 30px;
+  min-height: 30px;
+  padding: 0 var(--s2);
+  font-size: var(--fs-sub);
+  border-radius: var(--r-sm);
+}
+
+/* 底部操作条固定在抽屉底 */
+.filter-panel .fp-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  border-top: 1px solid var(--line);
+  padding-top: var(--s2);
+}
+.filter-panel .fp-foot .hint { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.filter-panel .fp-foot > button { flex: 0 0 auto; }
+
+/* ==========================================================================
+   控件尺寸统一：所有 chip 一律 36px 高、字号一致
+   （之前顶栏 44 / 筛选面板 30，看着像两套东西）
+   ========================================================================== */
+.chip, .fchip,
+.lib-bar .chip, .lib-bar .fchip,
+.actor-bar .chip, .actor-bar .fchip,
+.filter-panel .fp-opts .fchip {
+  height: 36px;
+  min-height: 36px;
+  padding: 0 var(--s2);
+  font-size: var(--fs-sub);
+  border-radius: var(--r-sm);
+  line-height: 1;
+}
+/* 触屏再高一档，但只加 4px，视觉仍是同一套 */
+@media (pointer: coarse) {
+  .chip, .fchip,
+  .lib-bar .chip, .actor-bar .chip,
+  .filter-panel .fp-opts .fchip { height: 40px; min-height: 40px; }
+}
