@@ -715,6 +715,10 @@ export default {
       }
       throw e;
     }
+    // 排查期：REQ_LOG=1 时把每个 emby 请求（含成功）都记一行，便于定位客户端卡在哪一步
+    if (isEmby && env.REQ_LOG === "1" && ctx) {
+      ctx.waitUntil(logRequest(env, request, response.status).catch(() => {}));
+    }
     // 给所有响应加 CORS 头（只回同源 / 白名单 Origin，见 corsHeadersFor）
     const headers = new Headers(response.headers);
     for (const [k, v] of Object.entries(corsHeadersFor(request, env))) headers.set(k, v);
