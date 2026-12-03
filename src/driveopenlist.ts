@@ -1,5 +1,5 @@
 /**
- * 通用 OpenList / AList 驱动。
+ * OpenList 驱动（AList 分支，接口兼容）。
  * 允许配置多个实例（地址 + 用户名 + 密码），按实例解析 /d/ 路径为直链。
  * 解析逻辑与现有 resolveOpenlistDirect 一致，但实例可配置。
  */
