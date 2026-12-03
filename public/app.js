@@ -116,6 +116,51 @@ function switchPage(page) {
 
 /* 电影/剧集：顶部按库切换（媒体库是动态增减的，全部现算），筛选在库内做 类型/标签/年份/评分 */
 const HOME_PREFIX = { movies: "m", tvshows: "t" };
+
+/**
+ * 通用弹层外壳：新建/关闭/遮罩点击与 Esc 统一处理。
+ * 现有 4 个弹窗各自维护事件绑定，暂不改造；新弹层优先用这个。
+ * @param {string} innerHTML 弹层内容（含 .modal-box）
+ * @param {{maxWidth?:number, onClose?:Function}} opts
+ * @returns {{root:HTMLElement, q:Function, close:Function}}
+ */
+function openSheet(innerHTML, opts = {}) {
+  const back = document.createElement("div");
+  back.className = "modal";
+  const width = Number(opts.maxWidth) || 420;
+  back.innerHTML = `<div class="modal-box" style="max-width:${width}px">${innerHTML}</div>`;
+  document.body.appendChild(back);
+  const q = (sel) => back.querySelector(sel);
+  const close = () => {
+    if (opts.onClose) opts.onClose();
+    back.remove();
+    document.removeEventListener("keydown", onKey);
+  };
+  const onKey = (e) => { if (e.key === "Escape") close(); };
+  document.addEventListener("keydown", onKey);
+  back.onclick = (e) => { if (e.target === back) close(); };
+  const x = q("[data-x]");
+  if (x) x.onclick = close;
+  return { root: back, q, close };
+}
+
+/** 生成筛选面板内容（电影/剧集共用），id 前缀由页面决定 */
+function renderFilterPanel(p) {
+  const box = $(p + "-fpanel");
+  if (!box || box.childElementCount) return;   // 已渲染过就不重复
+  box.innerHTML = `
+    <div class="fp-group"><span class="fp-label">类型</span><div class="fp-opts" id="${p}f-genres"></div></div>
+    <div class="fp-group"><span class="fp-label">标签</span><div class="fp-opts" id="${p}f-tags"></div></div>
+    <div class="fp-group"><span class="fp-label">年份</span><div class="fp-opts" id="${p}f-years"></div></div>
+    <div class="fp-group"><span class="fp-label">评分</span><div class="fp-opts" id="${p}f-rating"></div></div>
+    <div class="fp-foot">
+      <span id="${p}f-count" class="hint"></span>
+      <button id="${p}f-reset" class="ghost small">重置</button>
+      <button id="${p}f-done" class="small">完成</button>
+    </div>`;
+}
+renderFilterPanel("m");
+renderFilterPanel("t");
 const homeGenres = new Set();
 const homeTags = new Set();
 const homeYears = new Set();
@@ -1321,7 +1366,6 @@ async function showDebug() {
 
 /* ---------- 事件 ---------- */
 if ($("login-btn")) $("login-btn").onclick = () => login().catch((e) => { $("login-error").textContent = e.message; });
-if ($("logout")) $("logout").onclick = logout;
 if ($("modal-close")) $("modal-close").onclick = () => hidden($("modal"), true);
 document.querySelectorAll("[data-action]").forEach((b) => { b.onclick = () => triggerAction(b.dataset.action).catch((e) => { $("sync-state").textContent = e.message; }); });
 if ($("lib-add")) $("lib-add").onclick = async (ev) => {
