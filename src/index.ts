@@ -168,7 +168,7 @@ function withHeader(response: Response, name: string, value: string): Response {
  * 日志脱敏
  *
  * auth_log / req_log 里的 token、Authorization 头、query 中的密码，
- * 以前原样返回给管理页。这里在响应侧统一打码（写库侧的根治见 docs/security-p0.md）。
+ * 以前原样返回给管理页。这里在响应侧统一打码；写库侧也不应存明文。
  * ------------------------------------------------------------------ */
 const SENSITIVE_LOG_KEY = /^(token|auth|authorization|auth_hdr|x-emby-authorization|password|pw|pwd|api_key|apikey|secret)$/i;
 
