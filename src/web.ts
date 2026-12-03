@@ -639,7 +639,7 @@ export async function webUpdateLibrary(request: Request, env: Env, id: number): 
   return json({ status: "ok", needsRescan });
 }
 
-/** 浏览仓库 strm/ 目录（媒体库直接对应 AList /strm 的子目录） */
+/** 浏览仓库 strm/ 目录（媒体库对应 strm/ 下的子目录） */
 export async function webRepoList(request: Request, env: Env): Promise<Response> {
   const admin = await requireAdmin(request, env);
   if (!admin) return json({ error: "forbidden" }, 403);
