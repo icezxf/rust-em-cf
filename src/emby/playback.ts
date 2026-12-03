@@ -45,7 +45,7 @@ export function prefetchPlayback(
       if (!url) return;
       let resolved = "";
       const clientAgent = clientUa || PLAY_RESOLVE_UA;
-      if (/\/115\/url\/video139/i.test(url)) {
+      if (/\/(?:115\/url\/video139|139\/url\/video)/i.test(url)) {
         // 139：直链签名绑生成时的 UA，必须用客户端 UA 预热，否则客户端取流会 403
         let fid = "";
         try { fid = new URL(url).searchParams.get("fileId") || ""; } catch { /* ignore */ }
@@ -257,10 +257,8 @@ export async function fullMediaSource(row: ItemRow, env: Env, clientUa: string, 
   // strm 里的路径是 URL 编码的（%E7%A7%BB%E5%8A%A8...），客户端媒体信息页看不懂。
   // 只做字符串替换解码，用于【显示】；不经过 URL.toString()（它会把中文再编码回去）。
   // DirectStreamUrl 用的是独立的 streamUrl，完全不受这里影响。
-  try {
-    sourcePath = sourcePath.replace(/^(https?:\/\/[^/]+)(\/[^?#]*)/, (_m, origin, p) =>
-      origin + decodeURIComponent(p));
-  } catch { /* 解码失败就保持原样 */ }
+  // 展示用：保留整条 strm 内容，只把百分号编码解开（播放地址在 DirectStreamUrl，不受影响）
+  try { sourcePath = decodeURIComponent(sourcePath); } catch { /* 解码失败保持原样 */ }
   return {
     Id: msId,
     ItemId: String(row.id),
@@ -606,7 +604,7 @@ export async function embyStream(request: Request, env: Env, id: string, ctx?: E
   // ⚠️ 139 必须排在 115 之前：/115/url/video139 也含子串 "/115/url/video"，
   // 顺序反了会把移动云盘的条目丢进 115 解析分支
   // （症状：115 pickcode missing / 115 resolve failed，客户端一播就失败）
-  if (/\/115\/url\/video139/i.test(url)) {
+  if (/\/(?:115\/url\/video139|139\/url\/video)/i.test(url)) {
     let fid = "";
     try { fid = new URL(url).searchParams.get("fileId") || ""; } catch { /* ignore */ }
     if (fid) {
@@ -777,8 +775,70 @@ export async function embyTrailerStream(request: Request, env: Env, id: string):
   }
 }
 
+/**
+ * 带 -trailer 后缀的条目：Emby 客户端（实测 Moonfin 3.1.1）会把本地预告片
+ * 当成独立条目，去请求 /Users/{uid}/Items/{id}-trailer 和
+ * /Items/{id}-trailer/PlaybackInfo。之前这两个都是 404，表现为「点了预告片放不出来」。
+ * 这里按父条目构造一个最小可播放的 Trailer DTO。
+ */
+export async function embyTrailerItem(env: Env, rawId: string, origin: string): Promise<Response> {
+  const parentId = Number(String(rawId).replace(/-trailer$/i, ""));
+  const row = await env.DB.prepare("SELECT id, title, trailer, overview, poster FROM items WHERE id = ?1")
+    .bind(parentId).first<{ id: number; title: string; trailer: string | null; overview: string | null; poster: string | null }>();
+  const url = String(row?.trailer || "");
+  if (!url || !/^https?:\/\//i.test(url)) return json({ error: "not found" }, 404);
+  return json({
+    Name: `${row?.title || "预告片"} - 预告片`,
+    Id: `${parentId}-trailer`,
+    ServerId: "rust-em-server",
+    Type: "Trailer",
+    MediaType: "Video",
+    IsFolder: false,
+    RunTimeTicks: 0,
+    Overview: "",
+    CommunityRating: 0,
+    ImageTags: {},
+    BackdropImageTags: [],
+    MediaSources: [trailerMediaSource(parentId, origin)],
+    MediaSourceCount: 1,
+  });
+}
+
+/** 预告片的 MediaSources（DirectStreamUrl 指到我们自己的代理） */
+function trailerMediaSource(parentId: number, origin: string) {
+  const u = `${origin}/Trailer/${parentId}/stream`;
+  return {
+    Id: `${parentId}-trailer`,
+    Name: "预告片",
+    Path: u,
+    Protocol: "Http",
+    Type: "Default",
+    Container: "mp4",
+    RunTimeTicks: 0,
+    SupportsDirectPlay: true,
+    SupportsDirectStream: true,
+    SupportsTranscoding: false,
+    IsRemote: true,
+    MediaStreams: [],
+    DirectStreamUrl: u,
+  };
+}
+
+/** /Items/{id}-trailer/PlaybackInfo */
+export async function embyTrailerPlaybackInfo(env: Env, rawId: string, origin: string): Promise<Response> {
+  const parentId = Number(String(rawId).replace(/-trailer$/i, ""));
+  const row = await env.DB.prepare("SELECT id, trailer FROM items WHERE id = ?1")
+    .bind(parentId).first<{ id: number; trailer: string | null }>();
+  const url = String(row?.trailer || "");
+  if (!url || !/^https?:\/\//i.test(url)) return json({ error: "not found" }, 404);
+  return json({
+    MediaSources: [trailerMediaSource(parentId, origin)],
+    PlaySessionId: crypto.randomUUID(),
+  });
+}
+
 /** /Items/{id}/LocalTrailers：Emby 客户端详情页的「预告片」入口会先问这个 */
-export async function embyLocalTrailers(env: Env, id: string): Promise<Response> {
+export async function embyLocalTrailers(env: Env, id: string, origin = ""): Promise<Response> {
   const row = await env.DB.prepare("SELECT id, title, trailer, runtime FROM items WHERE id = ?1")
     .bind(Number(id)).first<{ id: number; title: string; trailer: string | null; runtime: number }>();
   const url = String(row?.trailer || "");
@@ -787,22 +847,13 @@ export async function embyLocalTrailers(env: Env, id: string): Promise<Response>
     Name: `${row?.title || "预告片"} - 预告片`,
     Id: `${row!.id}-trailer`,
     ServerId: "rust-em-server",
+    ParentId: String(row!.id),
     Type: "Trailer",
     MediaType: "Video",
     IsFolder: false,
     RunTimeTicks: 0,
-    MediaSources: [{
-      Id: `${row!.id}-trailer`,
-      Path: `/Trailer/${row!.id}/stream`,
-      Protocol: "Http",
-      Type: "Default",
-      Container: "mp4",
-      SupportsDirectPlay: true,
-      SupportsDirectStream: true,
-      SupportsTranscoding: false,
-      IsRemote: true,
-      MediaStreams: [],
-    }],
+    MediaSources: [trailerMediaSource(row!.id, origin)],
+    MediaSourceCount: 1,
     ImageTags: {}, BackdropImageTags: [], ProviderIds: {},
     UserData: { PlaybackPositionTicks: 0, PlayCount: 0, IsFavorite: false, Played: false },
   }]);
