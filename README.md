@@ -48,7 +48,11 @@ Emby 客户端：拿到 302 → 直连网盘 CDN 播放
 ```
 src/            Worker 服务端（13 个文件）
   index.ts        路由入口
-  emby.ts         Emby API 兼容 + 播放 302
+  emby/           Emby API 兼容层（按职责拆分）
+    index.ts        统一出口（re-export）
+    shared.ts       基础工具 / DTO 构造 / 边缘缓存
+    playback.ts     播放链路：PlaybackInfo / 302 直链 / 字幕 / 预热
+    core.ts         条目 / 列表 / 图片 / 用户 / 会话 / 人物
   web.ts          管理端 API
   v115.ts         115 驱动（OAuth / 令牌刷新 / 直链）
   drive139.ts     移动云盘驱动
