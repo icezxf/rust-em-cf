@@ -521,7 +521,11 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
   }
   // 预告片被客户端当成独立条目（id 形如 30702-trailer），必须在详情路由之前拦下
   if (path.startsWith("/Users/") && segments.length === 4 && segments[2] === "Items" && /-trailer$/i.test(segments[3])) {
-    return embyTrailerItem(env, segments[3], new URL(request.url).origin);
+    try {
+      return await embyTrailerItem(env, segments[3], new URL(request.url).origin);
+    } catch (e) {
+      return json({ error: "trailer item failed", detail: String(e instanceof Error ? e.message : e).slice(0, 200) }, 500);
+    }
   }
   // /Users/{uid}/Items/{itemId} 详情（必须排在列表之前）
   if (path.startsWith("/Users/") && segments.length === 4 && segments[2] === "Items") {
