@@ -1,4 +1,4 @@
-// 把仓库里 actors/<sha1>.jpg 改成 actors/<演员名>.jpg
+// 把仓库里 meta/actors/<sha1>.jpg 改成 meta/actors/<演员名>.jpg
 // 依据：D1 persons 表的 name + thumb（thumb 是 TMDB URL），旧文件名 = sha1(thumb) 前 16 位。
 import fs from 'node:fs';
 import path from 'node:path';
@@ -6,7 +6,7 @@ import crypto from 'node:crypto';
 import { execSync } from 'node:child_process';
 
 const ROOT = process.cwd();
-const ACTORS_DIR = path.join(ROOT, 'actors');
+const ACTORS_DIR = path.join(ROOT, 'meta/actors');
 const DB_ID = process.env.CF_D1_DATABASE_ID || '';
 
 const sha1key = (u) => crypto.createHash('sha1').update(String(u).trim()).digest('hex').slice(0, 16);
