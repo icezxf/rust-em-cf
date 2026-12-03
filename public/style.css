@@ -1559,3 +1559,36 @@ details.card > summary::after { flex: 0 0 auto; }
   .actor-bar > select.sort-sel { max-width: 4.6rem; padding-left: var(--s1); }
   .actor-bar > button { padding-inline: var(--s2); }
 }
+
+/* ==========================================================================
+   最终口径：按钮行一律「能一行就一行」，等分宽度，不主动换行
+   （覆盖前面几条早期的换行规则）
+   ========================================================================== */
+.btn-row,
+.sync-toolbar {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: var(--s2);
+}
+.btn-row > button,
+.btn-row > button:nth-child(3),
+.sync-toolbar > button {
+  flex: 1 1 0;
+  min-width: 0;
+  padding-inline: var(--s2);
+}
+.btn-row > button:only-child { flex: 0 1 auto; }
+
+/* 只有真的窄到放不下（≤360px）才折行 */
+@media (max-width: 360px) {
+  .btn-row,
+  .sync-toolbar { flex-wrap: wrap; }
+  .btn-row > button,
+  .btn-row > button:nth-child(3),
+  .sync-toolbar > button { flex: 1 1 45%; }
+}
+
+/* 同步区的状态文字：单独一行，不参与按钮排布 */
+#sync-dirs-state,
+#library-scan-state,
+#sync-state { margin: var(--s1) 0 0; }
