@@ -24,7 +24,6 @@ const ROOT = path.resolve(import.meta.dirname, '..');
 const STRM_ROOT = path.join(ROOT, 'strm');
 const MEDIA_ROOT = STRM_ROOT;            // 媒体根：仓库 strm/
 const COVERS_DIR = path.join(ROOT, 'meta/covers');
-const CFG_PATH = path.join(ROOT, 'config/libraries.yml');   // 已废弃，仅兼容旧仓库（缺失即用默认值）
 const FULL = process.argv.includes('--full');
 // 同步阶段记录的源文件真实修改时间（GitHub 检出后本地 mtime 相同，靠它还原"最近添加"）
 let SOURCE_MTIME = {};
@@ -34,47 +33,7 @@ try {
 } catch { /* 忽略 */ }
 
 /* ---------- 极简 YAML 解析 ---------- */
-function parseYaml(text) {
-  const out = { defaults: {}, libraries: [] };
-  let section = null; let current = null;
-  for (const raw of text.split(/\r?\n/)) {
-    const stripped = raw.replace(/\s+#.*$/, '');
-    if (!stripped.trim() || /^\s*#/.test(raw)) continue;
-    const indent = stripped.match(/^ */)[0].length;
-    const body = stripped.trim();
-    if (/^defaults:\s*$/.test(body)) { section = 'defaults'; current = null; continue; }
-    if (/^libraries:\s*$/.test(body)) { section = 'libraries'; current = null; continue; }
-    if (section === 'libraries') {
-      // 缩进 2 的 "- ..." 表示一个新媒体库
-      if (indent === 2 && body.startsWith('- ')) {
-        current = {}; out.libraries.push(current);
-        const kv = body.slice(2).match(/^([^:]+):\s*(.*)$/);
-        if (kv) current[kv[1].trim()] = unquote(kv[2]);
-        continue;
-      }
-      // 缩进 >=4 的 "- ..." 是 paths 列表项
-      if (current && indent >= 4 && body.startsWith('- ')) {
-        current.paths = current.paths || []; current.paths.push(unquote(body.slice(2))); continue;
-      }
-      // 库字段
-      if (current) {
-        const kv = body.match(/^([^:]+):\s*(.*)$/);
-        if (kv) current[kv[1].trim()] = unquote(kv[2]);
-      }
-    } else if (section === 'defaults') {
-      const kv = body.match(/^([^:]+):\s*(.*)$/);
-      if (kv) out.defaults[kv[1].trim()] = unquote(kv[2]);
-    }
-  }
-  return out;
-}
 function unquote(s) { const v = String(s || '').trim(); return v.replace(/^['"]|['"]$/g, ''); }
-
-// 媒体库以 D1 为准；配置文件已废弃，缺失时用空默认值（保留读能力仅为兼容旧仓库）
-const cfg = (() => {
-  try { return parseYaml(fs.readFileSync(CFG_PATH, 'utf8')); }
-  catch { return { libraries: [], defaults: { incremental: true } }; }
-})();
 
 /* ---------- D1 辅助 ---------- */
 function d1Exec(commands) {
@@ -308,13 +267,6 @@ function upsertItem(libId, v) {
     `OR IFNULL(items.runtime,0) != IFNULL(excluded.runtime,0) ` +
     `OR IFNULL(items.episode_number,'') IS NOT IFNULL(excluded.episode_number,'') ` +
     `OR IFNULL(items.season_number,'') IS NOT IFNULL(excluded.season_number,'')`,
-  );
-}
-function upsertLibrary(lib) {
-  const p = JSON.stringify((lib.paths || []).map((x) => String(x).trim()).filter(Boolean));
-  statements.push(
-    `INSERT INTO libraries (id,name,type,path,created_at) VALUES (${esc(Number(lib.id))},${esc(lib.name)},${esc(lib.type)},${esc(p)},${Math.floor(Date.now()/1000)}) ` +
-    `ON CONFLICT(id) DO UPDATE SET name=excluded.name,type=excluded.type,path=excluded.path`,
   );
 }
 
@@ -704,8 +656,8 @@ async function scanLibrary(lib, existing) {
 }
 
 (async () => {
-  // 媒体库以 D1 为准（网页端可增删改）
-  let libraries = cfg.libraries;
+  // 媒体库只来自 D1（网页端增删改）。没有任何库就是空状态，不再自动建占位库。
+  let libraries = [];
   try {
     const rows = d1Query("SELECT id, name, type, path, local_dir FROM libraries ORDER BY sort_order, id");
     if (rows.length) {
@@ -719,16 +671,12 @@ async function scanLibrary(lib, existing) {
       console.log(`媒体库来源: D1（${libraries.length} 个）`);
     }
   } catch (e) {
-    console.warn(`读取 D1 媒体库失败，回退配置文件: ${e.message}`);
+    console.warn(`读取 D1 媒体库失败（本次跳过媒体库扫描）: ${e.message}`);
   }
 
   console.log(`本地目录扫描开始（${FULL ? '全量' : '增量'}，配置 ${libraries.length} 个库）`);
   for (const lib of libraries) {
     if (!lib.id || !lib.type || !lib.paths?.length) throw new Error(`媒体库配置不完整: ${JSON.stringify(lib)}`);
-  }
-  // 只有回退到配置文件时才写 libraries 表（D1 模式下以库表为准，不能覆盖网页端设置）
-  if (libraries === cfg.libraries) {
-    for (const lib of cfg.libraries) upsertLibrary(lib);
   }
   let existing = new Map();
   if (!FULL) {
