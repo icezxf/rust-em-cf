@@ -244,7 +244,10 @@ export async function embyItems(env: Env, url: URL, user: UserRow): Promise<Resp
   }
 
   // ---- 维度筛选（Genre/Tag/Studio/Person/Year/分级），语义与 rust-em 一致 ----
-  const splitIds = (v: string | null) => (v || "").split(",").map((x) => x.trim()).filter(Boolean);
+  // Emby 客户端多选筛选用 | 连接（Genres=a|b|c），也有客户端用逗号。
+  // 之前只按逗号切，导致「痴女|偶像艺人」被当成一个完整字符串 → 结果永远为空，
+  // 表现为某些客户端筛选后整个库是空的。
+  const splitIds = (v: string | null) => (v || "").split(/[|,]/).map((x) => x.trim()).filter(Boolean);
   const splitLibScope = (raw: string): [string, number | null] => {
     // l3_剧情 -> ("剧情", 3)
     if (raw.startsWith("l")) {
