@@ -1605,3 +1605,54 @@ export async function webHome(request: Request, env: Env, url: URL): Promise<Res
     libraryId: scope[0] || 0, libraryIds: scope, type: kind,
   });
 }
+
+/** 临时诊断：返回 115 downurl 的原始响应，定位「115 resolve failed」 */
+export async function webV115Raw(request: Request, env: Env): Promise<Response> {
+  const user = await requireAdmin(request, env);
+  if (!user) return json({ error: "forbidden" }, 403);
+  const pc = new URL(request.url).searchParams.get("pickcode") || "";
+  if (!pc) return json({ error: "need pickcode" }, 400);
+  const token = await loadV115Token(env);
+  if (!token) return json({ error: "no token" }, 503);
+  const ua = request.headers.get("User-Agent") || "QEMU/1.0";
+  const out: Record<string, unknown> = { ua, uid: token.uid, app_id: token.app_id, has_access: !!token.access_token };
+  try {
+    const r = await fetch("https://proapi.115.com/open/ufile/downurl", {
+      method: "POST",
+      headers: { "Authorization": `Bearer ${token.access_token}`, "Content-Type": "application/x-www-form-urlencoded", "User-Agent": ua },
+      body: new URLSearchParams({ pick_code: pc }).toString(),
+      signal: AbortSignal.timeout(20000),
+    });
+    out.downurl_status = r.status;
+    out.downurl_body = (await r.text()).slice(0, 500);
+  } catch (e) {
+    out.downurl_error = String(e instanceof Error ? e.message : e);
+  }
+  // 变体 A：带 user_id
+  try {
+    const r2 = await fetch("https://proapi.115.com/open/ufile/downurl", {
+      method: "POST",
+      headers: { "Authorization": `Bearer ${token.access_token}`, "Content-Type": "application/x-www-form-urlencoded", "User-Agent": ua },
+      body: new URLSearchParams({ pick_code: pc, user_id: token.uid }).toString(),
+      signal: AbortSignal.timeout(20000),
+    });
+    out.downurl_with_uid = (await r2.text()).slice(0, 400);
+  } catch (e) { out.downurl_with_uid_err = String(e); }
+  // 变体 B：video/play（m3u8 播放地址）
+  try {
+    const r3 = await fetch(`https://proapi.115.com/open/video/play?pick_code=${encodeURIComponent(pc)}`, {
+      headers: { "Authorization": `Bearer ${token.access_token}`, "User-Agent": ua },
+      signal: AbortSignal.timeout(20000),
+    });
+    out.video_play = (await r3.text()).slice(0, 400);
+  } catch (e) { out.video_play_err = String(e); }
+  // 变体 C：文件详情（确认 pickcode 是否还有效）
+  try {
+    const r4 = await fetch(`https://proapi.115.com/open/ufile/detail?pick_code=${encodeURIComponent(pc)}`, {
+      headers: { "Authorization": `Bearer ${token.access_token}`, "User-Agent": ua },
+      signal: AbortSignal.timeout(20000),
+    });
+    out.detail = (await r4.text()).slice(0, 400);
+  } catch (e) { out.detail_err = String(e); }
+  return json(out);
+}
