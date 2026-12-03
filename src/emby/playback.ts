@@ -429,6 +429,38 @@ export function signatureTtl(url: string, fallback: number): number {
  */
 
 /**
+ * 播放埋点：记录「走了哪条缓存路径 / 服务端内部耗时」，用于定位拖动卡顿。
+ * 只记内部耗时（不含客户端网络），并自动只保留最近 300 条。
+ */
+function logPlay(
+  env: Env, ctx: ExecutionContext | undefined, itemId: string, driver: string,
+  path: string, ms: number, ok = true,
+): void {
+  const task = (async () => {
+    const run = () => env.DB.prepare(
+      "INSERT INTO play_log (ts, item_id, driver, path, ms, ok) VALUES (?1,?2,?3,?4,?5,?6)",
+    ).bind(nowSec(), String(itemId), driver, path, Math.round(ms), ok ? 1 : 0).run();
+    try {
+      await run();
+    } catch {
+      // 表不存在则建一次再写（避免部署前必须手动建表）
+      try {
+        await env.DB.prepare(
+          "CREATE TABLE IF NOT EXISTS play_log (id INTEGER PRIMARY KEY AUTOINCREMENT, " +
+          "ts INTEGER NOT NULL, item_id TEXT, driver TEXT, path TEXT, ms INTEGER, ok INTEGER)",
+        ).run();
+        await run();
+      } catch { return; }
+    }
+    // 只保留最近 300 条
+    await env.DB.prepare(
+      "DELETE FROM play_log WHERE id <= (SELECT MAX(id) - 300 FROM play_log)",
+    ).run().catch(() => {});
+  })().catch(() => {});
+  if (ctx) ctx.waitUntil(task);
+}
+
+/**
  * D1 持久直链缓存：Cache API 是「分机房」的，换机房就 miss，又要 2~4 秒解析。
  * play_cache 表正好可用：键 = 驱动 + 文件标识 + UA 哈希，值 = 直链 + 过期时间。
  * 读一次约 200~300ms，比重新解析（139 要两次外部请求）快一个数量级。
@@ -491,11 +523,13 @@ export async function embyStream(request: Request, env: Env, id: string, ctx?: E
   // 缓存 key 带 userId：命中即返回，完全跳过 D1（省一次 ~250ms 往返）。
   // 代价：撤销某个用户的库授权后，其已缓存的直链最多还能用 TTL 时长（≤30 分钟）。
   const playKey = playCacheKey(userId, id, part0, request.headers.get("User-Agent") || "");
+  const t0 = Date.now();
   try {
     const hit = await cache.match(playKey);
     if (hit) {
       const cachedUrl = await hit.text();
       if (cachedUrl) {
+        logPlay(env, ctx, id, "any", "edge", Date.now() - t0);
         return new Response(null, {
           status: 302,
           headers: { Location: cachedUrl, "Cache-Control": "private, max-age=300", "X-Play-Cache": "hit" },
@@ -580,13 +614,16 @@ export async function embyStream(request: Request, env: Env, id: string, ctx?: E
       const d1key = `139:${fid}:${shortHash(ua0.slice(0, 48))}`;
       const cached = await d1PlayCacheGet(env, d1key);
       if (cached) {
+        logPlay(env, ctx, id, "139", "d1", Date.now() - t0);
         return await sealPlayCache(
           new Response(null, { status: 302, headers: { Location: cached, "X-139-Cache": "d1" } }),
           playKey, cache, ctx,
         );
       }
       // 2) 未命中：现场解析，成功后写回 D1
+      const tRes = Date.now();
       const res139 = await embyVideo139(new Request(url, { method: "GET", headers: request.headers }), env, ctx);
+      logPlay(env, ctx, id, "139", res139.status === 302 ? "resolve" : "fail", Date.now() - t0);
       const loc = res139.headers.get("Location");
       if (res139.status === 302 && loc) {
         await d1PlayCacheSet(env, d1key, loc, signatureTtl(loc, PLAY_CACHE_DEFAULT_TTL));   // 同步写入，确保跨机房立即可用
@@ -613,12 +650,14 @@ export async function embyStream(request: Request, env: Env, id: string, ctx?: E
     const d1key115 = `115:${pc}:${shortHash(ua0.slice(0, 48))}`;
     const cached115 = await d1PlayCacheGet(env, d1key115);
     if (cached115) {
+      logPlay(env, ctx, id, "115", "d1", Date.now() - t0);
       return await sealPlayCache(
         new Response(null, { status: 302, headers: { Location: cached115, "X-115-Cache": "d1" } }),
         playKey, cache, ctx,
       );
     }
     const res115 = await embyV115Video(new Request(u115.toString(), { method: "GET", headers: request.headers }), env, ctx);
+    logPlay(env, ctx, id, "115", res115.status === 302 ? "resolve" : "fail", Date.now() - t0);
     const loc115 = res115.headers.get("Location");
     if (res115.status === 302 && loc115) {
       await d1PlayCacheSet(env, d1key115, loc115, v115Ttl(loc115));
