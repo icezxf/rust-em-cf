@@ -520,7 +520,7 @@ function posterCard(it) {
   return '<div class="poster-card" data-id="' + esc(it.id) + '" data-type="' + esc(it.type) + '">' +
     '<div class="poster-wrap">' +
     (it.poster ? '<img src="' + esc(it.poster) + '" loading="lazy" alt="">' : '<div class="noimg">无海报</div>') +
-    (it.rating ? '<span class="poster-rating">★ ' + esc(it.rating) + '</span>' : "") +
+    (it.rating ? '<span class="poster-rating">★ ' + esc(shortRating(it.rating)) + '</span>' : "") +
     (isSeason && it.episodeCount ? '<span class="poster-badge">' + esc(it.episodeCount) + ' 集</span>' : "") +
     '</div><div class="poster-title">' + esc(it.title) + '</div>' +
     '<div class="poster-sub">' + posterSub(it) + '</div></div>';
@@ -564,6 +564,16 @@ function bindCards(box) {
  * 所以改成弹窗里用 <video> 内联播：媒体元素不吃 attachment；
  * 容器/编码浏览器解不了的（MKV、HEVC）给出明确提示 + 下载入口。
  */
+/** 手机（≤479px）封面太窄，评标不叠图上 */
+function isPhone() { try { return window.matchMedia("(max-width: 479px)").matches; } catch { return false; } }
+
+/** 评分只留一位小数：8.64 → 8.6，减少评标宽度 */
+function shortRating(v) {
+  const n = Number(v);
+  if (!isFinite(n) || n <= 0) return "";
+  return String(Math.round(n * 10) / 10);
+}
+
 function play(id, mediaSourceId) {
   const p = new URLSearchParams({ static: "true" });
   if (mediaSourceId) p.set("MediaSourceId", mediaSourceId);
