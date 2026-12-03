@@ -10,9 +10,9 @@ import { resolveOpenList } from "../driveopenlist";
 import { getDirectUrl, loadToken as loadV115Token } from "../v115";
 import { accountFromPath } from "../driveaccounts";
 
-import { containerFromUrl, githubRaw, normalizeStreams, pickDefault, shortHash } from "./shared";
+import { containerFromUrl, githubRaw, normalizeStreams, pickDefault, shortHash, v115Ttl } from "./shared";
 import { edgeJson } from "./shared";
-import { v115Ttl } from "./core";
+
 
 export function playCacheKey(userId: number, id: string, part: number, ua = ""): Request {
   // 必须带 UA：115 直链签名绑定 UA，不同 UA 不能共用缓存
