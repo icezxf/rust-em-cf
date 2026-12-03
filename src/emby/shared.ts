@@ -220,6 +220,18 @@ export function itemPartSources(row: ItemRow, ticks: number, withStreams?: boole
   }));
 }
 
+/** 预告片能否由本 Worker 代理取到：DMM 地域封锁，直接判死 */
+function trailerUsable(raw: unknown): boolean {
+  const u = String(raw || "");
+  if (!/^https?:\/\//i.test(u)) return false;
+  try {
+    const host = new URL(u).hostname.toLowerCase();
+    // dmm.co.jp 及其 CDN（cc*.dmm.co.jp）对非日本 IP 一律 403
+    if (/(^|\.)dmm\.co\.jp$/.test(host)) return false;
+  } catch { return false; }
+  return true;
+}
+
 export function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolean } = {}): Record<string, unknown> {
   const ticks = Math.max(0, row.runtime) * 10_000_000;
   const rawType = row.type || "";
@@ -405,13 +417,14 @@ export function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolea
       } catch { return false; }
     })(),
     // 预告片走 CF 代理（用户要求：仅预告片代理流量，正片仍 302 直连）
-    RemoteTrailers: row.trailer && /^https?:\/\//i.test(String(row.trailer))
+    // 但有些源我们根本取不到：DMM（cc*.dmm.co.jp）按 IP 地域封锁，
+    // Cloudflare 边缘不在日本，带 Referer 也是 403。这类不对外暴露，
+    // 否则客户端会显示一个点了必然失败的预告片按钮。
+    RemoteTrailers: trailerUsable(row.trailer)
       ? [{ Name: "预告片", Url: `/Trailer/${row.id}/stream` }]
       : [],
-    // HasTrailer / LocalTrailerCount：与 /Items/{id}/LocalTrailers 端点保持一致，
-    // 客户端优先展示本地预告片，会先看这两个字段再决定要不要调端点。
-    HasTrailer: Boolean(row.trailer && /^https?:\/\//i.test(String(row.trailer))),
-    LocalTrailerCount: row.trailer && /^https?:\/\//i.test(String(row.trailer)) ? 1 : 0,
+    HasTrailer: trailerUsable(row.trailer),
+    LocalTrailerCount: trailerUsable(row.trailer) ? 1 : 0,
     SupportsRemoteControl: true,
     RecursiveItemCount: 0,
     ChildCount: 0,
