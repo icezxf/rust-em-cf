@@ -288,7 +288,7 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 
 /* ---------- 设置卡片 ---------- */
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); margin-bottom: var(--s3); padding: 0 var(--s4); }
-.card > summary { list-style: none; cursor: pointer; min-height: var(--tap); display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); padding: var(--s3) 0; color: var(--fg); font-weight: 600; }
+.card > summary { list-style: none; cursor: pointer; min-height: 40px; display: flex; flex-wrap: nowrap; align-items: center; gap: var(--s2); padding: var(--s1) 0; color: var(--fg); font-weight: 600; font-size: var(--fs-body); }
 .card > summary::-webkit-details-marker { display: none; }
 .card > summary .sum-title { flex: 1 1 auto; }
 .card > summary .summary-act { flex: 0 0 auto; }
@@ -466,7 +466,7 @@ button:disabled { opacity: .45; cursor: not-allowed; }
    ========================================================================== */
 
 /* 1) 设置页模块之间加大间距 + 每个模块独立强调色（蓝/绿/橙/紫/青 循环） */
-.admin-panel { --module-gap: clamp(var(--s4), 2vw, var(--s7)); }
+.admin-panel { --module-gap: clamp(var(--s3), 1.4vw, var(--s5)); }
 section[data-page="settings"] { gap: var(--module-gap); }
 section[data-page="settings"] > .card { margin-bottom: var(--module-gap); }
 section[data-page="settings"] > .card:nth-of-type(5n+1) { --accent: var(--accent-1); }
@@ -652,3 +652,107 @@ main:focus-visible {
   outline-offset: -2px;
   border-radius: var(--r-sm);
 }
+
+/* ==========================================================================
+   设置页密度优化：一行装下更多信息，减少上下滚动
+   ========================================================================== */
+
+/* 行内内距收紧，行高从 ~87px 降下来 */
+.erow { padding: var(--s1) var(--s3); gap: var(--s1) var(--s2); }
+
+/* 目录路径：单行省略，不再用 chips 撑两行 */
+.e-path-line {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--fg-3);
+  font-size: var(--fs-sub);
+}
+.e-paths { flex: 1 1 14rem; min-width: 0; }
+
+/* 行内操作按钮紧凑化：桌面 32px，触屏 44px 保持可点 */
+.erow .e-act > button {
+  height: 40px;
+  min-height: 40px;
+  padding: 0 var(--s2);
+  font-size: var(--fs-sub);
+}
+.erow .estate { height: 20px; }
+
+/* 手机：名称 + 状态 一行，按钮同行右侧；信息与路径各占一行（不再四行堆叠） */
+@media (max-width: 640px) {
+  /* 两行网格：名称+状态 / 要点+按钮。用网格而非 flex，避免名字被挤成竖排 */
+  .erow {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "head act"
+      "meta meta";
+    align-items: center;
+    gap: var(--s1) var(--s2);
+    padding: var(--s1) var(--s2);
+  }
+  .erow .e-head { grid-area: head; flex-wrap: nowrap; min-width: 0; }
+  .erow .e-act { grid-area: act; margin-left: 0; justify-content: flex-end; gap: 2px; }
+  .erow .e-act > button { flex: 0 0 auto; height: 36px; min-height: 36px; padding: 0 var(--s2); }
+  /* 要点单行省略，不再换行撑高 */
+  .erow .e-meta {
+    grid-area: meta;
+    flex-wrap: nowrap;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  /* 手机隐藏完整路径：meta 里已有「N 个目录」，路径看详情即可，省一整行 */
+  .erow .e-paths, .erow .e-body { display: none; }
+}
+@media (pointer: coarse) {
+  .erow .e-act > button { height: 44px; min-height: 44px; }
+}
+
+/* 桌面宽屏：设置页两列瀑布流，纵向长度直接腰斩 */
+@media (min-width: 1024px) {
+  section[data-page="settings"] {
+    display: block;
+    column-count: 2;
+    column-gap: var(--module-gap);
+  }
+  /* 两列后每列只有 ~500-700px，行同步切紧凑两行，否则名称会被挤成竖排 */
+  section[data-page="settings"] .erow {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "head act"
+      "meta meta";
+    align-items: center;
+    gap: var(--s1) var(--s2);
+    padding: var(--s1) var(--s2);
+  }
+  section[data-page="settings"] .erow .e-head { grid-area: head; flex-wrap: nowrap; min-width: 0; }
+  section[data-page="settings"] .erow .e-act { grid-area: act; margin-left: 0; justify-content: flex-end; gap: var(--s1); }
+  section[data-page="settings"] .erow .e-act > button { flex: 0 0 auto; height: 40px; min-height: 40px; padding: 0 var(--s2); }
+  section[data-page="settings"] .erow .e-meta {
+    grid-area: meta;
+    flex-wrap: nowrap;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  section[data-page="settings"] .erow .e-paths,
+  section[data-page="settings"] .erow .e-body { display: none; }
+  section[data-page="settings"] > .card {
+    break-inside: avoid;
+    margin: 0 0 var(--module-gap);
+  }
+  section[data-page="settings"] .diag-bar { column-span: all; }
+}
+
+/* 卡片头里的「+ 添加」保持紧凑，但触屏仍有 44px 热区 */
+.card > summary .summary-act { height: 30px; min-height: 30px; padding: 0 var(--s2); font-size: var(--fs-sub); }
+@media (pointer: coarse) {
+  .card > summary .summary-act { height: 36px; min-height: 36px; }
+}
+/* 收起的卡片之间更紧凑 */
+section[data-page="settings"] > .card { padding: 0 var(--s3); }
