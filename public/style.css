@@ -83,7 +83,7 @@ body {
   min-height: 100dvh;
   overflow-x: hidden;
 }
-h1, h2, h3, h4 { margin: 0 0 var(--s3); font-weight: 650; line-height: 1.35; text-wrap: balance; }
+h1, h2, h3, h4 { margin: 0 0 var(--s3); font-weight: 600; line-height: 1.35; text-wrap: balance; }
 h1 { font-size: var(--fs-h1); }
 h2 { font-size: var(--fs-h2); }
 h3 { font-size: var(--fs-h3); }
@@ -290,7 +290,7 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 
 /* ---------- 设置卡片 ---------- */
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); margin-bottom: var(--s3); padding: 0 var(--s4); }
-.card > summary { list-style: none; cursor: pointer; min-height: 40px; display: flex; flex-wrap: nowrap; align-items: center; gap: var(--s2); padding: var(--s1) 0; color: var(--fg); font-weight: 600; font-size: var(--fs-body); }
+.card > summary { list-style: none; cursor: pointer; min-height: 40px; display: flex; flex-wrap: nowrap; align-items: center; gap: var(--s2); padding: var(--s1) 0; color: var(--fg); font-weight: 600; font-size: var(--fs-h3); }
 .card > summary::-webkit-details-marker { display: none; }
 .card > summary .sum-title { flex: 1 1 auto; }
 .card > summary .summary-act { flex: 0 0 auto; }
@@ -757,7 +757,7 @@ main:focus-visible {
   .card > summary .summary-act { height: 36px; min-height: 36px; }
 }
 /* 收起的卡片之间更紧凑 */
-section[data-page="settings"] > .card { padding: 0 var(--s3); }
+section[data-page="settings"] > .card { padding: 0 var(--s2); border-radius: var(--r-lg); }
 
 /* 媒体库行里的目录：跟在「N 部」后面同一行，超出省略，完整值在 title */
 .e-meta-path {
@@ -1022,3 +1022,22 @@ select.sort-sel { padding-right: 20px; }
   .toolbar .chips, .lib-bar .chips, .actor-bar .chips { gap: 3px; }
   .toolbar .chip, .lib-bar .chip, .actor-bar .chip { padding: 0 6px; }
 }
+
+/* ==========================================================================
+   设置页字体与边框统一
+   - 字重只有 400 / 600 两档
+   - 层级：卡片标题 17-19（h3） > 行名称 16（body） > 次要信息 14（sub） > 徽标 12（xs）
+   - 圆角：卡片 16、行与控件 8、徽标胶囊 999（同心：8 + 8 内距 = 16）
+   ========================================================================== */
+.admin-panel .card > summary { font-size: var(--fs-h3); font-weight: 600; }
+.admin-panel .erow .e-name { font-size: var(--fs-body); font-weight: 600; }
+.admin-panel .erow .e-meta,
+.admin-panel .erow .e-count,
+.admin-panel .driver-name { font-size: var(--fs-sub); font-weight: 400; }
+.admin-panel .driver-name { font-weight: 600; }
+.admin-panel .erow .estate { font-size: var(--fs-xs); font-weight: 600; }
+.admin-panel h2 { font-size: var(--fs-sub); font-weight: 600; }
+/* 边框统一 1px；只有状态与焦点用彩色 */
+.admin-panel .card,
+.admin-panel .erow,
+.admin-panel .card > summary { border-width: 1px; }
