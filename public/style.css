@@ -1076,3 +1076,16 @@ select.sort-sel { padding-right: 20px; }
   font-weight: 400;
   padding: 0 var(--s2);
 }
+
+/* 同步行里的「＋账号」按钮：窄一点，给下拉留空间 */
+.erow-sync .acc-add { padding-inline: var(--s1); font-size: var(--fs-xs); }
+
+/* 同步模块：账号下拉里的名字按「行名称」档显示（16/600），
+   与其它模块的 16px 账号名保持同一层级 */
+.erow-sync .acc-name {
+  font-size: var(--fs-body);
+  font-weight: 600;
+  color: var(--fg);
+}
+/* 下拉里的次要信息（UID / 已授权）用括号表达，视觉上降一档 */
+.erow-sync .acc-name option { font-size: var(--fs-sub); }
