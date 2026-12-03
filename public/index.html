@@ -11,7 +11,7 @@
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="alternate icon" type="image/png" href="/favicon.png">
   <link rel="shortcut icon" href="/favicon.ico">
-  <link rel="stylesheet" href="/style.css?v=20261217a">
+  <link rel="stylesheet" href="/style.css?v=20261218a">
 </head>
 <body>
   <!-- 图标符号表：内联 SVG，避免 emoji 在桌面端缺字体渲染成叉 -->
@@ -231,18 +231,12 @@
             <div id="d139-qr" class="hint"></div>
             <div id="d139-poll" class="hint"></div>
         </details>
-        <details class="card admin-only">
-            <summary><svg class="ico" aria-hidden="true"><use href="#i-globe"/></svg>OpenList 实例</summary>
-            <div id="ol-list" class="library-list"></div>
-            <div class="frow">
-              <input id="ol-name" placeholder="名称" style="flex:1">
-              <input id="ol-addr" placeholder="https://openlist.example.com" style="flex:2">
-            </div>
-            <div class="frow">
-              <input id="ol-user" placeholder="用户名" style="flex:1">
-              <input id="ol-pass" type="password" placeholder="密码" style="flex:1">
-              <button id="ol-add" class="small">添加</button>
-            </div>
+        <details class="card admin-only" id="set-ol">
+            <summary><svg class="ico" aria-hidden="true"><use href="#i-globe"/></svg>OpenList 实例
+            <button id="ol-add" class="ghost small summary-act" type="button">+ 添加</button>
+          </summary>
+            <div id="ol-accounts" class="acc-list"></div>
+            <div class="btn-row"><button id="ol-refresh" class="ghost small">重新读取</button></div>
             <div id="ol-state" class="hint"></div>
         </details>
         <details class="card">
@@ -294,6 +288,6 @@
     })();
   </script>
   <script src="/qrcode.min.js"></script>
-  <script src="/app.js?v=20261217a"></script>
+  <script src="/app.js?v=20261218a"></script>
 </body>
 </html>
