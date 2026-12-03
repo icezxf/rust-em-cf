@@ -467,6 +467,20 @@ button:disabled { opacity: .45; cursor: not-allowed; }
   :root { --col-min: clamp(150px, 11vw + 40px, 220px); }
 }
 
+/* 手机：列数写死，不再依赖 auto-fill + --col-min 的临界值。
+   原来 --col-min=96 / gap=16 时，可用宽度一旦 < 352px 就掉成 2 列
+   （360 机型只剩 8px 余量，滚动条或系统「显示大小」占一点就变 2 列）；
+   .actor-grid 的 108+12 更是到 378px 才排得下 3 个，360 机型一直是 2 个。
+   这里按设计意图固定为 3 列，窄屏才会稳定。 */
+@media (max-width: 479px) {
+  .poster-grid, .skeleton-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s3); }
+  .actor-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+/* 大屏手机 / 小折叠展开（480–639）：横向够宽，海报排 4 列 */
+@media (min-width: 480px) and (max-width: 639px) {
+  .poster-grid, .skeleton-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s3); }
+}
+
 /* ==========================================================================
    重写版细节补回：模块配色 / 一行布局 / 统一控件 / 弹窗字段
    （纯追加覆盖，不改动前面任何规则）
@@ -1216,3 +1230,26 @@ select.sort-sel { padding-right: 20px; }
   .modal-box:has(.detail) { max-width: 680px; }
   .detail-cover { aspect-ratio: 21 / 9; }
 }
+
+/* ==========================================================================
+   播放弹窗：<video> 内联播放（不走新标签下载）
+   ========================================================================== */
+.player-wrap {
+  background: #000;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  overflow: hidden;
+}
+.player {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #000;
+  max-height: 62dvh;
+}
+@media (max-width: 479px) {
+  /* 竖屏手机：16:9 太扁，给视频多一点高度，画面仍按 contain 居中 */
+  .player { aspect-ratio: 4 / 3; }
+}
+.player-hint { margin: var(--s2) 0 0; }
+.player-hint:empty { display: none; }
