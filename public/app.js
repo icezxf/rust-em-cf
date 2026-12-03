@@ -1066,8 +1066,8 @@ async function loadUsers() {
 function editUser(id, u) {
   const me = u.id === state.user?.id;
   const libBox = (!u.isAdmin && state.libraries.length)
-    ? `<div class="field"><label>授权媒体库</label><div>${state.libraries.map((l) =>
-        `<label style="display:inline-block;margin-right:12px"><input type="checkbox" data-eulib="${l.id}" ${u.libraryIds?.includes(l.id) ? "checked" : ""}> ${esc(l.name)}</label>`
+    ? `<div class="field"><label>授权媒体库</label><div class="eulib-row">${state.libraries.map((l) =>
+        `<label><input type="checkbox" data-eulib="${l.id}" ${u.libraryIds?.includes(l.id) ? "checked" : ""}> ${esc(l.name)}</label>`
       ).join("")}</div></div>` : "";
   $("modal-body").innerHTML = `
     <h3>${me ? "我的资料" : "编辑用户"}: ${esc(u.username)}</h3>
