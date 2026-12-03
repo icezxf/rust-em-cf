@@ -1410,3 +1410,16 @@ details.card h4 { margin-top: var(--s4); }
   .eadd.eadd-row > select { flex: 1 1 100%; }
   .eadd.eadd-row > button { flex: 1 1 100%; }
 }
+
+/* ---------- 卡片标题：始终一行，标题过长用省略号，不把「+ 添加」挤下去 ---------- */
+details.card > summary { flex-wrap: nowrap; }
+details.card > summary .sum-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+details.card > summary .summary-act { flex: 0 0 auto; margin-left: var(--s2); }
+/* 展开箭头固定在最后 */
+details.card > summary::after { flex: 0 0 auto; }
