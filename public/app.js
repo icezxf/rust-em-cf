@@ -1140,11 +1140,12 @@ async function loadLibraryAdmin() {
   if (!box) return;
   box.innerHTML = list.map((l) => {
     const ps = l.repoPaths && l.repoPaths.length ? l.repoPaths : [];
-    return '<div class="erow">' +
+    return '<div class="erow" title="' + esc(ps.join('\n') || l.name) + '">' +
       '<div class="e-head"><span class="e-name">' + esc(l.name) + '</span>' +
       '<span class="estate ' + (l.type === "tvshows" ? "warn" : "neutral") + '">' + (l.type === "tvshows" ? "剧集" : "电影") + '</span></div>' +
       '<div class="e-meta"><span>' + (l.itemCount == null ? 0 : l.itemCount) + ' 条</span><span>' + ps.length + ' 个目录</span></div>' +
-      '<div class="e-paths">' + (ps.length ? ps.map((x) => '<span class="path-tag">' + esc(x) + '</span>').join("") : '<span class="hint">无目录</span>') + '</div>' +
+      '<div class="e-paths"><span class="e-path-line" title="' + esc(ps.join(' · ')) + '">' +
+        (ps.length ? esc(ps.join(' · ')) : '<span class="hint">无目录</span>') + '</span></div>' +
       '<div class="e-act"><button class="btn-ghost small" data-editlib="' + esc(l.id) + '" type="button">编辑</button>' +
       '<button class="btn-danger small" data-dellib="' + esc(l.id) + '" type="button">删除</button></div></div>';
   }).join("") || '<div class="hint">（无）</div>';
