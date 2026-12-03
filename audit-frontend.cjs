@@ -106,6 +106,21 @@ for (const tag of ["div", "section", "details", "nav", "main", "aside"]) {
 }
 if (!fail) console.log("[OK] HTML 主要标签配平");
 
+// 检查：同步函数被当 Promise 用（xxx().catch 但 xxx 非 async）——曾导致
+// "Cannot read properties of undefined (reading 'catch')"
+{
+  const asyncFns = new Set([...js.matchAll(/async function ([A-Za-z_$][\w$]*)/g)].map((m) => m[1]));
+  const syncFns = new Set([...js.matchAll(/(?:^|\n)function ([A-Za-z_$][\w$]*)/g)].map((m) => m[1]));
+  const bad = [];
+  for (const m of js.matchAll(/([A-Za-z_$][\w$]*)\([^()]*\)\.catch\(/g)) {
+    const n = m[1];
+    if (syncFns.has(n) && !asyncFns.has(n)) bad.push(n);
+  }
+  const uniq = [...new Set(bad)];
+  if (uniq.length) fail("同步函数被当 Promise 用: " + uniq.join(", "));
+  else console.log("[OK] 所有 .catch() 目标均为 async");
+}
+
 console.log("\n行数: index.html=" + html.split("\n").length +
   ", app.js=" + js.split("\n").length + ", style.css=" + css.split("\n").length);
 console.log(fail ? "审计失败: " + fail + " 项" : "审计全部通过");
