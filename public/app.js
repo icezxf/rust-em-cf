@@ -1198,7 +1198,7 @@ function editUser(id, u) {
   const me = u.id === state.user.id;
   const libBox = (!u.isAdmin && state.libraries.length)
     ? '<div class="field"><label class="flabel">授权媒体库</label><div class="btn-row">' +
-      state.libraries.map((l) => '<label class="chip"><input type="checkbox" data-eulib="' + esc(l.id) + '"' + (u.libraryIds && u.libraryIds.includes(l.id) ? " checked" : "") + '> ' + esc(l.name) + '</label>').join("") +
+      state.libraries.map((l) => '<label class="chip eulib-chip"><input type="checkbox" class="eulib-cb" data-eulib="' + esc(l.id) + '"' + (u.libraryIds && u.libraryIds.includes(l.id) ? " checked" : "") + '><span>' + esc(l.name) + '</span></label>').join("") +
       '</div></div>'
     : "";
   const m = openModal("编辑用户 · " + u.username,
@@ -1233,8 +1233,10 @@ async function loadUsers() {
   const list = d.users || [];
   box.innerHTML = list.map((u) =>
     '<div class="erow"><div class="e-head"><span class="e-name">' + esc(u.username) + '</span>' +
-    '<span class="estate ' + (u.isAdmin ? "warn" : "neutral") + '">' + (u.isAdmin ? "管理员" : "普通用户") + '</span></div>' +
-    '<div class="e-meta"><span>' + (u.libraryIds && u.libraryIds.length ? "媒体库 " + u.libraryIds.length + " 个" : "全部媒体库") + '</span></div>' +
+    '<span class="estate ' + (u.isAdmin ? "warn" : "neutral") + '">' + (u.isAdmin ? "管理员" : "普通用户") + '</span>' +
+    // 管理员天然拥有全部媒体库，不必再写一行；普通用户把数量并进首行
+    (u.isAdmin ? "" : '<span class="e-count">' + (u.libraryIds && u.libraryIds.length ? u.libraryIds.length + " 个库" : "全部") + '</span>') +
+    '</div>' +
     '<div class="e-act"><button class="btn-ghost small" data-edu="' + esc(u.id) + '" type="button">编辑</button>' +
     (u.id === 1 ? "" : '<button class="btn-danger small" data-delu="' + esc(u.id) + '" type="button">删除</button>') + '</div></div>'
   ).join("") || '<div class="hint">还没有用户</div>';
