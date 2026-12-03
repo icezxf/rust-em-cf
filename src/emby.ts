@@ -2448,32 +2448,19 @@ export async function embyStream(request: Request, env: Env, id: string, ctx?: E
     return await embyVideo139(new Request(url, { method: "GET", headers: request.headers }), env, ctx);
   }
 
-  // 本服务的 115 播放接口（OAuth）：直接在本进程内解析，不能 self-fetch 自己的 URL
+  // 本服务的 115 播放接口（OAuth）：复用 embyV115Video（含 pickcode+UA 边缘缓存），
+  // 避免这里再维护第二份解析逻辑（139 就是因为两份实现漂移而播不了）
   if (/\/115\/url\/video/i.test(url)) {
     let pc = "";
     try { pc = new URL(url).searchParams.get("pickcode") || ""; } catch { /* ignore */ }
     if (!pc && row.pick_code) pc = row.pick_code;
     if (!pc) return new Response("115 pickcode missing", { status: 404 });
-    const token = await loadV115Token(env);
-    if (!token) return new Response("115 not authorized", { status: 503 });
-    let target: string | null = null;
-    // 只要直链：签名绑【生成时的 UA】，所以用客户端自己的 UA 生成（它随后用同一 UA 取 CDN）
-    const pu = request.headers.get("User-Agent") || "QMediaSync-GoClient/1.0";
-    try { target = await getDirectUrl(token, pc, pu); } catch { /* fallback */ }
-
-    if (!target) return new Response("115 resolve failed", { status: 502 });
-    const ttl2 = Math.max(60, Math.min(v115Ttl(target), PLAY_CACHE_MAX_TTL));
-    try {
-      const put2 = cache.put(playKey, new Response(target, {
-        headers: { "Content-Type": "text/plain", "Cache-Control": `public, max-age=${ttl2}` },
-      }));
-      if (ctx) ctx.waitUntil(put2.catch(() => {}));
-      else await put2.catch(() => {});
-    } catch { /* ignore */ }
-    return new Response(null, {
-      status: 302,
-      headers: { Location: target, "Cache-Control": "private, max-age=60", "X-Play-Cache": "miss" },
-    });
+    const u115 = new URL(url);
+    u115.searchParams.set("pickcode", pc);
+    return await embyV115Video(
+      new Request(u115.toString(), { method: "GET", headers: request.headers }),
+      env, ctx,
+    );
   }
 
   // 其它链接：跟随一次跳转拿真实直链；视频流不经过 Worker
@@ -3615,9 +3602,10 @@ export async function embyV115Video(request: Request, env: Env, ctx?: ExecutionC
   // 不再回退 EdgeOne 中转：中转签发的直链绑定中转侧 IP，客户端取不到视频
   // 只要直链：不再回退 HLS（用户要求）。拿不到就报错，让问题暴露出来
   if (!target) {
-    return new Response("115 resolve failed", {
-      status: 502, headers: { "X-115-Diag": errs.join(" | ").slice(0, 300) || "both empty" },
-    });
+    return new Response(
+      "115 拒绝直链：网盘返回 590031/911。多为账号需在 115 App 验证激活，或该文件已移动导致 pickcode 失效。",
+      { status: 502, headers: { "X-115-Diag": errs.join(" | ").slice(0, 300) || "both empty" } },
+    );
   }
 
   const ttl = v115Ttl(target);
