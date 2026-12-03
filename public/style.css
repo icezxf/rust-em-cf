@@ -1454,3 +1454,34 @@ details.card > summary::after { flex: 0 0 auto; }
   .diag-bar { flex-direction: column; gap: var(--s2); }
   .diag-bar > button { width: 100%; }
 }
+
+/* ---------- 按钮行铺满：按钮等分剩余宽度 ---------- */
+.btn-row.fill { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.btn-row.fill > button {
+  flex: 1 1 0;
+  min-width: 0;
+  padding-inline: var(--s2);
+}
+@media (max-width: 380px) {
+  .btn-row.fill > button { flex: 1 1 100%; }
+}
+
+/* 按钮行后面的状态文字独占一行，不挤压按钮 */
+.btn-row.fill + .hint,
+.btn-row.fill ~ .hint { flex-basis: 100%; }
+
+/* ---------- 统一：按钮行自适应铺满（不再固定宽度） ---------- */
+.btn-row > button,
+.sync-toolbar > button {
+  flex: 1 1 auto;
+  min-width: min(100%, 6.5rem);
+}
+/* 只有 1 个按钮时不至于太宽 */
+.btn-row > button:only-child { flex: 0 1 auto; }
+/* 三个及以上时等分 */
+.btn-row > button:nth-child(3) { flex: 1 1 0; }
+
+@media (max-width: 420px) {
+  .btn-row > button,
+  .sync-toolbar > button { flex: 1 1 100%; }
+}
