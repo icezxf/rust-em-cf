@@ -1,0 +1,425 @@
+import {
+  authenticate, createSession, createToken, deleteToken, listSessions,
+  removeUserSessions, stopPlaying, updatePlaying, userByToken,
+} from "../db";
+import type { Env, ItemRow, LibraryRow, SessionRow, UserRow } from "../types";
+import { intParam, isoDate, json, nowSec, sha256, tokenFromRequest } from "../util";
+import { allowedLibs, libFilterClause } from "../perms";
+import { resolve139, directById as d139Direct } from "../drive139";
+import { resolveOpenList } from "../driveopenlist";
+import { getDirectUrl, loadToken as loadV115Token } from "../v115";
+import { accountFromPath } from "../driveaccounts";
+
+import { bodyJson, clientInfo, itemDto, loadUserData, publicUser, userDto, viewDto, wantsMediaStreams } from "./shared";
+
+export async function embyAuthenticate(request: Request, env: Env): Promise<Response> {
+  const body = await bodyJson(request);
+  // 客户端兼容排查：把每次登录尝试记一行（绝不存密码内容）
+  const logAuth = async (ok: boolean, note = "") => {
+    try {
+      await env.DB.prepare(
+        "INSERT INTO auth_log (ts, path, ua, auth_hdr, body_keys, username, ok, note) VALUES (?1,?2,?3,?4,?5,?6,?7,?8)",
+      ).bind(
+        nowSec(),
+        new URL(request.url).pathname + (new URL(request.url).search || ""),
+        String(request.headers.get("User-Agent") || "").slice(0, 180),
+        String(request.headers.get("Authorization") || request.headers.get("X-Emby-Authorization") || "").slice(0, 200),
+        Object.keys(body).join(","),
+        String(body.Username || body.username || "").slice(0, 40),
+        ok ? 1 : 0,
+        note.slice(0, 80),
+      ).run();
+    } catch { /* 日志失败不影响登录 */ }
+  };
+  const qs = new URL(request.url).searchParams;
+  const username = String(body.Username || body.username || qs.get("Username") || qs.get("username") || "");
+  const password = String(body.Pw || body.Password || body.password || qs.get("Pw") || qs.get("Password") || qs.get("password") || "");
+  const user = await authenticate(env, username, password);
+  if (!user) {
+    await logAuth(false, `u=${username.length} p=${password.length}`);
+    // 诊断头：暴露收到的 body 字段名（不含密码值），供排查客户端兼容性
+    return json(
+      { error: "Invalid credentials" },
+      401,
+      {
+        "X-Auth-Diag": `keys=${Object.keys(body).join(",")}|u=${username.length}|p=${password.length}|qs=${new URL(request.url).search.slice(0, 60)}`,
+      },
+    );
+  }
+  const info = clientInfo(request.headers);
+  await logAuth(true, `${info.client}/${info.device}`);
+  const sessionId = await createSession(env, user, info.client, info.device);
+  const token = await createToken(env, user, sessionId);
+  return json({
+    User: userDto(user),
+    SessionInfo: { Id: sessionId, UserId: String(user.id), UserName: user.username, IsActive: true },
+    AccessToken: token,
+    ServerId: "rust-em-server",
+  });
+}
+
+
+export async function embyPublicUsers(env: Env): Promise<Response> {
+  const result = await env.DB.prepare("SELECT * FROM users ORDER BY id").all<UserRow>();
+  return json(result.results.map(publicUser));
+}
+
+
+export async function embyUser(env: Env, id: string): Promise<Response> {
+  const user = await env.DB.prepare("SELECT * FROM users WHERE id = ?1").bind(Number(id)).first<UserRow>();
+  return user ? json(userDto(user)) : json({ error: "not found" }, 404);
+}
+
+
+export async function embyViews(env: Env, userId: string, isAdmin = false): Promise<Response> {
+  const libs = await allowedLibs(env, Number(userId) || 1, isAdmin);
+  let result: { results: LibraryRow[] };
+  if (libs === null) {
+    result = await env.DB.prepare("SELECT * FROM libraries ORDER BY id").all<LibraryRow>();
+  } else if (!libs.length) {
+    return json({ Items: [], TotalRecordCount: 0 });
+  } else {
+    result = await env.DB.prepare(
+      `SELECT * FROM libraries WHERE id IN (${libs.map(() => "?").join(",")}) ORDER BY id`,
+    ).bind(...libs).all<LibraryRow>();
+  }
+  // 每库真实条目数（客户端显示"X 个项目"）
+  const counts = await env.DB.prepare(
+    "SELECT library_id, COUNT(*) AS n FROM items WHERE type IN ('Movie','movies','Series','tvshows') GROUP BY library_id",
+  ).all<{ library_id: number; n: number }>();
+  const countMap = new Map(counts.results.map((r) => [r.library_id, r.n]));
+  let coverKeys = new Set<string>();
+  try {
+    const cv = await env.DB.prepare("SELECT key FROM covers").all<{ key: string }>();
+    coverKeys = new Set(cv.results.map((r) => r.key));
+  } catch { /* ignore */ }
+  const items = result.results.map((lib) => viewDto(lib, countMap.get(lib.id) ?? 0, coverKeys.has(`lib_${lib.id}`)));
+  return json({ Items: items, TotalRecordCount: items.length });
+}
+
+/** 字典文件夹 Id 解析：tag_l9_巨乳 / genre_巨乳 / 2025 */
+
+
+/** 挑默认音轨/字幕：优先 IsDefault，否则第一条 */
+/** 按类型挑选默认流：音轨英文优先；字幕 中英双语 > 简体中文 > 繁体 > 英语 > 其它 */
+
+export async function embySessions(env: Env, user: UserRow): Promise<Response> {
+  // 清理僵死会话：客户端异常退出会留下大量记录，客户端列表会被撑爆
+  try {
+    await env.DB.prepare("DELETE FROM sessions WHERE last_activity < ?1").bind(nowSec() - 3600).run();
+  } catch { /* ignore */ }
+  const sessions = await listSessions(env, user.id, user.is_admin === 1);
+  const items = await Promise.all(sessions.map(async (session: SessionRow) => {
+    let nowPlaying = null;
+    if (session.now_playing) {
+      const item = await env.DB.prepare("SELECT id, title, type FROM items WHERE id = ?1")
+        .bind(session.now_playing).first<{ id: number; title: string; type: string }>();
+      if (item) nowPlaying = { Id: String(item.id), Name: item.title, Type: item.type, ServerId: "rust-em-server" };
+    }
+    return {
+      Id: session.id,
+      UserId: String(session.user_id),
+      UserName: session.user_name,
+      Client: session.client || "unknown",
+      DeviceName: session.device || "unknown",
+      LastActivityDate: isoDate(session.last_activity),
+      NowPlayingItem: nowPlaying,
+      PlayState: { PositionTicks: session.position_ticks, IsPaused: session.is_paused === 1 },
+      SupportsRemoteControl: false,
+    };
+  }));
+  return json(items);
+}
+
+/**
+ * 播放进度节流：客户端每 ~10 秒上报一次，实测一次播放 2 小时 = 700+ 次写库，
+ * 免费版 D1 每天只有 10 万行写入，这是第二大消耗源。
+ * 策略：进度变化 < 60 秒 且 距上次写入 < 5 分钟 就只更新内存、不落库。
+ * （Worker isolate 内存会在冷启动丢失，属于 best-effort，够用）
+ */
+
+
+/**
+ * 播放进度节流：客户端每 ~10 秒上报一次，实测一次播放 2 小时 = 700+ 次写库，
+ * 免费版 D1 每天只有 10 万行写入，这是第二大消耗源。
+ * 策略：进度变化 < 60 秒 且 距上次写入 < 5 分钟 就只更新内存、不落库。
+ * （Worker isolate 内存会在冷启动丢失，属于 best-effort，够用）
+ */
+export const progressThrottle = new Map<string, { pos: number; at: number }>();
+
+
+export function shouldPersistProgress(userId: number, itemId: number, pos: number): boolean {
+  const key = `${userId}:${itemId}`;
+  const now = Math.floor(Date.now() / 1000);
+  const prev = progressThrottle.get(key);
+  if (!prev) { progressThrottle.set(key, { pos, at: now }); return true; }
+  const posDelta = Math.abs(pos - prev.pos) / 10_000_000; // ticks -> 秒
+  if (posDelta >= 30 || now - prev.at >= 120) {
+    progressThrottle.set(key, { pos, at: now });
+    return true;
+  }
+  return false;
+}
+
+
+export async function embyPlaying(request: Request, env: Env, user: UserRow, stop = false): Promise<Response> {
+  try {
+    return await embyPlayingInner(request, env, user, stop);
+  } catch {
+    // 写库失败不干扰播放：客户端只关心 2xx，静默降级
+    return new Response(null, { status: 204 });
+  }
+}
+
+
+export async function embyPlayingInner(request: Request, env: Env, user: UserRow, stop: boolean): Promise<Response> {
+  const body = await bodyJson(request);
+  const itemId = Number(body.ItemId);
+  const position = Number(body.PositionTicks) || 0;
+  const paused = body.IsPaused === true;
+
+  if (stop) {
+    // 停播是最后一次机会写真实进度：客户端会在 Stopped 里带最终 PositionTicks，
+    // 无条件写入（绕过节流），把节流造成的误差归零。
+    if (Number.isFinite(itemId) && itemId > 0) {
+      progressThrottle.delete(`${user.id}:${itemId}`);
+      // 只在 Stopped 带有效进度时覆盖；若客户端只发 ItemId（不带 PositionTicks），
+      // 保留已有进度，避免把正确进度清成 0。
+      if (position > 0) {
+        await env.DB.prepare(
+          `INSERT INTO user_data (user_id, item_id, playback_position_ticks, last_played_date)
+           VALUES (?1, ?2, ?3, ?4)
+           ON CONFLICT(user_id, item_id) DO UPDATE SET
+             playback_position_ticks = excluded.playback_position_ticks,
+             last_played_date = excluded.last_played_date`,
+        ).bind(user.id, String(itemId), position, String(nowSec())).run();
+      }
+    }
+    await stopPlaying(env, user.id);
+    return new Response(null, { status: 204 });
+  }
+
+  if (Number.isFinite(itemId) && itemId > 0) {
+    // 进度没明显变化：sessions 和 user_data 都不写（省 D1 写入）
+    if (!shouldPersistProgress(user.id, itemId, position)) {
+      return new Response(null, { status: 204 });
+    }
+    await updatePlaying(env, user.id, itemId, position, paused);
+    await env.DB.prepare(
+      `INSERT INTO user_data (user_id, item_id, playback_position_ticks, last_played_date)
+       VALUES (?1, ?2, ?3, ?4)
+       ON CONFLICT(user_id, item_id) DO UPDATE SET
+         playback_position_ticks = excluded.playback_position_ticks,
+         last_played_date = excluded.last_played_date`,
+    ).bind(user.id, String(itemId), position, String(nowSec())).run();
+  }
+  return new Response(null, { status: 204 });
+}
+
+/** 从 items 的某个分隔字段去重生成 Emby 筛选维度（Genre/Tag/Studio/OfficialRating） */
+
+
+export async function embyLogout(request: Request, env: Env): Promise<Response> {
+  // 登出不因写库失败而报错（如 D1 额度耗尽），客户端只需 204
+  try {
+    const token = tokenFromRequest(request);
+    if (token) {
+      const user = await userByToken(env, token);
+      if (user) await removeUserSessions(env, user.id);
+      await deleteToken(env, token);
+    }
+  } catch { /* ignore */ }
+  return new Response(null, { status: 204 });
+}
+
+
+export async function requireUser(request: Request, env: Env): Promise<UserRow | null> {
+  const token = tokenFromRequest(request);
+  const user = token ? await userByToken(env, token) : null;
+  if (!user) {
+    // 客户端兼容排查：任何被拒的请求都记一行，能看出客户端到底发了哪些头和 token
+    try {
+      const u = new URL(request.url);
+      await env.DB.prepare(
+        "INSERT INTO auth_log (ts, path, ua, auth_hdr, body_keys, username, ok, note) VALUES (?1,?2,?3,?4,?5,?6,?7,?8)",
+      ).bind(
+        nowSec(),
+        (u.pathname + (u.search || "")).slice(0, 160),
+        String(request.headers.get("User-Agent") || "").slice(0, 180),
+        [
+          request.headers.get("Authorization") ? "Authorization" : "",
+          request.headers.get("X-Emby-Token") ? "X-Emby-Token" : "",
+          request.headers.get("X-MediaBrowser-Token") ? "X-MediaBrowser-Token" : "",
+          request.headers.get("X-Emby-Authorization") ? "X-Emby-Authorization" : "",
+        ].filter(Boolean).join(",") || "无鉴权头",
+        request.method,
+        token ? `token=${token.slice(0, 8)}…` : "无 token",
+        0,
+        "401",
+      ).run();
+    } catch { /* ignore */ }
+  }
+  return user;
+}
+
+/* ---------- 演员（Persons） ---------- */
+
+/** /Persons/{id} 或 /Persons/person_{name} */
+
+
+/** /Videos/{id}/Subtitles/{index}/Stream：外挂字幕 */
+
+export async function embyResume(env: Env, userId: number, url: URL): Promise<Response> {
+  const limit = Math.min(100, Math.max(1, intParam(url, "Limit", 30)));
+  const parent = url.searchParams.get("ParentId") || "";
+  let where = `ud.playback_position_ticks > 0
+      AND (items.runtime = 0 OR ud.playback_position_ticks < items.runtime * 10000000)`;
+  const params: unknown[] = [];
+  if (parent.startsWith("lib_")) {
+    where += " AND items.library_id = ?";
+    params.push(Number(parent.slice(4)));
+  }
+  const rows = await env.DB.prepare(
+    `SELECT items.* FROM items
+       JOIN user_data ud ON ud.item_id = CAST(items.id AS TEXT) AND ud.user_id = ?
+      WHERE ${where}
+      ORDER BY ud.last_played_date DESC LIMIT ?`,
+  ).bind(userId, ...params, limit).all<ItemRow>();
+  const udMap = await loadUserData(env, rows.results.map((r) => r.id), userId);
+  const opts = { streams: wantsMediaStreams(url) };
+  const items = rows.results.map((r) => itemDto(r, udMap.get(String(r.id)), opts));
+  return json({ Items: items, TotalRecordCount: items.length });
+}
+
+/** 收藏 / 取消收藏：POST/DELETE /Users/{uid}/FavoriteItems/{item_id} */
+/** rust-em 同款 UserData 返回体：客户端要解析 JSON，空 body 会报 "type string is not a subtype" */
+
+
+/** 收藏 / 取消收藏：POST/DELETE /Users/{uid}/FavoriteItems/{item_id} */
+/** rust-em 同款 UserData 返回体：客户端要解析 JSON，空 body 会报 "type string is not a subtype" */
+export function favoriteResponse(itemId: string, add: boolean): Response {
+  return json({
+    Played: false, PlayCount: 0, IsFavorite: add, PlaybackPositionTicks: 0,
+    Key: itemId, ItemId: itemId,
+  });
+}
+
+
+export async function embyFavorite(env: Env, userId: number, itemId: string, add: boolean): Promise<Response> {
+  try { return await embyFavoriteInner(env, userId, itemId, add); }
+  catch { return favoriteResponse(itemId, add); }
+}
+
+
+export async function embyFavoriteInner(env: Env, userId: number, itemId: string, add: boolean): Promise<Response> {
+  const now = nowSec();
+  // BoxSet 收藏（如 boxset_剧情）：写到 boxset_favorites（与 rust-em 一致）
+  if (/^boxset_/i.test(itemId)) {
+    if (add) {
+      await env.DB.prepare(
+        "INSERT OR IGNORE INTO boxset_favorites (user_id, boxset_id) VALUES (?1, ?2)",
+      ).bind(userId, itemId).run();
+    } else {
+      await env.DB.prepare("DELETE FROM boxset_favorites WHERE user_id = ?1 AND boxset_id = ?2")
+        .bind(userId, itemId).run();
+    }
+    return favoriteResponse(itemId, add);
+  }
+  // 演员收藏：person_xxx 字符串 id 直接写 user_data（rust-em 同款）
+  let decodedId = itemId;
+  try { decodedId = decodeURIComponent(itemId); } catch { /* 保留 */ }
+  if (decodedId.startsWith("person_") || decodedId.startsWith("studio_")) {
+    const exists = await env.DB.prepare(
+      "SELECT 1 AS x FROM items WHERE actors LIKE ? OR directors LIKE ? LIMIT 1",
+    ).bind(`%"name":"${decodedId.slice(7)}"%`, `%"name":"${decodedId.slice(7)}"%`).first<{ x: number }>();
+    if (!exists) return new Response(null, { status: 404 });
+    await env.DB.prepare(
+      `INSERT INTO user_data (user_id, item_id, is_favorite, last_played_date)
+       VALUES (?1, ?2, ?3, ?4)
+       ON CONFLICT(user_id, item_id) DO UPDATE SET is_favorite = excluded.is_favorite`,
+    ).bind(userId, decodedId, add ? 1 : 0, String(now)).run();
+    return favoriteResponse(itemId, add);
+  }
+  // 普通条目（含季/剧集/电影，id 可为负数）：user_data.is_favorite
+  const id = Number(itemId);
+  if (!Number.isFinite(id)) return new Response(null, { status: 404 });
+  const exists = await env.DB.prepare("SELECT 1 AS x FROM items WHERE id = ?1").bind(id).first<{ x: number }>();
+  if (!exists) return new Response(null, { status: 404 });
+  await env.DB.prepare(
+    `INSERT INTO user_data (user_id, item_id, is_favorite, last_played_date)
+     VALUES (?1, ?2, ?3, ?4)
+     ON CONFLICT(user_id, item_id) DO UPDATE SET is_favorite = excluded.is_favorite`,
+  ).bind(userId, String(id), add ? 1 : 0, String(now)).run();
+  return favoriteResponse(itemId, add);
+}
+
+/** 标记已看 / 未看：POST/DELETE /Users/{uid}/PlayedItems/{item_id} */
+
+
+/** 标记已看 / 未看：POST/DELETE /Users/{uid}/PlayedItems/{item_id} */
+export function playedResponse(itemId: string, played: boolean): Response {
+  return json({
+    Played: played, PlayCount: played ? 1 : 0, IsFavorite: false, PlaybackPositionTicks: 0,
+    Key: itemId, ItemId: itemId,
+  });
+}
+
+
+export async function embyPlayed(env: Env, userId: number, itemId: string, played: boolean): Promise<Response> {
+  try { return await embyPlayedInner(env, userId, itemId, played); }
+  catch { return playedResponse(itemId, played); }
+}
+
+
+export async function embyPlayedInner(env: Env, userId: number, itemId: string, played: boolean): Promise<Response> {
+  const id = Number(itemId);
+  if (!Number.isFinite(id)) return new Response(null, { status: 404 });
+  const row = await env.DB.prepare("SELECT id, type, runtime FROM items WHERE id = ?1").bind(id)
+    .first<{ id: number; type: string; runtime: number }>();
+  if (!row) return new Response(null, { status: 404 });
+  const now = nowSec();
+  const ticks = played ? Math.max(1, Number(row.runtime) || 0) * 10_000_000 : 0;
+  const count = played ? 1 : 0;
+  await env.DB.prepare(
+    `INSERT INTO user_data (user_id, item_id, play_count, playback_position_ticks, last_played_date)
+     VALUES (?1, ?2, ?3, ?4, ?5)
+     ON CONFLICT(user_id, item_id) DO UPDATE SET play_count = excluded.play_count, playback_position_ticks = excluded.playback_position_ticks`,
+  ).bind(userId, String(id), count, ticks, played ? String(now) : null).run();
+  // 剧集/季：级联到子集
+  if (row.type === "Series" || row.type === "Season") {
+    const children = row.type === "Series"
+      ? await env.DB.prepare("SELECT id FROM items WHERE series_id = ?1 AND type='Episode'").bind(id).all<{ id: number }>()
+      : await env.DB.prepare("SELECT id FROM items WHERE parent_id = ?1 AND type='Episode'").bind(id).all<{ id: number }>();
+    for (const c of children.results) {
+      await env.DB.prepare(
+        `INSERT INTO user_data (user_id, item_id, play_count, playback_position_ticks, last_played_date)
+         VALUES (?1, ?2, ?3, ?4, ?5)
+         ON CONFLICT(user_id, item_id) DO UPDATE SET play_count = excluded.play_count, playback_position_ticks = excluded.playback_position_ticks`,
+      ).bind(userId, String(c.id), count, ticks, played ? String(now) : null).run();
+    }
+  }
+  return playedResponse(itemId, played);
+}
+
+/** 从"继续观看"移除：/Users/{uid}/Items/{item_id}/HideFromResume */
+
+
+/** 从"继续观看"移除：/Users/{uid}/Items/{item_id}/HideFromResume */
+export async function embyHideFromResume(env: Env, userId: number, itemId: string): Promise<Response> {
+  try { return await embyHideFromResumeInner(env, userId, itemId); }
+  catch { return new Response(null, { status: 200 }); }
+}
+
+
+export async function embyHideFromResumeInner(env: Env, userId: number, itemId: string): Promise<Response> {
+  const id = Number(itemId);
+  if (!Number.isFinite(id)) return new Response(null, { status: 404 });
+  await env.DB.prepare(
+    "UPDATE user_data SET playback_position_ticks = 0 WHERE user_id = ?1 AND item_id = ?2",
+  ).bind(userId, String(id)).run();
+  return new Response(null, { status: 200 });
+}
+
+/* ---------- 补齐 rust-em 的客户端接口 ---------- */
+
+/** 相似推荐：同库内共享类型的前 N 部（排除自己） */
