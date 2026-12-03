@@ -2440,6 +2440,14 @@ export async function embyStream(request: Request, env: Env, id: string, ctx?: E
   }
 
 
+  // ⚠️ 139 必须排在 115 之前：/115/url/video139 也含子串 "/115/url/video"，
+  // 顺序反了会把移动云盘的条目丢进 115 解析分支
+  // （症状：115 pickcode missing / 115 resolve failed，客户端一播就失败）
+  if (/\/115\/url\/video139/i.test(url)) {
+    // 复用已投产的 139 解析（自带 fileId+UA 维度的边缘缓存，只 302 到真实 CDN）
+    return await embyVideo139(new Request(url, { method: "GET", headers: request.headers }), env, ctx);
+  }
+
   // 本服务的 115 播放接口（OAuth）：直接在本进程内解析，不能 self-fetch 自己的 URL
   if (/\/115\/url\/video/i.test(url)) {
     let pc = "";
