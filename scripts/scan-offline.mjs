@@ -10,9 +10,9 @@
  *   CF_D1_DATABASE_ID, CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID
  *
  * 配置: config/libraries.yml
- *   paths 填 strm/ 下的相对路径（即 AList /strm 的子目录名）
+ *   paths 填 strm/ 下的相对路径（即 OpenList /strm 的子目录名）
  *
- * 逻辑（NFO/分组/剧集识别/mtime 增量/稳定 ID）与原 AList 版一致，只是数据源换成仓库文件。
+ * 逻辑（NFO/分组/剧集识别/mtime 增量/稳定 ID）与原实现一致，只是数据源换成仓库文件。
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -378,7 +378,7 @@ async function scanLibrary(lib, existing) {
     if (!fs.existsSync(p)) { console.warn(`  目录不存在，跳过: ${p}`); return false; }
     return true;
   });
-  // 按目录分组（与原 AList 版一致）
+  // 按目录分组（与原实现一致）
   const dirGroups = new Map();
   for (const root of roots) {
     for (const file of walk(root)) {
