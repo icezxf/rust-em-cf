@@ -1,0 +1,766 @@
+import {
+  authenticate, createSession, createToken, deleteToken, listSessions,
+  removeUserSessions, stopPlaying, updatePlaying, userByToken,
+} from "../db";
+import type { Env, ItemRow, LibraryRow, SessionRow, UserRow } from "../types";
+import { intParam, isoDate, json, nowSec, sha256, tokenFromRequest } from "../util";
+import { allowedLibs, libFilterClause } from "../perms";
+import { resolve139, directById as d139Direct } from "../drive139";
+import { resolveOpenList } from "../driveopenlist";
+import { getDirectUrl, loadToken as loadV115Token } from "../v115";
+import { accountFromPath } from "../driveaccounts";
+
+import { containerFromUrl, githubRaw, normalizeStreams, pickDefault, shortHash } from "./shared";
+import { edgeJson } from "./shared";
+import { v115Ttl } from "./core";
+
+export function playCacheKey(userId: number, id: string, part: number, ua = ""): Request {
+  // 必须带 UA：115 直链签名绑定 UA，不同 UA 不能共用缓存
+  return new Request(`https://play-cache.internal/v3/u${userId}/${encodeURIComponent(id)}/${part}/${shortHash(ua.slice(0, 48))}`);
+}
+
+/**
+ * 后台预解析直链：在详情/PlaybackInfo 返回时调用，用户点播放时缓存已就绪。
+ * 用 ctx.waitUntil 异步执行，不阻塞当前响应。
+ */
+export function prefetchPlayback(
+  row: ItemRow,
+  env: Env,
+  ctx: ExecutionContext | undefined,
+  userId: number,
+  partIdx = 0,
+  clientUa = "",
+): void {
+  if (!ctx) return;
+  try {
+    const key = playCacheKey(userId, String(row.id), partIdx, clientUa);
+    const ua = PLAY_RESOLVE_UA;
+    (async () => {
+      const cache = (caches as unknown as { default: Cache }).default;
+      if (await cache.match(key)) return;   // 已有缓存就不重复解析
+      let url = partIdx > 0 && row.parts
+        ? (() => { try { const a = JSON.parse(row.parts); return Array.isArray(a) ? a[partIdx] : ""; } catch { return ""; } })()
+        : "";
+      if (!url) url = String(row.strm_url || "").replace(/&amp;/g, "&");
+      if (!url) return;
+      if (isOpenlistDirectUrl(url, env)) {
+        const resolved = await resolveOpenList(env, url, ua);
+        if (resolved) {
+          const ttl = Math.max(60, Math.min(signatureTtl(resolved, PLAY_CACHE_DEFAULT_TTL), PLAY_CACHE_MAX_TTL));
+          await cache.put(key, new Response(resolved, {
+            headers: { "Content-Type": "text/plain", "Cache-Control": `public, max-age=${ttl}` },
+          }));
+        }
+      }
+    })().catch(() => {});
+    ctx.waitUntil(Promise.resolve());
+  } catch { /* ignore */ }
+}
+
+/** 并行跑多个来源，取第一个非空结果（谁快用谁） */
+export function firstNonEmpty(tasks: Promise<string>[]): Promise<string> {
+  return new Promise((resolve) => {
+    let done = false;
+    let left = tasks.length;
+    const finish = (v: string) => { if (!done) { done = true; resolve(v); } };
+    if (!left) { finish(""); return; }
+    for (const t of tasks) {
+      t.then((v) => {
+        if (done) return;
+        if (v) { finish(v); return; }
+        if (--left === 0) finish("");
+      }).catch(() => { if (!done && --left === 0) finish(""); });
+    }
+  });
+}
+
+/** 直链内存缓存（isolate 内），避免每次 PlaybackInfo 都重新解析 5 秒 */
+export const directLinkCache = new Map<string, { url: string; exp: number }>();
+
+/**
+ * 解析出「客户端可以直接播的网盘 CDN 直链」。
+ * 用户要求：客户端播放永远走 CDN 直链，不经过我们中转。
+ * 115 直链签名绑定 UA，所以必须用客户端自己的 UA 生成。
+ */
+export async function resolveClientDirectLink(env: Env, row: ItemRow, clientUa: string, overrideSrc = ""): Promise<string> {
+  const src = overrideSrc || String(row.strm_url || "");
+  if (!src) return "";
+  try {
+    if (/\/115\/url\/video/i.test(src)) {
+      let pc = row.pick_code || "";
+      if (!pc) { try { pc = new URL(src).searchParams.get("pickcode") || ""; } catch { /* ignore */ } }
+      if (!pc) return "";
+      // 多账号：优先用 strm URL 里的 acct 参数（同步时写入），
+      // 老数据没有该参数时退回按 strm 路径前缀推断
+      let acct = "default";
+      try { acct = new URL(src).searchParams.get("acct") || accountFromPath(row.strm_path, "115") || "default"; }
+      catch { acct = accountFromPath(row.strm_path, "115") || "default"; }
+      const token = await loadV115Token(env, acct);
+      if (!token) return "";
+      const ua = clientUa || "QMediaSync-GoClient/1.0";
+      const ck = `${pc}:${shortHash(ua.slice(0, 48))}`;
+      const now = Date.now();
+      const hitCached = directLinkCache.get(ck);
+      if (hitCached && hitCached.exp > now) return hitCached.url;
+      // 只用直连解析（中转生成的直链签名绑中转侧 IP，客户端用不了）
+      const link = await getDirectUrl(token, pc, ua).catch(() => "") || "";
+      if (link) {
+        const ttl = Math.max(60, Math.min(v115Ttl(link) - 60, 300));  // 最多缓存 5 分钟
+        directLinkCache.set(ck, { url: link, exp: now + ttl * 1000 });
+        if (directLinkCache.size > 500) {
+          for (const [k, v] of directLinkCache) if (v.exp <= now) directLinkCache.delete(k);
+        }
+      }
+      return link;
+    }
+    if (isOpenlistDirectUrl(src, env)) {
+      const ck = `al:${shortHash(src)}:${shortHash(clientUa.slice(0, 48))}`;
+      const now = Date.now();
+      const hit = directLinkCache.get(ck);
+      if (hit && hit.exp > now) return hit.url;
+      // 统一走网盘驱动（OpenList 多实例可配）
+      const d = await resolveOpenList(env, src, clientUa);
+      if (d) {
+        const ttl = Math.max(60, Math.min(signatureTtl(d, PLAY_CACHE_DEFAULT_TTL) - 60, 300));
+        directLinkCache.set(ck, { url: d, exp: now + ttl * 1000 });
+        return d;
+      }
+    }
+    // 移动云盘 139：strm 里的路径。新结构 strm/139/<账号>/<同步目录>/...，
+    // 去掉前缀后只保留同步目录部分（驱动层+账号层不作为网盘路径）。
+    {
+      const m = /yun\.139\.com|139cloud/i.test(src)
+        || (row.strm_path && /^strm\/139\//i.test(row.strm_path))
+        || (row.strm_path && /^strm\/移动\//i.test(row.strm_path)); // 兼容旧路径
+      if (m) {
+        let p = "";
+        try { p = decodeURIComponent(new URL(src).pathname.replace(/^\/d?\/?/, "")); } catch { p = ""; }
+        if (!p && row.strm_path) {
+          p = String(row.strm_path)
+            .replace(/^strm\/(?:139\/[^/]+\/|移动\/|139\/)/i, "") // 去 驱动/账号 或旧 移动 前缀
+            .replace(/\.strm$/i, "");
+        }
+        const ck = `139:${shortHash(p)}:${shortHash(clientUa.slice(0, 48))}`;
+        const hit = directLinkCache.get(ck);
+        if (hit && hit.exp > Date.now()) return hit.url;
+        let acct139 = "default";
+        try { acct139 = new URL(src).searchParams.get("acct") || accountFromPath(row.strm_path, "139") || "default"; }
+        catch { acct139 = accountFromPath(row.strm_path, "139") || "default"; }
+        const d = await resolve139(env, p, clientUa, acct139);
+        if (d) {
+          // 139 直链只有 5 分钟，缓存 4 分钟
+          directLinkCache.set(ck, { url: d, exp: Date.now() + 240 * 1000 });
+          return d;
+        }
+      }
+    }
+  } catch { /* 解析失败就回落到自己的 stream 地址 */ }
+  return "";
+}
+
+export async function fullMediaSource(row: ItemRow, env: Env, clientUa: string, token: string, origin: string, playSessionId: string, partIdx = 0): Promise<Record<string, unknown>> {
+  const runTimeTicks = Math.max(0, row.runtime) * 10_000_000;
+  const size = row.size || 0;
+  const estBitrate = size > 0 && runTimeTicks > 0 ? Math.floor((size * 8) / (runTimeTicks / 10_000_000)) : 0;
+  // 分片：parts[partIdx] 是这一段的 strm 相对路径，需要读它对应 URL（否则每段都指向第一段）
+  let partStrmPath = "";
+  let partsList: string[] = [];
+  try {
+    const arr = row.parts ? JSON.parse(String(row.parts)) : [];
+    if (Array.isArray(arr)) partsList = arr.map(String);
+  } catch { /* ignore */ }
+  if (partIdx > 0 && partsList[partIdx]) partStrmPath = String(partsList[partIdx]);
+  // 多分片时每个版本的名称要能区分（否则客户端里几个版本都显示同一个标题）
+  const partLabel = (() => {
+    if (partsList.length < 2) return "";
+    const p = partsList[partIdx] || "";
+    const stem = p.split("/").pop()?.replace(/\.strm$/i, "") || "";
+    return stem || `第${partIdx + 1}段`;
+  })();
+  const msId = partIdx > 0 ? `${row.id}_cd${partIdx}` : String(row.id);
+  const streamUrl = new URL(
+    `/emby/Videos/${row.id}/stream?MediaSourceId=${msId}&PlaySessionId=${playSessionId}&api_key=${encodeURIComponent(token)}`,
+    origin,
+  ).toString();
+  // 优先用数据库里 mediainfo 生成的真实媒体流（对齐 rust-em：只补缺失字段，不覆盖）
+  // 客户端播放地址：优先直接用网盘 CDN 直链（用户要求，不经中转）。
+  // 解析可能要调 115 / OpenList，给 4 秒预算；超时就用我们自己的 stream 地址（它只做 302，不转发流量）。
+  // 分片的源 URL：从 .strm 文件内容读（parts 里存的是 strm 路径）；读不到就退回条目自身的 strm_url
+  let partUrl = "";
+  if (partStrmPath) {
+    try {
+      const raw = await githubRaw(partStrmPath, env);
+      if (raw) {
+        const txt = await raw.text();
+        partUrl = txt.split(/\r?\n/).map((x) => x.trim()).find((x) => /^https?:\/\//i.test(x)) || "";
+      }
+    } catch { /* ignore */ }
+  }
+  const directLink = await Promise.race([
+    resolveClientDirectLink(env, row, clientUa, partUrl),
+    new Promise<string>((r) => setTimeout(() => r(""), 10000)),
+  ]).catch(() => "");
+  // 没有 mediainfo 就是空数组，不编造编码/分辨率等假数据
+  const mediaStreams = normalizeStreams(row.media_streams, estBitrate, runTimeTicks);
+  // LUX-879：字幕流的投递方式。客户端靠这几个键决定「内嵌走流内、外挂走 DeliveryUrl」
+  for (const st of mediaStreams as Record<string, unknown>[]) {
+    if (String(st.Type) !== "Subtitle") continue;
+    const ext = st.IsExternal === true;
+    st.DeliveryMethod = ext ? "External" : "Embed";
+    st.SubtitleLocationType = ext ? "ExternalFile" : "InternalStream";
+    st.IsExternalUrl = false;
+    if (ext && st.DeliveryUrl == null) {
+      st.DeliveryUrl = `/Videos/${row.id}/${msId}/Subtitles/${st.Index}/Stream`;
+    }
+  }
+  // 关键：客户端（尤其 Yamby/爆米花）常忽略 DefaultSubtitleStreamIndex，
+  // 而是按每个流的 IsDefault 决定默认音轨/字幕。把我们选中的默认流打上 IsDefault=true，
+  // 否则源数据里全是 false 时客户端会选第一条字幕（英语 SDH）。
+  const defAudio = pickDefault(mediaStreams, "Audio");
+  let defSub = pickDefault(mediaStreams, "Subtitle");
+  // 部分客户端（Yamby/爆米花）忽略 DefaultSubtitleStreamIndex 和 IsDefault，
+  // 只取"字幕列表第一条"。把默认字幕（中文）移到字幕组最前，并把 IsDefault / 索引同步过去。
+  const subStreams = mediaStreams.filter((s) => s.Type === "Subtitle").sort((a, b) => Number(a.Index) - Number(b.Index));
+  const chosenSub = subStreams.find((s) => s.Index === defSub);
+  if (chosenSub && subStreams.length > 1 && subStreams[0] !== chosenSub) {
+    const first = subStreams[0];
+    const tmp = first.Index;
+    first.Index = chosenSub.Index;
+    chosenSub.Index = tmp;
+    defSub = Number(chosenSub.Index);   // 交换后默认字幕的 Index 变了
+  }
+  for (const st of mediaStreams) {
+    if (st.Type === "Audio") st.IsDefault = st.Index === defAudio;
+    else if (st.Type === "Subtitle") st.IsDefault = st.Index === defSub;
+  }
+  // rust-em：MediaSource.Path = strm 里的网盘直链（媒体信息页显示），
+  // DirectStreamUrl 才是实际播放地址。之前两者都填 API 地址，导致媒体信息看不到源链接。
+  let sourcePath = (partUrl || String(row.strm_url || "")).replace(/&amp;/g, "&") || streamUrl;
+  // strm 里的路径是 URL 编码的（%E7%A7%BB%E5%8A%A8...），客户端媒体信息页看不懂。
+  // 只做字符串替换解码，用于【显示】；不经过 URL.toString()（它会把中文再编码回去）。
+  // DirectStreamUrl 用的是独立的 streamUrl，完全不受这里影响。
+  try {
+    sourcePath = sourcePath.replace(/^(https?:\/\/[^/]+)(\/[^?#]*)/, (_m, origin, p) =>
+      origin + decodeURIComponent(p));
+  } catch { /* 解码失败就保持原样 */ }
+  return {
+    Id: msId,
+    ItemId: String(row.id),
+    PlaySessionId: playSessionId,
+    Path: sourcePath,
+    DirectStreamUrl: directLink || streamUrl,
+    Protocol: "Http",
+    Container: containerFromUrl(row.strm_url),
+    Name: partLabel || row.title,
+    Type: "Default",
+    VideoType: "VideoFile",
+    IsRemote: true,
+    RunTimeTicks: runTimeTicks,
+    // < 1KB 的都是 .strm 文件本身的大小，不是媒体大小，按未知处理
+    Size: size >= 1024 ? size : 0,
+    Bitrate: estBitrate,
+    DefaultAudioStreamIndex: pickDefault(mediaStreams, "Audio"),
+    DefaultSubtitleStreamIndex: defSub,
+    SupportsDirectPlay: true,
+    SupportsDirectStream: true,
+    SupportsProbing: true,
+    SupportsTranscoding: false,
+    SupportsExternalStream: false,
+    IsInfiniteStream: false,
+    AddApiKeyToDirectStreamUrl: false,
+    ProbeEngine: "cf-native",
+    RequiresOpening: false,
+    RequiresClosing: false,
+    RequiresLooping: false,
+    ReadAtNativeFramerate: false,
+    IgnoreDts: false,
+    IgnoreIndex: false,
+    GenPtsInput: false,
+    // Formats 必须是数组：强类型客户端（Gson）声明为 List<String>，
+    // 传字符串会抛 "Expected BEGIN_ARRAY but was STRING"。去重后保留数组形态。
+    Formats: [...new Set(
+      [String(mediaStreams.find((x) => x.Type === "Video")?.Codec || ""), containerFromUrl(row.strm_url)]
+        .filter(Boolean).map((x) => String(x)),
+    )],
+    MediaStreams: mediaStreams,
+  };
+}
+
+export async function embyPlaybackInfo(env: Env, id: string, token: string, origin: string, userId = 1, isAdmin = false, ctx?: ExecutionContext, clientUa = ""): Promise<Response> {
+  const row = await env.DB.prepare("SELECT * FROM items WHERE id = ?1").bind(Number(id)).first<ItemRow>();
+  if (!row) return json({ error: "not found" }, 404);
+  {
+    const libs = await allowedLibs(env, userId, isAdmin);
+    if (libs !== null && !libs.includes(Number(row.library_id))) {
+      return json({ error: "not found" }, 404);
+    }
+  }
+  const playSessionId = crypto.randomUUID();
+  // 多分片：每个 part 一个 MediaSource（MediaSourceId 带 _cdN，stream 按后缀取分片）
+  let partCount = 1;
+  try {
+    const p = row.parts ? JSON.parse(row.parts) : [];
+    if (Array.isArray(p) && p.length > 1) partCount = p.length;
+  } catch { /* ignore */ }
+  const sources = await Promise.all(Array.from({ length: partCount }, (_, i) => fullMediaSource(row, env, clientUa, token, origin, playSessionId, i)));
+  // 后台预解析直链写入缓存：客户端收到 PlaybackInfo 后紧接着请求 stream，此时缓存多半已就绪。
+  for (let i = 0; i < partCount; i++) prefetchPlayback(row, env, ctx, userId, i, clientUa);
+  return json({ MediaSources: sources, PlaySessionId: playSessionId });
+}
+
+export async function resolvePlaybackUrl(url: string, userAgent: string, referer?: string | null): Promise<string | null> {
+  if (!/^https?:\/\//i.test(url)) return url;
+  const headers: Record<string, string> = {
+    "User-Agent": userAgent,
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,video/*;q=0.8,*/*;q=0.7",
+  };
+  headers.Referer = referer || url;
+  const response = await fetch(url, {
+    redirect: "manual",
+    headers,
+  });
+  if (response.status >= 300 && response.status < 400) {
+    const location = response.headers.get("Location");
+    return location ? new URL(location, url).toString() : null;
+  }
+  if (response.status === 200) {
+    const contentType = response.headers.get("Content-Type") || "";
+    if (!contentType.includes("text/html")) return url;
+  }
+  const body = await response.text();
+  const href = body.match(/href="([^"]+)"/i);
+  if (href) {
+    try {
+      return new URL(href[1].replace(/&amp;/g, "&"), url).toString();
+    } catch {
+      return null;
+    }
+  }
+  const trimmed = body.trim().replace(/&amp;/g, "&");
+  return /^https?:\/\//i.test(trimmed) ? trimmed : null;
+}
+
+/** 下载：直接 302 到 strm 里的原始直链（对齐 rust-em emby_download） */
+export async function embyDownload(request: Request, env: Env, id: string): Promise<Response> {
+  const row = await env.DB.prepare("SELECT * FROM items WHERE id = ?1").bind(Number(id)).first<ItemRow>();
+  if (!row) return new Response("not found", { status: 404 });
+  let url = (row.strm_url || "").replace(/&amp;/g, "&");
+  if (!url && row.strm_path && /^public\/media\//i.test(row.strm_path)) {
+    try {
+      const raw = await githubRaw(row.strm_path, env);
+      if (raw) {
+        const text = await raw.text();
+        url = text.split(/\r?\n/).map((s) => s.trim()).find((s) => /^https?:\/\//i.test(s)) || "";
+      }
+    } catch { /* ignore */ }
+  }
+  if (!url) return new Response("no url", { status: 404 });
+  return new Response(null, { status: 302, headers: { Location: url, "Cache-Control": "no-store" } });
+}
+
+/** 判断是否为 openlist 的 /d/ 播放链接 */
+export function isOpenlistDirectUrl(url: string, _env: Env): boolean {
+  try {
+    const u = new URL(url);
+    return u.pathname.startsWith("/d/");
+  } catch { return false; }
+}
+
+/**
+ * 把 openlist 的 /d/ 链接换成可公开访问的签名直链。
+ * /d/ 不带认证会 500；/api/fs/get 返回的 raw_url 会 302 到 CDN 签名直链，
+ * 该直链自带签名、客户端无需 openlist 登录即可播放。
+ */
+/** 解析网盘直链时使用的固定 UA（不用客户端 UA，避免被 OpenList / CDN 拒绝） */
+export const PLAY_RESOLVE_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36";
+
+/** 播放直链缓存默认时长（秒）。115 等无标准过期字段的网盘用这个值：10 分钟 */
+export const PLAY_CACHE_DEFAULT_TTL = 600;
+/** 缓存时长上限，防止个别网盘给出超长有效期 */
+export const PLAY_CACHE_MAX_TTL = 2700;   // 45 分钟（用户要求；115 签名有效期 120 分钟，下发时至少还剩 75 分钟）
+
+/**
+ * 从签名直链里推断剩余有效期（秒）。
+ * - S3/EOS 风格：X-Amz-Date=20261127T083000Z & X-Amz-Expires=900
+ * - 其他：返回 fallback（conservative）
+ */
+export function signatureTtl(url: string, fallback: number): number {
+  try {
+    const u = new URL(url);
+    const exp = Number(u.searchParams.get("X-Amz-Expires") || 0);
+    const dateStr = u.searchParams.get("X-Amz-Date") || "";
+    if (exp > 0 && dateStr) {
+      const m = dateStr.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/);
+      if (m) {
+        const signedAt = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]) / 1000;
+        const left = signedAt + exp - nowSec();
+        if (left > 0) return left;
+      }
+    }
+    // 115 等其他网盘：URL 里没有标准过期字段，用保守值
+    return fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+/**
+ * 通用边缘缓存：只用于幂等的只读 GET 接口。
+ * key 带 userId，避免 A 用户看到 B 的播放状态/权限范围。
+ * CF 免费版没有 KV，caches.default 是唯一的选择，但它就在边缘，命中约 1ms。
+ */
+
+export async function embyStream(request: Request, env: Env, id: string, ctx?: ExecutionContext, userId = 1, isAdmin = false): Promise<Response> {
+  const url0 = new URL(request.url);
+  const msid0 = url0.searchParams.get("MediaSourceId") || "";
+  const cd0 = msid0.match(/_cd(\d+)$/);
+  const part0 = cd0 ? Number(cd0[1]) : 0;
+  const ua0 = request.headers.get("User-Agent") || "";
+  const cache = (caches as unknown as { default: Cache }).default;
+  // 缓存 key 带 userId：命中即返回，完全跳过 D1（省一次 ~250ms 往返）。
+  // 代价：撤销某个用户的库授权后，其已缓存的直链最多还能用 TTL 时长（≤30 分钟）。
+  const playKey = playCacheKey(userId, id, part0, request.headers.get("User-Agent") || "");
+  try {
+    const hit = await cache.match(playKey);
+    if (hit) {
+      const cachedUrl = await hit.text();
+      if (cachedUrl) {
+        return new Response(null, {
+          status: 302,
+          headers: { Location: cachedUrl, "Cache-Control": "private, max-age=60", "X-Play-Cache": "hit" },
+        });
+      }
+    }
+  } catch { /* 缓存不可用时继续走正常流程 */ }
+
+  const row = await env.DB.prepare("SELECT * FROM items WHERE id = ?1").bind(Number(id)).first<ItemRow>();
+  if (row) {
+    const libs = await allowedLibs(env, userId, isAdmin);
+    if (libs !== null && !libs.includes(Number(row.library_id))) {
+      return new Response("forbidden", { status: 403 });
+    }
+  }
+  // 分片索引：MediaSourceId 形如 {id}_cd2
+  const msid = new URL(request.url).searchParams.get("MediaSourceId") || "";
+  const cdMatch = msid.match(/_cd(\d+)$/);
+  const partIdx = cdMatch ? Number(cdMatch[1]) : 0;
+  if (!row) return new Response("not found", { status: 404 });
+  let url = "";
+  try {
+    const partsArr = row.parts ? JSON.parse(row.parts) : [];
+    if (Array.isArray(partsArr) && partsArr.length > 1 && partIdx > 0 && partsArr[partIdx]) {
+      const rawStrm = await githubRaw(partsArr[partIdx], env);
+      if (rawStrm) {
+        const txt = await rawStrm.text();
+        url = txt.split(/\r?\n/).map((x) => x.trim()).find((x) => /^https?:\/\//i.test(x)) || "";
+      }
+    }
+  } catch { /* ignore */ }
+  if (!url) url = (row.strm_url || "").replace(/&amp;/g, "&");
+  if (!url && row.strm_path && /^public\/media\//i.test(row.strm_path)) {
+    // 兜底：D1 没存到直链时，从 GitHub raw 读取仓库里的 .strm 文本
+    try {
+      const raw = await githubRaw(row.strm_path, env);
+      if (raw) {
+        const content = await raw.text();
+        url = content.split(/\r?\n/).map((s) => s.trim()).find((s) => /^https?:\/\//i.test(s)) || "";
+      }
+    } catch { /* ignore */ }
+  }
+  if (!url) return new Response("no url", { status: 404 });
+
+  // openlist /d/ 链接：一律解析成【网盘真实直链】再 302 给客户端，并缓存签名地址
+  if (isOpenlistDirectUrl(url, env)) {
+    const ua = ua0;
+    // 未命中（上面已查过边缘缓存）：当场解析成真实直链（走网盘驱动）
+    const resolved = await resolveOpenList(env, url, ua);
+    if (resolved) {
+      // 缓存时长取「签名有效期 - 60 秒」，并封顶 MAX_TTL，避免缓存过期链接
+      const ttl = Math.max(60, Math.min(signatureTtl(resolved, PLAY_CACHE_DEFAULT_TTL), PLAY_CACHE_MAX_TTL));
+      try {
+        const put = cache.put(
+          playKey,
+          new Response(resolved, {
+            headers: { "Content-Type": "text/plain", "Cache-Control": `public, max-age=${ttl}` },
+          }),
+        );
+        if (ctx) ctx.waitUntil(put.catch(() => {}));
+        else await put.catch(() => {});
+      } catch { /* ignore */ }
+      return new Response(null, {
+        status: 302,
+        headers: { Location: resolved, "Cache-Control": "private, max-age=60", "X-Play-Cache": "miss" },
+      });
+    }
+
+    // 3) 解析失败：直接报错（不再回退 openlist /d/，避免客户端拿到需要二次签名的链接）
+    return new Response("playback url resolve failed", { status: 502 });
+  }
+
+
+  // ⚠️ 139 必须排在 115 之前：/115/url/video139 也含子串 "/115/url/video"，
+  // 顺序反了会把移动云盘的条目丢进 115 解析分支
+  // （症状：115 pickcode missing / 115 resolve failed，客户端一播就失败）
+  if (/\/115\/url\/video139/i.test(url)) {
+    // 复用已投产的 139 解析（自带 fileId+UA 维度的边缘缓存，只 302 到真实 CDN）
+    return await embyVideo139(new Request(url, { method: "GET", headers: request.headers }), env, ctx);
+  }
+
+  // 本服务的 115 播放接口（OAuth）：复用 embyV115Video（含 pickcode+UA 边缘缓存），
+  // 避免这里再维护第二份解析逻辑（139 就是因为两份实现漂移而播不了）
+  if (/\/115\/url\/video/i.test(url)) {
+    let pc = "";
+    try { pc = new URL(url).searchParams.get("pickcode") || ""; } catch { /* ignore */ }
+    if (!pc && row.pick_code) pc = row.pick_code;
+    if (!pc) return new Response("115 pickcode missing", { status: 404 });
+    const u115 = new URL(url);
+    u115.searchParams.set("pickcode", pc);
+    return await embyV115Video(
+      new Request(u115.toString(), { method: "GET", headers: request.headers }),
+      env, ctx,
+    );
+  }
+
+  // 其它链接：跟随一次跳转拿真实直链；视频流不经过 Worker
+  const target = await resolvePlaybackUrl(
+    url,
+    request.headers.get("User-Agent") || "Mozilla/5.0",
+    request.headers.get("Referer"),
+  );
+  if (!target) return new Response("resolve failed", { status: 502 });
+  return new Response(null, {
+    status: 302,
+    headers: { Location: target, "Cache-Control": "no-store" },
+  });
+}
+
+export async function embySubtitle(env: Env, id: string, index: string): Promise<Response> {
+  const row = await env.DB.prepare("SELECT media_streams FROM items WHERE id = ?1").bind(Number(id)).first<ItemRow>();
+  if (!row?.media_streams) return new Response("not found", { status: 404 });
+  let streams: any[] = [];
+  try { streams = JSON.parse(row.media_streams); } catch { /* ignore */ }
+  const want = Number(index);
+  const st = streams.find((s) => Number(s.Index) === want) || streams.filter((s) => s.Type === "Subtitle")[want];
+  const p = st?.Path || "";
+  if (!p) return new Response("not found", { status: 404 });
+  const raw = await githubRaw(p, env);
+  if (!raw) return new Response("not found", { status: 404 });
+  const codec = String(st.Codec || "").toLowerCase();
+  const mime = codec === "ass" || codec === "ssa" ? "text/x-ssa" : codec === "vtt" ? "text/vtt" : "application/x-subrip";
+  return new Response(raw.body, { headers: { "Content-Type": `${mime}; charset=utf-8`, "Cache-Control": "public, max-age=86400" } });
+}
+
+/* ---------- 用户状态：继续观看 / 收藏 / 已看 ---------- */
+
+/** /Users/{uid}/Items/Resume：有播放进度且未看完的条目 */
+
+export async function embyTrailerStream(request: Request, env: Env, id: string): Promise<Response> {
+  const row = await env.DB.prepare("SELECT id, trailer FROM items WHERE id = ?1")
+    .bind(Number(id)).first<{ id: number; trailer: string | null }>();
+  const raw = String(row?.trailer || "");
+  if (!raw || !/^https?:\/\//i.test(raw)) return new Response("no trailer", { status: 404 });
+
+  let target = raw;
+  // 如果 trailer 指向我们自己的 115 播放接口，内部解析成真实 CDN 直链（不能 self-fetch Worker）
+  if (/\/115\/url\/video/i.test(raw)) {
+    try {
+      const u = new URL(raw);
+      const pc = u.searchParams.get("pickcode") || "";
+      if (!pc) return new Response("no pickcode", { status: 400 });
+      const token = await loadV115Token(env);
+      if (!token) return new Response("115 not authorized", { status: 503 });
+      const ua = request.headers.get("User-Agent") || "Mozilla/5.0 (compatible; rust-em-cf/1.0)";
+      target = (await getDirectUrl(token, pc, ua)) || "";
+      if (!target) return new Response("trailer resolve failed", { status: 502 });
+    } catch { return new Response("trailer resolve failed", { status: 502 }); }
+  }
+
+  // 探测一跳：115 里的预告片文件本身可能是 .strm 文本（内容是真正的外部直链），
+  // 若上游返回的是文本且内容是 http 链接，就跟随到真正的视频地址再代理。
+  try {
+    const probe = await fetch(target, {
+      headers: { "User-Agent": request.headers.get("User-Agent") || "Mozilla/5.0", Range: "bytes=0-2047" },
+      signal: AbortSignal.timeout(30000),
+    });
+    if (probe.ok) {
+      // 不能靠 Content-Type：115 CDN 把 .strm 文本也返回成 application/octet-stream。
+      // 直接读前 2KB 判内容：若整体是一行 http(s) 链接（strm 文本），就跟随到真正的视频地址。
+      const head = (await probe.text()).replace(/^\uFEFF/, "").trim();
+      const firstLine = head.split(/\r?\n/)[0].trim();
+      // 内容很短（<2KB）且首行就是完整 URL，且不含二进制控制字符 → 判定为 strm 文本
+      const hasBinary = /[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(head);
+      if (!hasBinary && head.length < 2048 && /^https?:\/\/\S+$/i.test(firstLine)) {
+        if (firstLine !== target) target = firstLine;
+      }
+    }
+  } catch { /* 探测失败就用原地址 */ }
+
+  // 代理流量：转发 Range 与客户端 UA，把上游响应字节流直接返回
+  const headers: Record<string, string> = {};
+  for (const k of ["Range", "User-Agent", "Accept"]) {
+    const v = request.headers.get(k);
+    if (v) headers[k] = v;
+  }
+  // DMM 等外链 CDN 需要来源页 Referer，否则 403
+  if (!headers["Referer"]) {
+    try {
+      const h = new URL(target).hostname;
+      headers["Referer"] = h.includes("dmm") ? "https://www.dmm.co.jp/" : `${new URL(target).origin}/`;
+    } catch { /* ignore */ }
+  }
+  try {
+    const upstream = await fetch(target, { headers, signal: AbortSignal.timeout(30000) });
+    const outHeaders = new Headers();
+    for (const k of ["Content-Type", "Content-Length", "Content-Range", "Accept-Ranges", "ETag"]) {
+      const v = upstream.headers.get(k);
+      if (v) outHeaders.set(k, v);
+    }
+    outHeaders.set("X-Trailer-Proxy", raw.startsWith("https://re.icefire000.eu.org") ? "115-nested" : "external");
+    outHeaders.set("X-Trailer-Target", target.slice(0, 100));
+    return new Response(upstream.body, { status: upstream.status, headers: outHeaders });
+  } catch (e) {
+    return new Response("trailer proxy failed: " + String(e instanceof Error ? e.message : e).slice(0, 80), { status: 502 });
+  }
+}
+
+/** /Items/{id}/LocalTrailers：Emby 客户端详情页的「预告片」入口会先问这个 */
+export async function embyLocalTrailers(env: Env, id: string): Promise<Response> {
+  const row = await env.DB.prepare("SELECT id, title, trailer, runtime FROM items WHERE id = ?1")
+    .bind(Number(id)).first<{ id: number; title: string; trailer: string | null; runtime: number }>();
+  const url = String(row?.trailer || "");
+  if (!url || !/^https?:\/\//i.test(url)) return json([]);
+  return json([{
+    Name: `${row?.title || "预告片"} - 预告片`,
+    Id: `${row!.id}-trailer`,
+    ServerId: "rust-em-server",
+    Type: "Trailer",
+    MediaType: "Video",
+    IsFolder: false,
+    RunTimeTicks: 0,
+    MediaSources: [{
+      Id: `${row!.id}-trailer`,
+      Path: `/Trailer/${row!.id}/stream`,
+      Protocol: "Http",
+      Type: "Default",
+      Container: "mp4",
+      SupportsDirectPlay: true,
+      SupportsDirectStream: true,
+      SupportsTranscoding: false,
+      IsRemote: true,
+      MediaStreams: [],
+    }],
+    ImageTags: {}, BackdropImageTags: [], ProviderIds: {},
+    UserData: { PlaybackPositionTicks: 0, PlayCount: 0, IsFavorite: false, Played: false },
+  }]);
+}
+
+export async function embyVideo139(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
+  const url = new URL(request.url);
+  const fileId = url.searchParams.get("fileId") || "";
+  if (!fileId) return new Response("missing fileId", { status: 400 });
+  const ua = request.headers.get("User-Agent") || "Mozilla/5.0 (compatible; rust-em-cf/1.0)";
+  const cache = (caches as unknown as { default: Cache }).default;
+  const key = new Request(`https://v139-play.internal/${encodeURIComponent(fileId)}/${shortHash(ua.slice(0, 48))}`);
+  try {
+    const hit = await cache.match(key);
+    if (hit) {
+      const target = await hit.text();
+      return new Response(null, { status: 302, headers: { Location: target, "Cache-Control": "private, max-age=60", "X-139-Cache": "hit" } });
+    }
+  } catch { /* ignore */ }
+  const target = await d139Direct(env, fileId, ua);
+  if (!target) return new Response("139 resolve failed", { status: 502 });
+  if (ctx) ctx.waitUntil(cache.put(key, new Response(target, { headers: { "Cache-Control": "public, max-age=240" } })).catch(() => {}));
+  return new Response(null, { status: 302, headers: { Location: target, "Cache-Control": "private, max-age=60", "X-139-Cache": "miss" } });
+}
+
+export async function embyV115Video(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
+  const url = new URL(request.url);
+  const pickcode = url.searchParams.get("pickcode") || "";
+  // 115 的签名直链（f=1）绑定【生成时的 UA】：必须用客户端自己的 UA 生成，
+  // 客户端再用同一个 UA 取 CDN 才能过签名校验（实测同 UA 206、换 UA 403）
+  const ua = request.headers.get("User-Agent") || "QMediaSync-GoClient/1.0";
+  if (!pickcode) return new Response("missing pickcode", { status: 400 });
+
+  const cache = (caches as unknown as { default: Cache }).default;
+  const key = new Request(`https://v115-play.internal/v3/${encodeURIComponent(pickcode)}/${shortHash(ua.slice(0, 48))}`);
+  try {
+    const hit = await cache.match(key);
+    if (hit) {
+      const target = await hit.text();
+      return new Response(null, { status: 302, headers: { Location: target, "Cache-Control": "private, max-age=60", "X-115-Cache": "hit" } });
+    }
+  } catch { /* ignore */ }
+
+  // 失败/限流标记也走同一个边缘缓存：客户端一重试就会连续打 115，
+  // 实测会把账号打进 770004「已达到当前访问上限」，表现为「以前秒播现在播不了」
+  const errKey = new Request(`https://v115-play.internal/v3err/${encodeURIComponent(pickcode)}/${shortHash(ua.slice(0, 48))}`);
+  try {
+    const bad = await cache.match(errKey);
+    if (bad) {
+      const info = await bad.json<{ status: number; msg: string; retry?: number }>();
+      return new Response(info.msg, {
+        status: info.status,
+        headers: { "Retry-After": String(info.retry || 30), "X-115-Cache": "errhit" },
+      });
+    }
+  } catch { /* ignore */ }
+
+  // 全局限流闸门（对齐 QMS ThrottleManager）：一旦撞到 770004/406，
+  // 所有 115 解析在 60 秒内直接短路，避免每个 isolate 都去撞额度
+  const gateKey = new Request("https://v115-play.internal/throttled");
+  try {
+    if (await cache.match(gateKey)) {
+      return new Response("115 限流中（额度恢复约 60 秒），请稍后再试", {
+        status: 429, headers: { "Retry-After": "60", "X-115-Throttled": "1" },
+      });
+    }
+  } catch { /* ignore */ }
+
+  const token = await loadV115Token(env);
+  if (!token) return new Response("115 not authorized", { status: 503 });
+
+  const putErr = (status: number, msg: string, retry = 30) => {
+    const body = JSON.stringify({ status, msg, retry });
+    const p = cache.put(errKey, new Response(body, {
+      headers: { "Content-Type": "application/json", "Cache-Control": `public, max-age=${retry}` },
+    })).catch(() => {});
+    if (ctx) ctx.waitUntil(p);
+  };
+
+  // 只取原文件直链：直连 115 downurl，不转发任何视频字节。
+  // 签名绑定上面的客户端 UA；拿不到直链就 502，绝不降级 HLS / 代理。
+  let target: string | null = null;
+  let via = "downurl";
+  const errs: string[] = [];
+  try { target = await getDirectUrl(token, pickcode, ua); via = "downurl"; } catch (e) {
+    errs.push("downurl:" + String(e instanceof Error ? e.message : e).slice(0, 60));
+  }
+  // 不回退到中转：中转签发的直链绑定中转侧 IP，客户端取不到视频
+  // 只要直链：不再回退 HLS（用户要求）。拿不到就报错，让问题暴露出来
+  if (!target) {
+    // 770004 = 115 访问频率上限：短期别再打它，返回 429 让客户端退避
+    const limited = errs.some((x) => x.includes("770004"));
+    // 406：额度已用完，需要更高等级 VIP；同样属于"别再打"的情况
+    const quota = errs.some((x) => x.includes("code=406"));
+    const status = (limited || quota) ? 429 : 502;
+    const msg = quota
+      ? "115 额度已用完（406）：需要更高等级 VIP 才能提升调用额度"
+      : limited
+        ? "115 访问过于频繁（770004），请稍后重试"
+        : "115 拒绝直链：网盘返回 590031/911（应用权限或文件已移动）";
+    if (limited || quota) {
+      // 打开全局闸门 60 秒（QMS 同样是 1 分钟）
+      const g = cache.put(gateKey, new Response("1", { headers: { "Cache-Control": "public, max-age=60" } })).catch(() => {});
+      if (ctx) ctx.waitUntil(g);
+    }
+    putErr(status, msg, limited ? 60 : 20);
+    return new Response(msg, {
+      status, headers: { "X-115-Diag": errs.join(" | ").slice(0, 300) || "both empty", "Retry-After": limited ? "60" : "20" },
+    });
+  }
+
+  const ttl = v115Ttl(target);
+  if (ctx) ctx.waitUntil(cache.put(key, new Response(target, { headers: { "Cache-Control": `public, max-age=${ttl}` } })).catch(() => {}));
+  return new Response(null, { status: 302, headers: { Location: target, "Cache-Control": "private, max-age=60", "X-115-Cache": "miss", "X-115-Via": via } });
+}
