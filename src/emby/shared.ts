@@ -899,3 +899,63 @@ export async function edgeJson(
   }
   return resp;
 }
+
+
+/** 字典文件夹 Id 解析：tag_l9_巨乳 / genre_巨乳 / 2025 */
+export function parseDictParent(id: string): { kind: "tag" | "genre" | "year"; value: string } | null {
+  const m = /^(tag|genre)_(.*)$/i.exec(id);
+  if (m) {
+    const kind = m[1].toLowerCase() as "tag" | "genre";
+    let v = m[2];
+    v = v.replace(/^l\d+_/, "");       // 去掉库作用域 l9_
+    return v ? { kind, value: v } : null;
+  }
+  if (/^\d{4}$/.test(id)) return { kind: "year", value: id };
+  return null;
+}
+
+/** 文件夹 Id 用路径的 hex（与 rust-em 的 to_hex/from_hex 同思路） */
+
+/** 文件夹 Id 用路径的 hex（与 rust-em 的 to_hex/from_hex 同思路） */
+export function toHex(s: string): string {
+  const bytes = new TextEncoder().encode(s);
+  let out = "";
+  for (const b of bytes) out += b.toString(16).padStart(2, "0");
+  return out;
+}
+export function fromHex(h: string): string {
+  const n = Math.floor(h.length / 2);
+  const bytes = new Uint8Array(n);
+  for (let i = 0; i < n; i++) bytes[i] = parseInt(h.slice(i * 2, i * 2 + 2), 16) || 0;
+  try { return new TextDecoder().decode(bytes); } catch { return ""; }
+}
+
+/* ============ 115 官方 API 播放（OAuth，pickcode 直链）============ */
+
+
+
+/** 解析 115 签名 URL 的有效期（秒），用于缓存 TTL */
+export function v115Ttl(url: string): number {
+  try {
+    const q = new URL(url).searchParams;
+    for (const k of ["X-Amz-Expires", "expires", "Expire", "t"]) {
+      const v = Number(q.get(k));
+      if (!Number.isFinite(v) || v <= 0) continue;
+      // 115 的 t 是【绝对过期时间戳】（秒），X-Amz-Expires 才是相对秒数。
+      // 之前把 t 当相对值算，导致算出 86400 秒（24 小时），缓存里会留一天的失效链接。
+      if (v > 1e9) {
+        const sec = Math.floor((v - Date.now() / 1000));
+        return Math.max(60, Math.min(sec - 60, 86400));
+      }
+      return Math.max(60, Math.min(v - 60, 86400));
+    }
+  } catch { /* ignore */ }
+  return 300;
+}
+
+/**
+ * 115 播放：/115/url/video?pickcode=&path=
+ * 用 OAuth token 调 115 官方 API 拿签名直链，缓存后 302 给客户端。
+ * 与 OpenList 方式并存：本接口只在 strm 指向 /115/url/video 时使用。
+ */
+/** 移动云盘 139 播放：strm 指向 /115/url/video139?fileId=...&path=... */
