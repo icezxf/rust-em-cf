@@ -1348,3 +1348,65 @@ details.card h4 { margin-top: var(--s4); }
 .modal-box-body .flabel:first-child { margin-top: 0; }
 .modal-box-body .btn-row { margin-top: var(--s4); }
 .modal-box-body .error { margin: var(--s1) 0 0; }
+
+/* ---------- 用户管理：添加行小屏以外都在一行 ---------- */
+@media (min-width: 640px) {
+  .eadd.eadd-user {
+    grid-template-columns: minmax(8rem, 1fr) minmax(8rem, 1fr) auto;
+    align-items: end;
+  }
+  .eadd.eadd-user .eadd-act { grid-column: auto; }
+  .eadd.eadd-user .eadd-act > button { min-width: 5.5rem; }
+}
+
+/* 编辑用户弹窗：授权媒体库横向排列，不占一整行 */
+.field .eulib-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s3);
+  margin-top: var(--s1);
+}
+.field .eulib-row label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 var(--s2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  font-size: var(--fs-sub);
+  color: var(--fg-2);
+  cursor: pointer;
+}
+.field .eulib-row input[type="checkbox"] { min-height: 0; width: auto; margin: 0; }
+
+/* ---------- 添加行：所有宽度下都尽量一行（超窄才换行） ---------- */
+.eadd.eadd-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  padding: var(--s2) var(--s3);
+}
+.eadd.eadd-row > input,
+.eadd.eadd-row > select { flex: 1 1 7rem; min-width: 0; width: auto; }
+.eadd.eadd-row > button { flex: 0 0 auto; }
+.eadd.eadd-row > .eadd-paths {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  flex: 2 1 12rem;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.eadd.eadd-row .eadd-paths > .chips { flex: 1 1 auto; margin: 0; min-width: 0; }
+.eadd.eadd-row .eadd-paths > button { flex: 0 0 auto; }
+
+/* 媒体库类型下拉不需要太宽 */
+.eadd.eadd-lib > select { flex: 0 1 6.5rem; }
+
+@media (max-width: 430px) {
+  .eadd.eadd-row > input,
+  .eadd.eadd-row > select { flex: 1 1 100%; }
+  .eadd.eadd-row > button { flex: 1 1 100%; }
+}
