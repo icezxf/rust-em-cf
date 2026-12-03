@@ -6,7 +6,6 @@ on:
       - 'strm/**'
       - 'meta/covers/**'
       - 'meta/thumbs/**'
-      - 'config/libraries.yml'
       - 'scripts/scan-offline.mjs'
       - 'scripts/covers.mjs'
   schedule:
