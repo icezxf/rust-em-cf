@@ -263,7 +263,9 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .ep-sub { color: var(--fg-2); font-size: var(--fs-sub); }
 
 /* ---------- 演员 ---------- */
-.actor-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(108px, 1fr)); gap: var(--s4) var(--s3); }
+/* 演员网格：108px 固定下限会让 1440 排到 8 个、头像只有 130px；
+   改为随视口放大，桌面稳定 6 个左右，手机仍是 3 个 */
+.actor-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(clamp(108px, 11vw, 170px), 1fr)); gap: var(--s4) var(--s3); }
 .actor-tile { min-width: 0; border-radius: var(--r-md); padding: var(--s2); border: 1px solid transparent; }
 .actor-photo { position: relative; aspect-ratio: 2 / 3; border-radius: var(--r-md); overflow: hidden; background: var(--surface-2); border: 1px solid var(--line); }
 .actor-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -442,7 +444,7 @@ button:disabled { opacity: .45; cursor: not-allowed; }
   .main-scroll { padding: var(--s5); padding-bottom: calc(var(--s6) + var(--safe-b)); }
   .modal { align-items: center; padding: var(--s5); }
   .modal-box { border-radius: var(--r-lg); border-bottom: 1px solid var(--line); padding-bottom: var(--s5); }
-  .actor-grid { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
+  .actor-grid { grid-template-columns: repeat(auto-fill, minmax(clamp(120px, 11vw, 170px), 1fr)); }
 }
 @media (min-width: 1024px) {
   .app-shell { display: grid; grid-template-columns: var(--sidebar-w) minmax(0, 1fr); }
