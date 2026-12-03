@@ -74,8 +74,6 @@ meta/           元数据（由 Actions 生成并提交）
 
 strm/           每个视频的播放地址文件（由同步脚本生成）
 
-config/         openlist.yml（OpenList 凭据）  libraries.yml（D1 为空时兜底）
-
 schema.sql      D1 建表（14 张表，唯一 DDL）
 .github/workflows/  7 个自动化流程
 ```
