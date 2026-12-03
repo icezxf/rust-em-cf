@@ -25,13 +25,20 @@ const esc = (v) => String(v == null ? "" : v).replace(/[&<>"']/g, (c) => ({ "&":
 const isAdmin = () => Boolean(state.user && state.user.isAdmin === true);
 
 /** 统一请求：401/403 都必须先 logout（显示登录页/隐藏 app）再抛错 */
+let authGeneration = 0;   // 每次登录/登出 +1，用来丢弃旧 token 时代的飞行请求
+
 async function api(path, options = {}) {
   const headers = Object.assign({}, options.headers || {});
-  if (state.token) headers.Authorization = "Bearer " + state.token;
+  const usedToken = state.token;
+  const gen = authGeneration;
+  if (usedToken) headers.Authorization = "Bearer " + usedToken;
   if (options.body) headers["Content-Type"] = "application/json";
   const r = await fetch(path, Object.assign({}, options, { headers }));
   if (r.status === 401 || r.status === 403) {
-    logout("会话已失效，请重新登录");
+    // 竞态保护：如果期间已经重新登录（代际变了），旧请求的 403 不能踢掉新会话
+    if (gen === authGeneration && usedToken === state.token && usedToken) {
+      logout("会话已失效，请重新登录");
+    }
     throw new Error("会话已失效");
   }
   return r;
@@ -145,6 +152,7 @@ async function login() {
     try { d = await r.json(); } catch { /* ignore */ }
     if (!r.ok) throw new Error(d.error || "登录失败");
     if (!d.token || !d.user || d.user.isAdmin !== true) throw new Error("仅管理员账号可以进入管理端");
+    authGeneration++;
     state.token = d.token;
     state.user = d.user;
     localStorage.setItem(TOKEN_KEY, d.token);
@@ -157,6 +165,9 @@ async function login() {
 }
 
 function logout(reason) {
+  // 诊断：把触发来源记到 console + login-error，便于定位「不停重新登录」
+  try { console.warn("[auth] logout:", reason || "(无原因)", new Error().stack); } catch { /* ignore */ }
+  authGeneration++;
   state.token = "";
   state.user = null;
   try { localStorage.removeItem(TOKEN_KEY); } catch { /* ignore */ }
@@ -172,16 +183,22 @@ function logout(reason) {
  * 全部通过后才允许隐藏登录页。任何异常都停在登录页。
  */
 async function showApp() {
-  if (!state.token) { logout(); return; }
+  // 捕获本次会话代际：任何 await 之后若代际已变（用户重新登录过），
+  // 说明这次 showApp 属于旧会话，绝不能再用 logout() 踢掉新会话。
+  const myGen = authGeneration;
+  const myToken = state.token;
+  const stillCurrent = () => myGen === authGeneration && myToken === state.token;
+  if (!myToken) { logout(); return; }
   let cfg;
   try {
     cfg = await japi("/api/config");
   } catch (e) {
-    logout(e.message);
+    if (stillCurrent()) logout(e.message);
     return;
   }
+  if (!stillCurrent()) return;             // 期间已重新登录，丢弃本次结果
   if (!cfg || !cfg.user || cfg.user.isAdmin !== true) {
-    logout("仅管理员账号可以进入管理端");
+    if (stillCurrent()) logout("仅管理员账号可以进入管理端");
     return;
   }
   state.user = cfg.user;
@@ -194,7 +211,9 @@ async function showApp() {
     b.onclick = () => switchPage(b.dataset.nav);
   });
 
-  await loadLibraries();
+  try { await loadLibraries(); }
+  catch (e) { if (stillCurrent()) toast("媒体库加载失败：" + (e.message || ""), "err"); }
+  if (!stillCurrent()) return;
   if (!state.libraries.length) {
     toast("还没有媒体库，请到设置页添加", "err");
   }
@@ -230,7 +249,7 @@ function switchPage(page) {
   else if (page === "settings") loadSettings().catch((e) => toast(e.message, "err"));
 }
 
-function loadSettings() {
+async function loadSettings() {
   loadLibraryAdmin().catch(() => {});
   loadUsers().catch(() => {});
   loadSyncDirs().catch(() => {});
@@ -1715,7 +1734,9 @@ renderFilterPanel("t");
 bindEvents();
 
 if (state.token) {
-  showApp().catch((e) => { logout(e.message || "初始化失败"); });
+  // 自动恢复会话：失败时静默退回登录页（旧 token 过期很正常，不必报错吓人）
+  const bootGen = authGeneration;
+  showApp().catch(() => { if (bootGen === authGeneration) logout(); });
 } else {
   // 没有 token：登录页保持显示，绝不隐藏
   hidden($("login"), false);
