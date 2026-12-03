@@ -1168,3 +1168,44 @@ select.sort-sel { padding-right: 20px; }
   transform: rotate(45deg);
 }
 .eulib-chip input[type="checkbox"].eulib-cb:checked { position: relative; }
+
+/* ==========================================================================
+   平板与桌面适配（实测定量后调整）
+   - 1024×768 横屏：原 --col-min=173 只排 3 列，可用宽度浪费一半
+   - 1440×900 桌面：原 --col-min=198 只排 4 列，差 11px 就能排 5 列
+   ========================================================================== */
+@media (min-width: 1024px) and (max-width: 1439px) {
+  :root { --col-min: 158px; }
+}
+@media (min-width: 1440px) {
+  :root { --col-min: 190px; }
+}
+
+/* 桌面（精细指针）统一 36px 控件高度：chips / 排序 / 小按钮 / 卡片头按钮一致 */
+@media (hover: hover) and (pointer: fine) {
+  .card > summary .summary-act { height: 36px; min-height: 36px; }
+  .btn-ghost.small, .btn-primary.small, .btn-danger.small { height: 36px; min-height: 36px; }
+}
+
+/* ==========================================================================
+   桌面/平板横屏的详情弹窗：从「窄单列」改为「封面 + 信息」两列
+   实测改前：1440 下弹窗仍 560×828，封面 16:9 横图挤在顶部，正文一行很短
+   ========================================================================== */
+@media (min-width: 1024px) {
+  .modal-box:has(.detail) { max-width: 920px; }
+  .detail-cover {
+    float: left;
+    width: 240px;
+    aspect-ratio: 2 / 3;
+    margin: 0 var(--s5) var(--s3) 0;
+  }
+  .detail::after { content: ""; display: table; clear: both; }
+  .detail > h2 { font-size: var(--fs-h2); margin-bottom: var(--s2); }
+  .detail-overview { font-size: var(--fs-body); }
+}
+
+/* 平板竖屏（768）也放宽一点，但不做两列：竖屏两列会挤压正文 */
+@media (min-width: 768px) and (max-width: 1023px) {
+  .modal-box:has(.detail) { max-width: 680px; }
+  .detail-cover { aspect-ratio: 21 / 9; }
+}
