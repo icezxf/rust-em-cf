@@ -756,3 +756,13 @@ main:focus-visible {
 }
 /* 收起的卡片之间更紧凑 */
 section[data-page="settings"] > .card { padding: 0 var(--s3); }
+
+/* 媒体库行里的目录：跟在「N 部」后面同一行，超出省略，完整值在 title */
+.e-meta-path {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--fg-3);
+}
+.e-meta-path::before { content: "·"; margin-right: var(--s1); color: var(--line); }
