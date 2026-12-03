@@ -50,6 +50,10 @@ async function login() {
   });
   const d = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(d.error || "登录失败");
+  // 网页端是管理端：只允许管理员进入
+  if (d.user && d.user.isAdmin !== true) {
+    throw new Error("仅管理员账号可以进入管理端");
+  }
   state.token = d.token; state.user = d.user || null;
   localStorage.setItem("cfem_token", d.token);
   await showApp();
@@ -61,9 +65,16 @@ function logout() {
 }
 
 async function showApp() {
-  hidden($("login"), true); hidden($("app"), false);
   const cfg = await japi("/api/config");
   if (cfg.user) state.user = cfg.user;
+  // 非管理员：不给进管理端
+  if (state.user && state.user.isAdmin !== true) {
+    logout();
+    const le = $("login-error");
+    if (le) le.textContent = "仅管理员账号可以进入管理端";
+    return;
+  }
+  hidden($("login"), true); hidden($("app"), false);
   document.querySelectorAll(".admin-only").forEach((el) => hidden(el, !isAdmin()));
   document.querySelectorAll("[data-nav]").forEach((b) => {
     b.onclick = () => switchPage(b.dataset.nav);
@@ -938,13 +949,19 @@ function askLibraryDialog(item = null) {
             <button class="ghost small" data-x type="button">关闭</button>
           </div>
           <div class="modal-box-body" style="padding:0 16px 16px">
-            <label class="flabel" for="lb-name">名称</label>
-            <input id="lb-name" placeholder="如 日本4K" value="${esc(draft.name)}" autocomplete="off">
-            <label class="flabel" for="lb-type" style="margin-top:12px">类型</label>
-            <select id="lb-type">
-              <option value="movies"${draft.type === "movies" ? " selected" : ""}>电影</option>
-              <option value="tvshows"${draft.type === "tvshows" ? " selected" : ""}>剧集</option>
-            </select>
+            <div class="pair">
+              <div>
+                <label class="flabel" for="lb-name">名称</label>
+                <input id="lb-name" placeholder="如 日本4K" value="${esc(draft.name)}" autocomplete="off">
+              </div>
+              <div>
+                <label class="flabel" for="lb-type">类型</label>
+                <select id="lb-type">
+                  <option value="movies"${draft.type === "movies" ? " selected" : ""}>电影</option>
+                  <option value="tvshows"${draft.type === "tvshows" ? " selected" : ""}>剧集</option>
+                </select>
+              </div>
+            </div>
             <label class="flabel" style="margin-top:12px">目录（仓库 strm/ 下）</label>
             <div class="chips" id="lb-paths">${pathsHtml()}</div>
             <div class="btn-row"><button class="ghost small" id="lb-browse" type="button">${browsing ? "收起浏览" : "+ 添加目录"}</button></div>
@@ -1291,10 +1308,13 @@ async function showDebug() {
   if (d.error) { box.textContent = `失败：${d.error}`; return; }
   const st = d.summary || {};
   const checks = (d.checks || []).map((c) => `
-    <div class="row"><span style="min-width:100px">${c.ok ? '<span class="state-ok">成功</span>' : '<span class="state-bad">失败</span>'} ${esc(c.name)}</span>
-    <span class="hint" style="flex:1">${esc(c.detail)}</span></div>`).join("");
+    <div class="diag-row">
+      <span class="${c.ok ? "diag-ok" : "diag-bad"}">${c.ok ? "✓" : "✕"}</span>
+      <span>${esc(c.name)}</span>
+      <span class="hint">${esc(c.detail)}</span>
+    </div>`).join("");
   const s = d.stats?.d1 || {};
-  box.innerHTML = `<h4 style="color:${st.ok ? "#4ade80" : "#fbbf24"}">${esc(st.text || "")}</h4>${checks}
+  box.innerHTML = `<div class="diag-row"><b class="${st.ok ? "diag-ok" : "diag-bad"}">${esc(st.text || "")}</b></div>${checks}
     <hr><div class="hint">条目 ${s.items ?? 0}，有海报 ${s.withPoster ?? 0}，演员 ${s.persons ?? 0}（有简介 ${s.personsWithBio ?? 0}）</div>
     <div class="hint">${esc(d.generatedAt || "")}</div>`;
 }
@@ -1521,7 +1541,6 @@ if (olAddBtn) olAddBtn.onclick = async (ev) => {
   const r = await askOpenListDialog();
   if (r) await saveOpenList(r, "已添加");
 };
-if ($("ol-refresh")) $("ol-refresh").onclick = () => { loadOL().catch(() => {}); };
 /**
  * 渲染某个驱动的账号列表：一行一个账号。
  * 授权状态直接并到行内（本身就是和账号绑定的），不再单独占一行。
