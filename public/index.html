@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0f1115">
   <meta name="color-scheme" content="dark">
   <title>Rust-Em CF · 管理端</title>
-  <link rel="stylesheet" href="/style.css?v=202612031447">
+  <link rel="stylesheet" href="/style.css?v=202612031500">
 </head>
 <body>
 
@@ -45,6 +45,7 @@
 
   <!-- 应用外壳：初始隐藏，只有认证通过后才显示 -->
   <div id="app" class="app-shell hidden">
+    <a class="skip-link" href="#main">跳到主要内容</a>
 
     <aside class="sidebar" aria-hidden="true">
       <div class="brand"><span class="brand-dot"></span> Rust-Em CF</div>
@@ -57,10 +58,11 @@
       <div class="side-foot">v3 · 管理端</div>
     </aside>
 
-    <main id="main" class="main-scroll">
+    <main id="main" class="main-scroll" tabindex="-1">
 
       <!-- 电影页 -->
       <section data-page="movies" class="page visible">
+        <h1 class="sr-only">电影</h1>
         <div class="toolbar">
           <div id="movie-libs" class="chips chips-scroll" aria-label="媒体库"></div>
           <button id="m-filter" class="btn-ghost small" type="button">筛选<span id="m-fbadge" class="fbadge hidden">0</span></button>
@@ -79,6 +81,7 @@
 
       <!-- 剧集页 -->
       <section data-page="tvshows" class="page">
+        <h1 class="sr-only">剧集</h1>
         <div id="tv-breadcrumb" class="breadcrumb"></div>
         <div class="toolbar">
           <div id="tv-libs" class="chips chips-scroll" aria-label="媒体库"></div>
@@ -98,6 +101,7 @@
 
       <!-- 演员页 -->
       <section data-page="actors" class="page">
+        <h1 class="sr-only">演员</h1>
         <div class="toolbar">
           <input id="actors-search" class="grow" type="search" placeholder="搜索演员…" aria-label="搜索演员">
           <button id="actors-filter" class="btn-ghost small" type="button">筛选<span id="actor-fbadge" class="fbadge hidden">0</span></button>
@@ -139,6 +143,7 @@
 
       <!-- 设置页 -->
       <section data-page="settings" class="page">
+        <h1 class="sr-only">设置</h1>
 
         <details class="card admin-panel" open>
           <summary><svg class="ico"><use href="#i-sync"/></svg><span class="sum-title">系统诊断</span></summary>
@@ -157,7 +162,7 @@
             <button class="btn-ghost small" data-action="sync-force" type="button">强制重下</button>
           </div>
           <p id="sync-state" class="hint"></p>
-          <h4>同步目录</h4>
+          <h2>同步目录</h2>
           <div id="sync-accounts" class="acc-list"></div>
           <div class="btn-row">
             <button id="sync-dirs-save" class="btn-primary small" type="button">保存配置</button>
@@ -236,6 +241,6 @@
   </div>
 
   <script src="/qrcode.min.js"></script>
-  <script src="/app.js?v=202612031447"></script>
+  <script src="/app.js?v=202612031500"></script>
 </body>
 </html>
