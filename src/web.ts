@@ -1614,7 +1614,8 @@ export async function webV115Raw(request: Request, env: Env): Promise<Response> 
   if (!pc) return json({ error: "need pickcode" }, 400);
   const token = await loadV115Token(env);
   if (!token) return json({ error: "no token" }, 503);
-  const ua = request.headers.get("User-Agent") || "QEMU/1.0";
+  const uaParam = new URL(request.url).searchParams.get("ua");
+  const ua = uaParam || request.headers.get("User-Agent") || "QEMU/1.0";
   const out: Record<string, unknown> = { ua, uid: token.uid, app_id: token.app_id, has_access: !!token.access_token };
   try {
     const r = await fetch("https://proapi.115.com/open/ufile/downurl", {
@@ -1654,5 +1655,44 @@ export async function webV115Raw(request: Request, env: Env): Promise<Response> 
     });
     out.detail = (await r4.text()).slice(0, 400);
   } catch (e) { out.detail_err = String(e); }
+  // 若给了 cid：列目录原始字段（含 pc=pick_code），用来比对库里存的 pick_code 是否过期
+  const cid = new URL(request.url).searchParams.get("cid");
+  if (cid) {
+    try {
+      const r5 = await fetch(`https://proapi.115.com/open/ufile/files?cid=${encodeURIComponent(cid)}&limit=6&show_dir=1`, {
+        headers: { "Authorization": `Bearer ${token.access_token}`, "User-Agent": ua },
+        signal: AbortSignal.timeout(20000),
+      });
+      const j5 = (await r5.json()) as { data?: Array<Record<string, unknown>> };
+      // 原样返回前 3 条的字段，避免猜字段名
+      out.files_raw = (j5.data || []).slice(0, 3);
+    } catch (e) { out.files_err = String(e); }
+  }
+  // 搜索：用一个当前真实存在的文件验证 downurl 是否与 pickcode 新旧有关
+  const kw = new URL(request.url).searchParams.get("search");
+  if (kw) {
+    try {
+      const r6 = await fetch("https://proapi.115.com/open/ufile/search", {
+        method: "POST",
+        headers: { "Authorization": `Bearer ${token.access_token}`, "Content-Type": "application/x-www-form-urlencoded", "User-Agent": ua },
+        body: new URLSearchParams({ search_value: kw, limit: "8", offset: "0" }).toString(),
+        signal: AbortSignal.timeout(20000),
+      });
+      const j6 = (await r6.json()) as { state?: boolean; data?: Array<Record<string, unknown>>; message?: string; code?: number };
+      out.search_state = j6.state; out.search_msg = j6.message; out.search_code = j6.code;
+      const arr = (j6.data ?? []) as Array<Record<string, unknown>>;
+      out.search_hits = arr.slice(0, 5).map((f) => ({ fn: f.fn, fc: f.fc, pc: f.pc }));
+      const first = arr.find((f) => f.pc && String(f.fc) === "1");
+      if (first) {
+        const r7 = await fetch("https://proapi.115.com/open/ufile/downurl", {
+          method: "POST",
+          headers: { "Authorization": `Bearer ${token.access_token}`, "Content-Type": "application/x-www-form-urlencoded", "User-Agent": ua },
+          body: new URLSearchParams({ pick_code: String(first.pc) }).toString(),
+          signal: AbortSignal.timeout(20000),
+        });
+        out.search_downurl = (await r7.text()).slice(0, 300);
+      }
+    } catch (e) { out.search_err = String(e); }
+  }
   return json(out);
 }
