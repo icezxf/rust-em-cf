@@ -165,8 +165,26 @@ export async function webLibraries(request: Request, env: Env): Promise<Response
       `SELECT * FROM libraries WHERE id IN (${libs.map(() => "?").join(",")}) ORDER BY sort_order, id`,
     ).bind(...libs).all<LibraryRow>();
   }
-  const counts = await env.DB.prepare("SELECT library_id, COUNT(*) n FROM items GROUP BY library_id").all<{ library_id: number; n: number }>();
-  const countMap = new Map(counts.results.map((c) => [Number(c.library_id), Number(c.n)]));
+  // 统计口径：剧集库数「部」（Series），电影库数「部」（Movie）；
+  // 以前一律 COUNT(*)，剧集库会把每个分集都算一条，74 条记录其实只有 2 部剧
+  const counts = await env.DB.prepare(
+    "SELECT library_id, " +
+    "SUM(CASE WHEN LOWER(type) IN ('series','season','episode') THEN 0 ELSE 1 END) AS unit_n, " +
+    "SUM(CASE WHEN LOWER(type) IN ('series') THEN 1 ELSE 0 END) AS series_n, " +
+    "SUM(CASE WHEN LOWER(type) = 'episode' THEN 1 ELSE 0 END) AS episode_n, " +
+    "COUNT(*) AS all_n FROM items GROUP BY library_id",
+  ).all<{ library_id: number; unit_n: number; series_n: number; episode_n: number; all_n: number }>();
+  const countMap = new Map(
+    counts.results.map((c) => {
+      const series = Number(c.series_n) || 0;
+      return [Number(c.library_id), {
+        // 有剧集结构就按「部」统计；否则用条目数（电影）
+        n: series > 0 ? series : (Number(c.unit_n) || 0),
+        episodes: Number(c.episode_n) || 0,
+        all: Number(c.all_n) || 0,
+      }];
+    }),
+  );
   const libraries = rows.results.map((l: any) => {
     let paths: string[] = [];
     try {
@@ -179,7 +197,8 @@ export async function webLibraries(request: Request, env: Env): Promise<Response
       repoPath: l.local_dir || "", repoFullPath: l.path,
       repoPaths: paths.map((x: string) => x.replace(/^strm\//, "")),
       paths,
-      itemCount: countMap.get(Number(l.id)) || 0,
+      itemCount: (countMap.get(Number(l.id)) || { n: 0 }).n,
+      episodeCount: (countMap.get(Number(l.id)) || { n: 0 }).episodes,
     };
   });
   return json({ libraries });
@@ -480,8 +499,10 @@ export async function webDebug(request: Request, env: Env): Promise<Response> {
 
   // 统计
   const libraries = await env.DB.prepare(
-    "SELECT l.id,l.name,l.type,l.path, (SELECT COUNT(*) FROM items i WHERE i.library_id=l.id) AS item_count FROM libraries l ORDER BY l.id",
-  ).all<{ id: number; name: string; type: string; path: string; item_count: number }>();
+    "SELECT l.id,l.name,l.type,l.path, " +
+    "(SELECT SUM(CASE WHEN LOWER(i.type)='series' THEN 1 ELSE 0 END) FROM items i WHERE i.library_id=l.id) AS series_n, " +
+    "(SELECT COUNT(*) FROM items i WHERE i.library_id=l.id) AS item_count FROM libraries l ORDER BY l.id",
+  ).all<{ id: number; name: string; type: string; path: string; item_count: number; series_n: number }>();
   const total = await env.DB.prepare("SELECT COUNT(*) AS c FROM items").first<{ c: number }>();
   const meta = await env.DB.prepare(
     "SELECT COUNT(*) c, SUM(CASE WHEN poster IS NOT NULL AND poster!='' THEN 1 ELSE 0 END) p, SUM(CASE WHEN strm_url IS NOT NULL AND strm_url!='' THEN 1 ELSE 0 END) u FROM items",
