@@ -27,6 +27,12 @@ const OUT_ROOT = path.join(ROOT, 'strm', '115', ACCOUNT);   // 镜像到 strm/11
 const STATE_FILE = path.join(ROOT, `.sync-115-${ACCOUNT}-state.json`);
 // 放在 strm/115/<账号>/ 下，随同步一起提交，CI 才有缓存可用
 const DIR_CACHE_FILE = path.join(OUT_ROOT, '.dir-cache.json');
+// 元数据下载节流：QMS 对 115 接口默认 1 QPS，这里取 900ms（略快于 1 QPS 但不超）
+const FILE_DELAY = Number(process.env.SYNC_FILE_DELAY || 900);
+// 单次运行最多下载多少个元数据文件：首轮全量会一次拉几百个，容易撞分钟级额度。
+// 超出就正常结束，下次增量运行继续（已下载的会被跳过）。
+const MAX_DOWNLOADS = Number(process.env.SYNC_MAX_DOWNLOADS || 300);
+
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36';
 const OPEN_API = 'https://proapi.115.com';
 const FULL = process.argv.includes('--full');
@@ -169,7 +175,7 @@ async function listDirRemote(cid) {
     const arr = Array.isArray(data) ? data : [];
     all.push(...arr);
     if (arr.length < PAGE) break;
-    await sleep(300);   // 翻页间隔，避免连打
+    await sleep(FILE_DELAY);   // 翻页间隔（对齐 115 的 1 QPS）
   }
   return all.map((e) => ({
     name: e.fn || '',
@@ -238,6 +244,8 @@ async function walk(fid, relDir, depth = 0) {
       const buf = await downloadFile(e.pickcode);
       if (buf) { fs.writeFileSync(localFile, buf); downloaded++; }
       else { failed++; }
+      if (downloaded >= MAX_DOWNLOADS) { console.log(`已达单次下载上限 ${MAX_DOWNLOADS}，本次结束（下次继续）`); return; }
+      await sleep(FILE_DELAY);
       continue;
     }
 
@@ -249,7 +257,8 @@ async function walk(fid, relDir, depth = 0) {
       fs.writeFileSync(localFile, buf);
       downloaded++;
     } catch (err) { console.warn(`  下载失败 ${localRel}: ${err.message}`); failed++; }
-    await sleep(300);   // 限速，保护 115 API
+    if (downloaded >= MAX_DOWNLOADS) { console.log(`已达单次下载上限 ${MAX_DOWNLOADS}，本次结束（下次继续）`); return; }
+    await sleep(FILE_DELAY);   // 限速：对齐 QMS 的 1 QPS
   }
 
   // 再递归子目录
@@ -261,7 +270,7 @@ async function walk(fid, relDir, depth = 0) {
       continue;
     }
     await walk(d.fid, subRel, depth + 1);
-    await sleep(500);   // 目录间限速
+    await sleep(FILE_DELAY);   // 目录间限速
   }
 }
 
