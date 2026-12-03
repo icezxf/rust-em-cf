@@ -429,6 +429,32 @@ export function signatureTtl(url: string, fallback: number): number {
  */
 
 /**
+ * D1 持久直链缓存：Cache API 是「分机房」的，换机房就 miss，又要 2~4 秒解析。
+ * play_cache 表正好可用：键 = 驱动 + 文件标识 + UA 哈希，值 = 直链 + 过期时间。
+ * 读一次约 200~300ms，比重新解析（139 要两次外部请求）快一个数量级。
+ */
+async function d1PlayCacheGet(env: Env, key: string): Promise<string> {
+  try {
+    const row = await env.DB.prepare("SELECT url, expires FROM play_cache WHERE cache_key = ?1")
+      .bind(key).first<{ url: string; expires: number }>();
+    if (!row || !row.url) return "";
+    // 留 120 秒边距，避免把快过期的直链发出去
+    if (Number(row.expires) - 120 <= nowSec()) return "";
+    return row.url;
+  } catch { return ""; }
+}
+
+async function d1PlayCacheSet(env: Env, key: string, url: string, ttl: number, ctx?: ExecutionContext): Promise<void> {
+  if (ttl < 180) return;   // 太短的没必要落库
+  const expires = nowSec() + ttl;
+  const task = env.DB.prepare(
+    "INSERT INTO play_cache (cache_key, url, expires) VALUES (?1,?2,?3) " +
+    "ON CONFLICT(cache_key) DO UPDATE SET url=?2, expires=?3",
+  ).bind(key, url, expires).run().catch(() => {});
+  if (ctx) ctx.waitUntil(task); else await task;
+}
+
+/**
  * 把驱动解析出的 302 直链同时写进 embyStream 的 playKey 缓存。
  * 不写的话：每次请求（含客户端拖动进度重新请求）都要先查 D1 + 权限，命中也要 ~1s。
  * TTL 取签名有效期与上限的较小值，避免缓存过期链接。
@@ -472,7 +498,7 @@ export async function embyStream(request: Request, env: Env, id: string, ctx?: E
       if (cachedUrl) {
         return new Response(null, {
           status: 302,
-          headers: { Location: cachedUrl, "Cache-Control": "private, max-age=60", "X-Play-Cache": "hit" },
+          headers: { Location: cachedUrl, "Cache-Control": "private, max-age=300", "X-Play-Cache": "hit" },
         });
       }
     }
@@ -534,7 +560,7 @@ export async function embyStream(request: Request, env: Env, id: string, ctx?: E
       } catch { /* ignore */ }
       return new Response(null, {
         status: 302,
-        headers: { Location: resolved, "Cache-Control": "private, max-age=60", "X-Play-Cache": "miss" },
+        headers: { Location: resolved, "Cache-Control": "private, max-age=300", "X-Play-Cache": "miss" },
       });
     }
 
@@ -547,7 +573,27 @@ export async function embyStream(request: Request, env: Env, id: string, ctx?: E
   // 顺序反了会把移动云盘的条目丢进 115 解析分支
   // （症状：115 pickcode missing / 115 resolve failed，客户端一播就失败）
   if (/\/115\/url\/video139/i.test(url)) {
-    // 复用已投产的 139 解析（自带 fileId+UA 维度的边缘缓存，只 302 到真实 CDN）
+    let fid = "";
+    try { fid = new URL(url).searchParams.get("fileId") || ""; } catch { /* ignore */ }
+    if (fid) {
+      // 1) 先查 D1 持久缓存（跨机房有效）——Cache API 只在同机房命中
+      const d1key = `139:${fid}:${shortHash(ua0.slice(0, 48))}`;
+      const cached = await d1PlayCacheGet(env, d1key);
+      if (cached) {
+        return await sealPlayCache(
+          new Response(null, { status: 302, headers: { Location: cached, "X-139-Cache": "d1" } }),
+          playKey, cache, ctx,
+        );
+      }
+      // 2) 未命中：现场解析，成功后写回 D1
+      const res139 = await embyVideo139(new Request(url, { method: "GET", headers: request.headers }), env, ctx);
+      const loc = res139.headers.get("Location");
+      if (res139.status === 302 && loc) {
+        await d1PlayCacheSet(env, d1key, loc, signatureTtl(loc, PLAY_CACHE_DEFAULT_TTL));   // 同步写入，确保跨机房立即可用
+      }
+      return await sealPlayCache(res139, playKey, cache, ctx);
+    }
+    // 没有 fileId 的兜底：直接委托（自带边缘缓存）
     return await sealPlayCache(
       await embyVideo139(new Request(url, { method: "GET", headers: request.headers }), env, ctx),
       playKey, cache, ctx,
@@ -563,10 +609,21 @@ export async function embyStream(request: Request, env: Env, id: string, ctx?: E
     if (!pc) return new Response("115 pickcode missing", { status: 404 });
     const u115 = new URL(url);
     u115.searchParams.set("pickcode", pc);
-    return await sealPlayCache(
-      await embyV115Video(new Request(u115.toString(), { method: "GET", headers: request.headers }), env, ctx),
-      playKey, cache, ctx,
-    );
+    // 先查 D1 持久缓存（跨机房），再考虑现场解析
+    const d1key115 = `115:${pc}:${shortHash(ua0.slice(0, 48))}`;
+    const cached115 = await d1PlayCacheGet(env, d1key115);
+    if (cached115) {
+      return await sealPlayCache(
+        new Response(null, { status: 302, headers: { Location: cached115, "X-115-Cache": "d1" } }),
+        playKey, cache, ctx,
+      );
+    }
+    const res115 = await embyV115Video(new Request(u115.toString(), { method: "GET", headers: request.headers }), env, ctx);
+    const loc115 = res115.headers.get("Location");
+    if (res115.status === 302 && loc115) {
+      await d1PlayCacheSet(env, d1key115, loc115, v115Ttl(loc115));
+    }
+    return await sealPlayCache(res115, playKey, cache, ctx);
   }
 
   // 其它链接：跟随一次跳转拿真实直链；视频流不经过 Worker
@@ -713,7 +770,7 @@ export async function embyVideo139(request: Request, env: Env, ctx?: ExecutionCo
     const hit = await cache.match(key);
     if (hit) {
       const target = await hit.text();
-      return new Response(null, { status: 302, headers: { Location: target, "Cache-Control": "private, max-age=60", "X-139-Cache": "hit" } });
+      return new Response(null, { status: 302, headers: { Location: target, "Cache-Control": "private, max-age=300", "X-139-Cache": "hit" } });
     }
   } catch { /* ignore */ }
   const target = await d139Direct(env, fileId, ua);
@@ -723,7 +780,7 @@ export async function embyVideo139(request: Request, env: Env, ctx?: ExecutionCo
   const left139 = signatureTtl(target, 240);
   const ttl139 = left139 < 300 ? 60 : Math.max(60, Math.min(left139 - 120, 1800));
   if (ctx) ctx.waitUntil(cache.put(key, new Response(target, { headers: { "Cache-Control": `public, max-age=${ttl139}` } })).catch(() => {}));
-  return new Response(null, { status: 302, headers: { Location: target, "Cache-Control": "private, max-age=60", "X-139-Cache": "miss" } });
+  return new Response(null, { status: 302, headers: { Location: target, "Cache-Control": "private, max-age=300", "X-139-Cache": "miss" } });
 }
 
 export async function embyV115Video(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
@@ -740,7 +797,7 @@ export async function embyV115Video(request: Request, env: Env, ctx?: ExecutionC
     const hit = await cache.match(key);
     if (hit) {
       const target = await hit.text();
-      return new Response(null, { status: 302, headers: { Location: target, "Cache-Control": "private, max-age=60", "X-115-Cache": "hit" } });
+      return new Response(null, { status: 302, headers: { Location: target, "Cache-Control": "private, max-age=300", "X-115-Cache": "hit" } });
     }
   } catch { /* ignore */ }
 
@@ -814,5 +871,5 @@ export async function embyV115Video(request: Request, env: Env, ctx?: ExecutionC
 
   const ttl = v115Ttl(target);
   if (ctx) ctx.waitUntil(cache.put(key, new Response(target, { headers: { "Cache-Control": `public, max-age=${ttl}` } })).catch(() => {}));
-  return new Response(null, { status: 302, headers: { Location: target, "Cache-Control": "private, max-age=60", "X-115-Cache": "miss", "X-115-Via": via } });
+  return new Response(null, { status: 302, headers: { Location: target, "Cache-Control": "private, max-age=300", "X-115-Cache": "miss", "X-115-Via": via } });
 }
