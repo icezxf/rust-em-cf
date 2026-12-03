@@ -1475,6 +1475,7 @@ bindAddAccount("v115-add", "#set-v115", startV115, "v115-poll", true);
 bindAddAccount("d139-add", "#set-d139", startD139Qr, "d139-poll");
 
 
+const olAddBtn = $("ol-add");
 if (olAddBtn) olAddBtn.onclick = async (ev) => {
   ev.preventDefault();
   ev.stopPropagation();                 // 不要触发展开/收起
