@@ -158,12 +158,12 @@ export async function loadUserData(env: Env, ids: (number | string)[], userId: n
 
 /** 从条目的 strm_content / strm_url 还原网盘真实路径（客户端详情页 Path 显示用） */
 export function realPathOf(row: ItemRow | Record<string, unknown>): string {
-  // 客户端"媒体信息"页显示 strm 里的原始内容（网盘链接），不是解码后的本地路径。
-  const content = String(row.strm_content || "").trim();
-  if (content) return content;
-  const url = String(row.strm_url || "");
-  if (url) return url;
-  return String(row.strm_path || "");
+  // 客户端「媒体信息」页直接显示这个字段。
+  // 要完整（整条 strm 内容），但不带百分号编码 —— 只做一次解码用于显示，
+  // 播放用的地址在 DirectStreamUrl，两者互不影响。
+  const raw = String((row as Record<string, unknown>).strm_content || row.strm_url || row.strm_path || "");
+  if (!raw) return "";
+  try { return decodeURIComponent(raw); } catch { return raw; }
 }
 
 /** 解析 ?Fields=MediaSources,MediaStreams 这类参数（Emby 标准） */
@@ -420,8 +420,12 @@ export function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolea
     // 但有些源我们根本取不到：DMM（cc*.dmm.co.jp）按 IP 地域封锁，
     // Cloudflare 边缘不在日本，带 Referer 也是 403。这类不对外暴露，
     // 否则客户端会显示一个点了必然失败的预告片按钮。
+    // Emby 标准：RemoteTrailers 只放「外部可跳转 URL」（YouTube 之类），
+    // 本地/代理的预告片走 LocalTrailers + LocalTrailerCount（客户端据此再查
+    // /Items/{id}/LocalTrailers 拿到独立条目，再用 /Items/{id}-trailer/PlaybackInfo 播放）。
+    // 之前把内部代理路径塞进 RemoteTrailers 是不合规的，Moonfin 会忽略。
     RemoteTrailers: trailerUsable(row.trailer)
-      ? [{ Name: "预告片", Url: `/Trailer/${row.id}/stream` }]
+      ? [{ Name: "预告片", Url: String(row.trailer) }]
       : [],
     HasTrailer: trailerUsable(row.trailer),
     LocalTrailerCount: trailerUsable(row.trailer) ? 1 : 0,
