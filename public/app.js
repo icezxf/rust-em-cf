@@ -947,13 +947,13 @@ async function loadLibraryAdmin() {
   $("library-list").innerHTML = (d.libraries || []).map((l) => {
     const ps = (l.repoPaths && l.repoPaths.length) ? l.repoPaths : [];
     return `
-    <div class="erow">
-      <div class="e-name">${esc(l.name)}</div>
-      <div class="e-body">
-        <span class="estate ${l.type === "tvshows" ? "warn" : ""}">${l.type === "tvshows" ? "剧集" : "电影"}</span>
-        <span class="e-meta">${l.itemCount ?? 0} 条</span>
+    <div class="erow erow-paths">
+      <div class="e-head">
+        <span class="e-name">${esc(l.name)}</span>
+        <span class="estate ${l.type === "tvshows" ? "warn" : "neutral"}">${l.type === "tvshows" ? "剧集" : "电影"}</span>
       </div>
-      <div class="e-body">${ps.map((x) => `<span class="path-tag">${esc(x)}</span>`).join("") || '<span class="hint">无目录</span>'}</div>
+      <div class="e-meta"><span>${l.itemCount ?? 0} 条</span><span>${ps.length} 个目录</span></div>
+      <div class="e-paths">${ps.map((x) => `<span class="path-tag">${esc(x)}</span>`).join("") || '<span class="hint">无目录</span>'}</div>
       <div class="e-act">
         <button class="ghost small" data-editlib="${l.id}">编辑</button>
         <button class="danger small" data-dellib="${l.id}">删除</button>
@@ -1046,11 +1046,11 @@ async function loadUsers() {
   const d = await japi("/api/users");
   $("users-list").innerHTML = (d.users || []).map((u) => `
     <div class="erow">
-      <div class="e-name">${esc(u.username)}</div>
-      <div class="e-body">
-        <span class="estate ${u.isAdmin ? "warn" : ""}">${u.isAdmin ? "管理员" : "普通用户"}</span>
-        ${(u.libraryIds && u.libraryIds.length) ? `<span class="e-meta">媒体库 ${u.libraryIds.length} 个</span>` : ""}
+      <div class="e-head">
+        <span class="e-name">${esc(u.username)}</span>
+        <span class="estate ${u.isAdmin ? "warn" : "neutral"}">${u.isAdmin ? "管理员" : "普通用户"}</span>
       </div>
+      <div class="e-meta">${(u.libraryIds && u.libraryIds.length) ? `<span>媒体库 ${u.libraryIds.length} 个</span>` : "<span>全部媒体库</span>"}</div>
       <div class="e-act">
         <button class="ghost small" data-edu="${u.id}">编辑</button>
         ${u.id === 1 ? "" : `<button class="danger small" data-delu="${u.id}">删除</button>`}
@@ -1506,12 +1506,88 @@ if ($("d139-refresh")) $("d139-refresh").onclick = async () => {
   if (!pick) return;
   await startD139Qr(pick.name).catch((e) => { if (st) st.textContent = e.message; });
 };
-if ($("ol-add")) $("ol-add").onclick = async () => {
-  const name = $("ol-name").value.trim(), address = $("ol-addr").value.trim(), username = $("ol-user").value.trim(), password = $("ol-pass").value;
-  if (!name || !address || !username || !password) { $("ol-state").textContent = "请填完整"; return; }
-  try { await japi("/api/drive/openlist/accounts", { method: "POST", body: JSON.stringify({ name, address, username, password }) }); $("ol-name").value = $("ol-addr").value = $("ol-user").value = $("ol-pass").value = ""; $("ol-state").textContent = "已添加"; loadOL().catch(() => {}); }
-  catch (e) { $("ol-state").textContent = e.message; }
+/* --------------------------------------------------------------------------
+   OpenList 实例：改成和 115 / 139 一样的「标题栏 + 添加 → 弹层」流程
+   （原来是页面里常驻 4 个输入框，占了整整两行，还占掉设置页一块空间）
+   -------------------------------------------------------------------------- */
+
+/** 新增 / 编辑实例的弹层。后端四个字段都要，编辑时密码需重填（不回显）。 */
+function askOpenListDialog({ title = "添加 OpenList 实例", item = null } = {}) {
+  return new Promise((resolve) => {
+    const back = document.createElement("div");
+    back.className = "modal";
+    back.innerHTML = `
+      <div class="modal-box" style="max-width:460px">
+        <div style="display:flex;align-items:center;gap:8px">
+          <b class="grow">${esc(title)}</b>
+          <button class="ghost small" data-x type="button">关闭</button>
+        </div>
+        <div class="modal-box-body">
+          <label class="flabel" for="ol-d-name">名称</label>
+          <input id="ol-d-name" placeholder="如 alist-main" autocomplete="off" value="${esc(item?.name || "")}">
+          <label class="flabel" for="ol-d-addr">地址</label>
+          <input id="ol-d-addr" inputmode="url" autocapitalize="off" spellcheck="false"
+                 placeholder="https://openlist.example.com" value="${esc(item?.address || "")}">
+          <label class="flabel" for="ol-d-user">用户名</label>
+          <input id="ol-d-user" autocomplete="off" value="${esc(item?.username || "")}">
+          <label class="flabel" for="ol-d-pass">密码</label>
+          <input id="ol-d-pass" type="password" autocomplete="new-password"
+                 placeholder="${item ? "为安全起见请重新输入" : ""}">
+          <p class="error" id="ol-d-err"></p>
+          <div class="btn-row">
+            <button id="ol-d-ok" class="small" type="button">${item ? "保存修改" : "添加"}</button>
+          </div>
+        </div>
+      </div>`;
+    document.body.appendChild(back);
+    const q = (sel) => back.querySelector(sel);
+    const done = (r) => { back.remove(); resolve(r); };
+    const submit = () => {
+      const name = String(q("#ol-d-name").value || "").trim();
+      const address = String(q("#ol-d-addr").value || "").trim();
+      const username = String(q("#ol-d-user").value || "").trim();
+      const password = q("#ol-d-pass").value;
+      const err = q("#ol-d-err");
+      if (!name || !address || !username || !password) {
+        err.textContent = "四项都要填；编辑时密码也需重新输入";
+        return;
+      }
+      if (!/^https?:\/\//i.test(address)) { err.textContent = "地址要以 http:// 或 https:// 开头"; return; }
+      done({ id: item?.id, name, address, username, password });
+    };
+    q("[data-x]").onclick = () => done(null);
+    back.onclick = (e) => { if (e.target === back) done(null); };
+    q("#ol-d-ok").onclick = submit;
+    back.querySelectorAll("input").forEach((el) => {
+      el.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); submit(); } };
+    });
+    q("#ol-d-name").focus();
+  });
+}
+
+async function saveOpenList(payload, okMsg) {
+  const st = $("ol-state");
+  try {
+    const r = await japi("/api/drive/openlist/accounts", { method: "POST", body: JSON.stringify(payload) });
+    if (r.error) throw new Error(r.error);
+    if (st) st.textContent = okMsg || "已保存";
+    await loadOL();
+    loadSyncDirs().catch(() => {});
+  } catch (e) {
+    if (st) st.textContent = "保存失败：" + e.message;
+  }
+}
+
+const olAddBtn = $("ol-add");
+if (olAddBtn) olAddBtn.onclick = async (ev) => {
+  ev.preventDefault();
+  ev.stopPropagation();                 // 不要触发展开/收起
+  const card = olAddBtn.closest("details");
+  if (card) card.open = true;
+  const r = await askOpenListDialog();
+  if (r) await saveOpenList(r, "已添加");
 };
+if ($("ol-refresh")) $("ol-refresh").onclick = () => { loadOL().catch(() => {}); };
 /**
  * 渲染某个驱动的账号列表：一行一个账号。
  * 授权状态直接并到行内（本身就是和账号绑定的），不再单独占一行。
@@ -1543,7 +1619,7 @@ async function renderDriveAccounts(driver, boxId) {
   } catch { /* 状态拿不到就只显示账号 */ }
 
   if (!items.length) {
-    box.innerHTML = '<div class="hint" style="padding:6px 0">还没有账号，用下面的「扫码添加账号」新增</div>';
+    box.innerHTML = '<div class="hint" style="padding:6px 0">还没有账号，点右上角「+ 添加」扫码授权</div>';
     return;
   }
 
@@ -1551,15 +1627,22 @@ async function renderDriveAccounts(driver, boxId) {
     const d = new Date(sec * 1000);
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   };
-  /** 状态徽标文案：115 的 access_token 几小时就过期（会自动续期），
-   *  长期有效才显示具体到期日，避免误解成「添加日期」。 */
+  /** 状态徽标只放「短状态」，到期日挪到下面一行的次要信息里，
+   *  这样名字和状态能并排在一行，不会被长日期挤到第二行。 */
   const badgeText = (ok, expSec) => {
     if (!ok) return "未授权";
     if (!expSec) return "已授权";
     const days = (expSec * 1000 - Date.now()) / 86400000;
     if (days <= 0) return "已过期";
-    if (driver === "115") return days > 3 ? `已授权 · 到期 ${fmtDay(expSec)}` : "已授权 · 自动续期";
-    return `已授权 · 到期 ${fmtDay(expSec)}`;
+    if (days <= 7) return "即将过期";
+    return "已授权";
+  };
+  const metaOf = (a, ok, exp) => {
+    const bits = [driver === "115" ? "115" : "139"];
+    if (ok && exp) bits.push(`到期 ${fmtDay(exp)}`);
+    if (driver === "115" && ok && exp && exp * 1000 - Date.now() < 3 * 86400000) bits.push("自动续期");
+    if (a.meta) bits.push(a.meta);
+    return bits.map((x) => `<span>${esc(x)}</span>`).join("");
   };
 
   box.innerHTML = items.map((a) => {
@@ -1571,8 +1654,11 @@ async function renderDriveAccounts(driver, boxId) {
     const badge = `<span class="estate ${tone}">${badgeText(ok, exp)}</span>`;
     return `
       <div class="erow">
-        <div class="e-name">${esc(a.name)}</div>
-        <div class="e-body">${badge}${a.meta ? `<span class="e-meta">${esc(a.meta)}</span>` : ""}</div>
+        <div class="e-head">
+          <span class="e-name">${esc(a.name)}</span>
+          ${badge}
+        </div>
+        <div class="e-meta">${metaOf(a, ok, exp)}</div>
         <div class="e-act">
           <button class="ghost small" data-ren="${esc(a.name)}">改名</button>
           <button class="danger small" data-del="${esc(a.name)}">删除</button>
@@ -1670,19 +1756,46 @@ async function loadD139() {
 }
 
 async function loadOL() {
+  const box = $("ol-accounts");
+  if (!box) return;
+  const st = $("ol-state");
   let r;
   try { r = await japi("/api/drive/openlist/accounts"); } catch (e) { r = { error: e.message }; }
-  const box = $("ol-list");
-  if (!box) return;
+  if (r.error) {
+    box.innerHTML = "";
+    if (st) st.textContent = "读取失败：" + r.error;
+    return;
+  }
+  if (st) st.textContent = "";
   const items = r.Items || [];
-  box.innerHTML = items.length
-    ? items.map((a) => `<div class="frow"><span class="grow">${esc(a.name)} · ${esc(a.address)} (${esc(a.username)})</span><button class="ghost small" data-olid="${a.id}">删除</button></div>`).join("")
-    : '<div class="hint">' + (r.error ? "获取失败：" + esc(r.error) : "暂无实例") + '</div>';
-  box.querySelectorAll("[data-olid]").forEach((b) => {
+  box.innerHTML = items.map((a) => `
+    <div class="erow">
+      <div class="e-head">
+        <span class="e-name">${esc(a.name)}</span>
+        <span class="estate ok">已配置</span>
+      </div>
+      <div class="e-meta"><span>${esc(a.address)}</span><span>${esc(a.username)}</span></div>
+      <div class="e-act">
+        <button class="ghost small" data-oledit="${Number(a.id)}">编辑</button>
+        <button class="danger small" data-odel="${Number(a.id)}">删除</button>
+      </div>
+    </div>`).join("") || '<div class="hint" style="padding:6px 0">还没有实例，点右上角「+ 添加」</div>';
+
+  box.querySelectorAll("[data-oledit]").forEach((b) => {
     b.onclick = async () => {
-      if (!confirm("删除这个 OpenList 实例？")) return;
-      await japi("/api/drive/openlist/accounts?id=" + b.dataset.olid, { method: "DELETE" });
-      loadOL().catch(() => {});
+      const it = items.find((x) => Number(x.id) === Number(b.dataset.oledit));
+      if (!it) return;
+      const r2 = await askOpenListDialog({ title: "编辑 OpenList 实例", item: it });
+      if (r2) await saveOpenList(r2, "已保存修改");
+    };
+  });
+  box.querySelectorAll("[data-odel]").forEach((b) => {
+    b.onclick = async () => {
+      if (!confirm("删除这个 OpenList 实例？它下面的同步目录也会一并移除。")) return;
+      const rr = await japi("/api/drive/openlist/accounts?id=" + b.dataset.odel, { method: "DELETE" });
+      if (rr.error && st) st.textContent = "删除失败：" + rr.error;
+      await loadOL();
+      loadSyncDirs().catch(() => {});
     };
   });
 }
