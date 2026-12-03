@@ -785,17 +785,21 @@ section[data-page="settings"] > .card { padding: 0 var(--s3); }
   .lib-bar { gap: var(--s1); }
   .lib-bar .chip, .actor-bar .chip { padding: 0 var(--s2); }
   .lib-bar > button, .actor-bar > button { padding: 0 var(--s2); }
-  .lib-bar > select.sort-sel, .actor-bar > select.sort-sel { max-width: 4.2rem; padding-right: var(--s3); }
+  .lib-bar > select.sort-sel, .actor-bar > select.sort-sel { max-width: 3.6rem; padding-right: 20px; }
 }
 
 /* 排序下拉：内容多宽就多宽，别被 base 的 min-width:80px 撑住 */
 .toolbar > .sort-sel, .lib-bar > .sort-sel, .actor-bar > .sort-sel {
   min-width: 0;
   width: auto;
-  max-width: 4.6rem;
+  max-width: 5.2rem;
+  /* 右侧给下拉箭头留 22px，之前只有 12px，文字和箭头叠在一起 */
+  padding-left: var(--s2);
+  padding-right: 22px;
+  text-overflow: ellipsis;
 }
 @media (max-width: 480px) {
-  .toolbar > .sort-sel, .lib-bar > .sort-sel, .actor-bar > .sort-sel { max-width: 4.2rem; }
+  .toolbar > .sort-sel, .lib-bar > .sort-sel, .actor-bar > .sort-sel { max-width: 3.6rem; padding-right: 20px; }
 }
 
 /* 媒体库行里的部数（跟在类型徽标后） */
@@ -817,7 +821,7 @@ section[data-page="settings"] > .card { padding: 0 var(--s3); }
   .lib-bar > button .btn-label, .toolbar > button .btn-label { display: none; }
   .lib-bar > button, .toolbar > button { padding: 0 var(--s2); gap: 0; }
   .lib-bar > button .ico, .toolbar > button .ico { width: 18px; height: 18px; }
-  .lib-bar > select.sort-sel, .toolbar > select.sort-sel { max-width: 2.9rem; padding-left: var(--s1); padding-right: var(--s3); }
+  .lib-bar > select.sort-sel, .toolbar > select.sort-sel { max-width: 3.6rem; padding-left: var(--s1); padding-right: 20px; }
   .lib-bar .chip { gap: 2px; }
   .chip-n { font-size: 10px; margin-left: 1px; }
 }
@@ -924,17 +928,18 @@ section[data-page="settings"] > .card { padding: 0 var(--s3); }
    ========================================================================== */
 .filter-panel {
   position: fixed;
-  left: 0; right: 0; bottom: 0;
+  left: var(--s2); right: var(--s2);
+  top: var(--fp-top, 60px);
   z-index: var(--z-modal);
   display: flex;
   flex-direction: column;
   gap: var(--s2);
-  max-height: 74vh;
-  padding: var(--s3) var(--s3) calc(var(--s3) + var(--safe-b));
+  max-height: min(62vh, 520px);
+  padding: var(--s3);
   background: var(--surface);
-  border-top: 1px solid var(--line);
-  border-radius: var(--r-lg) var(--r-lg) 0 0;
-  box-shadow: 0 -16px 48px var(--scrim-strong);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  box-shadow: 0 16px 48px var(--scrim-strong);
   overflow: hidden;
 }
 .filter-panel.hidden { display: none; }
@@ -998,4 +1003,22 @@ section[data-page="settings"] > .card { padding: 0 var(--s3); }
   .chip, .fchip,
   .lib-bar .chip, .actor-bar .chip,
   .filter-panel .fp-opts .fchip { height: 40px; min-height: 40px; }
+}
+
+/* 排序下拉：右侧箭头留位统一 20px，任何断点都不许压到文字 */
+select.sort-sel { padding-right: 20px; }
+
+/* 桌面上面板不要铺满整屏，靠左对齐筛选按钮那一侧 */
+@media (min-width: 1024px) {
+  .filter-panel {
+    left: var(--s4);
+    right: auto;
+    width: min(680px, calc(100vw - 2 * var(--s4)));
+  }
+}
+
+/* ≤480：标签内距再收 2px、间距收 1px，为排序框留够箭头位置后仍不横滑 */
+@media (max-width: 480px) {
+  .toolbar .chips, .lib-bar .chips, .actor-bar .chips { gap: 3px; }
+  .toolbar .chip, .lib-bar .chip, .actor-bar .chip { padding: 0 6px; }
 }
