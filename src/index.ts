@@ -72,6 +72,7 @@ import {
   webV115Refresh,
   webV115Raw,
   webPlayLog,
+  webPlayCheck,
   webSyncDirs,
   webSyncDirsSave,
   webDriveAccounts,
@@ -372,6 +373,13 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
     }
   }
 
+  // Emby 的 Branding 是公开接口（登录页就用），必须在鉴权之前返回，
+  // 否则客户端拿到 401 会认为服务器不可用，表现为「登录没反应」
+  if (path === "/Branding/Configuration") {
+    return json({ LoginDisclaimer: "", CustomCss: "", SplashscreenEnabled: false });
+  }
+  if (path === "/Branding/Splashscreen") return new Response(null, { status: 204 });
+
   const user = await requireUser(request, env);
   if (!user) return json({ error: "Unauthorized" }, 401);
 
@@ -410,7 +418,6 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
   if (path === "/Studios" || path === "/OfficialRatings") return emptyResult();
   if (path === "/Search/Hints") return edgeJson(request, ctx, user.id, 60, () => searchHints(env, new URL(request.url), user));
   if (path === "/Items/Counts") return edgeJson(request, ctx, user.id, 60, () => embyCounts(env, new URL(request.url), user));
-  if (path === "/Branding/Configuration") return edgeJson(request, ctx, 0, 3600, async () => json({ LoginDisclaimer: "", CustomCss: "", SplashscreenEnabled: false }));
   if (path === "/System/Configuration") {
     return edgeJson(request, ctx, 0, 3600, async () => json({
       EnableCaseSensitiveItemIds: false,
@@ -633,6 +640,7 @@ async function handleWeb(request: Request, env: Env, segments: string[]): Promis
   if (path === "/api/115/refresh" && method === "POST") return webV115Refresh(request, env);
   if (path === "/api/115/raw") return webV115Raw(request, env);
   if (path === "/api/playlog") return webPlayLog(request, env);
+  if (path === "/api/playcheck") return webPlayCheck(request, env);
   if (path === "/api/config") return webConfig(request, env);
   if (path === "/api/drive/accounts") return webDriveAccounts(request, env);
   if (path === "/api/sync-dirs" && method === "GET") return webSyncDirs(request, env);
