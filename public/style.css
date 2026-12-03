@@ -58,7 +58,7 @@
   --read-max: 720px;
 
   /* 栅格：唯一列宽节奏 */
-  --col-min: clamp(104px, 27vw, 200px);
+  --col-min: clamp(104px, 13vw + 40px, 220px); /* 360→104 / 768→140 / 1024→173 / 1600→220 */
 
   /* 层级 */
   --z-nav: 10; --z-sticky: 20; --z-drawer: 50; --z-menu: 100; --z-toast: 200; --z-modal: 300;
@@ -738,7 +738,6 @@ details.card h4:first-of-type { border-top: 0; padding-top: 0; }
 }
 
 @media (min-width: 1024px) {
-  :root { --col-min: clamp(150px, 10vw, 200px); }
   .page { padding: var(--s5) var(--s6); }
   section[data-page="settings"] {
     display: grid;
@@ -783,171 +782,6 @@ details.card h4:first-of-type { border-top: 0; padding-top: 0; }
 .chip.on, .fchip.on { border-color: var(--brand); color: var(--fg); background: var(--brand-weak); }
 .show { display: block; }
 .home-page { padding-bottom: var(--s5); }
-
-/* ==========================================================================
-   实体行（erow）：一行一个账号 / 用户 / 媒体库
-   手机：纵向堆叠；平板：两列；桌面：名称│状态│内容│操作 四列
-   ========================================================================== */
-.erow {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas:
-    "head act"
-    "meta meta";
-  gap: 2px var(--s3);
-  align-items: center;
-  padding: var(--s3);
-  background: var(--surface-2);
-  border: 1px solid var(--line);
-  border-radius: var(--r2);
-  margin-bottom: var(--s2);
-  min-width: 0;
-}
-.erow:last-child { margin-bottom: 0; }
-
-/* 第一行：名称 + 状态徽标（同一行，名字太长才省略） */
-.erow > .e-head {
-  grid-area: head;
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
-  min-width: 0;
-}
-.e-head .estate { flex: 0 0 auto; }
-
-.e-name {
-  font-weight: 600;
-  font-size: var(--fs-body);
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* 第二行：到期日 / 条数 / 地址这类次要信息 */
-.erow > .e-meta {
-  grid-area: meta;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px var(--s2);
-  min-width: 0;
-  color: var(--fg-3);
-  font-size: var(--fs-sub);
-}
-.e-meta > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
-.e-body { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); min-width: 0; }
-
-.erow > .e-act {
-  grid-area: act;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: var(--s2);
-  min-width: 0;
-}
-.e-act > button { flex: 0 0 auto; }
-
-/* 带目录的媒体库行：多一行目录 chips */
-.erow-paths {
-  grid-template-areas:
-    "head act"
-    "meta meta"
-    "paths paths";
-}
-.erow-paths > .e-paths {
-  grid-area: paths;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s1) var(--s2);
-  min-width: 0;
-}
-
-/* 状态徽标 */
-.estate {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 2px var(--s2);
-  font-size: max(0.75rem, 12px);
-  border-radius: var(--r-pill);
-  border: 1px solid transparent;
-  white-space: nowrap;
-}
-.estate::before {
-  content: "";
-  width: 6px; height: 6px;
-  border-radius: 50%;
-  background: currentColor;
-}
-.estate.ok   { color: var(--ok);   background: color-mix(in srgb, var(--ok) 14%, transparent);   border-color: color-mix(in srgb, var(--ok) 40%, transparent); }
-.estate.bad  { color: var(--danger); background: color-mix(in srgb, var(--danger) 14%, transparent); border-color: color-mix(in srgb, var(--danger) 40%, transparent); }
-.estate.warn { color: var(--warn); background: color-mix(in srgb, var(--warn) 14%, transparent); border-color: color-mix(in srgb, var(--warn) 40%, transparent); }
-
-/* 中性徽标（电影 / 普通用户这类没有状态色的标签） */
-.estate.neutral { color: var(--fg-2); background: var(--surface); border-color: var(--line); }
-
-/* 触屏：操作按钮保持紧凑，别各自铺满一行（两个按钮会被撑成整行） */
-@media (pointer: coarse) {
-  .e-act > button { flex: 0 0 auto; min-width: 0; }
-}
-
-/* 桌面：名称+状态 │ 次要信息 │ 操作 一行排完 */
-@media (min-width: 1024px) {
-  .erow {
-    grid-template-columns: minmax(10rem, 18rem) minmax(0, 1fr) auto;
-    grid-template-areas: "head meta act";
-    row-gap: 0;
-  }
-  .erow-paths {
-    grid-template-areas:
-      "head meta act"
-      "paths paths paths";
-    row-gap: var(--s1);
-  }
-  .e-name { max-width: 20rem; }
-}
-
-/* 新增实体的「输入行」：手机堆叠，桌面一行 */
-.eadd {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: var(--s2);
-  padding: var(--s3);
-  background: var(--surface-2);
-  border: 1px dashed var(--line);
-  border-radius: var(--r2);
-  margin: var(--s3) 0;
-}
-@media (min-width: 640px) {
-  .eadd { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .eadd > .span-all { grid-column: 1 / -1; }
-}
-@media (min-width: 1024px) {
-  .eadd { grid-template-columns: minmax(8rem, 1fr) minmax(8rem, 1fr) minmax(0, 2fr) auto; align-items: end; }
-  .eadd > .span-all { grid-column: 1 / -1; }
-}
-.eadd label { display: block; margin-bottom: var(--s1); font-size: var(--fs-sub); color: var(--fg-2); }
-
-/* 短字段并排：别让「类型」「密码」这种两三个字各占一整行 */
-@media (max-width: 639px) {
-  .eadd-lib { grid-template-columns: minmax(0, 1fr) 7rem; }
-  .eadd-lib > div:nth-child(1) { grid-column: 1; grid-row: 1; }
-  .eadd-lib > div:nth-child(2) { grid-column: 2; grid-row: 1; }
-  .eadd-lib > div:nth-child(3) { grid-column: 1 / -1; grid-row: 2; }
-  .eadd-lib > .eadd-act { grid-column: 1 / -1; grid-row: 3; }
-
-  .eadd-user { grid-template-columns: 1fr 1fr; }
-  .eadd-user > div:nth-child(1) { grid-column: 1; grid-row: 1; }
-  .eadd-user > div:nth-child(2) { grid-column: 2; grid-row: 1; }
-  .eadd-user > .eadd-act { grid-column: 1 / -1; grid-row: 2; }
-}
-
-/* 提交按钮靠右，不给它铺满整行 */
-.eadd .eadd-act { justify-content: flex-end; }
-.eadd .eadd-act > button { flex: 0 0 auto; min-width: 7rem; }
 
 /* ==========================================================================
    桌面端导航：底部栏 → 左侧边栏（≥1024px）
@@ -1165,7 +999,6 @@ details.card > *:not(summary) { padding-inline: var(--s4); }
 details.card[open] > summary + * { margin-top: var(--s2); }
 
 /* 账号行 / 实体行底色略深，和卡片背景分层 */
-.erow { background: color-mix(in srgb, var(--accent, var(--brand)) 4%, var(--surface-2)); }
 
 /* ==========================================================================
    设置页：模块间距加大 + 内容撑满宽度
@@ -1323,7 +1156,6 @@ details.card h4 { margin-top: var(--s4); }
 
 /* 附：平板档海报被 27vw 撑到过大，改小一档 */
 @media (max-width: 1023px) {
-  :root { --col-min: clamp(96px, 22vw, 156px); }
 }
 
 
@@ -1741,109 +1573,18 @@ details.card > summary .summary-act { font-size: var(--fs-sub); }
 }
 
 /* ==========================================================================
-   账号行（115 / 139 / OpenList 共用）：统一网格，徽标永不与按钮重叠
-   覆盖早期那条四列网格规则（它和 grid-template-areas 冲突）
-   ========================================================================== */
-.erow {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas:
-    "head act"
-    "meta meta";
-  gap: var(--s1) var(--s3);
-  align-items: center;
-  padding: var(--s2) var(--s3);
-  min-height: 52px;
-}
-
-.erow > .e-head {
-  grid-area: head;
-  display: flex;
-  flex-wrap: wrap;          /* 名字长了徽标换到下一行，而不是被压住 */
-  align-items: center;
-  gap: var(--s1) var(--s2);
-  min-width: 0;
-}
-.erow > .e-meta { grid-area: meta; min-width: 0; }
-.erow > .e-act {
-  grid-area: act;
-  display: flex;
-  flex-wrap: nowrap;
-  gap: var(--s1);
-  justify-content: flex-end;
-}
-
-/* 账号名、状态徽标、按钮统一高度与字号 */
-.erow .e-name {
-  font-size: var(--fs-body);
-  font-weight: 600;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.erow .estate {
-  flex: 0 0 auto;
-  height: 22px;
-  padding: 0 8px;
-  display: inline-flex;
-  align-items: center;
-  font-size: max(0.75rem, 12px);
-  line-height: 1;
-  border-radius: 999px;
-  white-space: nowrap;
-}
-.erow .e-act > button {
-  height: 30px;
-  min-height: 30px;
-  padding: 0 10px;
-  font-size: var(--fs-sub);
-  line-height: 1;
-  border-radius: 8px;
-  white-space: nowrap;
-}
-.erow .e-meta {
-  font-size: var(--fs-sub);
-  color: var(--fg-3);
-  overflow-wrap: anywhere;
-}
-
-/* 桌面：名称 │ 信息 │ 操作 三列，一列一个区域，不再互相挤 */
-@media (min-width: 1024px) {
-  .erow {
-    grid-template-columns: minmax(9rem, 1fr) minmax(0, 1.6fr) auto;
-    grid-template-areas: "head meta act";
-    padding: var(--s2) var(--s4);
-  }
-  .erow > .e-head { flex-wrap: nowrap; }
-}
-
-/* 窄屏：按钮占满下一行，避免三个按钮挤成一团 */
-@media (max-width: 560px) {
-  .erow {
-    grid-template-areas:
-      "head head"
-      "meta meta"
-      "act  act";
-  }
-  .erow > .e-act { justify-content: stretch; }
-  .erow > .e-act > button { flex: 1 1 0; height: 34px; }
-}
-
-/* ==========================================================================
    .erow 最终实现：flex 自动换行（取代之前的网格）
    优势：不管里面有 2 / 3 / 4 个子项都能自然排布，不会因网格列数不匹配而错位
    ========================================================================== */
 .erow {
-  display: flex !important;
+  display: flex;
   flex-wrap: wrap;
+  background: color-mix(in srgb, var(--accent, var(--brand)) 4%, var(--surface-2));
   align-items: center;
   gap: var(--s2) var(--s3);
   padding: var(--s2) var(--s3);
   min-height: 0;
-  grid-template-columns: none !important;
-  grid-template-areas: none !important;
-}
+  }
 
 /* 名称 + 徽标 */
 .erow > .e-head {
