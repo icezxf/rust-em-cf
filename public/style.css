@@ -1423,3 +1423,34 @@ details.card > summary .sum-title {
 details.card > summary .summary-act { flex: 0 0 auto; margin-left: var(--s2); }
 /* 展开箭头固定在最后 */
 details.card > summary::after { flex: 0 0 auto; }
+
+/* ---------- 弹窗里的并排字段（名称 / 类型） ---------- */
+.pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 7.5rem;
+  gap: var(--s3);
+  align-items: end;
+}
+@media (max-width: 420px) {
+  .pair { grid-template-columns: 1fr; }
+}
+
+/* ---------- 诊断工具条：一个按钮 + 结果，极简 ---------- */
+.diag-bar {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s3);
+  padding: var(--s2) 0 var(--s4);
+  border-top: 1px solid var(--line-soft);
+  margin-top: var(--s2);
+}
+.diag-bar > button { flex: 0 0 auto; }
+.diag-bar > #debug-output { flex: 1 1 auto; min-width: 0; }
+.diag-bar .diag-ok   { color: var(--ok); }
+.diag-bar .diag-bad  { color: var(--danger); }
+.diag-bar .diag-row { display: flex; gap: var(--s2); font-size: var(--fs-sub); }
+.diag-bar .diag-row + .diag-row { margin-top: 2px; }
+@media (max-width: 480px) {
+  .diag-bar { flex-direction: column; gap: var(--s2); }
+  .diag-bar > button { width: 100%; }
+}
