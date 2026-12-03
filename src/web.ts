@@ -1195,8 +1195,13 @@ export async function webActors(request: Request, env: Env, url: URL): Promise<R
   for (const r of rows) {
     let list: { name?: string }[] = [];
     try { list = JSON.parse(r.actors) as { name?: string }[]; } catch { continue; }
-    // 单集折叠成剧集：同一个剧里的 40 集只算 1 部作品
-    const workKey = r.type === "Episode" && Number(r.series_id) ? `s${r.series_id}` : `i${r.id}`;
+    // 单集折叠成剧集：同一个剧里的 40 集只算 1 部作品。
+    // 剧集本身（type=Series）也必须用 s{id}：它的 id 就是单集里的 series_id，
+    // 之前用 i{id}，和单集的 s{series_id} 成了两个不同的 key，
+    // 于是「剧集行本身也带演员」的那些人作品数会多 1 部（电影没这问题，所以看着时对时错）。
+    const workKey = Number(r.series_id)
+      ? `s${r.series_id}`
+      : r.type === "Series" ? `s${r.id}` : `i${r.id}`;
     const seen = new Set<string>();
     for (const a of list) {
       if (!a?.name) continue;
