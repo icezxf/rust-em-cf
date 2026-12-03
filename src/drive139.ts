@@ -337,8 +337,16 @@ export async function resolve139(env: Env, path: string, ua = "", account = "def
     await refreshAuth(env);
     return null;
   }
-  const d = j?.data;
-  return String(d?.cdnUrl || d?.url || "") || null;
+  let picked = pick139Url(j?.data);
+  if (picked && isRangeUnfriendly139(picked)) {
+    // 命中不支持 Range 的节点：再要一次，若有可用节点就换掉（拖动才不会卡死）
+    try {
+      const j2 = await signedRequest(ctx, `${host}/file/getDownloadUrl`, { fileId });
+      const alt = pick139Url(j2?.data);
+      if (alt && !isRangeUnfriendly139(alt)) picked = alt;
+    } catch { /* 拿不到就用原来的 */ }
+  }
+  return picked || null;
 }
 
 
@@ -648,6 +656,23 @@ export async function listDir(env: Env, path: string): Promise<{ name: string; i
 
 
 /** 按 fileId 直接取直链（供 /115/url/video139 播放端点用） */
+/**
+ * 139 返回的直链有两种 CDN：
+ *   - *.cmecloud.cn（EOS 对象存储）：支持 Range，能拖动进度
+ *   - yun.mcloud.139.com：实测忽略 Range（返回 200 整文件），拖动会从头重下
+ * 两者都可能出现，这里优先挑支持断点的节点；只有坏节点时才重试一次换节点。
+ */
+function pick139Url(d: { cdnUrl?: string; url?: string } | undefined | null): string {
+  const list = [String(d?.cdnUrl || ""), String(d?.url || "")].filter(Boolean);
+  if (!list.length) return "";
+  const good = list.find((u) => /cmecloud|eos\./i.test(u));
+  return good || list[0];
+}
+
+function isRangeUnfriendly139(url: string): boolean {
+  return /yun\.mcloud\.139\.com/i.test(url);
+}
+
 export async function directById(env: Env, fileId: string, ua = ""): Promise<string | null> {
   const ctx = await makeCtx(env);
   if (!ctx) return null;
