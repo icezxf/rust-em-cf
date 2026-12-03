@@ -4,8 +4,8 @@ on:
   push:
     paths:
       - 'strm/**'
-      - 'covers/**'
-      - 'thumbs/**'
+      - 'meta/covers/**'
+      - 'meta/thumbs/**'
       - 'config/libraries.yml'
       - 'scripts/scan-offline.mjs'
       - 'scripts/covers.mjs'
@@ -50,8 +50,8 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add covers/ 2>/dev/null || true
-          git add thumbs/ 2>/dev/null || true
+          git add meta/covers/ 2>/dev/null || true
+          git add meta/thumbs/ 2>/dev/null || true
           if git diff --cached --quiet; then
             echo "封面无变化"
             exit 0
@@ -64,10 +64,10 @@ jobs:
             git fetch origin main || true
             # 封面是生成物：冲突时一律用本地刚生成的版本
             if ! git rebase origin/main; then
-              git checkout --ours covers/ 2>/dev/null || true
-              git add covers/ 2>/dev/null || true
-              git checkout --ours thumbs/ 2>/dev/null || true
-              git add thumbs/ 2>/dev/null || true
+              git checkout --ours meta/covers/ 2>/dev/null || true
+              git add meta/covers/ 2>/dev/null || true
+              git checkout --ours meta/thumbs/ 2>/dev/null || true
+              git add meta/thumbs/ 2>/dev/null || true
               GIT_EDITOR=true git rebase --continue 2>/dev/null || git rebase --skip 2>/dev/null || git rebase --abort 2>/dev/null || true
             fi
             sleep 3
