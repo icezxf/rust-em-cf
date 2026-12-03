@@ -162,20 +162,9 @@
             </div>
         </details>
         <details class="card admin-only">
-            <summary><svg class="ico" aria-hidden="true"><use href="#i-library"/></svg>媒体库管理</summary>
-            <div class="eadd eadd-row eadd-lib">
-              <input id="lib-name" placeholder="媒体库名称" autocomplete="off">
-              <select id="lib-type">
-                <option value="movies">电影</option>
-                <option value="tvshows">剧集</option>
-              </select>
-              <div class="eadd-paths">
-                <div id="lib-paths" class="chips"></div>
-                <button id="browse-btn" class="ghost small">+ 目录</button>
-              </div>
-              <button id="add-lib" class="small">添加</button>
-              <button id="lib-edit-cancel" class="ghost small hidden">取消</button>
-            </div>
+            <summary><svg class="ico" aria-hidden="true"><use href="#i-library"/></svg><span class="sum-title">媒体库管理</span>
+            <button id="lib-add" class="ghost small summary-act" type="button">+ 添加</button>
+          </summary>
             <h4>现有媒体库</h4>
             <div id="library-list" class="library-list"></div>
             <div id="library-state" class="hint"></div>
@@ -268,6 +257,6 @@
     })();
   </script>
   <script src="/qrcode.min.js"></script>
-  <script src="/app.js?v=20261224a"></script>
+  <script src="/app.js?v=20261225a"></script>
 </body>
 </html>
