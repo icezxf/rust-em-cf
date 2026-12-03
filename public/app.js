@@ -1143,8 +1143,7 @@ async function loadLibraryAdmin() {
       // 一行装完：名称 · 类型 · 部数（目录不显示，路径在整行 title 里）
       '<div class="e-head"><span class="e-name">' + esc(l.name) + '</span>' +
       '<span class="estate ' + (l.type === "tvshows" ? "warn" : "neutral") + '">' + (l.type === "tvshows" ? "剧集" : "电影") + '</span>' +
-      '<span class="e-count">' + (l.itemCount == null ? 0 : l.itemCount) + ' 部' +
-        (l.episodeCount ? ' · ' + l.episodeCount + ' 集' : '') + '</span></div>' +
+      '<span class="e-count">' + (l.itemCount == null ? 0 : l.itemCount) + ' 部</span></div>' +
       '<div class="e-act"><button class="btn-ghost small" data-editlib="' + esc(l.id) + '" type="button">编辑</button>' +
       '<button class="btn-danger small" data-dellib="' + esc(l.id) + '" type="button">删除</button></div></div>';
   }).join("") || '<div class="hint">（无）</div>';
@@ -1268,7 +1267,7 @@ function renderSelectedDirs() {
     const accHtml = accounts.map((a, ai) => {
       const opts = avail.map((x) => '<option value="' + esc(x.name) + '"' + (x.name === a.name ? " selected" : "") + '>' + esc(x.name) + (x.meta ? " · " + esc(x.meta) : "") + '</option>').join("");
       const isOrphan = !avail.some((x) => x.name === a.name);
-      return '<div class="erow">' +
+      return '<div class="erow erow-sync">' +
         '<div class="e-head"><select class="acc-name" data-k="' + k + '" data-i="' + ai + '" aria-label="账号">' +
         (isOrphan ? '<option value="' + esc(a.name) + '" selected>' + esc(a.name) + '（未授权）</option>' : "") + opts +
         '</select></div>' +
@@ -1697,8 +1696,6 @@ function bindEvents() {
     const el = $(id);
     if (el) el.onkeydown = (e) => { if (e.key === "Enter") login(); };
   });
-  const lo = $("logout-btn");
-  if (lo) lo.onclick = () => logout();
 
   ["m", "t"].forEach((p) => {
     const fbtn = $(p + "-filter");
