@@ -1,123 +1,128 @@
 # Rust-Em CF
 
-Cloudflare Worker + D1 的轻量 Emby 兼容媒体服务器。
-**媒体文件（`.strm` / `.nfo` / 图片）放在本仓库的 `public/media/` 目录，扫描由 GitHub Actions 离线完成**，写入 D1；Worker 负责 Emby API / 登录 / 列表 / 302 播放。不再依赖 AList。
+Cloudflare Worker + D1 的 Emby / Jellyfin 兼容媒体服务。
+网盘里的视频**不经过服务端**：客户端播放时一律拿到 `302` 到网盘真实 CDN 地址，Worker 只做解析。
 
-> 全新项目，从 cfem 骨架迁移改造；不依赖也不修改旧的 cfem 线上服务/数据。
+## 核心原则
+
+- **播放只给 302**：`/emby/Videos/{id}/stream` → 302 到网盘签名直链，零视频流量。
+- **不做转码、不代理视频**，拿不到直链就报错，绝不降级成 HLS 或中转。
+- **网页端仅管理员可用**：只做网盘账号 / 媒体库 / 同步 / 诊断的管理入口。
+
+## 网盘驱动
+
+三个驱动共用一套「账号 → 同步目录 → 条目」模型：
+
+| 驱动 | 授权方式 | 目录前缀 |
+|---|---|---|
+| 115 网盘 | 扫码（OAuth，需选 OpenList 应用） | `strm/115/<账号>/...` |
+| 移动云盘（139） | 扫码授权 | `strm/139/<账号>/...` |
+| OpenList | 地址 + 用户名密码 | `strm/openlist/<账号>/...` |
+
+- 支持**多账号**，账号名用真实授权账号名。
+- 同步哪些目录由网页端勾选决定，**不勾选 = 不同步**（不做全盘同步）。
+- 115 注意：`refresh_token` 一次性且会轮换，服务端用跨 isolate 锁串行刷新，避免把令牌链烧掉；取直链走 `open/ufile/downurl`，受 115 访问额度限制（`770004`）。
 
 ## 架构
 
 ```
-你把 strm/nfo/jpg 同步进仓库 public/media/
-        │
-        ▼ GitHub Actions（push 触发 / 定时 / 手动）
-  scripts/scan-offline.mjs 读本地目录 → 解析 NFO → D1 写入
-        │
-        ▼
-Cloudflare Worker (rust-em-cf)
-  ├─ Emby API (/emby/* 及根路径兼容)
-  ├─ Web API (/api/*) + 静态页面
-  ├─ D1      媒体库 / 条目 / Token / 会话
-  └─ GH raw  用 GH_TOKEN 读仓库里的图片/strm，代理给客户端（私有仓库）
-        │
-        ▼
-     strm 里的网盘直链（客户端播放，视频不经过 Worker）
+网盘（115 / 139 / OpenList）
+   │  同步脚本在 GitHub Actions 里跑（不在 Worker 里跑）
+   ▼
+仓库 strm/                    每个视频一个 .strm，内容是本机播放地址
+仓库 meta/                    海报 / 缩略图 / 演员头像（元数据）
+   │  扫描脚本解析 → 写入 D1
+   ▼
+Cloudflare Worker  rust-em-cf
+   ├─ /emby/*   Emby API 兼容（列表、详情、图片、播放 302）
+   ├─ /api/*    管理端 API（登录、账号、媒体库、同步、诊断）
+   ├─ D1        媒体库 / 条目 / 用户 / 令牌 / 配置
+   └─ GitHub raw 私有仓库里的图片与 strm（带边缘缓存）
+   │
+   ▼
+Emby 客户端：拿到 302 → 直连网盘 CDN 播放
 ```
 
-## 媒体目录
+## 仓库结构
 
 ```
-public/media/
-├── movies/      # 电影：.strm + 同名 .nfo + poster.jpg/fanart.jpg
-└── tvshows/     # 剧集：季目录 + SxxExx.strm + tvshow.nfo 等
+src/            Worker 服务端（13 个文件）
+  index.ts        路由入口
+  emby.ts         Emby API 兼容 + 播放 302
+  web.ts          管理端 API
+  v115.ts         115 驱动（OAuth / 令牌刷新 / 直链）
+  drive139.ts     移动云盘驱动
+  driveopenlist.ts OpenList 驱动
+  driveaccounts.ts 多账号表  db.ts D1  db 层
+  perms.ts        库权限    util.ts 工具    ghsecrets.ts 写 GitHub Secrets
+
+public/         网页前端（index.html / app.js / style.css / qrcode.min.js）
+
+scripts/        GitHub Actions 用脚本
+  sync-115.mjs  sync-139.mjs  sync-openlist.mjs   同步三个网盘 → 仓库 strm/
+  scan-offline.mjs                                扫描 strm → 写 D1
+  actors.mjs  actor-sync.mjs  thumbs.mjs          演员资料 / 头像 / 缩略图
+  covers.mjs                                      拼接封面
+  migrate-actor-names.mjs  bump-assets.mjs        工具
+
+meta/           元数据（由 Actions 生成并提交）
+  actors/  演员资料 + 头像      covers/  海报      thumbs/  缩略图海报
+
+strm/           每个视频的播放地址文件（由同步脚本生成）
+
+config/         openlist.yml（OpenList 凭据）  libraries.yml（D1 为空时兜底）
+
+schema.sql      D1 建表（14 张表，唯一 DDL）
+.github/workflows/  7 个自动化流程
 ```
 
-- 目录内容由你同步进仓库（推送到 `main` 即触发扫描）。
-- `config/libraries.yml` 定义库：`id`（稳定）、`name`、`type`（movies/tvshows）、`paths`（相对 `public/media/`）。
+## 自动化流程
 
-```yaml
-libraries:
-  - id: 1
-    name: 电影
-    type: movies
-    paths: [movies]
-  - id: 2
-    name: 剧集
-    type: tvshows
-    paths: [tvshows]
-```
+| 工作流 | 触发 | 作用 |
+|---|---|---|
+| `sync-openlist.yml` | 每天 09:37 / 21:37 | 矩阵并行同步 115 / 139 / OpenList |
+| `scan.yml` | 每天 10:17 / 22:17 | 扫 `strm/` 写 D1，并生成封面 |
+| `thumbs.yml` | 手动 / 脚本变更 | 生成缩略图与演员头像 |
+| `actor-sync.yml` | 手动 | 从 actor-em 拉演员资料 |
+| `diag-139.yml` | 手动 | 139 网络诊断 |
+| `gdrive-mirror.yml` / `onedrive-mirror.yml` | 手动 | 上传镜像（备用） |
 
-要改媒体库：改配置 → 提交 → Actions 扫描。网页端媒体库增删已停用（只读展示）。
+## 网页管理端
 
-## 扫描
-
-- 触发：`public/media/**` 或配置有 push；每天 UTC 02:17/14:17 定时；手动 Run workflow。
-- 增量：默认按文件 `mtime` 跳过未变化的 `.strm`；`--full` 全量重扫。
-- 逻辑与原版一致：NFO 解析（标题/简介/年份/类型/标签/时长）、同目录图片匹配、剧集 `SxxExx`/Season 目录识别、Series/Season/Episode 三级入库、稳定 ID。
-- 图片路径存为仓库相对路径 `public/media/...`，Worker 用 `GH_TOKEN` 从 GitHub raw 读取后代理给客户端（不进 Worker bundle，不占 CF 存储）。raw 响应在边缘缓存 24h。
-
-## 播放
-
-- D1 存每条 strm 里的直链；`/Videos/{id}/stream` 跟随一次跳转后 302 给客户端，视频流不经过 Worker。
-- 302 带 `Cache-Control: no-store`，不让 CDN 缓存带签名的直链。
+登录后（仅 `isAdmin`）四个页面：**电影 / 剧集 / 演员 / 设置**。
+设置页模块：系统诊断、同步、媒体库管理、用户与账号、115 授权、移动云盘、OpenList。
+所有增删改都走弹窗，一行一个实体（账号 / 用户 / 媒体库）。
 
 ## 部署
 
-### 1. D1（已创建）
+1. **建 D1**
+   ```bash
+   npx wrangler d1 create rust-em-cf-db      # 记下 database_id，填进 wrangler.toml
+   npx wrangler d1 execute rust-em-cf-db --remote --file=schema.sql
+   ```
+2. **Worker Secrets**（`npx wrangler secret put <NAME>`）
+   - `GITHUB_TOKEN` 读私有仓库的图片/strm
+   - 管理员密码由网页端登录使用（首次登录后可在设置页改密）
+3. **GitHub Actions Secrets**（仓库 Settings → Secrets）
+   - 部署：`CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID`、`CF_D1_DATABASE_ID`
+   - 仓库写入：`GH_TOKEN`
+   - OpenList：`OPENLIST_URL`、`OPENLIST_USER`、`OPENLIST_PASSWORD`（或 `OPENLIST_TOKEN`）
+   - 其它：`ALIST_STRM_ROOT`（分片根）、`GDRIVE_*` / `ONEDRIVE_*`（仅镜像用）
+4. **部署**
+   ```bash
+   npm run deploy          # = bump-assets（版本号取 git SHA）+ wrangler deploy
+   ```
+5. **验证**
+   ```bash
+   curl -s https://<你的域名>/System/Info/Public          # Emby 公开信息
+   curl -s -X POST -H 'Content-Type: application/json' \
+        -d '{"username":"admin","password":"..."}' https://<你的域名>/api/login
+   ```
+   网页端登录后，设置页「系统诊断」会逐项检查 D1 / 网盘 / 播放探活。
 
-```
-database_name = rust-em-cf-db
-database_id   = 61b19046-ff85-4f11-9b8e-ed6ff5e46540
-```
+## 已知注意点
 
-换库时：
-```bash
-npx wrangler d1 create rust-em-cf-db
-npx wrangler d1 execute rust-em-cf-db --remote --file=./schema.sql
-```
-
-### 2. Secrets（GitHub 仓库 Settings → Secrets）
-
-```
-CF_D1_DATABASE_ID     61b19046-ff85-4f11-9b8e-ed6ff5e46540
-CLOUDFLARE_API_TOKEN  <有 D1 Edit + Workers Scripts Edit 权限的 token>
-CLOUDFLARE_ACCOUNT_ID <account id>
-```
-
-Worker 的 Secret（`wrangler secret put`，不进 GitHub Actions）：
-```
-ADMIN_PASSWORD  <登录密码>
-GH_TOKEN        <能读本私有仓库的 GitHub token；Worker 用它代理图片>
-```
-可选环境变量 `MEDIA_REPO`（默认 `icezxf/rust-em-cf`）、`MEDIA_BRANCH`（默认 `main`）。
-
-### 3. 部署 Worker
-
-```bash
-npm ci
-npm run deploy
-```
-
-Worker 地址：`https://rust-em-cf.2435817633.workers.dev`
-
-### 4. 首次使用
-
-1. 把媒体文件同步进 `public/media/movies` 和 `public/media/tvshows`，推送；
-2. Actions 自动扫描（或手动触发），写入 D1；
-3. 打开 Worker 地址，管理员登录，确认媒体库和海报；
-4. Emby 客户端填 Worker 地址 + 管理员账号。
-
-## 与旧 cfem / 原 rust-em 的差异
-
-- 数据源从 AList API 换成仓库本地目录，去掉所有 AList 依赖（配置、token、目录浏览）。
-- 扫描不受 Worker CPU/子请求限制；图片走静态托管。
-- 不做封面拼接、MediaInfo 探测、转码。
-- 旧 cfem 的 71 条数据不受影响。
-
-## 开发
-
-```bash
-npm ci
-npx wrangler d1 execute rust-em-cf-db --local --file=./schema.sql
-npm run dev
-```
+- **115 访问额度**：`downurl` 有频率上限（`770004`）。服务端会缓存失败结果并开 60 秒全局闸门，避免客户端重试把额度打光。
+- **115 应用选择**：扫码时必须选 **OpenList** 那个应用，其它应用可能只能读目录、不能取直链（`590031`）。
+- **115 文件移动会失效**：`.strm` 里存的是 `pickcode`，网盘里文件改名/移动后需重新同步该库。
+- 片源是 `.strm`，Emby 直接读外链；不支持直链的网盘无法播放。
