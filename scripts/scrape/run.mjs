@@ -631,7 +631,9 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
       const after = await drive.listDir(finalId);
       const moved = after.find((x) => !x.isDir && (x.name === wantName || x.name === firstVideoName));
       if (moved) {
-        const rel = [destParts.join('/'), moved.name].join('/').replace(/^\/+/, '');
+        // strm 路径必须和网盘里的真实目录一致：目标根路径 + 子目录 + 文件名
+        const destRoot = String(pathCfg.dest || pathCfg.source || '').replace(/^\/+/, '').replace(/\/+$/, '');
+        const rel = [destRoot, ...destParts, moved.name].filter(Boolean).join('/').replace(/^\/+/, '');
         const url = buildPlayUrl(drive.kind, { fileId: moved.id, pickcode: moved.pickcode, relPath: rel });
         strmNote = ' + strm(' + writeStrmFile(drive.kind, pathCfg.account || '', rel, url) + ')';
       }
