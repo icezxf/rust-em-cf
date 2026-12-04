@@ -122,10 +122,42 @@ export function toEmbyMediaInfo(raw, { name = '' } = {}) {
       o.Level = num(st.level);
       o.RefFrames = num(st.refs);
       if (st.width && st.height) o.AspectRatio = `${st.width}:${st.height}`;
-      const isHdr = /smpte2084|arib-std-b67/i.test(String(st.color_transfer || '')) || Boolean(st.side_data_list && JSON.stringify(st.side_data_list).includes('DOVI'));
-      o.IsHDR = isHdr;
-      o.VideoRange = isHdr ? 'HDR' : 'SDR';
-      o.VideoRangeType = isHdr ? 'HDR10' : 'SDR';
+      // HDR / 杜比视界判定（对齐 QMS 的 ExtendedVideoType / VideoRangeType 口径）
+      const ct = String(st.color_transfer || '').toLowerCase();
+      const sideRaw = JSON.stringify(st.side_data_list || []);
+      const dovi = /dovi configuration record/i.test(sideRaw) || /^(dvh1|dvhe)$/i.test(String(st.codec_tag_string || ''));
+      const hdr10plus = /smpte2094-40/i.test(sideRaw) || /hdr10\+/i.test(sideRaw);
+      const hdr10 = ct === 'smpte2084';
+      const hlg = ct === 'arib-std-b67';
+      let extType = 'None';
+      if (dovi) extType = 'DolbyVision';
+      else if (hdr10plus) extType = 'Hdr10Plus';
+      else if (hdr10) extType = 'Hdr10';
+      else if (hlg) extType = 'HyperLogGamma';
+      o.IsHDR = extType !== 'None';
+      o.VideoRange = extType === 'None' ? 'SDR' : 'HDR';
+      o.VideoRangeType = extType === 'None' ? 'SDR' : extType;
+      if (extType !== 'None') {
+        o.ExtendedVideoType = extType;
+        if (dovi) {
+          const dv = (st.side_data_list || []).find((x) => /DOVI configuration record/i.test(String(x.side_data_type || ''))) || {};
+          const prof = num(dv.dv_profile);
+          const bl = num(dv.dv_bl_signal_compatibility_id);
+          const sub = prof === 8 ? (bl === 1 ? 'DoviProfile81' : bl === 4 ? 'DoviProfile84' : bl === 2 ? 'DoviProfile82' : 'DoviProfile80')
+            : prof === 5 ? 'DoviProfile50' : prof === 7 ? 'DoviProfile76' : prof ? `DoviProfile${prof}0` : 'None';
+          o.ExtendedVideoSubtype = sub;
+          o.ExtendedVideoSubTypeDescription = sub.startsWith('DoviProfile')
+            ? `Profile ${sub.replace('DoviProfile', '').split('').join('.')}`.replace(/\.$/, '')
+            : 'Profile 8.1';
+          o.DvVersionMajor = num(dv.dv_version_major);
+          o.DvVersionMinor = num(dv.dv_version_minor);
+          o.DvProfile = prof;
+          o.DvLevel = num(dv.dv_level);
+          o.RpuPresentFlag = num(dv.rpu_present_flag);
+          o.BlPresentFlag = num(dv.bl_present_flag);
+          o.ElPresentFlag = num(dv.el_present_flag);
+        }
+      }
     }
     if (type === 'Audio') {
       o.Channels = num(st.channels);
