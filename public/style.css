@@ -1301,3 +1301,12 @@ select.sort-sel { padding-right: 20px; }
   color: color-mix(in srgb, var(--fg) 90%, transparent);
   border: 1px solid color-mix(in srgb, var(--fg) 16%, transparent);
 }
+
+/* ---- 刮削模块（独立子模块，类名都带 sc- 前缀，避免影响其它页面） ---- */
+.sc-diritem { display: flex; align-items: center; gap: var(--s2); width: 100%; text-align: left; }
+.sc-diritem:hover { background: var(--hover); }
+.row-inline { display: flex; gap: var(--s2); align-items: flex-end; }
+.row-inline > .field { flex: 1 1 0; min-width: 0; }
+.row-inline > .btn-ghost { flex: 0 0 auto; margin-bottom: 2px; }
+.chk-row { display: flex; align-items: center; }
+.modal-content .field + .field { margin-top: var(--s3); }
