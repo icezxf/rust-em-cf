@@ -219,3 +219,30 @@ export async function scrapeRuns(request: Request, env: Env): Promise<Response> 
     })),
   });
 }
+
+/** GET /api/scrape/records?status=&q=&limit= — 刮削记录（Actions 写入，前端只读） */
+export async function scrapeRecords(request: Request, env: Env): Promise<Response> {
+  const user = await requireUser(request, env);
+  if (!user) return json({ error: "forbidden" }, 403);
+  const url = new URL(request.url);
+  const status = String(url.searchParams.get("status") || "").trim();
+  const q = String(url.searchParams.get("q") || "").trim();
+  const limit = Math.min(200, Math.max(1, Number(url.searchParams.get("limit") || 50)));
+
+  const where: string[] = [];
+  const binds: unknown[] = [];
+  if (status && status !== "all") { where.push("status = ?"); binds.push(status); }
+  if (q) {
+    where.push("(title LIKE ? OR src_name LIKE ? OR code LIKE ?)");
+    binds.push(`%${q}%`, `%${q}%`, `%${q}%`);
+  }
+  const sql = `SELECT * FROM scrape_records ${where.length ? "WHERE " + where.join(" AND ") : ""} ORDER BY created_at DESC LIMIT ${limit}`;
+
+  try {
+    const rows = await env.DB.prepare(sql).bind(...binds).all();
+    const counts = await env.DB.prepare("SELECT status, COUNT(*) AS n FROM scrape_records GROUP BY status").all();
+    return json({ records: rows.results || [], counts: counts.results || [] });
+  } catch (e) {
+    return json({ records: [], counts: [], note: `查询失败：${(e as Error).message}` });
+  }
+}
