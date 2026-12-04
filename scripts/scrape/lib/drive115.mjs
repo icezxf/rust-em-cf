@@ -215,7 +215,9 @@ export class Drive115 {
       if (this.pathCache.has(acc)) { cid = this.pathCache.get(acc); continue; }
       const hit = await this.findInDir(cid, part);
       if (hit && hit.isDir) {
-        cid = hit.cid;
+        // 115 列表项里子目录的 ID 在 fid 上，cid 字段是空的（之前取 cid 导致传空 ID → 1001 参数错误）
+        cid = hit.fid || hit.cid;
+        if (!cid) throw new Error(`115 目录 ${acc} 拿不到 ID`);
       } else if (create) {
         cid = await this.mkdir(cid, part);
       } else {
