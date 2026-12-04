@@ -62,9 +62,10 @@ function toMeta(type, d, hit) {
   const isTv = type === "tv";
   const genres = (d.genres || []).map((g) => g.name);
   const cast = ((d.credits && d.credits.cast) || []).slice(0, 15)
-    .map((c) => ({ name: c.name, role: c.character || "", thumb: c.profile_path ? IMG + c.profile_path : "" }));
+    .map((c) => ({ name: c.name, role: c.character || "", thumb: c.profile_path ? IMG + c.profile_path : "", tmdbId: String(c.id || "") }));
   const crew = ((d.credits && d.credits.crew) || []);
-  const director = crew.filter((c) => c.job === "Director").map((c) => c.name).join(" / ");
+  const directors = crew.filter((c) => c.job === "Director").map((c) => c.name);
+  const director = directors.join(" / ");
   const backdrops = ((d.images && d.images.backdrops) || []).map((i) => IMG + i.file_path);
   // images.backdrops 可能为空，但详情里的 backdrop_path 通常有 —— QMS 用的就是它
   if (!backdrops.length && d.backdrop_path) backdrops.push(IMG + d.backdrop_path);
@@ -85,6 +86,7 @@ function toMeta(type, d, hit) {
     actors: cast.map((c) => c.name),
     cast,
     director,
+    directors,
     studio: ((d.production_companies || [])[0] || {}).name || "",
     country: ((d.production_countries || [])[0] || {}).iso_3166_1 || "",
     language: String(d.original_language || ""),

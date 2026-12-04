@@ -563,17 +563,8 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
     const base = path.basename(String(item.name || ''), path.extname(String(item.name || '')));
     const nfoDir = kind === 'tv' ? showRootId : finalId;
     const nfoName = kind === 'tv' ? 'tvshow.nfo' : `${base}.nfo`;
-    if (nfoXml && nfoDir) {
-      let xmlOut = nfoXml;
-      try {
-        if (art.mediainfo) {
-          const { buildFileInfo } = await import('./lib/nfo.mjs');
-          const fi = buildFileInfo(JSON.parse(art.mediainfo));
-          if (fi) xmlOut = nfoXml.replace(/<\/(movie|episodedetails)>\s*$/, `${fi}\n</$1>\n`);
-        }
-      } catch { /* 注入失败就用原 NFO */ }
-      try { await drive.upload(nfoDir, nfoName, Buffer.from(xmlOut, 'utf8')); uploaded.push(nfoName); } catch (e) { /* ignore */ }
-    }
+    // 媒体信息只写 mediainfo.json，NFO 不再嵌 fileinfo（与 QMS 的取舍相反，按你的要求）
+    if (nfoXml && nfoDir) { try { await drive.upload(nfoDir, nfoName, Buffer.from(nfoXml, 'utf8')); uploaded.push(nfoName); } catch (e) { /* ignore */ } }
     // 图与 mediainfo：电影直接放片目录，剧集此前已在剧根处理
     const art = extraArt || {};
     if (art.poster && nfoDir) { try { await drive.upload(nfoDir, `${base}-poster.jpg`, art.poster); uploaded.push('poster'); } catch (e) { /* ignore */ } }
@@ -766,7 +757,15 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCands = nul
           folderPreview: previewFolder({ ...pathCfg, folderTemplate: pathCfg.folderTemplate || (KIND === 'tv' ? '{title}' : '{title} ({year})') }, { ...meta, title: meta.title }),
           displayName: label,
         });
-        const xml = buildNfo(meta, { posterFile: 'poster.jpg', fanartFile: 'fanart.jpg', root: KIND === 'tv' ? 'tvshow' : 'movie' });
+        // 豆瓣评分（影视类）：失败回退 TMDB
+        if (KIND === 'movie' || KIND === 'tv') {
+          try {
+            const { doubanRating } = await import('./lib/douban.mjs');
+            const db = await doubanRating({ imdbId: meta.imdbId, title: meta.title });
+            if (db && db.rating > 0) meta.doubanRating = db.rating;
+          } catch { /* ignore */ }
+        }
+        const xml = buildNfo(meta, { posterFile: 'poster.jpg', root: KIND === 'tv' ? 'tvshow' : 'movie' });
         fs.writeFileSync(path.join(previewDir, `${String(meta.tmdbId)}.nfo`), xml);
 
         dbRows.push({ srcId: c.id, name: c.name, srcPath: pathCfg.source, meta, folderName: row.folderPreview });
@@ -897,7 +896,15 @@ async function scrapeAv(drive, _dirs, _direct, limit, pathCfg = {}, preCands = n
       if (meta) {
         Object.assign(row, { matched: true, title: meta.title, date: meta.date, runtime: meta.runtime, studio: meta.studio, actors: meta.actors.length, tags: meta.tags.length, poster: !!meta.poster });
         // 生成 NFO（P1 只落本地预览目录，不上传、不移动）
-        const xml = buildNfo(meta, { posterFile: 'poster.jpg', fanartFile: 'fanart.jpg', root: KIND === 'tv' ? 'tvshow' : 'movie' });
+        // 豆瓣评分（影视类）：失败回退 TMDB
+        if (KIND === 'movie' || KIND === 'tv') {
+          try {
+            const { doubanRating } = await import('./lib/douban.mjs');
+            const db = await doubanRating({ imdbId: meta.imdbId, title: meta.title });
+            if (db && db.rating > 0) meta.doubanRating = db.rating;
+          } catch { /* ignore */ }
+        }
+        const xml = buildNfo(meta, { posterFile: 'poster.jpg', root: KIND === 'tv' ? 'tvshow' : 'movie' });
         const file = path.join(previewDir, `${meta.code}.nfo`);
         fs.writeFileSync(file, xml);
         row.nfoPreview = path.relative(ROOT, file);

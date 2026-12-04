@@ -37,14 +37,16 @@ export function buildNfo(m, opt = {}) {
   if (m.originalTitle || m.title) L.push(`  <originaltitle>${esc(m.originalTitle || m.title)}</originaltitle>`);
   const sortTitle = m.code ? `${m.code}${m.title ? " #(" + m.title + ")" : ""}` : (m.title || "");
   if (sortTitle) L.push(`  <sorttitle>${esc(sortTitle)}</sorttitle>`);
-  if (m.rating) {
+  const rateVal = Number(m.doubanRating || m.rating || 0);
+  if (rateVal > 0) {
+    const src = m.doubanRating ? 'douban' : 'tmdb';
     L.push('  <ratings>');
-    L.push('    <rating name="tmdb" max="10">');
-    L.push(`      <value>${Number(m.rating).toFixed(1)}</value>`);
-    L.push(`      <votes>${Number(m.votes || 0)}</votes>`);
+    L.push(`    <rating name="${src}" max="10">`);
+    L.push(`      <value>${rateVal.toFixed(1)}</value>`);
+    if (!m.doubanRating && m.votes) L.push(`      <votes>${Number(m.votes)}</votes>`);
     L.push('    </rating>');
     L.push('  </ratings>');
-    L.push(`  <userrating>${Number(m.rating).toFixed(1)}</userrating>`);
+    L.push(`  <userrating>${rateVal.toFixed(1)}</userrating>`);
   }
   if (m.plot) {
     L.push(`  <outline>${cdata(m.plot)}</outline>`);
@@ -64,7 +66,9 @@ export function buildNfo(m, opt = {}) {
   if (m.tmdbId) L.push(`  <uniqueid type="tmdb">${esc(m.tmdbId)}</uniqueid>`);
   for (const g of genres) L.push(`  <genre>${esc(g)}</genre>`);
   L.push(m.collection ? `  <set><name>${esc(m.collection)}</name></set>` : '  <set></set>');
-  if (m.director) L.push(`  <director>${esc(m.director)}</director>`);
+  for (const dn of (Array.isArray(m.directors) && m.directors.length ? m.directors : String(m.director || '').split('/')).map((x) => String(x).trim()).filter(Boolean)) {
+    L.push(`  <director>${esc(dn)}</director>`);
+  }
   if (m.date) L.push(`  <premiered>${esc(m.date)}</premiered>`);
   if (m.date || m.year) L.push(`  <year>${esc(String(m.year || m.date || '').slice(0, 4))}</year>`);
   actors.forEach((a, i) => {
@@ -72,6 +76,7 @@ export function buildNfo(m, opt = {}) {
     L.push(`    <name>${esc(a.name)}</name>`);
     L.push(`    <role>${esc(a.role || "")}</role>`);
     L.push(`    <thumb>${esc(a.thumb || "")}</thumb>`);
+    if (a.tmdbId) L.push(`    <tmdbid>${esc(a.tmdbId)}</tmdbid>`);
     L.push(`    <profile>${esc(a.profile || "")}</profile>`);
     L.push(`    <order>${i}</order>`);
     L.push('  </actor>');
