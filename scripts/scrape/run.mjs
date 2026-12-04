@@ -444,9 +444,21 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
   let moveIds = [item.id];
   let firstVideoName = item.name || '';
   if (item.isDir && item.handle) {
-    let subs = [];
-    try { subs = await drive.listDir(item.handle); } catch { subs = []; }
-    const vids = subs.filter((x) => !x.isDir && VIDEO_EXT.has(path.extname(x.name).toLowerCase()));
+    // 源目录可能是嵌套的（剧名/Season 1/xxx.mkv），递归找视频，最多 3 层
+    const vids = [];
+    const findVideos = async (handle, depth) => {
+      if (depth > 3 || vids.length > 20) return;
+      let subs = [];
+      try { subs = await drive.listDir(handle); } catch { return; }
+      for (const x of subs) {
+        if (!x.isDir) {
+          if (VIDEO_EXT.has(path.extname(x.name).toLowerCase())) vids.push(x);
+          continue;
+        }
+        if (x.handle) await findVideos(x.handle, depth + 1);
+      }
+    };
+    await findVideos(item.handle, 1);
     if (!vids.length) return { ok: false, destPath: destParts.join('/'), message: '文件夹里没有视频文件' };
     moveIds = vids.map((x) => x.id);
     firstVideoName = vids[0].name;
@@ -472,7 +484,7 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
       if (sp) { try { await drive.upload(showRootId, spName, sp); uploaded.push('season-poster'); } catch (e) { /* ignore */ } }
       const lg = extraArt && extraArt.logo;
       if (lg) { try { await drive.upload(showRootId, 'clearlogo.png', lg); uploaded.push('logo'); } catch (e) { /* ignore */ } }
-      const fa = extraArt && extraArt.fanart;
+      const fa = extraArt && (extraArt.fanart || null);
       if (fa) { try { await drive.upload(showRootId, 'fanart.jpg', fa); uploaded.push('fanart'); } catch (e) { /* ignore */ } }
     }
   }
