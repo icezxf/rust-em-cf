@@ -41,6 +41,14 @@ on:
         description: '【调试】跑 115 上传探针'
         type: boolean
         default: false
+      source:
+        description: '调试：直接指定源目录（如 /片片/完成），留空则用面板配置'
+        type: string
+        default: ''
+      limit:
+        description: '调试：本次最多处理多少条'
+        type: string
+        default: '5'
       probe_dir:
         description: '【调试】探针目标目录（115 路径）'
         type: string
@@ -108,7 +116,10 @@ jobs:
         id: plan
         env:
           INPUT_KIND: ${{ inputs.kind }}
-        run: node scripts/scrape/run.mjs --plan --kind="$INPUT_KIND" --path-ids="${{ inputs.path_ids }}"
+        run: |
+          node scripts/scrape/run.mjs --plan --kind="$INPUT_KIND" --path-ids="${{ inputs.path_ids }}" \
+            ${{ inputs.source != '' && format('--source={0}', inputs.source) || '' }} \
+            --limit="${{ inputs.limit }}"
       - name: Upload plan
         if: always()
         uses: actions/upload-artifact@v4
@@ -139,11 +150,17 @@ jobs:
       - name: Load 115 token from D1
         run: node scripts/scrape/lib/load-115-env.mjs
       - name: Scrape ${{ matrix.kind }}
+        env:
+          JAVSTASH_API_KEY: ${{ secrets.JAVSTASH_API_KEY }}
+          STASHDB_API_KEY: ${{ secrets.STASHDB_API_KEY }}
+          TPDB_API_KEY: ${{ secrets.TPDB_API_KEY }}
         run: |
           node scripts/scrape/run.mjs \
             --kind=${{ matrix.kind }} \
             --concurrency="${{ inputs.concurrency }}" \
             --path-ids="${{ inputs.path_ids }}" \
+            ${{ inputs.source != '' && format('--source={0}', inputs.source) || '' }} \
+            --limit="${{ inputs.limit }}" \
             ${{ inputs.dry_run && '--dry-run' || '--no-dry-run' }}
       - name: Upload ledger (placeholder)
         if: always()
@@ -153,6 +170,7 @@ jobs:
           path: |
             meta/scrape/moves/*.jsonl
             meta/scrape/report.json
+            scrape-report-*.json
           if-no-files-found: ignore
           retention-days: 30
 
