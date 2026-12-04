@@ -114,7 +114,9 @@ export function toEmbyMediaInfo(raw, { name = '' } = {}) {
       // HDR / 杜比视界判定（对齐 QMS 的 ExtendedVideoType / VideoRangeType 口径）
       const ct = String(st.color_transfer || '').toLowerCase();
       const sideRaw = JSON.stringify(st.side_data_list || []);
-      const dovi = /dovi configuration record/i.test(sideRaw) || /^(dvh1|dvhe)$/i.test(String(st.codec_tag_string || ''));
+      const doviSide = (st.side_data_list || []).some((x) => /^DOVI configuration record$/i.test(String(x.side_data_type || '')) && Number(x.dv_profile) > 0);
+      const tag = String(st.codec_tag_string || '').toLowerCase();
+      const dovi = doviSide || /^(dvh1|dvhe)$/.test(tag);
       const hdr10plus = /smpte2094-40/i.test(sideRaw) || /hdr10\+/i.test(sideRaw);
       const hdr10 = ct === 'smpte2084';
       const hlg = ct === 'arib-std-b67';
@@ -124,8 +126,11 @@ export function toEmbyMediaInfo(raw, { name = '' } = {}) {
       else if (hdr10) extType = 'Hdr10';
       else if (hlg) extType = 'HyperLogGamma';
       o.IsHDR = extType !== 'None';
-      o.VideoRange = extType === 'None' ? 'SDR' : 'HDR';
-      o.VideoRangeType = extType === 'None' ? 'SDR' : extType;
+      // SDR 时不写 VideoRange/VideoRangeType（与 QMS 一致，客户端只显示分辨率如 2160p）
+      if (extType !== 'None') o.VideoRange = 'HDR';
+      o.VideoRangeType = extType === 'Hdr10' ? 'HDR10'
+        : extType === 'Hdr10Plus' ? 'HDR10Plus'
+        : extType === 'DolbyVision' ? 'DolbyVision' : 'HLG';
       if (extType !== 'None') {
         o.ExtendedVideoType = extType;
         if (dovi) {
