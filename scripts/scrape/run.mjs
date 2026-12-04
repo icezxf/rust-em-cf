@@ -54,11 +54,25 @@ function d1Query(sql) {
   const token = process.env.CLOUDFLARE_API_TOKEN;
   const account = process.env.CLOUDFLARE_ACCOUNT_ID;
   if (!dbId || !token || !account) throw new Error('缺少 CF_D1_DATABASE_ID / CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID');
-  const out = execFileSync('npx', ['wrangler', 'd1', 'execute', dbId, '--remote', '--json', '--command', sql], {
-    cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024,
-    env: { ...process.env, CLOUDFLARE_API_TOKEN: token, CLOUDFLARE_ACCOUNT_ID: account },
-  });
-  return JSON.parse(out)[0]?.results || [];
+  const wrangler = path.join(ROOT, 'node_modules', 'wrangler', 'bin', 'wrangler.js');
+  // 直接用 node 调 wrangler 并强制 IPv4：默认 npx 会在部分网络下走 IPv6 → "fetch failed"
+  const args = ['--no-network-family-autoselection', '--dns-result-order=ipv4first', wrangler,
+    'd1', 'execute', dbId, '--remote', '--json', '--command', sql];
+  let lastErr = '';
+  for (let i = 0; i < 4; i++) {
+    try {
+      const out = execFileSync(process.execPath, args, {
+        cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: 120000,
+        env: { ...process.env, CLOUDFLARE_API_TOKEN: token, CLOUDFLARE_ACCOUNT_ID: account },
+      });
+      const idx = out.indexOf('[');
+      return JSON.parse(out.slice(idx))[0]?.results || [];
+    } catch (e) {
+      lastErr = String((e && (e.stderr || e.message)) || e).slice(0, 200);
+      execFileSync('sleep', ['3']);
+    }
+  }
+  throw new Error('D1 查询失败: ' + lastErr);
 }
 
 function loadConfig() {
