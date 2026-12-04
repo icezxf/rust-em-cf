@@ -183,6 +183,20 @@ async function cmdPlan() {
   writeOutput({ kinds: JSON.stringify(kinds), skip: kinds.length && total > 0 ? 'false' : 'true' });
 }
 
+/**
+ * 仅刮削：把 NFO / 海报写进视频所在的目录，不动文件本身。
+ * NFO 用「视频主名.nfo」，这样 scan-offline 的 nfoMap 能按 basename 命中。
+ */
+async function scrapeInPlace(drive, parentId, itemName, xml, posterBuf) {
+  const caps = drive.capabilities || {};
+  if (!caps.upload) return { ok: false, message: `${drive.kind} 不支持上传，跳过写 NFO` };
+  const base = path.basename(String(itemName || ''), path.extname(String(itemName || '')));
+  const wrote = [];
+  if (xml) { try { await drive.upload(parentId, `${base}.nfo`, Buffer.from(xml, 'utf8')); wrote.push('nfo'); } catch (e) { /* ignore */ } }
+  if (posterBuf) { try { await drive.upload(parentId, 'poster.jpg', posterBuf); wrote.push('poster'); } catch (e) { /* ignore */ } }
+  return { ok: wrote.length > 0, message: wrote.length ? `就地写入 ${wrote.join('/')}` : '写入失败' };
+}
+
 /* ---------- 整理阶段：过滤 / 模板 / 二级分类 / 移动 ---------- */
 const MODE = (arg('mode', '') || 'all').toLowerCase();   // scrape | all | organize
 
@@ -385,7 +399,7 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg) {
         const f = passFilters(e.name, e.size, pathCfg);
         if (!f.ok) { console.log(`   - 跳过 ${e.name}：${f.why}`); continue; }
         const pn = parseName(e.name);
-        if (pn.title) cands.push({ ...pn, name: e.name, id: e.id, isDir: false, size: e.size });
+        if (pn.title) cands.push({ ...pn, name: e.name, id: e.id, isDir: false, size: e.size, parentId: id });
       }
     }
   }
@@ -413,7 +427,15 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg) {
 
         dbRows.push({ srcId: c.id, name: c.name, srcPath: pathCfg.source, meta, folderName: row.folderPreview });
         const mode = String(pathCfg.mode || MODE || 'all').toLowerCase();
-        if (mode === 'scrape') { row.status = 'scraped'; }
+        if (mode === 'scrape') {
+          try {
+            const pb = meta.poster ? Buffer.from(await (await fetch(meta.poster, { signal: AbortSignal.timeout(20000) })).arrayBuffer()) : null;
+            const ip = await scrapeInPlace(drive, c.parentId, c.name, xml, pb);
+            row.status = 'scraped';
+            row.message = ip.message;
+            console.log(`     → 就地刮削：${ip.ok ? '✓ ' : '✗ '}${ip.message}`);
+          } catch (e) { row.status = 'scraped'; row.message = '就地写入失败: ' + e.message; }
+        }
         else if (mode === 'organize') { row.note = '仅整理模式：跳过抓取内容，按已有元数据整理'; }
         else {
           try {
@@ -460,8 +482,8 @@ async function collectCandidates(drive, rootCid, { limit = 5, maxDepth = 4 } = {
       if (out.length >= limit) return;
       const code = extractCode(e.name);
       if (!code) continue;
-      if (e.isDir) out.push({ code, name: e.name, fid: e.id, handle: e.handle, isDir: true, depth });
-      else if (VIDEO_EXT.has(path.extname(e.name).toLowerCase())) out.push({ code, name: e.name, fid: e.id, isDir: false, depth });
+      if (e.isDir) out.push({ code, name: e.name, fid: e.id, handle: e.handle, isDir: true, depth, parentId: cid });
+      else if (VIDEO_EXT.has(path.extname(e.name).toLowerCase())) out.push({ code, name: e.name, fid: e.id, isDir: false, depth, parentId: cid });
     }
     if (out.length >= limit) return;
 
@@ -521,6 +543,15 @@ async function scrapeAv(drive, _dirs, _direct, limit, pathCfg = {}) {
             if (org.message) row.message = org.message;
             console.log(`     → 整理：${org.ok ? '✓ ' + org.destPath : '✗ ' + org.message}`);
           } catch (e) { row.status = 'failed'; row.error = '整理失败: ' + e.message; }
+        } else if (mode === 'scrape') {
+          try {
+            const xml3 = buildNfo(meta, { posterFile: 'poster.jpg' });
+            const pb3 = meta.poster ? Buffer.from(await (await fetch(meta.poster, { signal: AbortSignal.timeout(20000) })).arrayBuffer()) : null;
+            const ip = await scrapeInPlace(drive, c.parentId, c.name, xml3, pb3);
+            row.status = 'scraped';
+            row.message = ip.message;
+            console.log(`     → 就地刮削：${ip.ok ? '✓ ' : '✗ '}${ip.message}`);
+          } catch (e) { row.status = 'scraped'; row.message = '就地写入失败: ' + e.message; }
         } else row.status = 'scraped';
       }
     } catch (e) { row.error = e.message; }
