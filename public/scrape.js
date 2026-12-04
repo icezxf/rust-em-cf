@@ -6,6 +6,16 @@
   const TOKEN_KEY = "cfem_token";
 
   // 每类的字段集合与数据源
+  // 前端分区：影视（电影+剧集）合一，刮削逻辑仍按 kind 区分
+  const GROUPS = [
+    { id: "video", label: "影视（电影 / 剧集）", icon: "i-movie", kinds: ["movie", "tv"], sources: ["tmdb"],
+      fields: ["kindPick", "mode", "source", "dest", "secondary", "minSize", "cleanupSource"] },
+    { id: "av", label: "日系 AV", icon: "i-user", kinds: ["av"], sources: ["javstash"],
+      fields: ["mode", "source", "dest", "naming", "vr", "removeWords", "minSize", "exts", "stills", "skipNoAvatar", "cleanupSource"] },
+    { id: "west", label: "欧美", icon: "i-user", kinds: ["west"], sources: ["stashdb", "tpdb"],
+      fields: ["mode", "source", "dest", "naming", "removeWords", "minSize", "exts", "stills", "skipNoAvatar", "cleanupSource"] },
+  ];
+
   const KINDS = {
     movie: { label: "电影", icon: "i-movie", fields: ["mode", "source", "dest", "secondary", "minSize"], sources: ["tmdb"] },
     tv:    { label: "剧集", icon: "i-tv",    fields: ["mode", "source", "dest", "secondary", "minSize"], sources: ["tmdb"] },
@@ -24,6 +34,10 @@
     skipNoAvatar:  { label: "过滤无头像演员", type: "bool" },
     secondary:     { label: "开启二级分类", type: "bool" },
     cleanupSource: { label: "整理后清理空的源目录", type: "bool" },
+    kindPick:      { label: "媒体类型", type: "select", options: [
+      { v: "movie", t: "电影" },
+      { v: "tv", t: "剧集" },
+    ] },
     mode:          { label: "操作方式", type: "select", options: [
       { v: "scrape", t: "仅刮削（只抓元数据，不动文件）" },
       { v: "all", t: "刮削 + 整理（抓完就移动/改名）" },
@@ -119,9 +133,9 @@
   }
 
   /* ---------- 路径编辑（按类型出字段） ---------- */
-  function editPath(kind, idx) {
+  function editPath(kinds, idx, group) {
     const p = cfg.paths[idx];
-    const meta = KINDS[kind];
+    const meta = { fields: group.fields, label: group.label };
     const M = makeModal(meta.label + " · 刮削路径");
     const drvOpts = DRIVERS.map((d) => '<option value="' + d.v + '"' + (p.driver === d.v ? " selected" : "") + '>' + d.label + '</option>').join("");
     let html = '<div class="field"><label class="flabel">名称</label><input id="pf-name" value="' + esc(p.name || "") + '" placeholder="给这条路径起个名字"></div>' +
@@ -134,7 +148,7 @@
           '<div class="row-inline"><input id="pf-' + f + '" value="' + esc(p[f] || "") + '" placeholder="' + spec.ph + '">' +
           '<button class="btn-ghost small" data-pick="' + f + '" type="button">浏览</button></div></div>';
       } else if (spec.type === "select") {
-        const cur = p[f] || spec.options[0].v;
+        const cur = f === "kindPick" ? (p.kind || kinds[0]) : (p[f] || spec.options[0].v);
         html += '<div class="field"><label class="flabel">' + spec.label + '</label><select id="pf-' + f + '">' +
           spec.options.map((o) => '<option value="' + o.v + '"' + (cur === o.v ? " selected" : "") + '>' + o.t + '</option>').join("") +
           '</select></div>';
@@ -171,6 +185,7 @@
     });
     M.body.querySelector("#pf-save").onclick = () => {
       p.name = M.body.querySelector("#pf-name").value.trim();
+      if (kinds.length > 1) p.kind = M.body.querySelector("#pf-kindPick").value;
       p.driver = M.body.querySelector("#pf-driver").value;
       p.account = M.body.querySelector("#pf-account").value;
       for (const f of meta.fields) {
@@ -187,8 +202,8 @@
   }
 
   /* ---------- 数据源配置（按类型） ---------- */
-  function editSources(kind) {
-    const meta = KINDS[kind];
+  function editSources(group) {
+    const meta = { sources: group.sources, label: group.label };
     const M = makeModal(meta.label + " · 数据源");
     const rows = meta.sources.map((s) => {
       const st = (cfg.sources || {})[s] || {};
@@ -212,7 +227,7 @@
   }
 
   /* ---------- 渲染 ---------- */
-  function pathCard(kind, idx) {
+  function pathCard(idx) {
     const p = cfg.paths[idx];
     const drv = (DRIVERS.find((d) => d.v === p.driver) || DRIVERS[0]).label;
     return '<div class="erow" data-kind="' + kind + '"><div class="e-head">' +
@@ -225,38 +240,52 @@
       '<button class="btn-ghost small" data-edit="' + idx + '" type="button">编辑</button>' +
       '<button class="btn-danger small" data-del="' + idx + '" type="button">删除</button></div></div>';
   }
-  const KIND_LABEL = (k) => (KINDS[k] || {}).label || k;
+  const KIND_LABEL = (k) => ({ movie: "电影", tv: "剧集", av: "日系 AV", west: "欧美" }[k] || k);
 
   function renderAll() {
     const box = $("sc-kinds");
     if (!box) return;
-    box.innerHTML = Object.keys(KINDS).map((kind) => {
-      const meta = KINDS[kind];
-      const idxs = cfg.paths.map((p, i) => ({ p, i })).filter((x) => (x.p.kind || "movie") === kind).map((x) => x.i);
-      const srcState = meta.sources.map((s) => {
+    box.innerHTML = GROUPS.map((g) => {
+      const idxs = cfg.paths.map((p, i) => ({ p, i })).filter((x) => g.kinds.indexOf(x.p.kind || "movie") >= 0).map((x) => x.i);
+      const srcState = g.sources.map((s) => {
         const st = (cfg.sources || {})[s] || {};
         return (SOURCE_LABEL[s] || s) + (st.configured ? " ✓" : " ✗");
       }).join(" · ");
-      return '<details class="card admin-panel" data-kind="' + kind + '"' + (idxs.length ? " open" : "") + '>' +
-        '<summary><svg class="ico"><use href="#' + meta.icon + '"/></svg><span class="sum-title">' + meta.label + '</span>' +
+      return '<details class="card admin-panel" data-group="' + g.id + '"' + (idxs.length ? " open" : "") + '>' +
+        '<summary><svg class="ico"><use href="#' + g.icon + '"/></svg><span class="sum-title">' + g.label + '</span>' +
         '<span class="e-count">' + (idxs.length ? idxs.length + " 条路径" : "未配置") + '</span></summary>' +
         '<p class="hint">数据源：' + esc(srcState) + '</p>' +
-        '<div class="btn-row"><button class="btn-ghost small" data-add="' + kind + '" type="button">+ 添加路径</button>' +
-        '<button class="btn-ghost small" data-src="' + kind + '" type="button">配置数据源</button></div>' +
-        '<div class="entity-list">' + (idxs.length ? idxs.map((i) => pathCard(kind, i)).join("") : '<div class="hint">还没有路径</div>') + '</div>' +
+        '<div class="btn-row"><button class="btn-ghost small" data-add="' + g.id + '" type="button">+ 添加路径</button>' +
+        '<button class="btn-ghost small" data-src="' + g.id + '" type="button">配置数据源</button></div>' +
+        '<div class="entity-list">' + (idxs.length ? idxs.map((i) => pathCard(i)).join("") : '<div class="hint">还没有路径</div>') + '</div>' +
         '</details>';
     }).join("");
 
     box.querySelectorAll("[data-add]").forEach((b) => {
       b.onclick = () => {
-        const kind = b.dataset.add;
+        const g = GROUPS.find((x) => x.id === b.dataset.add);
+        const kind = g.kinds[0];
         const defaults = { id: "p" + Date.now(), kind, driver: "115", name: "", source: "", dest: "", mode: "all", enabled: true };
-        if (kind === "av" || kind === "west") { defaults.stillsMax = 20; defaults.naming = "{actor}/{code}"; }
+        if (g.id === "av" || g.id === "west") { defaults.stillsMax = 20; defaults.naming = "{actor}/{code}"; }
         cfg.paths.push(defaults);
-        editPath(kind, cfg.paths.length - 1);
+        editPath(g.kinds, cfg.paths.length - 1, g);
       };
     });
-    box.querySelectorAll("[data-src]").forEach((b) => { b.onclick = () => editSources(b.dataset.src); });
+    box.querySelectorAll("[data-src]").forEach((b) => {
+      const g = GROUPS.find((x) => x.id === b.dataset.src);
+      b.onclick = () => editSources(g);
+    });
+    box.querySelectorAll("[data-edit]").forEach((b) => {
+      b.onclick = () => {
+        const i = Number(b.dataset.edit);
+        const pk = cfg.paths[i].kind || "movie";
+        const g = GROUPS.find((x) => x.kinds.indexOf(pk) >= 0) || GROUPS[0];
+        editPath(g.kinds, i, g);
+      };
+    });
+    box.querySelectorAll("[data-del]").forEach((b) => {
+      b.onclick = () => { cfg.paths.splice(Number(b.dataset.del), 1); renderAll(); autoSave(); };
+    });
     box.querySelectorAll("[data-runone]").forEach((b) => {
       b.onclick = async () => {
         const p = cfg.paths[Number(b.dataset.runone)];
@@ -265,19 +294,11 @@
         if (st) st.textContent = "正在触发：" + (p.name || p.source);
         try {
           await api("/api/scrape/config", { method: "POST", body: JSON.stringify({ patch: { paths: cfg.paths } }) });
-          await api("/api/scrape/trigger", { method: "POST", body: JSON.stringify({
-            kind: p.kind || "movie", pathIds: [p.id], dryRun: false, limit: 20,
-          }) });
-          if (st) st.textContent = "已触发单条路径：" + (p.name || p.source);
+          await api("/api/scrape/trigger", { method: "POST", body: JSON.stringify({ kind: p.kind || "movie", pathIds: [p.id], dryRun: false, limit: 20 }) });
+          if (st) st.textContent = "已触发：" + (p.name || p.source);
           toast("已触发", "ok");
         } catch (e) { if (st) st.textContent = "触发失败：" + e.message; }
       };
-    });
-    box.querySelectorAll("[data-edit]").forEach((b) => {
-      b.onclick = () => { const i = Number(b.dataset.edit); editPath(cfg.paths[i].kind || "movie", i); };
-    });
-    box.querySelectorAll("[data-del]").forEach((b) => {
-      b.onclick = () => { cfg.paths.splice(Number(b.dataset.del), 1); renderAll(); autoSave(); };
     });
   }
 
