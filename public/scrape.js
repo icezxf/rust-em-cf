@@ -230,7 +230,7 @@
   function pathCard(idx) {
     const p = cfg.paths[idx];
     const drv = (DRIVERS.find((d) => d.v === p.driver) || DRIVERS[0]).label;
-    return '<div class="erow" data-kind="' + kind + '"><div class="e-head">' +
+    return '<div class="erow" data-kind="' + (p.kind || "movie") + '"><div class="e-head">' +
       '<span class="e-name">' + esc(p.name || KIND_LABEL(p.kind)) + '</span>' +
       '<span class="e-count">' + esc(drv) + '</span>' +
       (p.enabled === false ? '<span class="estate warn">已停用</span>' : '') + '</div>' +
