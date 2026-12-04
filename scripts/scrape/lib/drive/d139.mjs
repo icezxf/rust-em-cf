@@ -93,7 +93,7 @@ export async function make139Driver({ authorization, logger = console } = {}) {
     // 网络抖动重试：139 偶发 fetch failed，不能让整批任务因此跳过
     let r;
     let lastErr = '';
-    for (let attempt = 0; attempt < 3; attempt++) {
+    for (let attempt = 0; attempt < 6; attempt++) {
       try {
         r = await fetch(`${BASE}${path}`, {
           method: 'POST', headers, body: JSON.stringify(body), signal: AbortSignal.timeout(30000),
@@ -101,7 +101,7 @@ export async function make139Driver({ authorization, logger = console } = {}) {
         break;
       } catch (e) {
         lastErr = e instanceof Error ? e.message : String(e);
-        if (attempt < 2) await new Promise((res) => setTimeout(res, 1200 * (attempt + 1)));
+        if (attempt < 5) await new Promise((res) => setTimeout(res, 2500 * (attempt + 1)));   // 最长约 37s，避开短时限流窗口
       }
     }
     if (!r) throw new Error(`139 ${path} 网络失败: ${lastErr}`);
