@@ -478,6 +478,21 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
     const nfoName = kind === 'tv' ? 'tvshow.nfo' : 'movie.nfo';
     if (nfoXml && nfoDir) { try { await drive.upload(nfoDir, nfoName, Buffer.from(nfoXml, 'utf8')); uploaded.push(nfoName); } catch (e) { /* ignore */ } }
     if (posterBuf && nfoDir) { try { await drive.upload(nfoDir, 'poster.jpg', posterBuf); uploaded.push('poster'); } catch (e) { /* ignore */ } }
+    if (kind === 'tv' && finalId) {
+      const se = `S${String(Number(meta.season) || 1).padStart(2, '0')}E${String(Number(meta.episode) || 1).padStart(2, '0')}`;
+      // 集文件改名 SxxEyy（QMS 的 GenerateNewEpisodeName 行为）
+      if (caps.rename && extraArt && extraArt.episodeExt) {
+        try { await drive.rename(String(moveIds[0]), se + extraArt.episodeExt); } catch { /* ignore */ }
+      }
+      // 每集 NFO
+      if (extraArt && extraArt.episodeNfo) {
+        try { await drive.upload(finalId, `${se}.nfo`, Buffer.from(extraArt.episodeNfo, 'utf8')); uploaded.push(`${se}.nfo`); } catch { /* ignore */ }
+      }
+      // 每集海报
+      if (extraArt && extraArt.episodeStill) {
+        try { await drive.upload(finalId, `${se}-poster.jpg`, extraArt.episodeStill); uploaded.push(`${se}-poster`); } catch { /* ignore */ }
+      }
+    }
     if (kind === 'tv' && showRootId) {
       const sp = extraArt && extraArt.seasonPoster;
       const spName = `season${String(Number(meta.season) || 1).padStart(2, '0')}-poster.jpg`;
@@ -662,9 +677,18 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg) {
           try {
             const art = await downloadArtwork(meta, { stillsMax: pathCfg.stillsMax || 0 });
             if (KIND === 'tv') {
-              const { seasonPoster } = await import('./lib/tmdb.mjs');
-              const spUrl = await seasonPoster({ apiKey, tvId: meta.tmdbId, season: c.season || 1 });
+              const tvm = await import('./lib/tmdb.mjs');
+              const spUrl = await tvm.seasonPoster({ apiKey, tvId: meta.tmdbId, season: c.season || 1 });
               art.seasonPoster = spUrl ? await fetchImage(spUrl) : null;
+              // 逐集：详情 → 集 NFO → 集海报
+              const ep = await tvm.episodeDetail({ apiKey, tvId: meta.tmdbId, season: c.season || 1, episode: c.episode || 1 });
+              if (ep) {
+                art.episodeNfo = buildNfo({ ...meta, title: ep.title || meta.title, plot: ep.plot || meta.plot,
+                  date: ep.airDate || meta.date, runtime: ep.runtime || meta.runtime, rating: ep.rating || meta.rating,
+                  cast: ep.cast && ep.cast.length ? ep.cast : meta.cast }, { root: 'episodedetails' });
+                art.episodeStill = ep.still ? await fetchImage(ep.still) : null;
+              }
+              art.episodeExt = path.extname(c.name || '') || '.mkv';
             }
             const org = await organizeOne(drive, pathCfg, { ...c, kind: KIND }, { ...meta, season: c.season, episode: c.episode }, xml, art.poster, art);
             row.status = org.ok ? 'moved' : 'failed';
