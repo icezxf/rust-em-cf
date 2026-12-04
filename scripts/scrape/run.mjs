@@ -1,0 +1,185 @@
+#!/usr/bin/env node
+/**
+ * 刮削入口（P0 骨架）
+ *
+ * 子命令：
+ *   --plan              读 D1 配置 → 统计每类候选数 → 输出 matrix（给 GitHub Actions 用）
+ *   --kind=movie|tv|av|west   处理某一类（P0 只列候选，不做抓取/移动）
+ *   --publish           publish 阶段（P0 只打印将要做什么）
+ *
+ * 配置来源：D1 settings 表的 scrape_config（由前端页面写入）
+ *   npx wrangler d1 execute <db> --remote --json --command "SELECT value FROM settings WHERE key='scrape_config'"
+ *
+ * 环境变量：
+ *   CF_D1_DATABASE_ID / CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID   （与 scan-offline.mjs 相同）
+ *   V115_ACCESS_TOKEN / V115_REFRESH_TOKEN / V115_UID / V115_APPID     （与 sync-115.mjs 相同）
+ *   GITHUB_OUTPUT                                                      （Actions 自动提供）
+ */
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const ROOT = path.resolve(import.meta.dirname, '../..');
+const argv = process.argv.slice(2);
+const arg = (name, def = '') => {
+  const i = argv.indexOf(`--${name}`);
+  return i >= 0 ? (argv[i + 1] || def) : def;
+};
+const argEq = (name, def = '') => {
+  const p = `--${name}=`;
+  const hit = argv.find((a) => a.startsWith(p));
+  return hit ? hit.slice(p.length) : def;
+};
+const flag = (name) => argv.includes(`--${name}`);
+
+const KIND = argEq('kind', arg('kind', ''));
+const DRY_RUN = !flag('no-dry-run');           // 默认预演（安全默认）
+const CONCURRENCY = Number(argEq('concurrency', arg('concurrency', '1')) || 1);
+const PATH_IDS = String(argEq('path-ids', arg('path-ids', '')) || '').split(',').map((s) => s.trim()).filter(Boolean);
+
+const VIDEO_EXT = new Set(['.mp4', '.mkv', '.avi', '.wmv', '.mov', '.flv', '.ts', '.m2ts', '.iso', '.rmvb', '.strm']);
+const KIND_LABEL = { movie: '电影', tv: '剧集', av: '日系AV', west: '欧美' };
+
+/* ---------- D1 ---------- */
+function d1Query(sql) {
+  const dbId = process.env.CF_D1_DATABASE_ID;
+  const token = process.env.CLOUDFLARE_API_TOKEN;
+  const account = process.env.CLOUDFLARE_ACCOUNT_ID;
+  if (!dbId || !token || !account) throw new Error('缺少 CF_D1_DATABASE_ID / CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID');
+  const out = execFileSync('npx', ['wrangler', 'd1', 'execute', dbId, '--remote', '--json', '--command', sql], {
+    cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024,
+    env: { ...process.env, CLOUDFLARE_API_TOKEN: token, CLOUDFLARE_ACCOUNT_ID: account },
+  });
+  return JSON.parse(out)[0]?.results || [];
+}
+
+function loadConfig() {
+  const rows = d1Query("SELECT value FROM settings WHERE key='scrape_config'");
+  if (!rows.length || !rows[0].value) throw new Error('D1 settings 里没有 scrape_config（先在刮削面板保存一次配置）');
+  const cfg = JSON.parse(rows[0].value);
+  cfg.paths = Array.isArray(cfg.paths) ? cfg.paths : [];
+  cfg.net = cfg.net || { qps115: 1, ossConcurrency: 3 };
+  cfg.defaults = cfg.defaults || { dryRun: true, concurrency: 1 };
+  return cfg;
+}
+
+/* ---------- 115 ---------- */
+async function withDrive(fn) {
+  const { Drive115 } = await import('./lib/drive115.mjs');
+  const drive = Drive115.fromEnv(process.env, { qps: Number(argEq('qps', '')) || undefined });
+  return fn(drive);
+}
+
+function countVideo(list) {
+  let files = 0;
+  let dirs = 0;
+  for (const e of list) {
+    if (e.isDir) { dirs++; continue; }
+    if (VIDEO_EXT.has(path.extname(e.name).toLowerCase())) files++;
+  }
+  return { files, dirs };
+}
+
+/* ---------- 子命令 ---------- */
+async function cmdPlan() {
+  const cfg = loadConfig();
+  const want = KIND && KIND !== 'all' ? [KIND] : null;
+  const paths = cfg.paths.filter((p) => p.enabled && (!want || want.includes(p.kind))
+    && (!PATH_IDS.length || PATH_IDS.includes(p.id)));
+
+  if (!paths.length) {
+    console.log('没有启用的刮削路径（或路径 id 不匹配）');
+    writeOutput({ kinds: '[]', skip: 'true' });
+    return;
+  }
+
+  const plan = [];
+  try {
+    await withDrive(async (drive) => {
+      for (const p of paths) {
+        const row = { id: p.id, kind: p.kind, name: p.name || KIND_LABEL[p.kind] || p.kind, source: p.source };
+        try {
+          const cid = await drive.resolveDir(p.source);
+          const list = await drive.listDir(cid);
+          const { files, dirs } = countVideo(list);
+          Object.assign(row, { dirCid: cid, videoFiles: files, subDirs: dirs, ok: true });
+        } catch (e) {
+          Object.assign(row, { ok: false, error: e.message });
+        }
+        plan.push(row);
+        console.log(`[${row.kind}] ${row.source} → ${row.ok ? `${row.videoFiles} 个视频 / ${row.subDirs} 个子目录` : `失败: ${row.error}`}`);
+      }
+    });
+  } catch (e) {
+    // 没有 115 凭据时不要让整个 plan 挂掉，前端还要能看懂"为什么没跑"
+    for (const p of paths) {
+      if (plan.some((r) => r.id === p.id)) continue;
+      plan.push({ id: p.id, kind: p.kind, name: p.name, source: p.source, ok: false, error: `115 未就绪: ${e.message}` });
+      console.log(`[${p.kind}] ${p.source} → 失败: ${e.message}`);
+    }
+  }
+
+  const kinds = [...new Set(plan.filter((r) => r.ok).map((r) => r.kind))];
+  const total = plan.reduce((s, r) => s + (r.ok ? r.videoFiles : 0), 0);
+  console.log(`\n合计候选 ${total} 个，将处理类别: ${kinds.join(', ') || '(无)'}`);
+  console.log(`并发 ${CONCURRENCY}，dryRun=${DRY_RUN}，qps115=${cfg.net.qps115}`);
+
+  fs.writeFileSync(path.join(ROOT, 'scrape-plan.json'), JSON.stringify({ plan, kinds, total, at: Date.now() }, null, 2));
+  writeOutput({ kinds: JSON.stringify(kinds), skip: kinds.length && total > 0 ? 'false' : 'true' });
+}
+
+async function cmdKind() {
+  if (!KIND || !KIND_LABEL[KIND]) throw new Error(`--kind 必须是 movie/tv/av/west 之一，收到: ${KIND || '(空)'}`);
+  const cfg = loadConfig();
+  const p = cfg.paths.find((x) => x.kind === KIND && x.enabled && (!PATH_IDS.length || PATH_IDS.includes(x.id)));
+  if (!p) { console.log(`[${KIND}] 没有启用的路径，跳过`); return; }
+
+  console.log(`[${KIND}] 源=${p.source} 目标=${p.dest} 模板=${p.folderTemplate || '(默认)'} dryRun=${DRY_RUN}`);
+  try {
+    await withDrive(async (drive) => {
+      const cid = await drive.resolveDir(p.source);
+      const list = await drive.listDir(cid);
+      const vids = list.filter((e) => !e.isDir && VIDEO_EXT.has(path.extname(e.name).toLowerCase()));
+      console.log(`[${KIND}] 直接子项里 ${vids.length} 个视频，前 5 个：`);
+      for (const v of vids.slice(0, 5)) console.log(`   - ${v.name}  (fid=${v.fid})`);
+      if (list.some((e) => e.isDir)) {
+        console.log(`[${KIND}] 还有 ${list.filter((e) => e.isDir).length} 个子目录（P0 暂不递归）`);
+      }
+    });
+  } catch (e) {
+    console.log(`[${KIND}] 115 未就绪，跳过列举：${e.message}`);
+  }
+  console.log(`\n[${KIND}] P0 骨架到此为止：识别 / 抓元数据 / 生成 NFO / 移动 将在 P1-P4 逐个接上。`);
+}
+
+async function cmdPublish() {
+  console.log('publish 阶段（P0 骨架）将要做的：');
+  console.log('  1. 下载各 kind 的 artifact（moves.jsonl / report.json）→ 落 meta/scrape/');
+  console.log('  2. 若本批有移动：node scripts/sync-115.mjs（增量）');
+  console.log('  3. node scripts/scan-offline.mjs（增量，不是 --full）');
+  console.log('  4. 按台账精确删旧 strm / 旧 items，迁 user_data');
+  console.log('  5. git add strm meta/scrape && commit && push');
+  console.log('  6. npx wrangler deploy');
+  console.log('\nP0 不发指令、不写库，只打印。');
+}
+
+function writeOutput(obj) {
+  const f = process.env.GITHUB_OUTPUT;
+  if (!f) { console.log('GITHUB_OUTPUT 未设置，跳过输出:', obj); return; }
+  const lines = Object.entries(obj).map(([k, v]) => `${k}=${v}`).join('\n');
+  fs.appendFileSync(f, lines + '\n');
+}
+
+/* ---------- 分发 ---------- */
+(async () => {
+  try {
+    if (flag('plan')) return await cmdPlan();
+    if (flag('publish')) return await cmdPublish();
+    if (KIND) return await cmdKind();
+    console.error('用法: node scripts/scrape/run.mjs --plan | --kind=movie|tv|av|west | --publish');
+    process.exit(1);
+  } catch (e) {
+    console.error('失败:', e.message);
+    process.exit(1);
+  }
+})();
