@@ -511,11 +511,11 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
   // 上传元数据（能上传的驱动）
   let uploaded = [];
   if (caps.upload) {
+    const base = path.basename(String(item.name || ''), path.extname(String(item.name || '')));
     const nfoDir = kind === 'tv' ? showRootId : finalId;
     const nfoName = kind === 'tv' ? 'tvshow.nfo' : `${base}.nfo`;
     if (nfoXml && nfoDir) { try { await drive.upload(nfoDir, nfoName, Buffer.from(nfoXml, 'utf8')); uploaded.push(nfoName); } catch (e) { /* ignore */ } }
     // 图与 mediainfo：电影直接放片目录，剧集此前已在剧根处理
-    const base = path.basename(String(item.name || ''), path.extname(String(item.name || '')));
     const art = extraArt || {};
     if (art.poster && nfoDir) { try { await drive.upload(nfoDir, `${base}-poster.jpg`, art.poster); uploaded.push('poster'); } catch (e) { /* ignore */ } }
     if (art.fanart && nfoDir) { try { await drive.upload(nfoDir, `${base}-fanart.jpg`, art.fanart); uploaded.push('fanart'); } catch (e) { /* ignore */ } }
