@@ -39,6 +39,7 @@ const flag = (name) => argv.includes(`--${name}`);
 const SOURCE_OVERRIDE = arg('source', '');
 const DRIVER_OVERRIDE = (arg('driver', '') || '115').toLowerCase();
 const LIMIT = Number(arg('limit', '5')) || 5;
+const USEPLAN = flag('from-plan');
 
 const KIND = argEq('kind', arg('kind', ''));
 const DRY_RUN = !flag('no-dry-run');           // 默认预演（安全默认）
@@ -210,6 +211,10 @@ async function cmdPlan() {
           await walkCount(e.handle, 1);
         }
         Object.assign(row, { dirHandle: h, videoFiles: files, subDirs: dirs, ok: files > 0 || dirs > 0 });
+        try {
+          const cands = await collectForPlan(drive, h, p.kind);
+          if (cands.length) { row.candidates = cands; row.videoFiles = cands.length; }
+        } catch { /* 收集失败不影响 plan */ }
       }, p);
     } catch (e) {
       Object.assign(row, { ok: false, error: e.message });
@@ -322,6 +327,37 @@ async function downloadArtwork(meta, { stillsMax = 0, maxStills = 20 } = {}) {
       if (b) out.stills.push(b);
     }
   }
+  return out;
+}
+
+/**
+ * 收集候选并写进 plan artifact，scrape 阶段不再列目录（省 115/139 的 API 调用）。
+ */
+async function collectForPlan(drive, rootHandle, kind, cap = 300) {
+  const { parseName } = await import('./lib/title.mjs');
+  const out = [];
+  async function walk(id, depth, dirName) {
+    if (out.length >= cap || depth > 4) return;
+    let list = [];
+    try { list = await drive.listDir(id); } catch { return; }
+    const dp = dirName ? parseName(dirName) : null;
+    for (const e of list) {
+      if (out.length >= cap) return;
+      if (e.isDir) {
+        const pn = parseName(e.name);
+        const isItem = kind === 'movie' || kind === 'tv' ? !!(pn.title && (pn.year || depth >= 1)) : false;
+        if (isItem) {
+          out.push({ name: e.name, id: e.id, handle: e.handle, isDir: true, size: e.size || 0, parentId: id, title: pn.title, year: pn.year });
+        } else if (e.handle) await walk(e.handle, depth + 1, e.name);
+      } else if (VIDEO_EXT.has(path.extname(e.name).toLowerCase())) {
+        const pn = parseName(e.name);
+        let title = pn.title, year = pn.year;
+        if (dp && dp.title && (dp.year || !pn.year)) { title = dp.title; year = dp.year || pn.year; }
+        out.push({ name: e.name, id: e.id, isDir: false, size: e.size || 0, parentId: id, title, year, season: pn.season, episode: pn.episode });
+      }
+    }
+  }
+  await walk(rootHandle, 0, '');
   return out;
 }
 
@@ -650,7 +686,7 @@ function previewFolder(cfg, meta) {
 }
 
 /* ---------- 电影 / 剧集抓取（TMDB） ---------- */
-async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg) {
+async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCands = null) {
   const { parseName } = await import('./lib/title.mjs');
   const { buildNfo } = await import('./lib/nfo.mjs');
   const { findTitle } = await import('./lib/tmdb.mjs');
@@ -661,8 +697,10 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg) {
   fs.mkdirSync(previewDir, { recursive: true });
 
   // 递归收集视频文件
-  const cands = [];
+  let cands = preCands ? preCands.slice(0, limit) : [];
+  if (preCands) console.log(`[${KIND}] 复用 plan 候选 ${cands.length} 个（不列目录）`);
   async function walk(id, depth, dirName) {
+    if (preCands) return;
     if (cands.length >= limit || depth > 4) return;
     const list = await drive.listDir(id);
     // 父目录名：「片名 (年份)」这种比文件名更可靠
@@ -804,7 +842,7 @@ async function collectCandidates(drive, rootCid, { limit = 5, maxDepth = 4 } = {
   return { out, scanned };
 }
 
-async function scrapeAv(drive, _dirs, _direct, limit, pathCfg = {}) {
+async function scrapeAv(drive, _dirs, _direct, limit, pathCfg = {}, preCands = null) {
   // JavStash 密钥优先用页面里存的那份（scrape_config.sources.javstash），不依赖仓库 secret
   try {
     const all = loadConfig();
@@ -815,9 +853,16 @@ async function scrapeAv(drive, _dirs, _direct, limit, pathCfg = {}) {
   const { buildNfo } = await import('./lib/nfo.mjs');
   const previewDir = path.join(ROOT, 'meta', 'scrape', 'preview');
   fs.mkdirSync(previewDir, { recursive: true });
-  const cid = await drive.resolveDir(pathCfg.source || SOURCE_OVERRIDE);
-  const { out: cands, scanned } = await collectCandidates(drive, cid, { limit });
-  console.log(`[av] 递归扫了 ${scanned} 项，找到 ${cands.length} 个带番号的候选（上限 ${limit}）`);
+  let cands; let scanned = 0;
+  if (preCands) {
+    cands = preCands.slice(0, limit).map((c) => ({ code: c.code || '', name: c.name, fid: c.id, id: c.id, isDir: c.isDir, parentId: c.parentId }));
+    console.log(`[av] 复用 plan 候选 ${cands.length} 个（不列目录）`);
+  } else {
+    const cid = await drive.resolveDir(pathCfg.source || SOURCE_OVERRIDE);
+    const r = await collectCandidates(drive, cid, { limit });
+    cands = r.out; scanned = r.scanned;
+    console.log(`[av] 递归扫了 ${scanned} 项，找到 ${cands.length} 个带番号的候选（上限 ${limit}）`);
+  }
 
   const report = [];
   const dbRowsAv = [];
@@ -892,8 +937,17 @@ async function cmdKind() {
       const caps = drive.capabilities || {};
       if (!caps.list) { console.log(`[${KIND}] ${driverKind} 不支持列目录，跳过`); return; }
       if (!caps.move) console.log(`[${KIND}] ⚠ ${driverKind} 不支持移动/上传，本次只做识别+抓取（不改动网盘）`);
-      const cid = await drive.resolveDir(p.source);
-      const list = await drive.listDir(cid);
+      // --from-plan：直接用 plan 阶段写下的候选，避免重复列目录（115/139 限流严重）
+      let preCands = null;
+      if (USEPLAN) {
+        try {
+          const pl = JSON.parse(fs.readFileSync(path.join(ROOT, 'scrape-plan.json'), 'utf8'));
+          const row = (pl.plan || []).find((r) => r.id === p.id);
+          preCands = (row && row.candidates) || null;
+        } catch { preCands = null; }
+      }
+      const cid = preCands ? null : await drive.resolveDir(p.source);
+      const list = preCands ? [] : await drive.listDir(cid);
       // 收集候选：子目录（番号通常在目录名上）+ 直接散落的视频文件
       const dirs = list.filter((e) => e.isDir);
       const direct = list.filter((e) => !e.isDir && VIDEO_EXT.has(path.extname(e.name).toLowerCase()));
@@ -905,11 +959,11 @@ async function cmdKind() {
         return;
       }
       if (KIND === 'av') {
-        await scrapeAv(drive, dirs, direct, LIMIT, p);
+        await scrapeAv(drive, dirs, direct, LIMIT, p, preCands);
         return;
       }
       if (KIND === 'movie' || KIND === 'tv') {
-        await scrapeMovieTv(drive, cid, LIMIT, p, cfg);
+        await scrapeMovieTv(drive, cid, LIMIT, p, cfg, preCands);
         return;
       }
 
