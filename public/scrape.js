@@ -124,7 +124,8 @@
     const M = makeModal(meta.label + " · 刮削路径");
     const drvOpts = DRIVERS.map((d) => '<option value="' + d.v + '"' + (p.driver === d.v ? " selected" : "") + '>' + d.label + '</option>').join("");
     let html = '<div class="field"><label class="flabel">名称</label><input id="pf-name" value="' + esc(p.name || "") + '" placeholder="给这条路径起个名字"></div>' +
-      '<div class="field"><label class="flabel">网盘驱动</label><select id="pf-driver">' + drvOpts + '</select></div>';
+      '<div class="field"><label class="flabel">网盘驱动</label><select id="pf-driver">' + drvOpts + '</select></div>' +
+      '<div class="field"><label class="flabel">网盘账号</label><select id="pf-account"><option value="">默认账号</option></select></div>';
     for (const f of meta.fields) {
       const spec = FIELD[f];
       if (spec.type === "dir") {
@@ -148,6 +149,20 @@
       '<div class="btn-row"><button class="btn-primary small" id="pf-save" type="button">保存</button></div>';
     M.body.innerHTML = html;
 
+    // 按驱动加载已授权账号
+    const loadAccounts = async () => {
+      const drv = M.body.querySelector("#pf-driver").value;
+      const sel = M.body.querySelector("#pf-account");
+      try {
+        const d = await api("/api/scrape/accounts?driver=" + encodeURIComponent(drv));
+        const list = d.accounts || [];
+        sel.innerHTML = '<option value="">默认账号</option>' + list.map((a) =>
+          '<option value="' + esc(a.name) + '"' + (p.account === a.name ? " selected" : "") + '>' + esc(a.label || a.name) + '</option>').join("");
+      } catch { sel.innerHTML = '<option value="">默认账号</option>'; }
+    };
+    loadAccounts();
+    M.body.querySelector("#pf-driver").onchange = loadAccounts;
+
     M.body.querySelectorAll("[data-pick]").forEach((b) => {
       b.onclick = () => openDirPicker(M.body.querySelector("#pf-driver").value,
         M.body.querySelector("#pf-" + b.dataset.pick).value || "/",
@@ -156,6 +171,7 @@
     M.body.querySelector("#pf-save").onclick = () => {
       p.name = M.body.querySelector("#pf-name").value.trim();
       p.driver = M.body.querySelector("#pf-driver").value;
+      p.account = M.body.querySelector("#pf-account").value;
       for (const f of meta.fields) {
         const el = M.body.querySelector("#pf-" + f);
         if (!el) continue;
