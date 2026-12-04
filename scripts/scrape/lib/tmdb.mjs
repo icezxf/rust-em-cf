@@ -54,7 +54,7 @@ export async function findTitle({ apiKey, kind, title, year }) {
   results.sort((a, b) => score(b) - score(a));
   const hit = results[0];
 
-  const detail = await get(`/${type}/${hit.id}`, { append_to_response: "credits,images,external_ids" }, apiKey);
+  const detail = await get(`/${type}/${hit.id}`, { append_to_response: "credits,images,external_ids", include_image_language: "null,en,zh,ja" }, apiKey);
   return toMeta(type, detail, hit);
 }
 
