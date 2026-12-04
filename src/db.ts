@@ -94,8 +94,18 @@ export async function createSession(
   client: string,
   device: string,
 ): Promise<string> {
-  const id = randomId();
   const now = nowSec();
+  // 复用同一用户+同一设备的会话：客户端每次启动都会重新登录，
+  // 之前每次插一条，导致会话表里同一用户堆了七八行（还互相覆盖 client/device）。
+  const existing = await env.DB.prepare(
+    "SELECT id FROM sessions WHERE user_id = ?1 AND device = ?2 AND client = ?3 AND last_activity > ?4 ORDER BY last_activity DESC LIMIT 1",
+  ).bind(user.id, device, client, now - 7 * 86400).first<{ id: string }>();
+  if (existing?.id) {
+    await env.DB.prepare("UPDATE sessions SET last_activity = ?1, user_name = ?2 WHERE id = ?3")
+      .bind(now, user.username, existing.id).run();
+    return existing.id;
+  }
+  const id = randomId();
   await env.DB.batch([
     env.DB.prepare("DELETE FROM sessions WHERE last_activity < ?1").bind(now - 86400),
     env.DB.prepare(
