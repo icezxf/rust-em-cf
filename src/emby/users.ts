@@ -162,6 +162,32 @@ export function shouldPersistProgress(userId: number, itemId: number, pos: numbe
 }
 
 
+
+/** 把「这次位置 - 上次位置」里正常播放的部分累加进 play_history.watched_sec */
+async function accumulateWatch(env: Env, userId: number, itemId: number, position: number): Promise<void> {
+  const open = await env.DB.prepare(
+    "SELECT id, position_ticks FROM play_history WHERE user_id = ?1 AND item_id = ?2 AND ended_at = 0 ORDER BY id DESC LIMIT 1",
+  ).bind(userId, String(itemId)).first<{ id: number; position_ticks: number }>();
+  if (!open) {
+    // 第一次上报：开一条「进行中」记录（ended_at=0 表示未结束）
+    const item = await env.DB.prepare("SELECT title FROM items WHERE id = ?1")
+      .bind(itemId).first<{ title: string | null }>();
+    const sess = await env.DB.prepare("SELECT client, device FROM sessions WHERE user_id = ?1")
+      .bind(userId).first<{ client: string | null; device: string | null }>();
+    await env.DB.prepare(
+      `INSERT INTO play_history (user_id, item_id, item_name, ended_at, position_ticks, duration_sec, watched_sec, client, device, completed)
+       VALUES (?1, ?2, ?3, 0, ?4, ?5, 0, ?6, ?7, 0)`,
+    ).bind(userId, String(itemId), String(item?.title || ""), position, Math.round(position / 10_000_000),
+      String(sess?.client || ""), String(sess?.device || "")).run();
+    return;
+  }
+  const delta = Math.round((position - Number(open.position_ticks || 0)) / 10_000_000);
+  const add = delta > 0 && delta <= 90 ? delta : 0;   // 只看正常播放的增量
+  await env.DB.prepare(
+    `UPDATE play_history SET watched_sec = COALESCE(watched_sec, 0) + ?1, position_ticks = ?2, duration_sec = ?3 WHERE id = ?4`,
+  ).bind(add, position, Math.round(position / 10_000_000), open.id).run();
+}
+
 export async function embyPlaying(request: Request, env: Env, user: UserRow, stop = false): Promise<Response> {
   try {
     return await embyPlayingInner(request, env, user, stop);
@@ -214,14 +240,24 @@ export async function embyPlayingInner(request: Request, env: Env, user: UserRow
           .bind(itemId).first<{ title: string | null; runtime: number | null }>();
         const rt = Number(item?.runtime || 0);
         const completed = rt > 0 ? position >= rt * 9000000 : position >= 3000000000;
-        await env.DB.prepare(
-          `INSERT INTO play_history (user_id, item_id, item_name, ended_at, position_ticks, duration_sec, client, device, completed)
-           VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)`,
-        ).bind(
-          user.id, String(itemId), String(item?.title || ""), nowSec(), position,
-          Math.round(position / 10_000_000), String(sess?.client || ""), String(sess?.device || ""),
-          completed ? 1 : 0,
-        ).run();
+        const closed = await env.DB.prepare(
+          `UPDATE play_history SET ended_at = ?1, position_ticks = ?2, duration_sec = ?3, completed = ?4,
+             client = CASE WHEN COALESCE(client,'') = '' THEN ?5 ELSE client END,
+             device = CASE WHEN COALESCE(device,'') = '' THEN ?6 ELSE device END
+           WHERE user_id = ?7 AND item_id = ?8 AND ended_at = 0`,
+        ).bind(nowSec(), position, Math.round(position / 10_000_000), completed ? 1 : 0,
+          String(sess?.client || ""), String(sess?.device || ""), user.id, String(itemId)).run();
+        // 没有进行中的记录（客户端只发了 Stopped，没发过 Progress）→ 补一条
+        if (!closed.meta.changes) {
+          await env.DB.prepare(
+            `INSERT INTO play_history (user_id, item_id, item_name, ended_at, position_ticks, duration_sec, watched_sec, client, device, completed)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6, ?7, ?8, ?9)`,
+          ).bind(
+            user.id, String(itemId), String(item?.title || ""), nowSec(), position,
+            Math.round(position / 10_000_000), String(sess?.client || ""), String(sess?.device || ""),
+            completed ? 1 : 0,
+          ).run();
+        }
         // 只留最近 5000 条，避免无限增长
         if (Math.random() < 0.05) {
           await env.DB.prepare(
@@ -247,6 +283,12 @@ export async function embyPlayingInner(request: Request, env: Env, user: UserRow
          playback_position_ticks = excluded.playback_position_ticks,
          last_played_date = excluded.last_played_date`,
     ).bind(user.id, String(itemId), position, String(nowSec())).run();
+    // 真实观看时长：用相邻两次上报的位置差累加。
+    // 位置差在 (0, 90s] 视为正常播放（客户端约每 10s 报一次）；
+    // 超过 90s 说明是拖动/跳转，不计入；负数（回退）也不计。
+    try {
+      await accumulateWatch(env, user.id, itemId, position);
+    } catch { /* 统计失败不影响播放 */ }
   }
   return new Response(null, { status: 204 });
 }
