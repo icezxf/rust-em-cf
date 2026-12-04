@@ -1,4 +1,4 @@
-import { scrapeGetConfig, scrapeSaveConfig, scrapeTrigger, scrapeRuns } from "./scrape";
+import { scrapeGetConfig, scrapeSaveConfig, scrapeTrigger, scrapeRuns, scrapeRecords } from "./scrape";
 import {
   embyAuthenticate,
   embyBoxSetDetail,
@@ -695,6 +695,7 @@ async function handleWeb(request: Request, env: Env, segments: string[]): Promis
   if (path === "/api/scrape/config" && method === "POST") return scrapeSaveConfig(request, env);
   if (path === "/api/scrape/trigger" && method === "POST") return scrapeTrigger(request, env);
   if (path === "/api/scrape/runs" && method === "GET") return scrapeRuns(request, env);
+  if (path === "/api/scrape/records" && method === "GET") return scrapeRecords(request, env);
   if (path === "/api/libraries" && method === "GET") return webLibraries(request, env);
   if (path === "/api/libraries" && method === "POST") return webCreateLibrary(request, env);
   if (segments[0] === "api" && segments[1] === "libraries" && segments[2] && method === "PUT") {
