@@ -9,8 +9,8 @@
   const KINDS = {
     movie: { label: "电影", icon: "i-movie", fields: ["mode", "source", "dest", "secondary", "minSize"], sources: ["tmdb"] },
     tv:    { label: "剧集", icon: "i-tv",    fields: ["mode", "source", "dest", "secondary", "minSize"], sources: ["tmdb"] },
-    av:    { label: "日系 AV", icon: "i-user", fields: ["mode", "source", "dest", "naming", "vr", "removeWords", "minSize", "exts", "stills", "skipNoAvatar"], sources: ["javstash"] },
-    west:  { label: "欧美", icon: "i-user", fields: ["mode", "source", "dest", "naming", "removeWords", "minSize", "exts", "stills", "skipNoAvatar"], sources: ["stashdb", "tpdb"] },
+    av:    { label: "日系 AV", icon: "i-user", fields: ["mode", "source", "dest", "naming", "vr", "removeWords", "minSize", "exts", "stills", "skipNoAvatar", "cleanupSource"], sources: ["javstash"] },
+    west:  { label: "欧美", icon: "i-user", fields: ["mode", "source", "dest", "naming", "removeWords", "minSize", "exts", "stills", "skipNoAvatar", "cleanupSource"], sources: ["stashdb", "tpdb"] },
   };
   const FIELD = {
     source:        { label: "来源路径（待刮削）", type: "dir", ph: "/片片/未完成" },
@@ -23,6 +23,7 @@
     stills:        { label: "剧照张数", type: "num", ph: "0-20" },
     skipNoAvatar:  { label: "过滤无头像演员", type: "bool" },
     secondary:     { label: "开启二级分类", type: "bool" },
+    cleanupSource: { label: "整理后清理空的源目录", type: "bool" },
     mode:          { label: "操作方式", type: "select", options: [
       { v: "scrape", t: "仅刮削（只抓元数据，不动文件）" },
       { v: "all", t: "刮削 + 整理（抓完就移动/改名）" },
