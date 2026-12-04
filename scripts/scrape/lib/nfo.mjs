@@ -24,7 +24,7 @@ const toMin = (sec) => Math.max(0, Math.round((Number(sec) || 0) / 60));
  * @param {string} [opt.fanartFile]
  */
 export function buildNfo(m, opt = {}) {
-  const { posterFile = '', fanartFile = '', root = 'movie' } = opt;
+  const { posterFile = '', root = 'movie' } = opt;
   const genres = (m.tags || []).filter(Boolean);
   const actors = Array.isArray(m.cast) && m.cast.length
     ? m.cast.map((c) => ({ name: c.name || "", role: c.role || "", thumb: c.thumb || "" }))
@@ -37,7 +37,6 @@ export function buildNfo(m, opt = {}) {
   if (m.originalTitle || m.title) L.push(`  <originaltitle>${esc(m.originalTitle || m.title)}</originaltitle>`);
   const sortTitle = m.code ? `${m.code}${m.title ? " #(" + m.title + ")" : ""}` : (m.title || "");
   if (sortTitle) L.push(`  <sorttitle>${esc(sortTitle)}</sorttitle>`);
-  // 评分：QMS 用 ratings/rating + votes，并带一份 userrating
   if (m.rating) {
     L.push('  <ratings>');
     L.push('    <rating name="tmdb" max="10">');
@@ -63,34 +62,22 @@ export function buildNfo(m, opt = {}) {
   if (m.imdbId) L.push(`  <imdbid>${esc(m.imdbId)}</imdbid>`);
   if (m.imdbId) L.push(`  <uniqueid type="imdb" default="true">${esc(m.imdbId)}</uniqueid>`);
   if (m.tmdbId) L.push(`  <uniqueid type="tmdb">${esc(m.tmdbId)}</uniqueid>`);
-  if (m.code) L.push(`  <num>${esc(m.code)}</num>`);
   for (const g of genres) L.push(`  <genre>${esc(g)}</genre>`);
   L.push(m.collection ? `  <set><name>${esc(m.collection)}</name></set>` : '  <set></set>');
   if (m.director) L.push(`  <director>${esc(m.director)}</director>`);
-  if (m.studio) L.push(`  <studio>${esc(m.studio)}</studio>`);
-  if (m.label) L.push(`  <label>${esc(m.label)}</label>`);
-  if (m.date) {
-    L.push(`  <premiered>${esc(m.date)}</premiered>`);
-    L.push(`  <releasedate>${esc(m.date)}</releasedate>`);
-  }
+  if (m.date) L.push(`  <premiered>${esc(m.date)}</premiered>`);
   if (m.date || m.year) L.push(`  <year>${esc(String(m.year || m.date || '').slice(0, 4))}</year>`);
-  if (m.runtime) L.push(`  <runtime>${Math.max(0, Math.round(Number(m.runtime) / 60))}</runtime>`);
-  if (m.tagline) L.push(`  <tagline>${esc(m.tagline)}</tagline>`);
-  if (m.country) L.push(`  <country>${esc(m.country)}</country>`);
-  if (m.language) L.push(`  <language>${esc(m.language)}</language>`);
-  if (m.mpaa) L.push(`  <mpaa>${esc(m.mpaa)}</mpaa>`);
-  for (const a of actors) {
+  actors.forEach((a, i) => {
     L.push('  <actor>');
     L.push(`    <name>${esc(a.name)}</name>`);
     L.push(`    <role>${esc(a.role || "")}</role>`);
     L.push(`    <thumb>${esc(a.thumb || "")}</thumb>`);
     L.push(`    <profile>${esc(a.profile || "")}</profile>`);
-    L.push(`    <order>${actors.indexOf(a)}</order>`);
+    L.push(`    <order>${i}</order>`);
     L.push('  </actor>');
-  }
-  for (const g of genres) L.push(`  <tag>${esc(g)}</tag>`);
+  });
+  // 本地图片文件名（我们自己的 scan-offline 靠它定位，QMS 不写这个标签）
   if (posterFile) L.push(`  <poster>${esc(posterFile)}</poster>`);
-  if (m.trailer) L.push(`  <trailer>${esc(m.trailer)}</trailer>`);
   L.push(`</${root}>`);
   return L.join('\n') + '\n';
 }
