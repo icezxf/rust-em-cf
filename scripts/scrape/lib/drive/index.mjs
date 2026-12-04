@@ -18,18 +18,21 @@
  * @param {object} opt
  */
 export async function openDrive(driver, opt = {}) {
+  const { wrapDrive } = await import('./limiter.mjs');
   const key = String(driver || '115').toLowerCase();
+  const net = opt.net || {};
+  const limits = { qps: net.qps ?? 1, qpm: net.qpm ?? 60, qph: net.qph ?? 900 };
   if (key === '115') {
     const { make115Driver } = await import('./drive115.mjs');
-    return make115Driver(opt);
+    return wrapDrive(await make115Driver(opt), limits);
   }
   if (key === 'openlist' || key === 'alist') {
     const { makeOpenListDriver } = await import('./openlist.mjs');
-    return makeOpenListDriver(opt);
+    return wrapDrive(await makeOpenListDriver(opt), limits);
   }
   if (key === '139' || key === 'mcloud') {
     const { make139Driver } = await import('./d139.mjs');
-    return make139Driver(opt);
+    return wrapDrive(await make139Driver(opt), limits);
   }
   throw new Error(`未知驱动: ${driver}（支持 115 / openlist / 139）`);
 }
