@@ -62,7 +62,7 @@
         '<div class="e-meta"><span title="' + esc(p.source) + '">' + esc(p.source || "(未选)") + '</span>' +
         (p.dest ? '<span title="' + esc(p.dest) + '">→ ' + esc(p.dest) + '</span>' : "") + '</div>' +
         '<div class="e-act">' +
-        '<button class="btn-ghost small" data-pick="' + i + '" type="button">选目录</button>' +
+        '<button class="btn-ghost small" data-edit="' + i + '" type="button">编辑</button>' +
         '<button class="btn-danger small" data-del="' + i + '" type="button">删除</button></div>' +
         '</div>';
     }).join("") : '<div class="hint">还没有刮削路径。点「+ 添加路径」选一个待刮削目录。</div>';
@@ -70,50 +70,117 @@
     box.querySelectorAll("[data-del]").forEach((b) => {
       b.onclick = () => { cfg.paths.splice(Number(b.dataset.del), 1); renderPaths(); };
     });
-    box.querySelectorAll("[data-pick]").forEach((b) => {
-      b.onclick = () => pickDirs(Number(b.dataset.pick)).catch((e) => toast(e.message, "err"));
+    box.querySelectorAll("[data-edit]").forEach((b) => {
+      b.onclick = () => editPath(Number(b.dataset.edit));
     });
   }
 
-  /** 选目录：复用现有的网盘浏览接口 */
-  async function browse(driver, path) {
-    const q = encodeURIComponent(path || "/");
+  /* ---------- 目录浏览器 ---------- */
+  async function listDirs(driver, cur) {
     if (driver === "115") {
-      const d = await api("/api/115/browse?cid=" + encodeURIComponent(path === "/" ? "0" : path));
-      return (d.entries || []).filter((e) => e.isDir).map((e) => ({ name: e.name, path: e.name }));
+      const d = await api("/api/115/browse?cid=" + encodeURIComponent(cur.cid || "0"));
+      return (d.entries || []).filter((e) => e.isDir !== false)
+        .map((e) => ({ name: e.name, next: { cid: e.fid, path: "" } }));
     }
-    const url = driver === "139" ? "/api/drive/139/browse?path=" : "/api/drive/openlist/browse?path=";
-    const d = await api(url + q);
-    return (d.entries || d.items || []).filter((e) => e.isDir).map((e) => ({ name: e.name, path: e.name }));
+    const base = driver === "139" ? "/api/drive/139/browse?path=" : "/api/drive/openlist/browse?path=";
+    const d = await api(base + encodeURIComponent(cur.path || "/"));
+    return (d.entries || []).filter((e) => e.isDir !== false)
+      .map((e) => ({ name: e.name, next: { path: (cur.path === "/" ? "/" : (cur.path || "") ) + "/" + e.name } }));
   }
 
-  async function pickDirs(i) {
-    const p = cfg.paths[i];
-    const driver = p.driver;
-    let cur = "/";
-    const stack = [];
-    for (;;) {
-      let list = [];
-      try { list = await browse(driver, cur); } catch (e) { toast("列目录失败：" + e.message, "err"); return; }
-      const opts = list.map((x, k) => (k + 1) + ". " + x.name).join("\n");
-      const ans = prompt(
-        "当前目录：" + cur + "\n\n输入序号进入子目录；直接输入完整路径可设为源目录；留空取消。\n\n" + opts,
-        "",
-      );
-      if (ans === null || ans === "") return;
-      const n = Number(ans);
-      if (Number.isFinite(n) && n >= 1 && n <= list.length) {
-        const child = list[n - 1];
-        stack.push(child.name);
-        cur = cur === "/" ? "/" + child.name : cur + "/" + child.name;
-        const useIt = confirm("把 " + cur + " 设为这条路径的源目录？\n\n确定 = 选它；取消 = 继续进入子目录");
-        if (useIt) { p.source = cur; renderPaths(); return; }
-        continue;
+  /** 打开目录浏览器；返回选中路径（字符串）或 null */
+  function openDirPicker(driver, startPath, onPick) {
+    const Modal = makeModal("选择目录 · " + driver);
+    const cur = { path: startPath || "/", cid: startPath || "0" };
+    const crumb = [cur.path];
+
+    async function render() {
+      Modal.body.innerHTML = '<div class="hint" id="dp-path">' + esc(crumb.join("")) + '</div><div id="dp-list" class="entity-list">加载中…</div>' +
+        '<div class="btn-row" style="margin-top:var(--s3)">' +
+        '<button class="btn-ghost small" id="dp-up" type="button">上一级</button>' +
+        '<button class="btn-primary small" id="dp-ok" type="button">选这个目录</button></div>';
+      Modal.body.querySelector("#dp-ok").onclick = () => { Modal.close(); onPick(cur.path === "/" ? "/" : crumb.join("")); };
+      Modal.body.querySelector("#dp-up").onclick = () => {
+        if (crumb.length <= 1) return;
+        crumb.pop();
+        cur.path = crumb.join("") || "/";
+        cur.cid = cur.path === "/" ? "0" : cur.path;
+        render();
+      };
+      try {
+        const items = await listDirs(driver, cur);
+        const box = Modal.body.querySelector("#dp-list");
+        box.innerHTML = items.length ? items.map((x, i) =>
+          '<button class="erow sc-diritem" data-i="' + i + '" type="button">' +
+          '<svg class="ico"><use href="#i-folder"/></svg> ' + esc(x.name) + '</button>').join("")
+          : '<div class="hint">（没有子目录）</div>';
+        box.querySelectorAll("[data-i]").forEach((b) => {
+          b.onclick = () => {
+            const x = items[Number(b.dataset.i)];
+            crumb.push("/" + x.name);
+            cur.path = crumb.join("");
+            cur.cid = driver === "115" ? x.next.cid : cur.path;
+            render();
+          };
+        });
+      } catch (e) {
+        Modal.body.querySelector("#dp-list").innerHTML = '<div class="hint">列目录失败：' + esc(e.message) + '</div>';
       }
-      if (ans.startsWith("/")) { p.source = ans.trim(); renderPaths(); return; }
-      toast("没看懂输入：" + ans, "err");
-      return;
     }
+    render();
+  }
+
+  /* ---------- 极简弹窗（复用现有 CSS，不依赖 app.js） ---------- */
+  function makeModal(title) {
+    const wrap = document.createElement("div");
+    wrap.className = "modal";
+    wrap.innerHTML = '<div class="modal-box"><div class="modal-head"><b>' + esc(title) + '</b>' +
+      '<button class="btn-ghost small" type="button" data-x>关闭</button></div>' +
+      '<div class="modal-content"></div></div>';
+    document.body.appendChild(wrap);
+    const close = () => wrap.remove();
+    wrap.addEventListener("click", (e) => { if (e.target === wrap) close(); });
+    wrap.querySelector("[data-x]").onclick = close;
+    return { body: wrap.querySelector(".modal-content"), close };
+  }
+
+  /* ---------- 路径编辑弹窗 ---------- */
+  function editPath(i) {
+    const p = cfg.paths[i];
+    const M = makeModal("刮削路径");
+    const kindOpts = KINDS.map((k) => '<option value="' + k.v + '"' + (p.kind === k.v ? " selected" : "") + '>' + k.label + '</option>').join("");
+    const drvOpts = DRIVERS.map((d) => '<option value="' + d.v + '"' + (p.driver === d.v ? " selected" : "") + '>' + d.label + '</option>').join("");
+    M.body.innerHTML =
+      '<div class="field"><label class="flabel">媒体类型</label><select id="pf-kind">' + kindOpts + '</select></div>' +
+      '<div class="field"><label class="flabel">网盘驱动</label><select id="pf-driver">' + drvOpts + '</select></div>' +
+      '<div class="field"><label class="flabel">来源路径（待刮削目录）</label>' +
+      '<div class="row-inline"><input id="pf-source" value="' + esc(p.source || "") + '" placeholder="/片片/未完成"><button class="btn-ghost small" id="pf-source-pick" type="button">浏览</button></div></div>' +
+      '<div class="field"><label class="flabel">目标路径（整理后目录，可留空=原地改名）</label>' +
+      '<div class="row-inline"><input id="pf-dest" value="' + esc(p.dest || "") + '" placeholder="/片片/完成"><button class="btn-ghost small" id="pf-dest-pick" type="button">浏览</button></div></div>' +
+      '<div class="field"><label class="flabel">文件夹重命名模板</label><input id="pf-folder" value="' + esc(p.folderTemplate || "") + '" placeholder="{actor}/{code}  或  {title} ({year})"></div>' +
+      '<div class="field"><label class="flabel">文件重命名模板</label><input id="pf-file" value="' + esc(p.fileTemplate || "") + '" placeholder="留空保留原文件名"></div>' +
+      '<div class="field"><label class="flabel">要删除的关键词（逗号分隔）</label><input id="pf-words" value="' + esc(p.removeWords || "") + '" placeholder="中文字幕,无码,4K"></div>' +
+      '<div class="row-inline">' +
+      '<div class="field"><label class="flabel">最小体积 (MB)</label><input id="pf-size" type="number" min="0" value="' + Number(p.minSizeMb || 0) + '"></div>' +
+      '<div class="field"><label class="flabel">剧照张数</label><input id="pf-stills" type="number" min="0" max="20" value="' + Number(p.stillsMax ?? 20) + '"></div></div>' +
+      '<div class="field"><label class="flabel">视频扩展名（逗号分隔）</label><input id="pf-exts" value="' + esc(p.exts || "") + '" placeholder="mp4,mkv,ts"></div>' +
+      '<div class="field chk-row"><label><input id="pf-enabled" type="checkbox"' + (p.enabled === false ? "" : " checked") + '> 启用这条路径</label></div>' +
+      '<div class="btn-row"><button class="btn-primary small" id="pf-save" type="button">保存</button></div>';
+
+    const val = (id) => (M.body.querySelector(id) || {}).value || "";
+    M.body.querySelector("#pf-source-pick").onclick = () =>
+      openDirPicker(val("#pf-driver"), val("#pf-source") || "/", (picked) => { M.body.querySelector("#pf-source").value = picked; });
+    M.body.querySelector("#pf-dest-pick").onclick = () =>
+      openDirPicker(val("#pf-driver"), val("#pf-dest") || "/", (picked) => { M.body.querySelector("#pf-dest").value = picked; });
+    M.body.querySelector("#pf-save").onclick = () => {
+      p.kind = val("#pf-kind"); p.driver = val("#pf-driver");
+      p.source = val("#pf-source").trim(); p.dest = val("#pf-dest").trim();
+      p.folderTemplate = val("#pf-folder"); p.fileTemplate = val("#pf-file");
+      p.removeWords = val("#pf-words"); p.minSizeMb = Number(val("#pf-size")) || 0;
+      p.stillsMax = Number(val("#pf-stills")) || 0; p.exts = val("#pf-exts");
+      p.enabled = !!M.body.querySelector("#pf-enabled").checked;
+      M.close(); renderPaths();
+    };
   }
 
   function addPath() {
