@@ -90,6 +90,8 @@ function toMeta(type, d, hit) {
     posters,
     fanart: backdrops[0] || "",
     backdrops,
+    collection: (d.belongs_to_collection && d.belongs_to_collection.name) || "",
+    votes: Number(d.vote_count) || 0,
     seasons: isTv ? (d.number_of_seasons || 0) : 0,
     episodes: isTv ? (d.number_of_episodes || 0) : 0,
     popularity: Number((hit && hit.popularity) || d.popularity || 0),
