@@ -37,6 +37,7 @@ const flag = (name) => argv.includes(`--${name}`);
 
 // P1 调试用：没有 scrape_config 时也能指定源目录跑（--source=/片片/完成 --limit=5）
 const SOURCE_OVERRIDE = arg('source', '');
+const DRIVER_OVERRIDE = (arg('driver', '') || '115').toLowerCase();
 const LIMIT = Number(arg('limit', '5')) || 5;
 
 const KIND = argEq('kind', arg('kind', ''));
@@ -64,7 +65,7 @@ function loadConfig() {
   // 调试模式：--source 直接给源目录，完全不碰 D1（本地/无 CF 凭据也能跑）
   if (SOURCE_OVERRIDE) {
     return {
-      paths: [{ id: 'debug', kind: KIND, name: 'debug', enabled: true, driver: '115',
+      paths: [{ id: 'debug', kind: KIND, name: 'debug', enabled: true, driver: DRIVER_OVERRIDE,
                 source: SOURCE_OVERRIDE, dest: '', folderTemplate: '', stillsMax: 0 }],
       net: { qps115: 1, ossConcurrency: 3 }, defaults: { dryRun: true, concurrency: 1 },
     };
@@ -90,6 +91,15 @@ async function withDrive(fn, driverCfg = {}) {
   const { openDrive } = await import('./lib/drive/index.mjs');
   const kind = String(driverCfg.driver || '115').toLowerCase();
   let extra = {};
+  if (kind === '139' || kind === 'mcloud') {
+    // 139 走我们自己的直连驱动（OpenList-Worker 的 139 put/move 是空实现）
+    try {
+      const rows = d1Query("SELECT credentials FROM drive_accounts WHERE driver='139' LIMIT 1");
+      const cred = rows.length ? JSON.parse(rows[0].credentials) : null;
+      extra = { authorization: cred?.authorization || '' };
+    } catch { /* 拿不到就让驱动报错 */ }
+    if (!extra.authorization && process.env.V139_AUTHORIZATION) extra.authorization = process.env.V139_AUTHORIZATION;
+  }
   if (kind === 'openlist' || kind === 'alist') {
     // OpenList 的地址/账号存在 settings.openlist_accounts（与播放侧共用一个账号池）
     try {
