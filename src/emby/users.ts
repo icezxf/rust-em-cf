@@ -163,8 +163,28 @@ export function shouldPersistProgress(userId: number, itemId: number, pos: numbe
 
 
 
+
+/** 取本次请求对应的客户端/设备：优先按 token 定位会话，回退到该用户最近活跃的会话 */
+async function whoIsPlaying(env: Env, request: Request, userId: number): Promise<{ client: string; device: string }> {
+  try {
+    const tok = tokenFromRequest(request);
+    if (tok) {
+      const byToken = await env.DB.prepare(
+        "SELECT s.client AS client, s.device AS device FROM tokens t JOIN sessions s ON s.id = t.session_id WHERE t.token = ?1",
+      ).bind(tok).first<{ client: string | null; device: string | null }>();
+      if (byToken) return { client: String(byToken.client || ""), device: String(byToken.device || "") };
+    }
+    const latest = await env.DB.prepare(
+      "SELECT client, device FROM sessions WHERE user_id = ?1 ORDER BY last_activity DESC LIMIT 1",
+    ).bind(userId).first<{ client: string | null; device: string | null }>();
+    return { client: String(latest?.client || ""), device: String(latest?.device || "") };
+  } catch {
+    return { client: "", device: "" };
+  }
+}
+
 /** 把「这次位置 - 上次位置」里正常播放的部分累加进 play_history.watched_sec */
-async function accumulateWatch(env: Env, userId: number, itemId: number, position: number): Promise<void> {
+async function accumulateWatch(env: Env, userId: number, itemId: number, position: number, who: { client: string; device: string }): Promise<void> {
   const open = await env.DB.prepare(
     "SELECT id, position_ticks FROM play_history WHERE user_id = ?1 AND item_id = ?2 AND ended_at = 0 ORDER BY id DESC LIMIT 1",
   ).bind(userId, String(itemId)).first<{ id: number; position_ticks: number }>();
@@ -172,13 +192,11 @@ async function accumulateWatch(env: Env, userId: number, itemId: number, positio
     // 第一次上报：开一条「进行中」记录（ended_at=0 表示未结束）
     const item = await env.DB.prepare("SELECT title FROM items WHERE id = ?1")
       .bind(itemId).first<{ title: string | null }>();
-    const sess = await env.DB.prepare("SELECT client, device FROM sessions WHERE user_id = ?1")
-      .bind(userId).first<{ client: string | null; device: string | null }>();
     await env.DB.prepare(
       `INSERT INTO play_history (user_id, item_id, item_name, ended_at, position_ticks, duration_sec, watched_sec, client, device, completed)
        VALUES (?1, ?2, ?3, 0, ?4, ?5, 0, ?6, ?7, 0)`,
     ).bind(userId, String(itemId), String(item?.title || ""), position, Math.round(position / 10_000_000),
-      String(sess?.client || ""), String(sess?.device || "")).run();
+      who.client, who.device).run();
     return;
   }
   const delta = Math.round((position - Number(open.position_ticks || 0)) / 10_000_000);
@@ -234,8 +252,7 @@ export async function embyPlayingInner(request: Request, env: Env, user: UserRow
     // 播放历史：停播时记一条（谁、什么片、播到哪、什么设备、是否看完）
     if (Number.isFinite(itemId) && itemId > 0 && position > 0) {
       try {
-        const sess = await env.DB.prepare("SELECT client, device FROM sessions WHERE user_id = ?1")
-          .bind(user.id).first<{ client: string | null; device: string | null }>();
+        const who = await whoIsPlaying(env, request, user.id);
         const item = await env.DB.prepare("SELECT title, runtime FROM items WHERE id = ?1")
           .bind(itemId).first<{ title: string | null; runtime: number | null }>();
         const rt = Number(item?.runtime || 0);
@@ -246,7 +263,7 @@ export async function embyPlayingInner(request: Request, env: Env, user: UserRow
              device = CASE WHEN COALESCE(device,'') = '' THEN ?6 ELSE device END
            WHERE user_id = ?7 AND item_id = ?8 AND ended_at = 0`,
         ).bind(nowSec(), position, Math.round(position / 10_000_000), completed ? 1 : 0,
-          String(sess?.client || ""), String(sess?.device || ""), user.id, String(itemId)).run();
+          who.client, who.device, user.id, String(itemId)).run();
         // 没有进行中的记录（客户端只发了 Stopped，没发过 Progress）→ 补一条
         if (!closed.meta.changes) {
           await env.DB.prepare(
@@ -254,7 +271,7 @@ export async function embyPlayingInner(request: Request, env: Env, user: UserRow
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6, ?7, ?8, ?9)`,
           ).bind(
             user.id, String(itemId), String(item?.title || ""), nowSec(), position,
-            Math.round(position / 10_000_000), String(sess?.client || ""), String(sess?.device || ""),
+            Math.round(position / 10_000_000), who.client, who.device,
             completed ? 1 : 0,
           ).run();
         }
@@ -287,7 +304,7 @@ export async function embyPlayingInner(request: Request, env: Env, user: UserRow
     // 位置差在 (0, 90s] 视为正常播放（客户端约每 10s 报一次）；
     // 超过 90s 说明是拖动/跳转，不计入；负数（回退）也不计。
     try {
-      await accumulateWatch(env, user.id, itemId, position);
+      await accumulateWatch(env, user.id, itemId, position, await whoIsPlaying(env, request, user.id));
     } catch { /* 统计失败不影响播放 */ }
   }
   return new Response(null, { status: 204 });
