@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0f1115">
   <meta name="color-scheme" content="dark">
   <title>Rust-Em CF · 管理端</title>
-  <link rel="stylesheet" href="/style.css?v=202612040839">
+  <link rel="stylesheet" href="/style.css?v=202612041333">
 </head>
 <body>
 
@@ -54,6 +54,7 @@
         <button type="button" data-nav="movies" class="active"><svg class="ico"><use href="#i-movie"/></svg>电影</button>
         <button type="button" data-nav="tvshows"><svg class="ico"><use href="#i-tv"/></svg>剧集</button>
         <button type="button" data-nav="actors"><svg class="ico"><use href="#i-user"/></svg>演员</button>
+        <button type="button" data-nav="scrape"><svg class="ico"><use href="#i-sync"/></svg>刮削</button>
         <button type="button" data-nav="settings"><svg class="ico"><use href="#i-gear"/></svg>设置</button>
       </nav>
       <div class="side-foot">v3 · 管理端</div>
@@ -141,6 +142,50 @@
       </section>
 
       <!-- 设置页 -->
+      <!-- 刮削模块（独立子模块，与主功能零耦合） -->
+      <section data-page="scrape" class="page">
+        <h1 class="sr-only">刮削</h1>
+
+        <div class="card admin-panel">
+          <div class="sec-row">
+            <h2>刮削路径</h2>
+            <div class="btn-row">
+              <button id="sc-add" class="btn-ghost small" type="button">+ 添加路径</button>
+              <button id="sc-save" class="btn-primary small" type="button">保存配置</button>
+            </div>
+          </div>
+          <p id="sc-drives" class="hint">网盘授权（复用设置页）…</p>
+          <div id="sc-paths" class="entity-list"></div>
+          <p id="sc-state" class="hint"></p>
+        </div>
+
+        <details class="card admin-panel">
+          <summary><svg class="ico"><use href="#i-play"/></svg><span class="sum-title">运行</span>
+            <span class="e-count" id="sc-run-note"></span>
+          </summary>
+          <div class="sec-row">
+            <h2>触发一次刮削</h2>
+            <div class="btn-row">
+              <button id="sc-run" class="btn-primary small" type="button">开始（预演）</button>
+              <button id="sc-runs-reload" class="btn-ghost small" type="button">刷新状态</button>
+            </div>
+          </div>
+          <p class="hint">默认只预演：列出将移动的条目与将改动的 strm，不改动任何文件。</p>
+          <div id="sc-runs" class="entity-list"></div>
+        </details>
+
+        <details class="card admin-panel">
+          <summary><svg class="ico"><use href="#i-key"/></svg><span class="sum-title">数据源密钥</span></summary>
+          <div class="field"><label class="flabel" for="sc-key-tmdb">TMDB API Key</label>
+            <input id="sc-key-tmdb" type="password" autocomplete="off" placeholder="留空表示不改"></div>
+          <p class="hint">网盘（115 / 139 / OpenList）直接用设置页已授权的账号，这里只填<b>数据源</b>密钥。</p>
+          <div class="field"><label class="flabel" for="sc-key-javstash">JavStash API Key</label>
+            <input id="sc-key-javstash" type="password" autocomplete="off" placeholder="留空表示不改"></div>
+          <div class="btn-row"><button id="sc-key-save" class="btn-ghost small" type="button">保存密钥</button></div>
+          <p class="hint">密钥只写入后端，接口永远不回显明文，只显示「已配置」。</p>
+        </details>
+      </section>
+
       <section data-page="settings" class="page">
         <h1 class="sr-only">设置</h1>
 
@@ -238,6 +283,7 @@
       <button type="button" data-nav="movies" class="active"><svg class="ico"><use href="#i-movie"/></svg><span>电影</span></button>
       <button type="button" data-nav="tvshows"><svg class="ico"><use href="#i-tv"/></svg><span>剧集</span></button>
       <button type="button" data-nav="actors"><svg class="ico"><use href="#i-user"/></svg><span>演员</span></button>
+      <button type="button" data-nav="scrape"><svg class="ico"><use href="#i-sync"/></svg><span>刮削</span></button>
       <button type="button" data-nav="settings"><svg class="ico"><use href="#i-gear"/></svg><span>设置</span></button>
     </nav>
   </div>
@@ -250,6 +296,7 @@
   </div>
 
   <script src="/qrcode.min.js"></script>
-  <script src="/app.js?v=202612040839"></script>
+  <script src="/scrape.js"></script>
+  <script src="/app.js?v=202612041333"></script>
 </body>
 </html>
