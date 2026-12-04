@@ -1,0 +1,208 @@
+/**
+ * 刮削模块的后端：只管三件事
+ *   1. 读写配置（settings.scrape_config）
+ *   2. 触发 GitHub Actions 工作流
+ *   3. 转发最近的运行状态
+ *
+ * 真正的抓取/整理/上传全在 Actions 里跑，这里不做重活。
+ * 目录浏览复用现成接口（/api/115/browse、/api/drive/139/browse、/api/drive/openlist/browse）。
+ */
+import type { Env, UserRow } from "./types";
+import { json } from "./util";
+
+/**
+ * 鉴权自己实现，不从 web.ts 导入任何东西（刮削模块与主功能零耦合）。
+ * 只读 users/tokens 两张表。
+ */
+async function userFromToken(request: Request, env: Env): Promise<UserRow | null> {
+  const url = new URL(request.url);
+  const auth = request.headers.get("Authorization") || "";
+  const bearer = auth.toLowerCase().startsWith("bearer ") ? auth.slice(7).trim() : "";
+  const token = bearer || url.searchParams.get("api_key") || request.headers.get("X-Emby-Token") || "";
+  if (!token) return null;
+  const row = await env.DB.prepare(
+    "SELECT u.id, u.username, u.is_admin FROM tokens t JOIN users u ON u.id = t.user_id WHERE t.token = ?1",
+  ).bind(token).first<UserRow>();
+  return row || null;
+}
+
+async function requireUser(request: Request, env: Env): Promise<UserRow | null> {
+  return userFromToken(request, env);
+}
+
+async function requireAdmin(request: Request, env: Env): Promise<UserRow | null> {
+  const u = await userFromToken(request, env);
+  return u && u.is_admin === 1 ? u : null;
+}
+
+const CONFIG_KEY = "scrape_config";
+const WF = "scrape.yml";
+const GH_REPO = "icezxf/rust-em-cf";
+const GH_BRANCH = "main";
+
+export interface ScrapePath {
+  id: string;
+  kind: "movie" | "tv" | "av" | "west";
+  driver: "115" | "139" | "openlist";
+  name?: string;
+  source: string;
+  dest: string;
+  folderTemplate?: string;
+  stillsMax?: number;
+  enabled?: boolean;
+}
+
+export interface ScrapeConfig {
+  paths: ScrapePath[];
+  net?: { qps115: number; ossConcurrency: number };
+  defaults?: { dryRun: boolean; concurrency: number };
+  sources?: Record<string, { configured: boolean }>;
+}
+
+const EMPTY: ScrapeConfig = {
+  paths: [],
+  net: { qps115: 1, ossConcurrency: 3 },
+  defaults: { dryRun: true, concurrency: 1 },
+  sources: {},
+};
+
+async function readConfig(env: Env): Promise<ScrapeConfig> {
+  const row = await env.DB.prepare("SELECT value FROM settings WHERE key = ?1")
+    .bind(CONFIG_KEY).first<{ value: string }>();
+  if (!row?.value) return { ...EMPTY };
+  try {
+    const cfg = JSON.parse(row.value) as ScrapeConfig;
+    return {
+      ...EMPTY, ...cfg,
+      paths: Array.isArray(cfg.paths) ? cfg.paths : [],
+      net: { ...EMPTY.net, ...(cfg.net || {}) } as ScrapeConfig["net"],
+      defaults: { ...EMPTY.defaults, ...(cfg.defaults || {}) } as ScrapeConfig["defaults"],
+    };
+  } catch {
+    return { ...EMPTY };
+  }
+}
+
+/** 密钥只回「是否已配置」，绝不回明文 */
+function maskSources(input: Record<string, { configured?: boolean; key?: string }> | undefined) {
+  const out: Record<string, { configured: boolean }> = {};
+  for (const [k, v] of Object.entries(input || {})) {
+    out[k] = { configured: Boolean(v?.configured || v?.key) };
+  }
+  return out;
+}
+
+/** GET /api/scrape/config */
+export async function scrapeGetConfig(request: Request, env: Env): Promise<Response> {
+  const user = await requireUser(request, env);
+  if (!user) return json({ error: "forbidden" }, 403);
+  const cfg = await readConfig(env);
+  return json({
+    paths: cfg.paths,
+    net: cfg.net,
+    defaults: cfg.defaults,
+    sources: maskSources(cfg.sources as never),
+    gh: { tokenConfigured: Boolean(env.GH_TOKEN) },
+  });
+}
+
+/** POST /api/scrape/config  { patch: { paths?, net?, defaults?, sources? } } */
+export async function scrapeSaveConfig(request: Request, env: Env): Promise<Response> {
+  const admin = await requireAdmin(request, env);
+  if (!admin) return json({ error: "forbidden" }, 403);
+  const body = (await request.json().catch(() => ({}))) as {
+    patch?: Partial<ScrapeConfig> & { sources?: Record<string, { key?: string }> };
+  };
+  const cur = await readConfig(env);
+  const patch = body.patch || {};
+
+  // paths 整体替换（前端提交完整列表，避免下标错乱）
+  const next: ScrapeConfig = { ...cur };
+  if (Array.isArray(patch.paths)) {
+    next.paths = patch.paths.map((p, i) => ({
+      id: String(p.id || `p${i + 1}`),
+      kind: (p.kind || "movie") as ScrapePath["kind"],
+      driver: (p.driver || "115") as ScrapePath["driver"],
+      name: p.name || "",
+      source: String(p.source || "").trim(),
+      dest: String(p.dest || "").trim(),
+      folderTemplate: p.folderTemplate || "",
+      stillsMax: Number(p.stillsMax ?? (p.kind === "movie" || p.kind === "tv" ? 0 : 20)),
+      enabled: p.enabled !== false,
+    })).filter((p) => p.source);
+  }
+  if (patch.net) next.net = { ...cur.net, ...patch.net } as ScrapeConfig["net"];
+  if (patch.defaults) next.defaults = { ...cur.defaults, ...patch.defaults } as ScrapeConfig["defaults"];
+  // 密钥：留空表示不改；给了新值就标记为已配置（明文存 D1，接口永不回显）
+  if (patch.sources) {
+    const merged = { ...(cur.sources || {}) } as Record<string, { configured?: boolean; key?: string }>;
+    for (const [k, v] of Object.entries(patch.sources)) {
+      const key = String(v?.key || "").trim();
+      if (key) merged[k] = { configured: true, key };
+    }
+    next.sources = merged as never;
+  }
+
+  await env.DB.prepare(
+    "INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = ?2",
+  ).bind(CONFIG_KEY, JSON.stringify(next)).run();
+  return json({ status: "ok", saved: maskSources(next.sources as never) });
+}
+
+/** POST /api/scrape/trigger { kind, driver?, source?, limit?, dryRun?, force?, pathIds? } */
+export async function scrapeTrigger(request: Request, env: Env): Promise<Response> {
+  const admin = await requireAdmin(request, env);
+  if (!admin) return json({ error: "forbidden" }, 403);
+  if (!env.GH_TOKEN) return json({ error: "未配置 GH_TOKEN，无法触发工作流" }, 400);
+  const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+  const inputs = {
+    kind: String(body.kind || "all"),
+    limit: String(body.limit ?? 20),
+    dry_run: body.dryRun !== false,
+    force: body.force === true,
+    concurrency: String(body.concurrency ?? 1),
+    source: String(body.source || ""),
+    path_ids: Array.isArray(body.pathIds) ? body.pathIds.join(",") : String(body.pathIds || ""),
+    shard: String(body.shard || "1/1"),
+    probe: false,
+    probe_dir: "",
+  };
+  const r = await fetch(
+    `https://api.github.com/repos/${GH_REPO}/actions/workflows/${WF}/dispatches`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${env.GH_TOKEN}`,
+        Accept: "application/vnd.github+json",
+        "Content-Type": "application/json",
+        "User-Agent": "rust-em-cf",
+      },
+      body: JSON.stringify({ ref: GH_BRANCH, inputs }),
+    },
+  );
+  if (!r.ok && r.status !== 204) {
+    return json({ error: `触发失败 HTTP ${r.status}` }, 502);
+  }
+  return json({ status: "ok", inputs });
+}
+
+/** GET /api/scrape/runs — 最近运行（转发 GitHub API） */
+export async function scrapeRuns(request: Request, env: Env): Promise<Response> {
+  const user = await requireUser(request, env);
+  if (!user) return json({ error: "forbidden" }, 403);
+  if (!env.GH_TOKEN) return json({ runs: [], note: "GH_TOKEN 未配置" });
+  const url = new URL(request.url);
+  const limit = Math.min(20, Math.max(1, Number(url.searchParams.get("limit") || 5)));
+  const r = await fetch(
+    `https://api.github.com/repos/${GH_REPO}/actions/workflows/${WF}/runs?per_page=${limit}`,
+    { headers: { Authorization: `Bearer ${env.GH_TOKEN}`, Accept: "application/vnd.github+json", "User-Agent": "rust-em-cf" } },
+  );
+  if (!r.ok) return json({ runs: [], note: `GitHub API ${r.status}` });
+  const j = await r.json() as { workflow_runs?: Array<Record<string, unknown>> };
+  return json({
+    runs: (j.workflow_runs || []).map((w) => ({
+      id: w.id, number: w.run_number, status: w.status, conclusion: w.conclusion,
+      event: w.event, createdAt: w.created_at, url: w.html_url,
+    })),
+  });
+}
