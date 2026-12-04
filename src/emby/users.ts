@@ -166,6 +166,15 @@ export function shouldPersistProgress(userId: number, itemId: number, pos: numbe
 
 /** 取本次请求对应的客户端/设备：优先按 token 定位会话，回退到该用户最近活跃的会话 */
 async function whoIsPlaying(env: Env, request: Request, userId: number): Promise<{ client: string; device: string }> {
+  // 优先用「本次请求」的头部/UA —— 这才是当前真正在播放的客户端。
+  // 会话表只能作兜底：同一个人可能同时登录过多个客户端，按 token→session 取
+  // 会是登录时的那个（比如早先的 AfuseKt），播放历史就会记错人。
+  try {
+    const live = clientInfo(request.headers);
+    if (live.client && live.client !== "unknown") {
+      return { client: live.client, device: live.device || "" };
+    }
+  } catch { /* 忽略，走会话兜底 */ }
   try {
     const tok = tokenFromRequest(request);
     if (tok) {
