@@ -1,0 +1,51 @@
+/**
+ * 从文件名/目录名解析「片名 + 年份」，剧集再解析「季 + 集」。
+ * 只做常见命名，不做模糊猜测。
+ */
+const QUALITY = /(4k|8k|2160p|1080p|720p|480p|uhd|hdr|dolby|dv|bluray|blu-ray|web-?dl|webrip|hdtv|remux|x264|x265|h265|h264|hevc|avc|aac|ac3|dts|truehd|atmos|10bit|hdr10|repack|proper|extended|remastered)/gi;
+
+export function parseName(input) {
+  let s = String(input || "").replace(/\.[a-z0-9]{2,4}$/i, "");
+  const out = { title: "", year: "", season: null, episode: null };
+
+  // 季集：S01E02 / s1e2 / 第3季第4集 / S01 / EP05
+  const se = /\bS(\d{1,2})[\s._-]*E(\d{1,3})\b/i.exec(s);
+  if (se) { out.season = Number(se[1]); out.episode = Number(se[2]); s = s.replace(se[0], " "); }
+  else {
+    const ep = /\bE(?:P)?(\d{1,3})\b/i.exec(s);
+    if (ep) { out.episode = Number(ep[1]); s = s.replace(ep[0], " "); }
+    const sn = /\bS(\d{1,2})\b/i.exec(s);
+    if (sn) { out.season = Number(sn[1]); s = s.replace(sn[0], " "); }
+  }
+  const cn = /第\s*([0-9一二三四五六七八九十]+)\s*季/.exec(s);
+  if (cn && out.season === null) out.season = cnNum(cn[1]);
+  if (cn) s = s.replace(cn[0], " ");
+  const cne = /第\s*([0-9一二三四五六七八九十百]+)\s*[集话話]/.exec(s);
+  if (cne && out.episode === null) out.episode = cnNum(cne[1]);
+  if (cne) s = s.replace(cne[0], " ");
+
+  // 年份：(2012) / 2012 / .2012.
+  const yr = /[\(\[]?\b(19\d{2}|20\d{2})\b[\)\]]?/.exec(s);
+  if (yr) { out.year = yr[1]; s = s.replace(yr[0], " "); }
+
+  s = s.replace(QUALITY, " ")
+    .replace(/[[\]()【】{}]/g, " ")
+    .replace(/[._]+/g, " ")
+    .replace(/\s*-\s*$/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  out.title = s;
+  return out;
+}
+
+function cnNum(str) {
+  const map = { 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9, 十: 10 };
+  if (/^\d+$/.test(str)) return Number(str);
+  if (str.length === 1) return map[str] || null;
+  if (str.startsWith("十")) return 10 + (map[str[1]] || 0);
+  if (str.includes("十")) {
+    const [a, b] = str.split("十");
+    return (map[a] || 0) * 10 + (map[b] || 0);
+  }
+  return null;
+}
