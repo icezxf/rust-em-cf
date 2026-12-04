@@ -280,10 +280,11 @@ async function scrapeInPlace(drive, parentId, itemId, itemName, xml, artwork) {
 /* ---------- 探测 ---------- */
 async function probeAndBuild(drive, fileId, fileName) {
   const mi = await import('./lib/mediainfo.mjs');
-  if (!(await mi.hasFfprobe())) return null;
+  if (!(await mi.hasFfprobe())) { console.log('     ! 环境没有 ffprobe，跳过 mediainfo'); return null; }
   const url = await drive.directUrl(fileId);
+  if (!url) { console.log('     ! 取不到直链，跳过 mediainfo'); return null; }
   const info = await mi.probeUrl(url);
-  if (!info) return null;
+  if (!info) { console.log('     ! ffprobe 探测失败，跳过 mediainfo'); return null; }
   return { ...info, file: { ...(info.file || {}), name: fileName || '' } };
 }
 
@@ -741,7 +742,7 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg) {
             row.status = org.ok ? 'moved' : 'failed';
             row.destPath = org.destPath;
             row.message = org.message;
-            console.log(`     → 整理：${org.ok ? '✓ ' + org.destPath : '✗ ' + org.message}`);
+            console.log(`     → 整理：${org.ok ? '✓ ' + org.destPath + (org.message ? '（' + org.message + '）' : '') : '✗ ' + org.message}`);
           } catch (e) { row.status = 'failed'; row.message = '整理失败: ' + e.message; }
         }
       }
@@ -847,7 +848,7 @@ async function scrapeAv(drive, _dirs, _direct, limit, pathCfg = {}) {
             row.status = org.ok ? 'moved' : 'failed';
             row.destPath = org.destPath;
             if (org.message) row.message = org.message;
-            console.log(`     → 整理：${org.ok ? '✓ ' + org.destPath : '✗ ' + org.message}`);
+            console.log(`     → 整理：${org.ok ? '✓ ' + org.destPath + (org.message ? '（' + org.message + '）' : '') : '✗ ' + org.message}`);
           } catch (e) { row.status = 'failed'; row.error = '整理失败: ' + e.message; }
         } else if (mode === 'scrape') {
           try {
