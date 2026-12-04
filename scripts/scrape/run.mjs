@@ -242,7 +242,9 @@ function targetNames(pathCfg, meta, kind, fallbackName) {
     .replace(/\{actor\}/g, (meta.actors && meta.actors[0]) || '')
     .replace(/\{season\}/g, meta.season != null ? String(meta.season).padStart(2, '0') : '')
     .replace(/\{episode\}/g, meta.episode != null ? String(meta.episode).padStart(2, '0') : '');
-  const dirName = cleanName(fill(tpl), pathCfg) || cleanName(meta.title || meta.code || 'unnamed', pathCfg);
+  // 识别不出名字时保留原始名（QMS 的 GenerateNameByTemplateOrKeep 语义），绝不改成空串
+  const original = path.basename(String(fallbackName || ''), path.extname(String(fallbackName || '')));
+  const dirName = cleanName(fill(tpl), pathCfg) || cleanName(meta.title || meta.code || original || 'unnamed', pathCfg);
   const fileName = String(pathCfg.fileTemplate || '').trim()
     ? cleanName(fill(String(pathCfg.fileTemplate)), pathCfg)
     : '';
@@ -385,25 +387,31 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg) {
 
   // 递归收集视频文件
   const cands = [];
-  async function walk(id, depth) {
+  async function walk(id, depth, dirName) {
     if (cands.length >= limit || depth > 4) return;
     const list = await drive.listDir(id);
+    // 父目录名：「片名 (年份)」这种比文件名更可靠
+    const dirParsed = dirName ? parseName(dirName) : null;
     for (const e of list) {
       if (cands.length >= limit) return;
       if (e.isDir) {
         // 目录名像正片就收下（电影常是「片名 (年份)/xxx.mkv」）
         const pn = parseName(e.name);
         if (pn.title && (pn.year || depth >= 1)) cands.push({ ...pn, name: e.name, id: e.id, handle: e.handle, isDir: true, size: e.size });
-        else if (e.handle) await walk(e.handle, depth + 1);
+        else if (e.handle) await walk(e.handle, depth + 1, e.name);
       } else if (VIDEO_EXT.has(path.extname(e.name).toLowerCase())) {
         const f = passFilters(e.name, e.size, pathCfg);
         if (!f.ok) { console.log(`   - 跳过 ${e.name}：${f.why}`); continue; }
-        const pn = parseName(e.name);
+        let pn = parseName(e.name);
+        // 目录名有年份、或文件名没有年份时，用目录名（来源已按规范建好文件夹的情况）
+        if (dirParsed && dirParsed.title && (dirParsed.year || !pn.year)) {
+          pn = { ...pn, title: dirParsed.title, year: dirParsed.year || pn.year };
+        }
         if (pn.title) cands.push({ ...pn, name: e.name, id: e.id, isDir: false, size: e.size, parentId: id });
       }
     }
   }
-  await walk(rootCid, 0);
+  await walk(rootCid, 0, '');
 
   const report = [];
   const dbRows = [];
