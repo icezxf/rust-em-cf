@@ -22,6 +22,9 @@ import path from 'node:path';
 const ROOT = path.resolve(import.meta.dirname, '../..');
 const argv = process.argv.slice(2);
 const arg = (name, def = '') => {
+  // 支持两种写法：--name value 和 --name=value（workflow 里用的是后者）
+  const eq = argv.find((a) => a.startsWith(`--${name}=`));
+  if (eq) return eq.slice(name.length + 3) || def;
   const i = argv.indexOf(`--${name}`);
   return i >= 0 ? (argv[i + 1] || def) : def;
 };
@@ -31,6 +34,10 @@ const argEq = (name, def = '') => {
   return hit ? hit.slice(p.length) : def;
 };
 const flag = (name) => argv.includes(`--${name}`);
+
+// P1 调试用：没有 scrape_config 时也能指定源目录跑（--source=/片片/完成 --limit=5）
+const SOURCE_OVERRIDE = arg('source', '');
+const LIMIT = Number(arg('limit', '5')) || 5;
 
 const KIND = argEq('kind', arg('kind', ''));
 const DRY_RUN = !flag('no-dry-run');           // 默认预演（安全默认）
@@ -54,8 +61,26 @@ function d1Query(sql) {
 }
 
 function loadConfig() {
+  // 调试模式：--source 直接给源目录，完全不碰 D1（本地/无 CF 凭据也能跑）
+  if (SOURCE_OVERRIDE) {
+    return {
+      paths: [{ id: 'debug', kind: KIND, name: 'debug', enabled: true, driver: '115',
+                source: SOURCE_OVERRIDE, dest: '', folderTemplate: '', stillsMax: 0 }],
+      net: { qps115: 1, ossConcurrency: 3 }, defaults: { dryRun: true, concurrency: 1 },
+    };
+  }
   const rows = d1Query("SELECT value FROM settings WHERE key='scrape_config'");
-  if (!rows.length || !rows[0].value) throw new Error('D1 settings 里没有 scrape_config（先在刮削面板保存一次配置）');
+  if (!rows.length || !rows[0].value) {
+    if (false) {
+      // 调试模式：没配置也能跑（只用于验证识别/抓取，不做移动）
+      return {
+        paths: [{ id: 'debug', kind: KIND, name: 'debug', enabled: true, driver: '115',
+                  source: SOURCE_OVERRIDE, dest: '', folderTemplate: '', stillsMax: 0 }],
+        net: { qps115: 1, ossConcurrency: 3 }, defaults: { dryRun: true, concurrency: 1 },
+      };
+    }
+    throw new Error('D1 settings 里没有 scrape_config（先在刮削面板保存一次配置，或用 --source 调试）');
+  }
   const cfg = JSON.parse(rows[0].value);
   cfg.paths = Array.isArray(cfg.paths) ? cfg.paths : [];
   cfg.net = cfg.net || { qps115: 1, ossConcurrency: 3 };
@@ -128,6 +153,78 @@ async function cmdPlan() {
   writeOutput({ kinds: JSON.stringify(kinds), skip: kinds.length && total > 0 ? 'false' : 'true' });
 }
 
+/* ---------- AV 抓取（P1：只抓不移动） ---------- */
+/**
+ * 递归收集候选：115 里是「分类目录 → 番号目录/文件」的多层结构
+ * （如 /片片/完成/日本/4K/SSIS-698/xxx.mp4），所以要往下走几层。
+ * 遇到名字里带番号的目录/文件就收下，不带就继续递归（最多 maxDepth 层）。
+ */
+async function collectCandidates(drive, rootCid, { limit = 5, maxDepth = 4 } = {}) {
+  const { extractCode } = await import('./lib/code.mjs');
+  const out = [];
+  let scanned = 0;
+
+  async function walk(cid, depth) {
+    if (out.length >= limit || depth > maxDepth) return;
+    const list = await drive.listDir(cid);
+    scanned += list.length;
+
+    // 先看目录名 / 文件名里有没有番号
+    for (const e of list) {
+      if (out.length >= limit) return;
+      const code = extractCode(e.name);
+      if (!code) continue;
+      if (e.isDir) out.push({ code, name: e.name, fid: e.fid, isDir: true, depth });
+      else if (VIDEO_EXT.has(path.extname(e.name).toLowerCase())) out.push({ code, name: e.name, fid: e.fid, isDir: false, depth });
+    }
+    if (out.length >= limit) return;
+
+    // 没有番号的目录继续往里走
+    for (const e of list) {
+      if (out.length >= limit) return;
+      if (!e.isDir || extractCode(e.name)) continue;
+      await walk(e.fid, depth + 1);
+    }
+  }
+
+  await walk(rootCid, 0);
+  return { out, scanned };
+}
+
+async function scrapeAv(drive, _dirs, _direct, limit) {
+  const { findByCode } = await import('./lib/javstash.mjs');
+  const { buildNfo } = await import('./lib/nfo.mjs');
+  const previewDir = path.join(ROOT, 'meta', 'scrape', 'preview');
+  fs.mkdirSync(previewDir, { recursive: true });
+  const p = loadConfig().paths.find((x) => x.kind === KIND) || {};
+  const cid = await drive.resolveDir(p.source || SOURCE_OVERRIDE);
+  const { out: cands, scanned } = await collectCandidates(drive, cid, { limit });
+  console.log(`[av] 递归扫了 ${scanned} 项，找到 ${cands.length} 个带番号的候选（上限 ${limit}）`);
+
+  const report = [];
+  for (const c of cands) {
+    const row = { kind: 'av', name: c.name, fid: c.fid, isDir: c.isDir, depth: c.depth, code: c.code, matched: false };
+    try {
+      const meta = await findByCode(c.code);
+      if (meta) {
+        Object.assign(row, { matched: true, title: meta.title, date: meta.date, runtime: meta.runtime, studio: meta.studio, actors: meta.actors.length, tags: meta.tags.length, poster: !!meta.poster });
+        // 生成 NFO（P1 只落本地预览目录，不上传、不移动）
+        const xml = buildNfo(meta, { posterFile: 'poster.jpg', fanartFile: 'fanart.jpg' });
+        const file = path.join(previewDir, `${meta.code}.nfo`);
+        fs.writeFileSync(file, xml);
+        row.nfoPreview = path.relative(ROOT, file);
+        row.posterUrl = meta.poster || '';
+      }
+    } catch (e) { row.error = e.message; }
+    report.push(row);
+    console.log(`   ${row.matched ? '✓' : '✗'} ${row.code.padEnd(12)} ${row.name.slice(0, 34)}${row.matched ? ` | ${String(row.title).slice(0, 24)} | ${row.date} | ${row.actors} 演员` : ''}`);
+  }
+
+  const ok = report.filter((r) => r.matched).length;
+  console.log(`\n[av] 抓取结果：${ok}/${report.length} 命中（dryRun=${DRY_RUN}，不移动；NFO 已写 meta/scrape/preview/）`);
+  fs.writeFileSync(path.join(ROOT, `scrape-report-${KIND}.json`), JSON.stringify({ at: Date.now(), kind: KIND, dryRun: DRY_RUN, report }, null, 2));
+}
+
 async function cmdKind() {
   if (!KIND || !KIND_LABEL[KIND]) throw new Error(`--kind 必须是 movie/tv/av/west 之一，收到: ${KIND || '(空)'}`);
   const cfg = loadConfig();
@@ -139,12 +236,20 @@ async function cmdKind() {
     await withDrive(async (drive) => {
       const cid = await drive.resolveDir(p.source);
       const list = await drive.listDir(cid);
-      const vids = list.filter((e) => !e.isDir && VIDEO_EXT.has(path.extname(e.name).toLowerCase()));
+      // 收集候选：子目录（番号通常在目录名上）+ 直接散落的视频文件
+      const dirs = list.filter((e) => e.isDir);
+      const direct = list.filter((e) => !e.isDir && VIDEO_EXT.has(path.extname(e.name).toLowerCase()));
+      console.log(`[${KIND}] 源目录：${dirs.length} 个子目录 / ${direct.length} 个散落视频`);
+
+      if (KIND === 'av') {
+        await scrapeAv(drive, dirs, direct, LIMIT);
+        return;
+      }
+
+      const vids = direct;
       console.log(`[${KIND}] 直接子项里 ${vids.length} 个视频，前 5 个：`);
       for (const v of vids.slice(0, 5)) console.log(`   - ${v.name}  (fid=${v.fid})`);
-      if (list.some((e) => e.isDir)) {
-        console.log(`[${KIND}] 还有 ${list.filter((e) => e.isDir).length} 个子目录（P0 暂不递归）`);
-      }
+      if (dirs.length) console.log(`[${KIND}] 还有 ${dirs.length} 个子目录（该类未实现抓取）`);
     });
   } catch (e) {
     console.log(`[${KIND}] 115 未就绪，跳过列举：${e.message}`);
