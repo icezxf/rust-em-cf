@@ -277,6 +277,16 @@ async function scrapeInPlace(drive, parentId, itemId, itemName, xml, artwork) {
   return { ok: wrote.length > 0, message: wrote.length ? `就地写入 ${wrote.join('/')}` : '写入失败' };
 }
 
+/* ---------- 探测 ---------- */
+async function probeAndBuild(drive, fileId, fileName) {
+  const mi = await import('./lib/mediainfo.mjs');
+  if (!(await mi.hasFfprobe())) return null;
+  const url = await drive.directUrl(fileId);
+  const info = await mi.probeUrl(url);
+  if (!info) return null;
+  return { ...info, file: { ...(info.file || {}), name: fileName || '' } };
+}
+
 /* ---------- 图片下载 ---------- */
 async function fetchImage(url, { maxBytes = 12 * 1024 * 1024 } = {}) {
   if (!url) return null;
@@ -414,7 +424,9 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
   const sub = secondaryDir(pathCfg, meta, kind);
 
   // 目标根：dest 配了就用它，否则原地（源目录）
-  const destRootPath = pathCfg.dest || pathCfg.source;
+  // VR 专用目录：命中 VR 片时改投该目录（QMS 的 VR 专用目录）
+  const isVr = /vr|VR/.test(String(item.name || ''));
+  const destRootPath = (isVr && pathCfg.vr) ? pathCfg.vr : (pathCfg.dest || pathCfg.source);
   let rootId = await drive.resolveDir(destRootPath);
   const destParts = [];
 
@@ -463,7 +475,20 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
     moveIds = vids.map((x) => x.id);
     firstVideoName = vids[0].name;
   }
-  await drive.move(moveIds, finalId);
+  // 整理方式：move（默认）或 copy
+  const method = String(pathCfg.organizeMethod || 'move').toLowerCase();
+  if (method === 'copy' && caps.copy) {
+    const paths = moveIds;
+    if (drive.kind === 'openlist') {
+      const set = [];
+      for (const id of paths) set.push(String(id));
+      await drive.copy(set, finalId);
+    } else {
+      await drive.copy(paths, finalId);
+    }
+  } else {
+    await drive.move(moveIds, finalId);
+  }
   // 按文件模板改名（只改第一个；其余保持原名）
   const ext = path.extname(firstVideoName);
   const wantName = (targetNames(pathCfg, meta, kind, firstVideoName).fileName) || '';
@@ -480,6 +505,10 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
     if (posterBuf && nfoDir) { try { await drive.upload(nfoDir, 'poster.jpg', posterBuf); uploaded.push('poster'); } catch (e) { /* ignore */ } }
     if (kind === 'tv' && finalId) {
       const se = `S${String(Number(meta.season) || 1).padStart(2, '0')}E${String(Number(meta.episode) || 1).padStart(2, '0')}`;
+      // 集 mediainfo（探测在移动前已完成，结果放在 extraArt.episodeMediainfo）
+      if (extraArt && extraArt.episodeMediainfo) {
+        try { await drive.upload(finalId, `${se}-mediainfo.json`, Buffer.from(extraArt.episodeMediainfo, 'utf8')); uploaded.push(`${se}-mediainfo`); } catch { /* ignore */ }
+      }
       // 集文件改名 SxxEyy（QMS 的 GenerateNewEpisodeName 行为）
       if (caps.rename && extraArt && extraArt.episodeExt) {
         try { await drive.rename(String(moveIds[0]), se + extraArt.episodeExt); } catch { /* ignore */ }
@@ -689,6 +718,12 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg) {
                 art.episodeStill = ep.still ? await fetchImage(ep.still) : null;
               }
               art.episodeExt = path.extname(c.name || '') || '.mkv';
+              // 逐集 mediainfo：先探测（能取直链时）
+              try {
+                if (typeof drive.directUrl === 'function') {
+                  art.episodeMediainfo = JSON.stringify(await probeAndBuild(drive, c.id, c.name));
+                }
+              } catch { /* ignore */ }
             }
             const org = await organizeOne(drive, pathCfg, { ...c, kind: KIND }, { ...meta, season: c.season, episode: c.episode }, xml, art.poster, art);
             row.status = org.ok ? 'moved' : 'failed';
@@ -768,6 +803,7 @@ async function scrapeAv(drive, _dirs, _direct, limit, pathCfg = {}) {
 
   const report = [];
   const dbRowsAv = [];
+  let skippedNoActor = 0;
   for (const c of cands) {
     const row = { kind: 'av', name: c.name, fid: c.fid, isDir: c.isDir, depth: c.depth, code: c.code, matched: false };
     try {
@@ -783,6 +819,13 @@ async function scrapeAv(drive, _dirs, _direct, limit, pathCfg = {}) {
         row.folderPreview = previewFolder(pathCfg, meta);
         dbRowsAv.push({ srcId: c.fid || c.id, name: c.name, srcPath: pathCfg.source, meta, folderName: row.folderPreview });
 
+        if (pathCfg.skipNoAvatar && (!meta.actors || !meta.actors.length)) {
+          skippedNoActor++;
+          row.error = '无演员信息，按设置跳过';
+          report.push(row);
+          console.log(`   - 跳过 ${c.code}：无演员信息（过滤无头像演员）`);
+          continue;
+        }
         const mode = String(pathCfg.mode || MODE || 'all').toLowerCase();
         if (mode === 'all') {
           try {
