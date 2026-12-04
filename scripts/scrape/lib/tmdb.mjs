@@ -107,3 +107,22 @@ export async function seasonPoster({ apiKey, tvId, season }) {
     return list.length ? IMG + list[0].file_path : "";
   } catch { return ""; }
 }
+
+/** 单集详情：/tv/{id}/season/{n}/episode/{e} */
+export async function episodeDetail({ apiKey, tvId, season, episode }) {
+  try {
+    const d = await get(`/tv/${tvId}/season/${Number(season) || 1}/episode/${Number(episode) || 1}`,
+      { append_to_response: 'credits' }, apiKey, { retries: 1 });
+    const still = d.still_path ? IMG + d.still_path : '';
+    return {
+      title: String(d.name || ''),
+      plot: String(d.overview || ''),
+      airDate: String(d.air_date || ''),
+      runtime: Number(d.runtime) || 0,
+      rating: Number(d.vote_average) || 0,
+      still,
+      cast: ((d.credits && d.credits.cast) || []).slice(0, 10)
+        .map((c) => ({ name: c.name, role: c.character || '', thumb: c.profile_path ? IMG + c.profile_path : '' })),
+    };
+  } catch { return null; }
+}
