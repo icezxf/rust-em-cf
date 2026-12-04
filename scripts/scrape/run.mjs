@@ -537,11 +537,24 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
   } else {
     await drive.move(moveIds, finalId);
   }
-  // 按文件模板改名（只改第一个；其余保持原名）
-  const ext = path.extname(firstVideoName);
-  const wantName = (targetNames(pathCfg, meta, kind, firstVideoName).fileName) || '';
+  // 视频改名：默认与文件夹同名（QMS 行为），配了 fileTemplate 则用模板
+  const ext = path.extname(firstVideoName) || '';
+  const tplName = (targetNames(pathCfg, meta, kind, firstVideoName).fileName) || '';
+  const wantBase = tplName ? tplName.replace(/\.[^.]+$/, '') : dirName;
+  let wantName = wantBase ? `${wantBase}${ext}` : '';
   if (wantName && wantName !== firstVideoName && caps.rename) {
-    try { await drive.rename(moveIds[0], wantName); } catch { /* 改名失败不影响移动 */ }
+    // 重名处理：目标目录已有同名文件时加 (2)(3)…（QMS 也会避免覆盖）
+    try {
+      const existing = new Set((await drive.listDir(finalId)).map((x) => x.name.toLowerCase()));
+      if (existing.has(wantName.toLowerCase())) {
+        let n = 2;
+        const stem = wantBase;
+        while (existing.has(`${stem} (${n})${ext}`.toLowerCase())) n++;
+        wantName = `${stem} (${n})${ext}`;
+      }
+      await drive.rename(moveIds[0], wantName);
+      console.log(`     → 视频改名：${firstVideoName} → ${wantName}`);
+    } catch (e) { console.log(`     ! 视频改名失败：${e.message}`); }
   }
 
   // 上传元数据（能上传的驱动）
