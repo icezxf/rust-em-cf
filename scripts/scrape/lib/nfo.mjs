@@ -24,7 +24,7 @@ const toMin = (sec) => Math.max(0, Math.round((Number(sec) || 0) / 60));
  * @param {string} [opt.fanartFile]
  */
 export function buildNfo(m, opt = {}) {
-  const { posterFile = '', fanartFile = '' } = opt;
+  const { posterFile = '', fanartFile = '', root = 'movie' } = opt;
   const genres = (m.tags || []).filter(Boolean);
   // 演员优先用带角色名/头像的 cast（TMDB 直接给），没有则退回名字数组
   const actors = Array.isArray(m.cast) && m.cast.length
@@ -33,9 +33,9 @@ export function buildNfo(m, opt = {}) {
 
   const lines = [];
   lines.push('<?xml version="1.0" encoding="utf-8" standalone="yes"?>');
-  lines.push('<movie>');
+  lines.push(`<${root}>`);
   if (m.title) lines.push(`  <title>${esc(m.title)}</title>`);
-  if (m.code) {
+  if (root === 'movie' && m.code) {
     lines.push(`  <num>${esc(m.code)}</num>`);
     // 客户端列表里显示成「SSIS-698 标题」靠的就是 num + sorttitle
     lines.push(`  <sorttitle>${esc(m.code)}</sorttitle>`);
@@ -71,6 +71,6 @@ export function buildNfo(m, opt = {}) {
   if (posterFile) lines.push(`  <poster>${esc(posterFile)}</poster>`);
   if (fanartFile) lines.push(`  <fanart>${esc(fanartFile)}</fanart>`);
   if (m.trailer) lines.push(`  <trailer>${esc(m.trailer)}</trailer>`);
-  lines.push('</movie>');
+  lines.push(`</${root}>`);
   return lines.join('\n') + '\n';
 }
