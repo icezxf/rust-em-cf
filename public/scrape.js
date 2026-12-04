@@ -1,143 +1,68 @@
 /**
- * 刮削模块（独立子模块）
- *
- * 与主功能零耦合：自己带请求封装、自己渲染，只复用网盘的浏览接口来选目录。
- * 依赖的后端：/api/scrape/{config,trigger,runs}（src/scrape.ts）
- * 复用的只读接口：/api/115/browse、/api/drive/139/browse、/api/drive/openlist/browse
+ * 刮削模块（独立子模块）：四类分区，各自字段与数据源不同
+ * 影视(movie/tv) → TMDB；日系(av) → JavStash；欧美(west) → StashDB + TPDB
  */
 (function () {
   const TOKEN_KEY = "cfem_token";
-  const KINDS = [
-    { v: "movie", label: "电影", stills: 0 },
-    { v: "tv", label: "剧集", stills: 0 },
-    { v: "av", label: "日系 AV", stills: 20 },
-    { v: "west", label: "欧美", stills: 20 },
-  ];
+
+  // 每类的字段集合与数据源
+  const KINDS = {
+    movie: { label: "电影", icon: "i-movie", fields: ["mode", "source", "dest", "secondary", "minSize"], sources: ["tmdb"] },
+    tv:    { label: "剧集", icon: "i-tv",    fields: ["mode", "source", "dest", "secondary", "minSize"], sources: ["tmdb"] },
+    av:    { label: "日系 AV", icon: "i-user", fields: ["mode", "source", "dest", "naming", "vr", "removeWords", "minSize", "exts", "stills", "skipNoAvatar"], sources: ["javstash"] },
+    west:  { label: "欧美", icon: "i-user", fields: ["mode", "source", "dest", "naming", "removeWords", "minSize", "exts", "stills", "skipNoAvatar"], sources: ["stashdb", "tpdb"] },
+  };
+  const FIELD = {
+    source:        { label: "来源路径（待刮削）", type: "dir", ph: "/片片/未完成" },
+    dest:          { label: "目标路径（整理后，可留空）", type: "dir", ph: "/片片/完成" },
+    naming:        { label: "命名模板", type: "text", ph: "{actor}/{code}" },
+    vr:            { label: "VR 专用目录", type: "dir", ph: "留空表示不区分" },
+    removeWords:   { label: "要删除的关键词", type: "text", ph: "中文字幕,无码,4K" },
+    minSize:       { label: "最小体积 (MB)", type: "num", ph: "100" },
+    exts:          { label: "视频扩展名", type: "text", ph: "mp4,mkv,ts（留空=默认）" },
+    stills:        { label: "剧照张数", type: "num", ph: "0-20" },
+    skipNoAvatar:  { label: "过滤无头像演员", type: "bool" },
+    secondary:     { label: "开启二级分类", type: "bool" },
+    mode:          { label: "操作方式", type: "select", options: [
+      { v: "scrape", t: "仅刮削（只抓元数据，不动文件）" },
+      { v: "all", t: "刮削 + 整理（抓完就移动/改名）" },
+      { v: "organize", t: "仅整理（按已有元数据移动）" },
+    ] },
+  };
+  const SOURCE_LABEL = { tmdb: "TMDB", javstash: "JavStash", stashdb: "StashDB", tpdb: "TPDB", metatube: "MetaTube" };
   const DRIVERS = [
     { v: "115", label: "115" },
     { v: "139", label: "移动云盘 139" },
     { v: "openlist", label: "OpenList" },
   ];
 
-  let cfg = { paths: [], net: {}, defaults: {}, sources: {} };
+  let cfg = { paths: [], sources: {}, gh: {} };
   let inited = false;
 
   const $ = (id) => document.getElementById(id);
-  const esc = (s) => String(s == null ? "" : s)
+  const esc = (v) => String(v == null ? "" : v)
     .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  const toast = (m, k) => (typeof window.toast === "function" ? window.toast(m, k) : console.log(m));
 
-  function authHeaders() {
+  async function api(path, opts) {
+    if (typeof window.japi === "function") return window.japi(path, opts || {});
     const t = localStorage.getItem(TOKEN_KEY) || "";
-    return t ? { Authorization: "Bearer " + t } : {};
-  }
-
-  async function api(path, opts = {}) {
-    const headers = Object.assign({ "Content-Type": "application/json" }, authHeaders(), opts.headers || {});
-    const r = await fetch(path, Object.assign({}, opts, { headers }));
-    const text = await r.text();
-    let data = null;
-    try { data = JSON.parse(text); } catch { /* ignore */ }
-    if (!r.ok) throw new Error((data && (data.error || data.message)) || "HTTP " + r.status);
-    return data;
-  }
-
-  function toast(msg, kind) {
-    if (typeof window.toast === "function") return window.toast(msg, kind);
-    console.log("[scrape]", msg);
-  }
-
-  /* ---------- 渲染 ---------- */
-  function renderPaths() {
-    const box = $("sc-paths");
-    if (!box) return;
-    box.innerHTML = cfg.paths.length ? cfg.paths.map((p, i) => {
-      const kind = KINDS.find((k) => k.v === p.kind) || KINDS[0];
-      const driver = DRIVERS.find((d) => d.v === p.driver) || DRIVERS[0];
-      return '<div class="erow" data-i="' + i + '">' +
-        '<div class="e-head"><span class="e-name">' + esc(p.name || kind.label) + '</span>' +
-        '<span class="estate neutral">' + esc(kind.label) + '</span>' +
-        '<span class="e-count">' + esc(driver.label) + '</span>' +
-        (p.enabled === false ? '<span class="estate warn">已停用</span>' : '') + '</div>' +
-        '<div class="e-meta"><span title="' + esc(p.source) + '">' + esc(p.source || "(未选)") + '</span>' +
-        (p.dest ? '<span title="' + esc(p.dest) + '">→ ' + esc(p.dest) + '</span>' : "") + '</div>' +
-        '<div class="e-act">' +
-        '<button class="btn-ghost small" data-edit="' + i + '" type="button">编辑</button>' +
-        '<button class="btn-danger small" data-del="' + i + '" type="button">删除</button></div>' +
-        '</div>';
-    }).join("") : '<div class="hint">还没有刮削路径。点「+ 添加路径」选一个待刮削目录。</div>';
-
-    box.querySelectorAll("[data-del]").forEach((b) => {
-      b.onclick = () => { cfg.paths.splice(Number(b.dataset.del), 1); renderPaths(); };
-    });
-    box.querySelectorAll("[data-edit]").forEach((b) => {
-      b.onclick = () => editPath(Number(b.dataset.edit));
-    });
-  }
-
-  /* ---------- 目录浏览器 ---------- */
-  async function listDirs(driver, cur) {
-    const q = "/api/scrape/browse?driver=" + encodeURIComponent(driver) +
-      "&path=" + encodeURIComponent(cur.path || "/") +
-      "&cid=" + encodeURIComponent(cur.cid || "0");
-    const d = await api(q);
-    if (d.error) throw new Error(d.error);
-    return (d.entries || []).map((e) => ({
-      name: e.name,
-      isDir: true,
-      next: { path: e.path || ((cur.path === "/" ? "" : cur.path) + "/" + e.name), cid: e.cid || e.id || "" },
+    const r = await fetch(path, Object.assign({}, opts, {
+      headers: Object.assign({ "Content-Type": "application/json" }, t ? { Authorization: "Bearer " + t } : {}, (opts && opts.headers) || {}),
     }));
+    const text = await r.text();
+    let d = null; try { d = JSON.parse(text); } catch { /* ignore */ }
+    if (!r.ok) throw new Error((d && (d.error || d.message)) || "HTTP " + r.status);
+    return d;
   }
 
-  /** 打开目录浏览器；返回选中路径（字符串）或 null */
-  function openDirPicker(driver, startPath, onPick) {
-    const Modal = makeModal("选择目录 · " + driver);
-    const cur = { path: startPath || "/", cid: startPath || "0" };
-    const crumb = [cur.path];
-
-    async function render() {
-      Modal.body.innerHTML = '<div class="hint" id="dp-path">' + esc(crumb.join("")) + '</div><div id="dp-list" class="entity-list">加载中…</div>' +
-        '<div class="btn-row" style="margin-top:var(--s3)">' +
-        '<button class="btn-ghost small" id="dp-up" type="button">上一级</button>' +
-        '<button class="btn-primary small" id="dp-ok" type="button">选这个目录</button></div>';
-      Modal.body.querySelector("#dp-ok").onclick = () => { Modal.close(); onPick(cur.path === "/" ? "/" : crumb.join("")); };
-      Modal.body.querySelector("#dp-up").onclick = () => {
-        if (crumb.length <= 1) return;
-        crumb.pop();
-        cur.path = crumb.join("") || "/";
-        cur.cid = cur.path === "/" ? "0" : cur.path;
-        render();
-      };
-      try {
-        const items = await listDirs(driver, cur);
-        const box = Modal.body.querySelector("#dp-list");
-        box.innerHTML = items.length ? items.map((x, i) =>
-          '<button class="erow sc-diritem" data-i="' + i + '" type="button">' +
-          '<svg class="ico"><use href="#i-folder"/></svg> ' + esc(x.name) + '</button>').join("")
-          : '<div class="hint">（没有子目录）</div>';
-        box.querySelectorAll("[data-i]").forEach((b) => {
-          b.onclick = () => {
-            const x = items[Number(b.dataset.i)];
-            crumb.push("/" + x.name);
-            cur.path = crumb.join("");
-            cur.cid = x.next.cid || cur.path;
-            render();
-          };
-        });
-      } catch (e) {
-        Modal.body.querySelector("#dp-list").innerHTML = '<div class="hint">列目录失败：' + esc(e.message) + '</div>';
-      }
-    }
-    render();
-  }
-
-  /* ---------- 极简弹窗（复用现有 CSS，不依赖 app.js） ---------- */
+  /* ---------- 弹窗 ---------- */
   function makeModal(title) {
     const wrap = document.createElement("div");
     wrap.className = "modal";
     wrap.innerHTML = '<div class="modal-box"><div class="modal-head"><b>' + esc(title) + '</b>' +
-      '<button class="btn-ghost small" type="button" data-x>关闭</button></div>' +
-      '<div class="modal-content"></div></div>';
+      '<button class="btn-ghost small" type="button" data-x>关闭</button></div><div class="modal-content"></div></div>';
     document.body.appendChild(wrap);
     const close = () => wrap.remove();
     wrap.addEventListener("click", (e) => { if (e.target === wrap) close(); });
@@ -145,88 +70,190 @@
     return { body: wrap.querySelector(".modal-content"), close };
   }
 
-  /* ---------- 路径编辑弹窗 ---------- */
-  function editPath(i) {
-    const p = cfg.paths[i];
-    const M = makeModal("刮削路径");
-    const kindOpts = KINDS.map((k) => '<option value="' + k.v + '"' + (p.kind === k.v ? " selected" : "") + '>' + k.label + '</option>').join("");
-    const drvOpts = DRIVERS.map((d) => '<option value="' + d.v + '"' + (p.driver === d.v ? " selected" : "") + '>' + d.label + '</option>').join("");
-    M.body.innerHTML =
-      '<div class="field"><label class="flabel">媒体类型</label><select id="pf-kind">' + kindOpts + '</select></div>' +
-      '<div class="field"><label class="flabel">网盘驱动</label><select id="pf-driver">' + drvOpts + '</select></div>' +
-      '<div class="field"><label class="flabel">来源路径（待刮削目录）</label>' +
-      '<div class="row-inline"><input id="pf-source" value="' + esc(p.source || "") + '" placeholder="/片片/未完成"><button class="btn-ghost small" id="pf-source-pick" type="button">浏览</button></div></div>' +
-      '<div class="field"><label class="flabel">目标路径（整理后目录，可留空=原地改名）</label>' +
-      '<div class="row-inline"><input id="pf-dest" value="' + esc(p.dest || "") + '" placeholder="/片片/完成"><button class="btn-ghost small" id="pf-dest-pick" type="button">浏览</button></div></div>' +
-      '<div class="field"><label class="flabel">文件夹重命名模板</label><input id="pf-folder" value="' + esc(p.folderTemplate || "") + '" placeholder="{actor}/{code}  或  {title} ({year})"></div>' +
-      '<div class="field"><label class="flabel">文件重命名模板</label><input id="pf-file" value="' + esc(p.fileTemplate || "") + '" placeholder="留空保留原文件名"></div>' +
-      '<div class="field"><label class="flabel">要删除的关键词（逗号分隔）</label><input id="pf-words" value="' + esc(p.removeWords || "") + '" placeholder="中文字幕,无码,4K"></div>' +
-      '<div class="row-inline">' +
-      '<div class="field"><label class="flabel">最小体积 (MB)</label><input id="pf-size" type="number" min="0" value="' + Number(p.minSizeMb || 0) + '"></div>' +
-      '<div class="field"><label class="flabel">剧照张数</label><input id="pf-stills" type="number" min="0" max="20" value="' + Number(p.stillsMax ?? 20) + '"></div></div>' +
-      '<div class="field"><label class="flabel">视频扩展名（逗号分隔）</label><input id="pf-exts" value="' + esc(p.exts || "") + '" placeholder="mp4,mkv,ts"></div>' +
-      '<div class="field chk-row"><label><input id="pf-enabled" type="checkbox"' + (p.enabled === false ? "" : " checked") + '> 启用这条路径</label></div>' +
-      '<div class="btn-row"><button class="btn-primary small" id="pf-save" type="button">保存</button></div>';
+  /* ---------- 目录浏览（刮削自己的接口） ---------- */
+  async function listDirs(driver, cur) {
+    const d = await api("/api/scrape/browse?driver=" + encodeURIComponent(driver) +
+      "&path=" + encodeURIComponent(cur.path || "/") + "&cid=" + encodeURIComponent(cur.cid || "0"));
+    if (d.error) throw new Error(d.error);
+    return (d.entries || []).map((e) => ({
+      name: e.name,
+      next: { path: e.path || ((cur.path === "/" ? "" : cur.path) + "/" + e.name), cid: e.cid || e.id || "" },
+    }));
+  }
 
-    const val = (id) => (M.body.querySelector(id) || {}).value || "";
-    M.body.querySelector("#pf-source-pick").onclick = () =>
-      openDirPicker(val("#pf-driver"), val("#pf-source") || "/", (picked) => { M.body.querySelector("#pf-source").value = picked; });
-    M.body.querySelector("#pf-dest-pick").onclick = () =>
-      openDirPicker(val("#pf-driver"), val("#pf-dest") || "/", (picked) => { M.body.querySelector("#pf-dest").value = picked; });
+  function openDirPicker(driver, startPath, onPick) {
+    const M = makeModal("选择目录 · " + driver);
+    const cur = { path: startPath || "/", cid: startPath || "0" };
+    const crumb = [cur.path];
+    async function render() {
+      M.body.innerHTML = '<div class="hint" id="dp-path">' + esc(crumb.join("")) + '</div>' +
+        '<div id="dp-list" class="entity-list">加载中…</div>' +
+        '<div class="btn-row" style="margin-top:var(--s3)">' +
+        '<button class="btn-ghost small" id="dp-up" type="button">上一级</button>' +
+        '<button class="btn-primary small" id="dp-ok" type="button">选这个目录</button></div>';
+      M.body.querySelector("#dp-ok").onclick = () => { M.close(); onPick(cur.path === "/" ? "/" : crumb.join("")); };
+      M.body.querySelector("#dp-up").onclick = () => {
+        if (crumb.length <= 1) return;
+        crumb.pop(); cur.path = crumb.join("") || "/"; cur.cid = cur.path === "/" ? "0" : cur.path; render();
+      };
+      try {
+        const items = await listDirs(driver, cur);
+        const box = M.body.querySelector("#dp-list");
+        box.innerHTML = items.length ? items.map((x, i) =>
+          '<button class="erow sc-diritem" data-i="' + i + '" type="button">' +
+          '<svg class="ico"><use href="#i-folder"/></svg> ' + esc(x.name) + '</button>').join("")
+          : '<div class="hint">（没有子目录）</div>';
+        box.querySelectorAll("[data-i]").forEach((b) => {
+          b.onclick = () => {
+            const x = items[Number(b.dataset.i)];
+            crumb.push("/" + x.name); cur.path = crumb.join("");
+            cur.cid = x.next.cid || cur.path; render();
+          };
+        });
+      } catch (e) {
+        M.body.querySelector("#dp-list").innerHTML = '<div class="hint">列目录失败：' + esc(e.message) + '</div>';
+      }
+    }
+    render();
+  }
+
+  /* ---------- 路径编辑（按类型出字段） ---------- */
+  function editPath(kind, idx) {
+    const p = cfg.paths[idx];
+    const meta = KINDS[kind];
+    const M = makeModal(meta.label + " · 刮削路径");
+    const drvOpts = DRIVERS.map((d) => '<option value="' + d.v + '"' + (p.driver === d.v ? " selected" : "") + '>' + d.label + '</option>').join("");
+    let html = '<div class="field"><label class="flabel">名称</label><input id="pf-name" value="' + esc(p.name || "") + '" placeholder="给这条路径起个名字"></div>' +
+      '<div class="field"><label class="flabel">网盘驱动</label><select id="pf-driver">' + drvOpts + '</select></div>';
+    for (const f of meta.fields) {
+      const spec = FIELD[f];
+      if (spec.type === "dir") {
+        html += '<div class="field"><label class="flabel">' + spec.label + '</label>' +
+          '<div class="row-inline"><input id="pf-' + f + '" value="' + esc(p[f] || "") + '" placeholder="' + spec.ph + '">' +
+          '<button class="btn-ghost small" data-pick="' + f + '" type="button">浏览</button></div></div>';
+      } else if (spec.type === "select") {
+        const cur = p[f] || spec.options[0].v;
+        html += '<div class="field"><label class="flabel">' + spec.label + '</label><select id="pf-' + f + '">' +
+          spec.options.map((o) => '<option value="' + o.v + '"' + (cur === o.v ? " selected" : "") + '>' + o.t + '</option>').join("") +
+          '</select></div>';
+      } else if (spec.type === "bool") {
+        html += '<div class="field chk-row"><label><input id="pf-' + f + '" type="checkbox"' + (p[f] ? " checked" : "") + '> ' + spec.label + '</label></div>';
+      } else {
+        const val = spec.type === "num" ? Number(p[f] || 0) : esc(p[f] || "");
+        html += '<div class="field"><label class="flabel">' + spec.label + '</label>' +
+          '<input id="pf-' + f + '" type="' + (spec.type === "num" ? "number" : "text") + '" value="' + val + '" placeholder="' + spec.ph + '"></div>';
+      }
+    }
+    html += '<div class="field chk-row"><label><input id="pf-enabled" type="checkbox"' + (p.enabled === false ? "" : " checked") + '> 启用</label></div>' +
+      '<div class="btn-row"><button class="btn-primary small" id="pf-save" type="button">保存</button></div>';
+    M.body.innerHTML = html;
+
+    M.body.querySelectorAll("[data-pick]").forEach((b) => {
+      b.onclick = () => openDirPicker(M.body.querySelector("#pf-driver").value,
+        M.body.querySelector("#pf-" + b.dataset.pick).value || "/",
+        (picked) => { M.body.querySelector("#pf-" + b.dataset.pick).value = picked; });
+    });
     M.body.querySelector("#pf-save").onclick = () => {
-      p.kind = val("#pf-kind"); p.driver = val("#pf-driver");
-      p.source = val("#pf-source").trim(); p.dest = val("#pf-dest").trim();
-      p.folderTemplate = val("#pf-folder"); p.fileTemplate = val("#pf-file");
-      p.removeWords = val("#pf-words"); p.minSizeMb = Number(val("#pf-size")) || 0;
-      p.stillsMax = Number(val("#pf-stills")) || 0; p.exts = val("#pf-exts");
-      p.enabled = !!M.body.querySelector("#pf-enabled").checked;
-      M.close(); renderPaths();
+      p.name = M.body.querySelector("#pf-name").value.trim();
+      p.driver = M.body.querySelector("#pf-driver").value;
+      for (const f of meta.fields) {
+        const el = M.body.querySelector("#pf-" + f);
+        if (!el) continue;
+        if (el.tagName === "SELECT") p[f] = el.value;
+        else if (el.type === "checkbox") p[f] = el.checked;
+        else if (FIELD[f].type === "num") p[f] = Number(el.value) || 0;
+        else p[f] = el.value.trim();
+      }
+      p.enabled = M.body.querySelector("#pf-enabled").checked;
+      M.close(); renderAll();
     };
   }
 
-  function addPath() {
-    cfg.paths.push({
-      id: "p" + Date.now(), kind: "av", driver: "115", name: "",
-      source: "", dest: "", folderTemplate: "", stillsMax: 20, enabled: true,
-    });
-    renderPaths();
+  /* ---------- 数据源配置（按类型） ---------- */
+  function editSources(kind) {
+    const meta = KINDS[kind];
+    const M = makeModal(meta.label + " · 数据源");
+    const rows = meta.sources.map((s) => {
+      const st = (cfg.sources || {})[s] || {};
+      return '<div class="field"><label class="flabel">' + (SOURCE_LABEL[s] || s) + '</label>' +
+        '<input id="ks-' + s + '" type="text" autocomplete="off" spellcheck="false" value="' + esc(st.key || "") + '" placeholder="API Key">' +
+        '<p class="hint' + (st.configured ? " ok" : "") + '">' + (st.configured ? "已配置" : "未配置") + '</p></div>';
+    }).join("");
+    M.body.innerHTML = rows + '<div class="btn-row"><button class="btn-primary small" id="ks-save" type="button">保存</button></div>';
+    M.body.querySelector("#ks-save").onclick = async () => {
+      const sources = {};
+      for (const s of meta.sources) {
+        const v = String((M.body.querySelector("#ks-" + s) || {}).value || "").trim();
+        if (v) sources[s] = { key: v };
+      }
+      if (!Object.keys(sources).length) return toast("没有要保存的密钥", "err");
+      try {
+        await api("/api/scrape/config", { method: "POST", body: JSON.stringify({ patch: { sources } }) });
+        toast("已保存", "ok"); M.close(); loadConfig();
+      } catch (e) { toast(e.message, "err"); }
+    };
   }
 
-  /** 网盘授权状态：直接用设置页已授权的账号，刮削不再单独配凭据 */
-  async function loadDriveStatus() {
-    const out = { v115: null, v139: null, openlist: null };
-    await Promise.all([
-      api("/api/115/status").then((d) => { out.v115 = Boolean(d.authorized); }).catch(() => { out.v115 = false; }),
-      api("/api/drive/139/auth").then((d) => { out.v139 = Boolean(d.configured ?? d.authorized ?? d.ok); }).catch(() => { out.v139 = false; }),
-      api("/api/drive/openlist/accounts").then((d) => { out.openlist = (d.Items || d.items || d.accounts || []).length; }).catch(() => { out.openlist = 0; }),
-    ]);
-    const el = $("sc-drives");
-    if (el) {
-      const parts = [
-        "115 " + (out.v115 ? "已授权" : "未授权"),
-        "139 " + (out.v139 ? "已授权" : "未授权"),
-        "OpenList " + (out.openlist || 0) + " 个实例",
-      ];
-      el.textContent = "网盘授权（复用设置页）：" + parts.join(" · ");
-      el.className = (out.v115 || out.v139 || out.openlist) ? "hint" : "hint";
-    }
-    return out;
+  /* ---------- 渲染 ---------- */
+  function pathCard(kind, idx) {
+    const p = cfg.paths[idx];
+    const drv = (DRIVERS.find((d) => d.v === p.driver) || DRIVERS[0]).label;
+    return '<div class="erow" data-kind="' + kind + '"><div class="e-head">' +
+      '<span class="e-name">' + esc(p.name || KIND_LABEL(p.kind)) + '</span>' +
+      '<span class="e-count">' + esc(drv) + '</span>' +
+      (p.enabled === false ? '<span class="estate warn">已停用</span>' : '') + '</div>' +
+      '<div class="e-meta"><span title="' + esc(p.source || "") + '">' + esc(p.source || "(未选源)") + '</span>' +
+      (p.dest ? '<span title="' + esc(p.dest) + '">→ ' + esc(p.dest) + '</span>' : "") + '</div>' +
+      '<div class="e-act"><button class="btn-ghost small" data-edit="' + idx + '" type="button">编辑</button>' +
+      '<button class="btn-danger small" data-del="' + idx + '" type="button">删除</button></div></div>';
+  }
+  const KIND_LABEL = (k) => (KINDS[k] || {}).label || k;
+
+  function renderAll() {
+    const box = $("sc-kinds");
+    if (!box) return;
+    box.innerHTML = Object.keys(KINDS).map((kind) => {
+      const meta = KINDS[kind];
+      const idxs = cfg.paths.map((p, i) => ({ p, i })).filter((x) => (x.p.kind || "movie") === kind).map((x) => x.i);
+      const srcState = meta.sources.map((s) => {
+        const st = (cfg.sources || {})[s] || {};
+        return (SOURCE_LABEL[s] || s) + (st.configured ? " ✓" : " ✗");
+      }).join(" · ");
+      return '<details class="card admin-panel" data-kind="' + kind + '"' + (idxs.length ? " open" : "") + '>' +
+        '<summary><svg class="ico"><use href="#' + meta.icon + '"/></svg><span class="sum-title">' + meta.label + '</span>' +
+        '<span class="e-count">' + (idxs.length ? idxs.length + " 条路径" : "未配置") + '</span></summary>' +
+        '<p class="hint">数据源：' + esc(srcState) + '</p>' +
+        '<div class="btn-row"><button class="btn-ghost small" data-add="' + kind + '" type="button">+ 添加路径</button>' +
+        '<button class="btn-ghost small" data-src="' + kind + '" type="button">配置数据源</button></div>' +
+        '<div class="entity-list">' + (idxs.length ? idxs.map((i) => pathCard(kind, i)).join("") : '<div class="hint">还没有路径</div>') + '</div>' +
+        '</details>';
+    }).join("");
+
+    box.querySelectorAll("[data-add]").forEach((b) => {
+      b.onclick = () => {
+        const kind = b.dataset.add;
+        const defaults = { id: "p" + Date.now(), kind, driver: "115", name: "", source: "", dest: "", mode: "all", enabled: true };
+        if (kind === "av" || kind === "west") { defaults.stillsMax = 20; defaults.naming = "{actor}/{code}"; }
+        cfg.paths.push(defaults);
+        editPath(kind, cfg.paths.length - 1);
+      };
+    });
+    box.querySelectorAll("[data-src]").forEach((b) => { b.onclick = () => editSources(b.dataset.src); });
+    box.querySelectorAll("[data-edit]").forEach((b) => {
+      b.onclick = () => { const i = Number(b.dataset.edit); editPath(cfg.paths[i].kind || "movie", i); };
+    });
+    box.querySelectorAll("[data-del]").forEach((b) => {
+      b.onclick = () => { cfg.paths.splice(Number(b.dataset.del), 1); renderAll(); };
+    });
   }
 
   async function loadConfig() {
     try {
       const d = await api("/api/scrape/config");
-      cfg = {
-        paths: d.paths || [], net: d.net || {}, defaults: d.defaults || {},
-        sources: d.sources || {}, gh: d.gh || {},
-      };
-      renderPaths();
+      cfg = { paths: d.paths || [], sources: d.sources || {}, gh: d.gh || {} };
+      renderAll();
       const note = $("sc-run-note");
-      if (note) note.textContent = (cfg.sources.tmdb?.configured ? "" : "TMDB 未配置 · ") + (cfg.gh.tokenConfigured ? "可触发" : "缺 GH_TOKEN");
-      if (!cfg.gh.tokenConfigured) {
-        const st = $("sc-state");
-        if (st) st.textContent = "提示：后端缺 GH_TOKEN，无法触发 Actions。请先配置该 secret。";
-      }
+      if (note) note.textContent = cfg.gh.tokenConfigured ? "可触发" : "缺 GH_TOKEN";
     } catch (e) {
       const st = $("sc-state");
       if (st) st.textContent = "加载失败：" + e.message;
@@ -239,124 +266,27 @@
     try {
       await api("/api/scrape/config", { method: "POST", body: JSON.stringify({ patch: { paths: cfg.paths } }) });
       if (st) st.textContent = "已保存 " + cfg.paths.length + " 条路径";
-      toast("刮削配置已保存", "ok");
-    } catch (e) {
-      if (st) st.textContent = "保存失败：" + e.message;
-    }
+      toast("已保存", "ok");
+    } catch (e) { if (st) st.textContent = "保存失败：" + e.message; }
   }
 
   async function trigger() {
     const st = $("sc-state");
     if (st) st.textContent = "触发中…";
     try {
-      const d = await api("/api/scrape/trigger", {
-        method: "POST",
-        body: JSON.stringify({ kind: "all", dryRun: true, limit: 20 }),
-      });
-      if (st) st.textContent = "已触发：" + JSON.stringify(d.inputs || {});
-      toast("已触发预演", "ok");
-      setTimeout(loadRuns, 4000);
-    } catch (e) {
-      if (st) st.textContent = "触发失败：" + e.message;
-    }
+      await api("/api/scrape/trigger", { method: "POST", body: JSON.stringify({ kind: "all", dryRun: false, limit: 20 }) });
+      if (st) st.textContent = "已触发，去 Actions 看进度";
+      toast("已触发", "ok");
+    } catch (e) { if (st) st.textContent = "触发失败：" + e.message; }
   }
 
-  async function loadRuns() {
-    const box = $("sc-runs");
-    if (!box) return;
-    try {
-      const d = await api("/api/scrape/runs?limit=5");
-      const runs = d.runs || [];
-      box.innerHTML = runs.length ? runs.map((r) =>
-        '<div class="erow"><div class="e-head"><span class="e-name">#' + esc(r.number) + '</span>' +
-        '<span class="estate ' + (r.conclusion === "success" ? "neutral" : r.conclusion ? "warn" : "") + '">' +
-        esc(r.status === "completed" ? (r.conclusion || "") : r.status) + '</span></div>' +
-        '<div class="e-meta"><span>' + esc(String(r.createdAt || "").slice(0, 16).replace("T", " ")) + '</span>' +
-        '<a href="' + esc(r.url || "#") + '" target="_blank" rel="noopener">详情</a></div></div>',
-      ).join("") : '<div class="hint">' + esc(d.note || "还没有运行记录") + '</div>';
-    } catch (e) {
-      box.innerHTML = '<div class="hint">读取失败：' + esc(e.message) + '</div>';
-    }
-  }
-
-  /* ---------- 刮削记录 ---------- */
-  const STATUS_LABEL = {
-    all: "全部", pending: "待处理", scraped: "已刮削", moved: "已整理", failed: "失败",
-  };
-  let curStatus = "all";
-
-  function renderFilter(counts) {
-    const box = $("sc-rec-filter");
-    if (!box) return;
-    const map = {};
-    for (const c of counts || []) map[c.status] = c.n;
-    const total = Object.values(map).reduce((a, b) => a + b, 0);
-    box.innerHTML = Object.keys(STATUS_LABEL).map((k) => {
-      const n = k === "all" ? total : (map[k] || 0);
-      return '<button type="button" class="chip' + (curStatus === k ? " active" : "") + '" data-st="' + k + '">' +
-        STATUS_LABEL[k] + (n ? ' ' + n : "") + '</button>';
-    }).join("");
-    box.querySelectorAll("[data-st]").forEach((b) => {
-      b.onclick = () => { curStatus = b.dataset.st; loadRecords(); };
-    });
-  }
-
-  async function loadRecords() {
-    const box = $("sc-records");
-    if (!box) return;
-    const q = ($("sc-q") || {}).value || "";
-    try {
-      const d = await api("/api/scrape/records?status=" + encodeURIComponent(curStatus) +
-        "&q=" + encodeURIComponent(q) + "&limit=50");
-      renderFilter(d.counts);
-      const rows = d.records || [];
-      box.innerHTML = rows.length ? rows.map((r) =>
-        '<div class="erow">' +
-        '<div class="e-head"><span class="e-name">' + esc(r.title || r.src_name || r.code) + '</span>' +
-        '<span class="estate ' + (r.status === "failed" ? "warn" : "neutral") + '">' + esc(STATUS_LABEL[r.status] || r.status) + '</span></div>' +
-        '<div class="e-meta"><span>' + esc(r.code || "") + (r.year ? " · " + esc(r.year) : "") + '</span>' +
-        (r.folder_preview ? '<span title="' + esc(r.folder_preview) + '">→ ' + esc(r.folder_preview) + '</span>' : "") + '</div>' +
-        (r.message ? '<div class="e-meta"><span>' + esc(r.message) + '</span></div>' : "") +
-        '</div>').join("") : '<div class="hint">' + esc(d.note || "还没有记录（跑一次刮削后这里会出现）") + '</div>';
-    } catch (e) {
-      box.innerHTML = '<div class="hint">读取失败：' + esc(e.message) + '</div>';
-    }
-  }
-
-  async function saveKeys() {
-    const tmdb = ($("sc-key-tmdb") || {}).value || "";
-    const jst = ($("sc-key-javstash") || {}).value || "";
-    const patch = {};
-    const sources = {};
-    if (tmdb.trim()) sources.tmdb = { key: tmdb.trim() };
-    if (jst.trim()) sources.javstash = { key: jst.trim() };
-    if (!Object.keys(sources).length) return toast("没有要保存的密钥", "err");
-    patch.sources = sources;
-    try {
-      await api("/api/scrape/config", { method: "POST", body: JSON.stringify({ patch }) });
-      toast("密钥已保存", "ok");
-      if ($("sc-key-tmdb")) $("sc-key-tmdb").value = "";
-      if ($("sc-key-javstash")) $("sc-key-javstash").value = "";
-      loadConfig();
-    } catch (e) { toast(e.message, "err"); }
-  }
-
-  window.initScrape = function initScrape() {
+  window.initScrape = function () {
     if (!inited) {
       inited = true;
       const bind = (id, fn) => { const el = $(id); if (el) el.onclick = fn; };
-      bind("sc-add", addPath);
-      bind("sc-save", () => saveConfig());
-      bind("sc-run", () => trigger());
-      bind("sc-runs-reload", () => loadRuns());
-      bind("sc-key-save", () => saveKeys());
-      bind("sc-rec-reload", () => loadRecords());
-      const q = $("sc-q");
-      if (q) q.addEventListener("input", () => { clearTimeout(window.__scQT); window.__scQT = setTimeout(loadRecords, 350); });
+      bind("sc-save", saveConfig);
+      bind("sc-run", trigger);
     }
     loadConfig();
-    loadRuns();
-    loadDriveStatus().catch(() => {});
-    loadRecords().catch(() => {});
   };
 })();
