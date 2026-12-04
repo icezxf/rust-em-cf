@@ -55,6 +55,7 @@ import {
   webConfig,
   webItems,
   webLibraries,
+  webHistory,
   webCreateLibrary,
   webUpdateLibrary,
   webDeleteLibrary,
@@ -687,6 +688,7 @@ async function handleWeb(request: Request, env: Env, segments: string[]): Promis
     return webDeleteUser(request, env, Number(segments[2]));
   }
   if (path === "/api/repo/list") return webRepoList(request, env);
+  if (path === "/api/history" && method === "GET") return webHistory(request, env);
   if (path === "/api/libraries" && method === "GET") return webLibraries(request, env);
   if (path === "/api/libraries" && method === "POST") return webCreateLibrary(request, env);
   if (segments[0] === "api" && segments[1] === "libraries" && segments[2] && method === "PUT") {
