@@ -45,9 +45,15 @@ export interface ScrapePath {
   kind: "movie" | "tv" | "av" | "west";
   driver: "115" | "139" | "openlist";
   name?: string;
+  account?: string;          // openlist 实例名；115/139 留空表示默认账号
   source: string;
   dest: string;
-  folderTemplate?: string;
+  folderTemplate?: string;   // 文件夹重命名模板，如 {actor}/{code}
+  fileTemplate?: string;     // 文件重命名模板
+  removeWords?: string;      // 要从标题里删掉的关键词（逗号分隔）
+  minSizeMb?: number;        // 最小视频体积（MB），0 = 不限
+  exts?: string;             // 视频扩展名，逗号分隔
+  secondaryCategory?: boolean; // 二级分类
   stillsMax?: number;
   enabled?: boolean;
 }
@@ -120,13 +126,20 @@ export async function scrapeSaveConfig(request: Request, env: Env): Promise<Resp
   const next: ScrapeConfig = { ...cur };
   if (Array.isArray(patch.paths)) {
     next.paths = patch.paths.map((p, i) => ({
+      ...p,
       id: String(p.id || `p${i + 1}`),
       kind: (p.kind || "movie") as ScrapePath["kind"],
       driver: (p.driver || "115") as ScrapePath["driver"],
       name: p.name || "",
+      account: p.account || "",
       source: String(p.source || "").trim(),
       dest: String(p.dest || "").trim(),
       folderTemplate: p.folderTemplate || "",
+      fileTemplate: p.fileTemplate || "",
+      removeWords: p.removeWords || "",
+      minSizeMb: Number(p.minSizeMb ?? 0) || 0,
+      exts: p.exts || "",
+      secondaryCategory: p.secondaryCategory === true,
       stillsMax: Number(p.stillsMax ?? (p.kind === "movie" || p.kind === "tv" ? 0 : 20)),
       enabled: p.enabled !== false,
     })).filter((p) => p.source);
