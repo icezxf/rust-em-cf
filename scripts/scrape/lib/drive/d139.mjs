@@ -128,7 +128,8 @@ export async function make139Driver({ authorization, logger = console } = {}) {
 
   /** 路径 → 目录 fileId（逐级按名字找） */
   async function resolveDir(p) {
-    const parts = String(p || '').split('/').map((s) => s.trim()).filter(Boolean);
+    // 兼容 //测试/xxx 这种重复斜杠（浏览器选择器可能生成）
+    const parts = String(p || '').replace(/\/{2,}/g, '/').split('/').map((s) => s.trim()).filter(Boolean);
     let id = '/';
     for (const part of parts) {
       const list = await listDir(id);
@@ -155,7 +156,7 @@ export async function make139Driver({ authorization, logger = console } = {}) {
 
   return {
     kind: '139',
-    capabilities: { list: true, move: true, rename: true, mkdir: true, upload: true, remove: true },
+    capabilities: { list: true, move: true, copy: true, rename: true, mkdir: true, upload: true, remove: true },
 
     resolveDir,
     listDir,
@@ -170,6 +171,15 @@ export async function make139Driver({ authorization, logger = console } = {}) {
       const ids = items.map((x) => (typeof x === 'string' ? x : x.id)).filter(Boolean);
       if (!ids.length) return 0;
       const d = await call('/file/batchMove', { fileIds: ids, toParentFileId: destDirId }, '/');
+      await waitTask(d?.taskId || d?.taskInfo?.taskId);
+      return ids.length;
+    },
+
+    /** 复制（139 /file/batchCopy，参数同 batchMove） */
+    async copy(items, destDirId) {
+      const ids = items.map((x) => (typeof x === 'string' ? x : x.id)).filter(Boolean);
+      if (!ids.length) return 0;
+      const d = await call('/file/batchCopy', { fileIds: ids, toParentFileId: destDirId }, '/');
       await waitTask(d?.taskId || d?.taskInfo?.taskId);
       return ids.length;
     },
