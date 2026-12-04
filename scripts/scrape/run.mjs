@@ -183,6 +183,105 @@ async function cmdPlan() {
   writeOutput({ kinds: JSON.stringify(kinds), skip: kinds.length && total > 0 ? 'false' : 'true' });
 }
 
+/* ---------- 整理阶段：过滤 / 模板 / 二级分类 / 移动 ---------- */
+const MODE = (arg('mode', '') || 'all').toLowerCase();   // scrape | all | organize
+
+/** 关键词过滤 + 体积/扩展名筛选 */
+function passFilters(name, size, pathCfg) {
+  const exts = String(pathCfg.exts || '').split(/[,，\s]+/).filter(Boolean).map((x) => x.toLowerCase());
+  const ext = path.extname(String(name || '')).replace('.', '').toLowerCase();
+  if (exts.length && exts.indexOf(ext) < 0) return { ok: false, why: `扩展名 ${ext} 不在白名单` };
+  const minMb = Number(pathCfg.minSizeMb || 0);
+  if (minMb > 0 && size && size < minMb * 1024 * 1024) return { ok: false, why: `体积 ${(size / 1048576).toFixed(0)}MB < ${minMb}MB` };
+  const words = String(pathCfg.removeWords || '').split(/[,，]+/).map((w) => w.trim()).filter(Boolean);
+  for (const w of words) if (w && String(name).includes(w)) return { ok: false, why: `命中删除关键词「${w}」` };
+  return { ok: true };
+}
+
+/** 清理名字：去关键词、去非法字符 */
+function cleanName(v, pathCfg) {
+  let s = String(v || '');
+  for (const w of String(pathCfg.removeWords || '').split(/[,，]+/).map((x) => x.trim()).filter(Boolean)) {
+    if (w) s = s.split(w).join(' ');
+  }
+  return s.replace(/[\\/:*?"<>|]/g, '_').replace(/\s+/g, ' ').trim();
+}
+
+/** 二级分类：影视取第一个类型，AV/欧美取第一个演员 */
+function secondaryDir(cfg, meta, kind) {
+  if (!cfg || !cfg.secondaryCategory) return '';
+  const clean = (v) => String(v || '').replace(/[\\/:*?"<>|]/g, '_').trim();
+  if (kind === 'movie' || kind === 'tv') return clean((meta.genres || meta.tags || [])[0] || '未分类');
+  return clean((meta.actors || [])[0] || '未知演员');
+}
+
+/** 生成目标目录名与文件名（不含扩展名） */
+function targetNames(pathCfg, meta, kind, fallbackName) {
+  const base = path.extname(String(fallbackName || ''));
+  const tpl = String(pathCfg.naming || pathCfg.folderTemplate || '').trim()
+    || (kind === 'tv' ? '{title}' : '{title} ({year})');
+  const fill = (t) => t
+    .replace(/\{code\}/g, meta.code || '')
+    .replace(/\{title\}/g, meta.title || '')
+    .replace(/\{year\}/g, meta.date ? String(meta.date).slice(0, 4) : '')
+    .replace(/\{studio\}/g, meta.studio || '')
+    .replace(/\{actor\}/g, (meta.actors && meta.actors[0]) || '')
+    .replace(/\{season\}/g, meta.season != null ? String(meta.season).padStart(2, '0') : '')
+    .replace(/\{episode\}/g, meta.episode != null ? String(meta.episode).padStart(2, '0') : '');
+  const dirName = cleanName(fill(tpl), pathCfg) || cleanName(meta.title || meta.code || 'unnamed', pathCfg);
+  const fileName = String(pathCfg.fileTemplate || '').trim()
+    ? cleanName(fill(String(pathCfg.fileTemplate)), pathCfg)
+    : '';
+  return { dirName, fileName: fileName ? fileName + base : '' };
+}
+
+/**
+ * 整理一条：建二级目录 → 建/复用目标文件夹 → 移动或改名 → 上传 NFO/海报
+ * 返回 { ok, destPath, message }
+ */
+async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf) {
+  const caps = drive.capabilities || {};
+  const kind = item.kind;
+  const { dirName } = targetNames(pathCfg, meta, kind, item.name);
+  const sub = secondaryDir(pathCfg, meta, kind);
+
+  // 目标根：dest 配了就用它，否则原地（源目录）
+  const destRootPath = pathCfg.dest || pathCfg.source;
+  let rootId = await drive.resolveDir(destRootPath);
+  const destParts = [];
+
+  if (sub) {
+    const subId = await ensureDir(drive, rootId, sub);
+    rootId = subId; destParts.push(sub);
+  }
+  const finalId = await ensureDir(drive, rootId, dirName);
+  destParts.push(dirName);
+
+  // 移动（子目录场景直接整目录移走；否则移动文件并改名）
+  if (caps.move && item.isDir) {
+    await drive.move([item.id], finalId);
+  } else if (caps.move) {
+    await drive.move([item.id], finalId);
+  } else {
+    return { ok: false, destPath: destParts.join('/'), message: `${drive.kind} 不支持移动` };
+  }
+
+  // 上传元数据（能上传的驱动）
+  let uploaded = [];
+  if (caps.upload && (nfoXml || posterBuf)) {
+    if (nfoXml) { try { await drive.upload(finalId, 'movie.nfo', Buffer.from(nfoXml, 'utf8')); uploaded.push('nfo'); } catch (e) { /* 记录但不失败 */ } }
+    if (posterBuf) { try { await drive.upload(finalId, 'poster.jpg', posterBuf); uploaded.push('poster'); } catch (e) { /* ignore */ } }
+  }
+  return { ok: true, destPath: destParts.join('/'), message: uploaded.length ? `已上传 ${uploaded.join('/')}` : '' };
+}
+
+async function ensureDir(drive, parentId, name) {
+  const list = await drive.listDir(parentId);
+  const hit = list.find((e) => e.isDir && e.name === name);
+  if (hit) return hit.id;
+  return await drive.mkdir(parentId, name);
+}
+
 /* ---------- 记录写库 ---------- */
 /** 把逐条结果写进 D1 的 scrape_records（前端记录页读它） */
 function writeRecords(kind, driver, report, pathId, batchId) {
@@ -238,11 +337,13 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg) {
       if (e.isDir) {
         // 目录名像正片就收下（电影常是「片名 (年份)/xxx.mkv」）
         const pn = parseName(e.name);
-        if (pn.title && (pn.year || depth >= 1)) cands.push({ ...pn, name: e.name, id: e.id, handle: e.handle, isDir: true });
+        if (pn.title && (pn.year || depth >= 1)) cands.push({ ...pn, name: e.name, id: e.id, handle: e.handle, isDir: true, size: e.size });
         else if (e.handle) await walk(e.handle, depth + 1);
       } else if (VIDEO_EXT.has(path.extname(e.name).toLowerCase())) {
+        const f = passFilters(e.name, e.size, pathCfg);
+        if (!f.ok) { console.log(`   - 跳过 ${e.name}：${f.why}`); continue; }
         const pn = parseName(e.name);
-        if (pn.title) cands.push({ ...pn, name: e.name, id: e.id, isDir: false });
+        if (pn.title) cands.push({ ...pn, name: e.name, id: e.id, isDir: false, size: e.size });
       }
     }
   }
@@ -266,6 +367,20 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg) {
         });
         const xml = buildNfo(meta, { posterFile: 'poster.jpg', fanartFile: 'fanart.jpg' });
         fs.writeFileSync(path.join(previewDir, `${String(meta.tmdbId)}.nfo`), xml);
+
+        const mode = String(pathCfg.mode || MODE || 'all').toLowerCase();
+        if (mode === 'scrape') { row.status = 'scraped'; }
+        else if (mode === 'organize') { row.note = '仅整理模式：跳过抓取内容，按已有元数据整理'; }
+        else {
+          try {
+            const posterBuf = meta.poster ? Buffer.from(await (await fetch(meta.poster, { signal: AbortSignal.timeout(20000) })).arrayBuffer()) : null;
+            const org = await organizeOne(drive, pathCfg, { ...c, kind: KIND }, { ...meta, season: c.season, episode: c.episode }, xml, posterBuf);
+            row.status = org.ok ? 'moved' : 'failed';
+            row.destPath = org.destPath;
+            row.message = org.message;
+            console.log(`     → 整理：${org.ok ? '✓ ' + org.destPath : '✗ ' + org.message}`);
+          } catch (e) { row.status = 'failed'; row.message = '整理失败: ' + e.message; }
+        }
       }
     } catch (e) { row.error = e.message; }
     report.push(row);
@@ -347,6 +462,19 @@ async function scrapeAv(drive, _dirs, _direct, limit, pathCfg = {}) {
         row.nfoPreview = path.relative(ROOT, file);
         row.posterUrl = meta.poster || '';
         row.folderPreview = previewFolder(pathCfg, meta);
+
+        const mode = String(pathCfg.mode || MODE || 'all').toLowerCase();
+        if (mode === 'all') {
+          try {
+            const xml2 = buildNfo(meta, { posterFile: 'poster.jpg' });
+            const posterBuf2 = meta.poster ? Buffer.from(await (await fetch(meta.poster, { signal: AbortSignal.timeout(20000) })).arrayBuffer()) : null;
+            const org = await organizeOne(drive, pathCfg, { ...c, kind: KIND }, meta, xml2, posterBuf2);
+            row.status = org.ok ? 'moved' : 'failed';
+            row.destPath = org.destPath;
+            if (org.message) row.message = org.message;
+            console.log(`     → 整理：${org.ok ? '✓ ' + org.destPath : '✗ ' + org.message}`);
+          } catch (e) { row.status = 'failed'; row.error = '整理失败: ' + e.message; }
+        } else row.status = 'scraped';
       }
     } catch (e) { row.error = e.message; }
     report.push(row);
