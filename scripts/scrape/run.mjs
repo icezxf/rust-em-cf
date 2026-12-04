@@ -282,6 +282,48 @@ async function ensureDir(drive, parentId, name) {
   return await drive.mkdir(parentId, name);
 }
 
+/* ---------- 元数据表（供仅整理 / 重跑复用） ---------- */
+function upsertItems(driver, pathId, kind, rows) {
+  if (!rows.length) return;
+  const now = Math.floor(Date.now() / 1000);
+  const q = (v) => String(v == null ? '' : v).replace(/'/g, "''").slice(0, 2000);
+  const sql = rows.map((r) => {
+    const m = r.meta || {};
+    return `INSERT INTO scrape_items (path_id,driver,kind,src_id,src_name,src_path,code,title,original_title,year,plot,date,runtime,rating,studio,label,director,genres,tags,actors,poster,fanart,tmdb_id,source,meta_json,folder_name,status,created_at,updated_at) VALUES (` +
+      `'${q(pathId)}','${q(driver)}','${q(kind)}','${q(r.srcId)}','${q(r.name)}','${q(r.srcPath)}','${q(m.code)}','${q(m.title)}','${q(m.originalTitle)}','${q((m.date || '').slice(0, 4))}',` +
+      `'${q(m.plot)}','${q(m.date)}',${Number(m.runtime) || 0},${Number(m.rating) || 0},'${q(m.studio)}','${q(m.label)}','${q(m.director)}',` +
+      `'${q((m.genres || []).join('/'))}','${q((m.tags || []).join('/'))}','${q((m.actors || []).join('/'))}','${q(m.poster)}','${q(m.fanart)}','${q(m.tmdbId)}','${q(m.source)}',` +
+      `'${q(JSON.stringify(m))}','${q(r.folderName)}','scraped',${now},${now}) ` +
+      `ON CONFLICT(driver,src_id) DO UPDATE SET title=excluded.title, meta_json=excluded.meta_json, folder_name=excluded.folder_name, updated_at=excluded.updated_at`;
+  }).join('; ');
+  try { d1Query(sql); } catch (e) { console.log(`  元数据入库失败：${e.message}`); }
+}
+
+/** 仅整理：读 scrape_items 里待整理的条目，按模板移动到目标目录 */
+async function organizeOnly(drive, pathCfg, limit) {
+  const pathId = String(pathCfg.id || '');
+  let rows = [];
+  try {
+    rows = d1Query(`SELECT * FROM scrape_items WHERE path_id='${pathId.replace(/'/g, "''")}' AND status IN ('scraped','failed') ORDER BY id DESC LIMIT ${limit}`);
+  } catch (e) { console.log(`  [organize] 读元数据失败：${e.message}`); return; }
+
+  console.log(`  [organize] 待整理 ${rows.length} 条`);
+  for (const r of rows) {
+    let meta = {};
+    try { meta = JSON.parse(r.meta_json || '{}'); } catch { meta = { title: r.title, code: r.code, date: r.date, actors: String(r.actors || '').split('/') }; }
+    try {
+      const xml = (await import('./lib/nfo.mjs')).buildNfo(meta, { posterFile: 'poster.jpg', fanartFile: 'fanart.jpg' });
+      const posterBuf = meta.poster ? Buffer.from(await (await fetch(meta.poster, { signal: AbortSignal.timeout(20000) })).arrayBuffer()) : null;
+      const org = await organizeOne(drive, pathCfg, { kind: r.kind || KIND, name: r.src_name, id: r.src_id, isDir: false }, meta, xml, posterBuf);
+      const st = org.ok ? 'moved' : 'failed';
+      d1Query(`UPDATE scrape_items SET status='${st}', updated_at=${Math.floor(Date.now() / 1000)} WHERE id=${Number(r.id)}`);
+      d1Query(`INSERT INTO scrape_records (path_id,kind,driver,src_name,src_id,code,title,year,folder_preview,status,message,batch_id,created_at,updated_at) VALUES ('${pathId}','${q2(r.kind)}','${q2(pathCfg.driver)}','${q2(r.src_name)}','${q2(r.src_id)}','${q2(r.code)}','${q2(r.title)}','${q2(r.year)}','${q2(org.destPath)}','${st}','${q2(org.message)}','b${Date.now()}',${Math.floor(Date.now() / 1000)},${Math.floor(Date.now() / 1000)})`);
+      console.log(`   ${org.ok ? '✓' : '✗'} ${r.title || r.src_name} → ${org.destPath || org.message}`);
+    } catch (e) { console.log(`   ✗ ${r.title || r.src_name}：${e.message}`); }
+  }
+}
+const q2 = (v) => String(v == null ? '' : v).replace(/'/g, "''").slice(0, 300);
+
 /* ---------- 记录写库 ---------- */
 /** 把逐条结果写进 D1 的 scrape_records（前端记录页读它） */
 function writeRecords(kind, driver, report, pathId, batchId) {
@@ -350,6 +392,7 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg) {
   await walk(rootCid, 0);
 
   const report = [];
+  const dbRows = [];
   for (const c of cands.slice(0, limit)) {
     const row = { kind: KIND, name: c.name, fid: c.id, code: '', title: c.title, date: c.year, matched: false };
     try {
@@ -368,6 +411,7 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg) {
         const xml = buildNfo(meta, { posterFile: 'poster.jpg', fanartFile: 'fanart.jpg' });
         fs.writeFileSync(path.join(previewDir, `${String(meta.tmdbId)}.nfo`), xml);
 
+        dbRows.push({ srcId: c.id, name: c.name, srcPath: pathCfg.source, meta, folderName: row.folderPreview });
         const mode = String(pathCfg.mode || MODE || 'all').toLowerCase();
         if (mode === 'scrape') { row.status = 'scraped'; }
         else if (mode === 'organize') { row.note = '仅整理模式：跳过抓取内容，按已有元数据整理'; }
@@ -389,6 +433,7 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg) {
   }
 
   const ok = report.filter((r) => r.matched).length;
+  upsertItems((pathCfg && pathCfg.driver) || '115', (pathCfg && pathCfg.id) || '', KIND, dbRows);
   console.log(`\n[${KIND}] 抓取结果：${ok}/${report.length} 命中（TMDB）`);
   fs.writeFileSync(path.join(ROOT, `scrape-report-${KIND}.json`), JSON.stringify({ at: Date.now(), kind: KIND, dryRun: DRY_RUN, report }, null, 2));
   writeRecords(KIND, (pathCfg && pathCfg.driver) || '115', report, (pathCfg && pathCfg.id) || '', 'b' + Date.now());
@@ -449,6 +494,7 @@ async function scrapeAv(drive, _dirs, _direct, limit, pathCfg = {}) {
   console.log(`[av] 递归扫了 ${scanned} 项，找到 ${cands.length} 个带番号的候选（上限 ${limit}）`);
 
   const report = [];
+  const dbRowsAv = [];
   for (const c of cands) {
     const row = { kind: 'av', name: c.name, fid: c.fid, isDir: c.isDir, depth: c.depth, code: c.code, matched: false };
     try {
@@ -462,6 +508,7 @@ async function scrapeAv(drive, _dirs, _direct, limit, pathCfg = {}) {
         row.nfoPreview = path.relative(ROOT, file);
         row.posterUrl = meta.poster || '';
         row.folderPreview = previewFolder(pathCfg, meta);
+        dbRowsAv.push({ srcId: c.fid || c.id, name: c.name, srcPath: pathCfg.source, meta, folderName: row.folderPreview });
 
         const mode = String(pathCfg.mode || MODE || 'all').toLowerCase();
         if (mode === 'all') {
@@ -482,6 +529,7 @@ async function scrapeAv(drive, _dirs, _direct, limit, pathCfg = {}) {
   }
 
   const ok = report.filter((r) => r.matched).length;
+  upsertItems((pathCfg && pathCfg.driver) || '115', (pathCfg && pathCfg.id) || '', KIND, dbRowsAv);
   console.log(`\n[av] 抓取结果：${ok}/${report.length} 命中（dryRun=${DRY_RUN}，不移动；NFO 已写 meta/scrape/preview/）`);
   fs.writeFileSync(path.join(ROOT, `scrape-report-${KIND}.json`), JSON.stringify({ at: Date.now(), kind: KIND, dryRun: DRY_RUN, report }, null, 2));
   writeRecords(KIND, (pathCfg && pathCfg.driver) || '115', report, (pathCfg && pathCfg.id) || '', 'b' + Date.now());
@@ -507,6 +555,11 @@ async function cmdKind() {
       const direct = list.filter((e) => !e.isDir && VIDEO_EXT.has(path.extname(e.name).toLowerCase()));
       console.log(`[${KIND}] 源目录：${dirs.length} 个子目录 / ${direct.length} 个散落视频`);
 
+      if (String(p.mode || '').toLowerCase() === 'organize') {
+        console.log(`[${KIND}] 仅整理模式：读已抓取的元数据，按模板移动`);
+        await organizeOnly(drive, p, Math.max(LIMIT, 20));
+        return;
+      }
       if (KIND === 'av') {
         await scrapeAv(drive, dirs, direct, LIMIT, p);
         return;
