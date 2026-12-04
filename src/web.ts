@@ -150,6 +150,50 @@ export async function webSetUserLibraries(request: Request, env: Env, id: number
 }
 
 
+
+/** 播放历史（管理员）：各用户用量 + 最近播放明细 */
+export async function webHistory(request: Request, env: Env): Promise<Response> {
+  const admin = await requireAdmin(request, env);
+  if (!admin) return json({ error: "forbidden" }, 403);
+  const url = new URL(request.url);
+  const days = Math.min(90, Math.max(1, Number(url.searchParams.get("days") || 7)));
+  const since = nowSec() - days * 86400;
+  try {
+    const users = await env.DB.prepare(
+      `SELECT h.user_id AS id, COALESCE(u.username, '#' || h.user_id) AS name,
+              COUNT(*) AS plays, COALESCE(SUM(h.duration_sec), 0) AS secs,
+              MAX(h.ended_at) AS last_at
+       FROM play_history h LEFT JOIN users u ON u.id = h.user_id
+       WHERE h.ended_at >= ?1 GROUP BY h.user_id ORDER BY plays DESC`,
+    ).bind(since).all<{ id: number; name: string; plays: number; secs: number; last_at: number }>();
+    const recent = await env.DB.prepare(
+      `SELECT h.id, h.item_id, h.item_name, h.ended_at, h.duration_sec, h.completed, h.client, h.device,
+              COALESCE(u.username, '#' || h.user_id) AS user
+       FROM play_history h LEFT JOIN users u ON u.id = h.user_id
+       WHERE h.ended_at >= ?1 ORDER BY h.ended_at DESC LIMIT 60`,
+    ).bind(since).all<Record<string, unknown>>();
+    const totalPlays = users.results.reduce((n, r) => n + Number(r.plays || 0), 0);
+    const totalSecs = users.results.reduce((n, r) => n + Number(r.secs || 0), 0);
+    return json({
+      days,
+      users: users.results.map((r) => ({
+        id: Number(r.id), name: String(r.name), plays: Number(r.plays),
+        minutes: Math.round(Number(r.secs) / 60), lastAt: Number(r.last_at),
+      })),
+      recent: recent.results.map((r) => ({
+        id: Number(r.id), itemId: String(r.item_id), item: String(r.item_name || ""),
+        at: Number(r.ended_at), minutes: Math.round(Number(r.duration_sec) / 60),
+        completed: Number(r.completed) === 1, client: String(r.client || ""), device: String(r.device || ""),
+        user: String(r.user),
+      })),
+      total: { plays: totalPlays, minutes: Math.round(totalSecs / 60) },
+    });
+  } catch {
+    // 表还没建（首次部署）时返回空结构，前端显示空状态而不是报错
+    return json({ days, users: [], recent: [], total: { plays: 0, minutes: 0 } });
+  }
+}
+
 export async function webLibraries(request: Request, env: Env): Promise<Response> {
   const user = await requireUser(request, env);
   if (!user) return json({ error: "forbidden" }, 403);
