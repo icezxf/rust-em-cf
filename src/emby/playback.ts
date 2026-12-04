@@ -13,10 +13,23 @@ import { accountFromPath } from "../driveaccounts";
 import { containerFromUrl, githubRaw, normalizeStreams, pickDefault, shortHash, v115Ttl } from "./shared";
 import { edgeJson } from "./shared";
 
+/** 从条目推断驱动（strm_url / strm_path 里带 115 / 139 / d/ 前缀） */
+function driverOf(row: any): string {
+  const raw = String((row && (row.strm_url || row.strm_path || row.path)) || "");
+  if (/\/115\/|^115\//.test(raw)) return "115";
+  if (/\/139\/|^139\//.test(raw)) return "139";
+  if (/^\/d\//.test(raw)) return "openlist";
+  return "";
+}
 
-export function playCacheKey(userId: number, id: string, part: number, ua = ""): Request {
-  // 必须带 UA：115 直链签名绑定 UA，不同 UA 不能共用缓存
-  return new Request(`https://play-cache.internal/v3/u${userId}/${encodeURIComponent(id)}/${part}/${shortHash(ua.slice(0, 48))}`);
+
+export function playCacheKey(userId: number, id: string, part: number, ua = "", driver = ""): Request {
+  // 只有 115 的直链签名绑 UA，必须按 UA 隔离缓存；
+  // 139 / OpenList 的直链不绑 UA（实测三种 UA 均 206），共用缓存即可，
+  // 否则每换一个播放器都要重新解析一次（2~8s，手机端会超时）。
+  const needUa = driver === "115" || (!driver && ua);
+  const tag = needUa ? shortHash(ua.slice(0, 48)) : "shared";
+  return new Request(`https://play-cache.internal/v4/u${userId}/${encodeURIComponent(id)}/${part}/${tag}`);
 }
 
 /**
@@ -33,7 +46,7 @@ export function prefetchPlayback(
 ): void {
   if (!ctx) return;
   try {
-    const key = playCacheKey(userId, String(row.id), partIdx, clientUa);
+    const key = playCacheKey(userId, String(row.id), partIdx, clientUa, driverOf(row));
     const ua = PLAY_RESOLVE_UA;
     const task = (async () => {
       const cache = (caches as unknown as { default: Cache }).default;
@@ -490,7 +503,7 @@ async function d1PlayCacheSet(env: Env, key: string, url: string, ttl: number, c
  * TTL 取签名有效期与上限的较小值，避免缓存过期链接。
  */
 async function sealPlayCache(
-  res: Response, playKey: Request, cache: Cache, _ctx?: ExecutionContext,
+  res: Response, playKey: Request, cache: Cache, _ctx?: ExecutionContext, sharedKey?: Request,
 ): Promise<Response> {
   if (res.status !== 302) return res;
   const loc = res.headers.get("Location");
@@ -507,6 +520,13 @@ async function sealPlayCache(
       playKey,
       new Response(loc, { headers: { "Content-Type": "text/plain", "Cache-Control": `public, max-age=${ttl}` } }),
     );
+    // 非 115 的直链不绑 UA，额外写一份共享键，换播放器可直接命中
+    if (sharedKey) {
+      await cache.put(
+        sharedKey,
+        new Response(loc, { headers: { "Content-Type": "text/plain", "Cache-Control": `public, max-age=${ttl}` } }),
+      ).catch(() => {});
+    }
   } catch { /* 缓存不可用不影响播放 */ }
   return res;
 }
@@ -520,10 +540,11 @@ export async function embyStream(request: Request, env: Env, id: string, ctx?: E
   const cache = (caches as unknown as { default: Cache }).default;
   // 缓存 key 带 userId：命中即返回，完全跳过 D1（省一次 ~250ms 往返）。
   // 代价：撤销某个用户的库授权后，其已缓存的直链最多还能用 TTL 时长（≤30 分钟）。
-  const playKey = playCacheKey(userId, id, part0, request.headers.get("User-Agent") || "");
+  const playKey = playCacheKey(userId, id, part0, ua0, "115");          // 115：按 UA 隔离
+  const playKeyShared = playCacheKey(userId, id, part0, "", "openlist"); // 139/OpenList：共享
   const t0 = Date.now();
   try {
-    const hit = await cache.match(playKey);
+    const hit = (await cache.match(playKeyShared)) || (await cache.match(playKey));
     if (hit) {
       const cachedUrl = await hit.text();
       if (cachedUrl) {
