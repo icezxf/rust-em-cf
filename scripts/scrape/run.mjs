@@ -437,13 +437,26 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
     destParts.push(dirName);
   }
 
-  // 移动（子目录场景直接整目录移走；否则移动文件并改名）
-  if (caps.move && item.isDir) {
-    await drive.move([item.id], finalId);
-  } else if (caps.move) {
-    await drive.move([item.id], finalId);
-  } else {
+  // 移动：只搬媒体文件（QMS 也是搬文件，源文件夹腾空后由清理开关删除）
+  if (!caps.move) {
     return { ok: false, destPath: destParts.join('/'), message: `${drive.kind} 不支持移动` };
+  }
+  let moveIds = [item.id];
+  let firstVideoName = item.name || '';
+  if (item.isDir && item.handle) {
+    let subs = [];
+    try { subs = await drive.listDir(item.handle); } catch { subs = []; }
+    const vids = subs.filter((x) => !x.isDir && VIDEO_EXT.has(path.extname(x.name).toLowerCase()));
+    if (!vids.length) return { ok: false, destPath: destParts.join('/'), message: '文件夹里没有视频文件' };
+    moveIds = vids.map((x) => x.id);
+    firstVideoName = vids[0].name;
+  }
+  await drive.move(moveIds, finalId);
+  // 按文件模板改名（只改第一个；其余保持原名）
+  const ext = path.extname(firstVideoName);
+  const wantName = (targetNames(pathCfg, meta, kind, firstVideoName).fileName) || '';
+  if (wantName && wantName !== firstVideoName && caps.rename) {
+    try { await drive.rename(moveIds[0], wantName); } catch { /* 改名失败不影响移动 */ }
   }
 
   // 上传元数据（能上传的驱动）
