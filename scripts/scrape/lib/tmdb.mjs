@@ -66,6 +66,8 @@ function toMeta(type, d, hit) {
   const crew = ((d.credits && d.credits.crew) || []);
   const director = crew.filter((c) => c.job === "Director").map((c) => c.name).join(" / ");
   const backdrops = ((d.images && d.images.backdrops) || []).map((i) => IMG + i.file_path);
+  // images.backdrops 可能为空，但详情里的 backdrop_path 通常有 —— QMS 用的就是它
+  if (!backdrops.length && d.backdrop_path) backdrops.push(IMG + d.backdrop_path);
   const posters = ((d.images && d.images.posters) || []).map((i) => IMG + i.file_path);
   return {
     source: "TMDB",
