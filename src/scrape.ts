@@ -335,3 +335,25 @@ export async function scrapeUpdateRecord(request: Request, env: Env): Promise<Re
   }
   return json({ status: "ok" });
 }
+
+/** GET /api/scrape/accounts?driver= — 该驱动下已授权的账号列表 */
+export async function scrapeAccounts(request: Request, env: Env): Promise<Response> {
+  const user = await requireUser(request, env);
+  if (!user) return json({ error: "forbidden" }, 403);
+  const url = new URL(request.url);
+  const driver = String(url.searchParams.get("driver") || "115").toLowerCase();
+  try {
+    if (driver === "openlist" || driver === "alist") {
+      const { listAccounts } = await import("./driveopenlist");
+      const list = await listAccounts(env);
+      return json({ driver, accounts: list.map((a) => ({ name: a.name, label: `${a.name} · ${a.address}` })) });
+    }
+    const rows = await env.DB.prepare(
+      "SELECT name FROM drive_accounts WHERE driver = ?1 ORDER BY name",
+    ).bind(driver === "139" ? "139" : "115").all<{ name: string }>();
+    const accounts = (rows.results || []).map((r) => ({ name: r.name, label: r.name }));
+    return json({ driver, accounts });
+  } catch (e) {
+    return json({ driver, accounts: [], note: (e as Error).message });
+  }
+}
