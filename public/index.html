@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0f1115">
   <meta name="color-scheme" content="dark">
   <title>Rust-Em CF · 管理端</title>
-  <link rel="stylesheet" href="/style.css?v=202612041518">
+  <link rel="stylesheet" href="/style.css?v=202612041630">
 </head>
 <body>
 
@@ -145,57 +145,15 @@
       <!-- 刮削模块（独立子模块，与主功能零耦合） -->
       <section data-page="scrape" class="page">
         <h1 class="sr-only">刮削</h1>
-
-        <div class="card admin-panel">
-          <div class="sec-row">
-            <h2>刮削路径</h2>
-            <div class="btn-row">
-              <button id="sc-add" class="btn-ghost small" type="button">+ 添加路径</button>
-              <button id="sc-save" class="btn-primary small" type="button">保存配置</button>
-            </div>
+        <div class="sec-row">
+          <h2>刮削</h2>
+          <div class="btn-row">
+            <button id="sc-run" class="btn-primary small" type="button">开始刮削</button>
+            <button id="sc-save" class="btn-ghost small" type="button">保存路径</button>
           </div>
-          <p id="sc-drives" class="hint">网盘授权（复用设置页）…</p>
-          <div id="sc-paths" class="entity-list"></div>
-          <p id="sc-state" class="hint"></p>
         </div>
-
-        <div class="card admin-panel">
-          <div class="sec-row">
-            <h2>刮削记录</h2>
-            <div class="btn-row">
-              <input id="sc-q" type="search" placeholder="搜索标题/番号/文件名" style="max-width:200px">
-              <button id="sc-rec-reload" class="btn-ghost small" type="button">刷新</button>
-            </div>
-          </div>
-          <div id="sc-rec-filter" class="chip-row"></div>
-          <div id="sc-records" class="entity-list"><div class="hint">加载中…</div></div>
-        </div>
-
-        <details class="card admin-panel">
-          <summary><svg class="ico"><use href="#i-play"/></svg><span class="sum-title">运行</span>
-            <span class="e-count" id="sc-run-note"></span>
-          </summary>
-          <div class="sec-row">
-            <h2>触发一次刮削</h2>
-            <div class="btn-row">
-              <button id="sc-run" class="btn-primary small" type="button">开始（预演）</button>
-              <button id="sc-runs-reload" class="btn-ghost small" type="button">刷新状态</button>
-            </div>
-          </div>
-          <p class="hint">默认只预演：列出将移动的条目与将改动的 strm，不改动任何文件。</p>
-          <div id="sc-runs" class="entity-list"></div>
-        </details>
-
-        <details class="card admin-panel">
-          <summary><svg class="ico"><use href="#i-key"/></svg><span class="sum-title">数据源密钥</span></summary>
-          <div class="field"><label class="flabel" for="sc-key-tmdb">TMDB API Key</label>
-            <input id="sc-key-tmdb" type="password" autocomplete="off" placeholder="留空表示不改"></div>
-          <p class="hint">网盘（115 / 139 / OpenList）直接用设置页已授权的账号，这里只填<b>数据源</b>密钥。</p>
-          <div class="field"><label class="flabel" for="sc-key-javstash">JavStash API Key</label>
-            <input id="sc-key-javstash" type="password" autocomplete="off" placeholder="留空表示不改"></div>
-          <div class="btn-row"><button id="sc-key-save" class="btn-ghost small" type="button">保存密钥</button></div>
-          <p class="hint">密钥只写入后端，接口永远不回显明文，只显示「已配置」。</p>
-        </details>
+        <p id="sc-state" class="hint"></p>
+        <div id="sc-kinds"></div>
       </section>
 
       <section data-page="settings" class="page">
@@ -308,7 +266,7 @@
   </div>
 
   <script src="/qrcode.min.js"></script>
-  <script src="/scrape.js"></script>
-  <script src="/app.js?v=202612041518"></script>
+  <script src="/app.js?v=202612041630"></script>
+<script src="/scrape.js"></script>
 </body>
 </html>
