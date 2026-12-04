@@ -278,6 +278,50 @@
     }
   }
 
+  /* ---------- 刮削记录 ---------- */
+  const STATUS_LABEL = {
+    all: "全部", pending: "待处理", scraped: "已刮削", moved: "已整理", failed: "失败",
+  };
+  let curStatus = "all";
+
+  function renderFilter(counts) {
+    const box = $("sc-rec-filter");
+    if (!box) return;
+    const map = {};
+    for (const c of counts || []) map[c.status] = c.n;
+    const total = Object.values(map).reduce((a, b) => a + b, 0);
+    box.innerHTML = Object.keys(STATUS_LABEL).map((k) => {
+      const n = k === "all" ? total : (map[k] || 0);
+      return '<button type="button" class="chip' + (curStatus === k ? " active" : "") + '" data-st="' + k + '">' +
+        STATUS_LABEL[k] + (n ? ' ' + n : "") + '</button>';
+    }).join("");
+    box.querySelectorAll("[data-st]").forEach((b) => {
+      b.onclick = () => { curStatus = b.dataset.st; loadRecords(); };
+    });
+  }
+
+  async function loadRecords() {
+    const box = $("sc-records");
+    if (!box) return;
+    const q = ($("sc-q") || {}).value || "";
+    try {
+      const d = await api("/api/scrape/records?status=" + encodeURIComponent(curStatus) +
+        "&q=" + encodeURIComponent(q) + "&limit=50");
+      renderFilter(d.counts);
+      const rows = d.records || [];
+      box.innerHTML = rows.length ? rows.map((r) =>
+        '<div class="erow">' +
+        '<div class="e-head"><span class="e-name">' + esc(r.title || r.src_name || r.code) + '</span>' +
+        '<span class="estate ' + (r.status === "failed" ? "warn" : "neutral") + '">' + esc(STATUS_LABEL[r.status] || r.status) + '</span></div>' +
+        '<div class="e-meta"><span>' + esc(r.code || "") + (r.year ? " · " + esc(r.year) : "") + '</span>' +
+        (r.folder_preview ? '<span title="' + esc(r.folder_preview) + '">→ ' + esc(r.folder_preview) + '</span>' : "") + '</div>' +
+        (r.message ? '<div class="e-meta"><span>' + esc(r.message) + '</span></div>' : "") +
+        '</div>').join("") : '<div class="hint">' + esc(d.note || "还没有记录（跑一次刮削后这里会出现）") + '</div>';
+    } catch (e) {
+      box.innerHTML = '<div class="hint">读取失败：' + esc(e.message) + '</div>';
+    }
+  }
+
   async function saveKeys() {
     const tmdb = ($("sc-key-tmdb") || {}).value || "";
     const jst = ($("sc-key-javstash") || {}).value || "";
@@ -305,9 +349,13 @@
       bind("sc-run", () => trigger());
       bind("sc-runs-reload", () => loadRuns());
       bind("sc-key-save", () => saveKeys());
+      bind("sc-rec-reload", () => loadRecords());
+      const q = $("sc-q");
+      if (q) q.addEventListener("input", () => { clearTimeout(window.__scQT); window.__scQT = setTimeout(loadRecords, 350); });
     }
     loadConfig();
     loadRuns();
     loadDriveStatus().catch(() => {});
+    loadRecords().catch(() => {});
   };
 })();
