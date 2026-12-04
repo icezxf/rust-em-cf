@@ -248,6 +248,7 @@ async function scrapeInPlace(drive, parentId, itemId, itemName, xml, artwork) {
   const art = artwork || {};
   if (art.poster) { try { await drive.upload(parentId, `${base}-poster.jpg`, art.poster); wrote.push('poster'); } catch (e) { /* ignore */ } }
   if (art.fanart) { try { await drive.upload(parentId, `${base}-fanart.jpg`, art.fanart); wrote.push('fanart'); } catch (e) { /* ignore */ } }
+  if (art.logo) { try { await drive.upload(parentId, 'clearlogo.png', art.logo); wrote.push('logo'); } catch (e) { /* ignore */ } }
   if (art.stills && art.stills.length) {
     try {
       const efId = await ensureDir(drive, parentId, 'extrafanart');
@@ -293,11 +294,13 @@ async function fetchImage(url, { maxBytes = 12 * 1024 * 1024 } = {}) {
  * 返回 { poster, fanart, stills: Buffer[] }
  */
 async function downloadArtwork(meta, { stillsMax = 0, maxStills = 20 } = {}) {
-  const out = { poster: null, fanart: null, stills: [] };
+  const out = { poster: null, fanart: null, logo: null, stills: [] };
   out.poster = await fetchImage(meta.poster);
   const backs = (meta.backdrops && meta.backdrops.length ? meta.backdrops : (meta.fanart ? [meta.fanart] : []))
     .filter(Boolean);
   out.fanart = backs.length ? await fetchImage(backs[0]) : null;
+  const logoUrl = (meta.logos && meta.logos[0]) || "";
+  if (logoUrl) out.logo = await fetchImage(logoUrl);
   const n = Math.max(0, Math.min(Number(stillsMax) || 0, maxStills));
   if (n > 0) {
     const pool = backs.slice(1);
@@ -404,7 +407,7 @@ function targetNames(pathCfg, meta, kind, fallbackName) {
  * 整理一条：建二级目录 → 建/复用目标文件夹 → 移动或改名 → 上传 NFO/海报
  * 返回 { ok, destPath, message }
  */
-async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf) {
+async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraArt) {
   const caps = drive.capabilities || {};
   const kind = item.kind;
   const { dirName } = targetNames(pathCfg, meta, kind, item.name);
@@ -450,6 +453,15 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf) {
     const nfoName = kind === 'tv' ? 'tvshow.nfo' : 'movie.nfo';
     if (nfoXml && nfoDir) { try { await drive.upload(nfoDir, nfoName, Buffer.from(nfoXml, 'utf8')); uploaded.push(nfoName); } catch (e) { /* ignore */ } }
     if (posterBuf && nfoDir) { try { await drive.upload(nfoDir, 'poster.jpg', posterBuf); uploaded.push('poster'); } catch (e) { /* ignore */ } }
+    if (kind === 'tv' && showRootId) {
+      const sp = extraArt && extraArt.seasonPoster;
+      const spName = `season${String(Number(meta.season) || 1).padStart(2, '0')}-poster.jpg`;
+      if (sp) { try { await drive.upload(showRootId, spName, sp); uploaded.push('season-poster'); } catch (e) { /* ignore */ } }
+      const lg = extraArt && extraArt.logo;
+      if (lg) { try { await drive.upload(showRootId, 'clearlogo.png', lg); uploaded.push('logo'); } catch (e) { /* ignore */ } }
+      const fa = extraArt && extraArt.fanart;
+      if (fa) { try { await drive.upload(showRootId, 'fanart.jpg', fa); uploaded.push('fanart'); } catch (e) { /* ignore */ } }
+    }
   }
   return { ok: true, destPath: destParts.join('/'), message: uploaded.length ? `已上传 ${uploaded.join('/')}` : '' };
 }
@@ -624,7 +636,12 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg) {
         else {
           try {
             const art = await downloadArtwork(meta, { stillsMax: pathCfg.stillsMax || 0 });
-            const org = await organizeOne(drive, pathCfg, { ...c, kind: KIND }, { ...meta, season: c.season, episode: c.episode }, xml, art.poster);
+            if (KIND === 'tv') {
+              const { seasonPoster } = await import('./lib/tmdb.mjs');
+              const spUrl = await seasonPoster({ apiKey, tvId: meta.tmdbId, season: c.season || 1 });
+              art.seasonPoster = spUrl ? await fetchImage(spUrl) : null;
+            }
+            const org = await organizeOne(drive, pathCfg, { ...c, kind: KIND }, { ...meta, season: c.season, episode: c.episode }, xml, art.poster, art);
             row.status = org.ok ? 'moved' : 'failed';
             row.destPath = org.destPath;
             row.message = org.message;
@@ -722,7 +739,7 @@ async function scrapeAv(drive, _dirs, _direct, limit, pathCfg = {}) {
           try {
             const xml2 = buildNfo(meta, { posterFile: 'poster.jpg' });
             const art2 = await downloadArtwork(meta, { stillsMax: pathCfg.stillsMax || 0 });
-            const org = await organizeOne(drive, pathCfg, { ...c, kind: KIND }, meta, xml2, art2.poster);
+            const org = await organizeOne(drive, pathCfg, { ...c, kind: KIND }, meta, xml2, art2.poster, art2);
             row.status = org.ok ? 'moved' : 'failed';
             row.destPath = org.destPath;
             if (org.message) row.message = org.message;
