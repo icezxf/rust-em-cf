@@ -332,7 +332,7 @@
   }
 
   /* ---------- 刮削记录（可人工修正识别结果） ---------- */
-  const STATUS_LABEL = { all: "全部", pending: "待处理", scraped: "已刮削", moved: "已整理", failed: "失败" };
+  const STATUS_LABEL = { all: "全部", pending: "待处理", no_match: "无匹配", scraped: "已刮削", incomplete: "缺件", moved: "已整理", failed: "失败" };
   let curStatus = "all";
 
   function renderFilter(counts) {
@@ -383,9 +383,10 @@
       const rows = d.records || [];
       box.innerHTML = rows.length ? rows.map((r, i) =>
         '<div class="erow"><div class="e-head"><span class="e-name">' + esc(r.title || r.src_name || r.code) + '</span>' +
-        '<span class="estate ' + (r.status === "failed" ? "warn" : "neutral") + '">' + esc(STATUS_LABEL[r.status] || r.status) + '</span></div>' +
+        '<span class="estate ' + ((r.status === "failed" || r.status === "no_match") ? "warn" : "neutral") + '">' + esc(STATUS_LABEL[r.status] || r.status) + '</span></div>' +
         '<div class="e-meta"><span>' + esc(r.code || "") + (r.year ? " · " + esc(r.year) : "") + '</span>' +
         (r.folder_preview ? '<span>→ ' + esc(r.folder_preview) + '</span>' : "") + '</div>' +
+        (r.missing ? '<div class="e-meta"><span>缺：' + esc(r.missing) + '</span></div>' : "") +
         (r.message ? '<div class="e-meta"><span>' + esc(r.message) + '</span></div>' : "") +
         '<div class="e-act"><button class="btn-ghost small" data-edit-rec="' + i + '" type="button">修正</button></div></div>').join("")
         : '<div class="hint">' + esc(d.note || "还没有记录（跑一次刮削后这里会出现）") + '</div>';
