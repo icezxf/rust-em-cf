@@ -128,6 +128,24 @@ async function withDrive(fn, driverCfg = {}) {
     qps: Number(argEq('qps', '')) || 1,
     ...extra,
   });
+  // 同一次运行内缓存列目录结果：115/139 都是 1 QPS，重复列目录很贵
+  const listCache = new Map();
+  const rawList = drive.listDir.bind(drive);
+  drive.listDir = async (h) => {
+    const key = String(h);
+    if (listCache.has(key)) return listCache.get(key);
+    const v = await rawList(h);
+    listCache.set(key, v);
+    return v;
+  };
+  // 移动/删除后让缓存失效，避免读到过期结果
+  const invalidate = () => listCache.clear();
+  const rawMove = drive.move && drive.move.bind(drive);
+  if (rawMove) drive.move = async (...a) => { const r = await rawMove(...a); invalidate(); return r; };
+  const rawRemove = drive.remove && drive.remove.bind(drive);
+  if (rawRemove) drive.remove = async (...a) => { const r = await rawRemove(...a); invalidate(); return r; };
+  const rawMkdir = drive.mkdir && drive.mkdir.bind(drive);
+  if (rawMkdir) drive.mkdir = async (...a) => { const r = await rawMkdir(...a); invalidate(); return r; };
   try {
     return await fn(drive);
   } finally {
@@ -233,6 +251,43 @@ async function scrapeInPlace(drive, parentId, itemId, itemName, xml, posterBuf) 
     }
   } catch { /* 探测失败不影响刮削 */ }
   return { ok: wrote.length > 0, message: wrote.length ? `就地写入 ${wrote.join('/')}` : '写入失败' };
+}
+
+/* ---------- 统一删除 + 清理空源目录 ---------- */
+async function removeEntries(drive, parentId, entries) {
+  if (!entries.length) return 0;
+  if (drive.kind === '115') {
+    return await drive.remove([{ parentCid: parentId, ids: entries.map((e) => e.id) }]);
+  }
+  if (drive.kind === 'openlist') {
+    return await drive.remove(entries.map((e) => e.path || e.id));
+  }
+  return await drive.remove(entries.map((e) => e.id));
+}
+
+/**
+ * 整理完成后清理源目录里「已经没有视频」的子目录（QMS 的 RemoveMediaSourcePath）。
+ * 只删子目录，不删源根目录本身；只看一层，避免误删。
+ */
+async function cleanupEmptySource(drive, sourcePath) {
+  const caps = drive.capabilities || {};
+  if (!caps.remove || !caps.list) return [];
+  let rootId;
+  try { rootId = await drive.resolveDir(sourcePath); } catch { return []; }
+  const list = await drive.listDir(rootId);
+  const emptied = [];
+  for (const e of list) {
+    if (!e.isDir || !e.handle) continue;
+    let sub = [];
+    try { sub = await drive.listDir(e.handle); } catch { continue; }
+    const hasVideo = sub.some((x) => !x.isDir && VIDEO_EXT.has(path.extname(x.name).toLowerCase()));
+    const hasSubDir = sub.some((x) => x.isDir);
+    if (!hasVideo && !hasSubDir) emptied.push(e);
+  }
+  if (!emptied.length) return [];
+  await removeEntries(drive, rootId, emptied);
+  console.log(`   清理源目录：删除 ${emptied.length} 个空目录（${emptied.slice(0, 5).map((x) => x.name).join(', ')}）`);
+  return emptied.map((x) => x.name);
 }
 
 /* ---------- 整理阶段：过滤 / 模板 / 二级分类 / 移动 ---------- */
@@ -515,6 +570,7 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg) {
 
   const ok = report.filter((r) => r.matched).length;
   upsertItems((pathCfg && pathCfg.driver) || '115', (pathCfg && pathCfg.id) || '', KIND, dbRows);
+  if (pathCfg && pathCfg.cleanupSource) await cleanupEmptySource(drive, pathCfg.source);
   console.log(`\n[${KIND}] 抓取结果：${ok}/${report.length} 命中（TMDB）`);
   fs.writeFileSync(path.join(ROOT, `scrape-report-${KIND}.json`), JSON.stringify({ at: Date.now(), kind: KIND, dryRun: DRY_RUN, report }, null, 2));
   writeRecords(KIND, (pathCfg && pathCfg.driver) || '115', report, (pathCfg && pathCfg.id) || '', 'b' + Date.now());
@@ -620,6 +676,7 @@ async function scrapeAv(drive, _dirs, _direct, limit, pathCfg = {}) {
 
   const ok = report.filter((r) => r.matched).length;
   upsertItems((pathCfg && pathCfg.driver) || '115', (pathCfg && pathCfg.id) || '', KIND, dbRowsAv);
+  if (pathCfg && pathCfg.cleanupSource) await cleanupEmptySource(drive, pathCfg.source);
   console.log(`\n[av] 抓取结果：${ok}/${report.length} 命中（dryRun=${DRY_RUN}，不移动；NFO 已写 meta/scrape/preview/）`);
   fs.writeFileSync(path.join(ROOT, `scrape-report-${KIND}.json`), JSON.stringify({ at: Date.now(), kind: KIND, dryRun: DRY_RUN, report }, null, 2));
   writeRecords(KIND, (pathCfg && pathCfg.driver) || '115', report, (pathCfg && pathCfg.id) || '', 'b' + Date.now());
