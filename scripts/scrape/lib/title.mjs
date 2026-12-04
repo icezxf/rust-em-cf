@@ -12,6 +12,17 @@ export function parseName(input) {
   s = s.replace(/\s*[-@]\s*(电影天堂|人人影视|飘花|高清mp4吧|迅雷下载|磁力|BT之家)\s*$/i, "");
   const out = { title: "", year: "", season: null, episode: null };
 
+  // QMS 的优先级：先认「标题 (年份)」这种规范结构，命中就直接用，避免过度清洗
+  const strict = /^([^\[\]【】()（）]{1,80}?)\s*[\(（](\d{4})[\)）]/.exec(s);
+  if (strict && strict[1].trim()) {
+    out.title = strict[1].trim();
+    out.year = strict[2];
+    // 规范名也可能带季集，继续尝试解析
+    const se0 = /\bS(\d{1,2})[\s._-]*E(\d{1,3})\b/i.exec(s);
+    if (se0) { out.season = Number(se0[1]); out.episode = Number(se0[2]); }
+    return out;
+  }
+
   // 季集：S01E02 / s1e2 / 第3季第4集 / S01 / EP05
   const se = /\bS(\d{1,2})[\s._-]*E(\d{1,3})\b/i.exec(s);
   if (se) { out.season = Number(se[1]); out.episode = Number(se[2]); s = s.replace(se[0], " "); }
