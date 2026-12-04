@@ -304,19 +304,21 @@ async function fetchImage(url, { maxBytes = 12 * 1024 * 1024 } = {}) {
  * 下载一套图：poster / fanart / 剧照
  * 返回 { poster, fanart, stills: Buffer[] }
  */
+const sized = (url, w) => String(url || '').replace(/\/t\/p\/original\//, `/t/p/w${w}/`);
 async function downloadArtwork(meta, { stillsMax = 0, maxStills = 20 } = {}) {
   const out = { poster: null, fanart: null, logo: null, stills: [] };
-  out.poster = await fetchImage(meta.poster);
+  out.poster = await fetchImage(sized(meta.poster, 780));
   const backs = (meta.backdrops && meta.backdrops.length ? meta.backdrops : (meta.fanart ? [meta.fanart] : []))
     .filter(Boolean);
-  out.fanart = backs.length ? await fetchImage(backs[0]) : null;
+  out.fanart = backs.length ? await fetchImage(sized(backs[0], 1280)) : null;
+  if (backs.length && !out.fanart) console.log('     ! fanart 下载失败: ' + backs[0].slice(0, 70));
   const logoUrl = (meta.logos && meta.logos[0]) || "";
-  if (logoUrl) out.logo = await fetchImage(logoUrl);
+  if (logoUrl) out.logo = await fetchImage(sized(logoUrl, 500));
   const n = Math.max(0, Math.min(Number(stillsMax) || 0, maxStills));
   if (n > 0) {
     const pool = backs.slice(1);
     for (const u of pool.slice(0, n)) {
-      const b = await fetchImage(u);
+      const b = await fetchImage(sized(u, 780));
       if (b) out.stills.push(b);
     }
   }
