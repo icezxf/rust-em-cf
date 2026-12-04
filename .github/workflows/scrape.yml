@@ -147,6 +147,10 @@ jobs:
           node-version: '22'
       - name: Install dependencies
         run: npm ci
+      - name: Download plan
+        uses: actions/download-artifact@v4
+        with:
+          name: scrape-plan
       - name: Install ffmpeg (ffprobe for mediainfo)
         run: which ffprobe || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
       - name: Load 115 token from D1
