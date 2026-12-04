@@ -187,13 +187,27 @@ async function cmdPlan() {
  * 仅刮削：把 NFO / 海报写进视频所在的目录，不动文件本身。
  * NFO 用「视频主名.nfo」，这样 scan-offline 的 nfoMap 能按 basename 命中。
  */
-async function scrapeInPlace(drive, parentId, itemName, xml, posterBuf) {
+async function scrapeInPlace(drive, parentId, itemId, itemName, xml, posterBuf) {
   const caps = drive.capabilities || {};
   if (!caps.upload) return { ok: false, message: `${drive.kind} 不支持上传，跳过写 NFO` };
   const base = path.basename(String(itemName || ''), path.extname(String(itemName || '')));
   const wrote = [];
   if (xml) { try { await drive.upload(parentId, `${base}.nfo`, Buffer.from(xml, 'utf8')); wrote.push('nfo'); } catch (e) { /* ignore */ } }
   if (posterBuf) { try { await drive.upload(parentId, 'poster.jpg', posterBuf); wrote.push('poster'); } catch (e) { /* ignore */ } }
+  // 媒体信息 JSON：能拿直链且 runner 有 ffprobe 才做
+  try {
+    if (typeof drive.directUrl === 'function') {
+      const mi = await import('./lib/mediainfo.mjs');
+      if (await mi.hasFfprobe()) {
+        const url = await drive.directUrl(itemId);
+        const info = await mi.probeUrl(url);
+        if (info) {
+          await drive.upload(parentId, `${base}-mediainfo.json`, Buffer.from(mi.mediainfoJson(info), 'utf8'));
+          wrote.push('mediainfo');
+        }
+      }
+    }
+  } catch { /* 探测失败不影响刮削 */ }
   return { ok: wrote.length > 0, message: wrote.length ? `就地写入 ${wrote.join('/')}` : '写入失败' };
 }
 
@@ -438,7 +452,7 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg) {
         if (mode === 'scrape') {
           try {
             const pb = meta.poster ? Buffer.from(await (await fetch(meta.poster, { signal: AbortSignal.timeout(20000) })).arrayBuffer()) : null;
-            const ip = await scrapeInPlace(drive, c.parentId, c.name, xml, pb);
+            const ip = await scrapeInPlace(drive, c.parentId, c.id, c.name, xml, pb);
             row.status = 'scraped';
             row.message = ip.message;
             console.log(`     → 就地刮削：${ip.ok ? '✓ ' : '✗ '}${ip.message}`);
@@ -555,7 +569,7 @@ async function scrapeAv(drive, _dirs, _direct, limit, pathCfg = {}) {
           try {
             const xml3 = buildNfo(meta, { posterFile: 'poster.jpg' });
             const pb3 = meta.poster ? Buffer.from(await (await fetch(meta.poster, { signal: AbortSignal.timeout(20000) })).arrayBuffer()) : null;
-            const ip = await scrapeInPlace(drive, c.parentId, c.name, xml3, pb3);
+            const ip = await scrapeInPlace(drive, c.parentId, c.fid || c.id, c.name, xml3, pb3);
             row.status = 'scraped';
             row.message = ip.message;
             console.log(`     → 就地刮削：${ip.ok ? '✓ ' : '✗ '}${ip.message}`);
