@@ -563,7 +563,17 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
     const base = path.basename(String(item.name || ''), path.extname(String(item.name || '')));
     const nfoDir = kind === 'tv' ? showRootId : finalId;
     const nfoName = kind === 'tv' ? 'tvshow.nfo' : `${base}.nfo`;
-    if (nfoXml && nfoDir) { try { await drive.upload(nfoDir, nfoName, Buffer.from(nfoXml, 'utf8')); uploaded.push(nfoName); } catch (e) { /* ignore */ } }
+    if (nfoXml && nfoDir) {
+      let xmlOut = nfoXml;
+      try {
+        if (art.mediainfo) {
+          const { buildFileInfo } = await import('./lib/nfo.mjs');
+          const fi = buildFileInfo(JSON.parse(art.mediainfo));
+          if (fi) xmlOut = nfoXml.replace(/<\/(movie|episodedetails)>\s*$/, `${fi}\n</$1>\n`);
+        }
+      } catch { /* 注入失败就用原 NFO */ }
+      try { await drive.upload(nfoDir, nfoName, Buffer.from(xmlOut, 'utf8')); uploaded.push(nfoName); } catch (e) { /* ignore */ }
+    }
     // 图与 mediainfo：电影直接放片目录，剧集此前已在剧根处理
     const art = extraArt || {};
     if (art.poster && nfoDir) { try { await drive.upload(nfoDir, `${base}-poster.jpg`, art.poster); uploaded.push('poster'); } catch (e) { /* ignore */ } }

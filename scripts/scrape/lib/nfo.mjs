@@ -91,3 +91,49 @@ export function buildNfo(m, opt = {}) {
   L.push(`</${root}>`);
   return L.join('\n') + '\n';
 }
+
+/**
+ * 生成 <fileinfo><streamdetails> 块（QMS internal/helpers/nfo_movie.go 的做法）。
+ * 数据来自 ffprobe 探测结果。
+ */
+export function buildFileInfo(mi) {
+  if (!mi) return '';
+  const L = [];
+  const num = (v) => Number(v) || 0;
+  const v = mi.video || {};
+  const a = mi.audio || {};
+  const streams = Array.isArray(mi.streams) ? mi.streams : [];
+  const audios = streams.filter((s) => s.type === 'audio');
+  const subs = streams.filter((s) => s.type === 'subtitle');
+  L.push('  <fileinfo>');
+  L.push('    <streamdetails>');
+  if (v.codec || num(v.width)) {
+    L.push('      <video>');
+    if (v.codec) { L.push(`        <codec>${esc(v.codec)}</codec>`); L.push(`        <micodec>${esc(v.codec)}</micodec>`); }
+    if (num(v.bitrate)) L.push(`        <bitrate>${num(v.bitrate)}</bitrate>`);
+    if (num(v.width)) L.push(`        <width>${num(v.width)}</width>`);
+    if (num(v.height)) L.push(`        <height>${num(v.height)}</height>`);
+    if (num(v.width) && num(v.height)) L.push(`        <aspectratio>${(num(v.width) / num(v.height)).toFixed(3)}</aspectratio>`);
+    if (mi.file && num(mi.file.durationSec)) L.push(`        <durationinseconds>${num(mi.file.durationSec)}</durationinseconds>`);
+    L.push('      </video>');
+  }
+  const audioList = audios.length ? audios : (a.codec ? [a] : []);
+  for (const au of audioList) {
+    L.push('      <audio>');
+    if (au.codec) { L.push(`        <codec>${esc(au.codec)}</codec>`); L.push(`        <micodec>${esc(au.codec)}</micodec>`); }
+    if (au.lang || a.language) L.push(`        <language>${esc(au.lang || a.language)}</language>`);
+    if (num(au.channels) || num(a.channels)) L.push(`        <channels>${num(au.channels || a.channels)}</channels>`);
+    if (num(au.sampleRate) || num(a.sampleRate)) L.push(`        <samplingrate>${num(au.sampleRate || a.sampleRate)}</samplingrate>`);
+    if (num(au.bitrate) || num(a.bitrate)) L.push(`        <bitrate>${num(au.bitrate || a.bitrate)}</bitrate>`);
+    L.push('      </audio>');
+  }
+  for (const sub of subs) {
+    L.push('      <subtitle>');
+    if (sub.codec) L.push(`        <codec>${esc(sub.codec)}</codec>`);
+    if (sub.lang) L.push(`        <language>${esc(sub.lang)}</language>`);
+    L.push('      </subtitle>');
+  }
+  L.push('    </streamdetails>');
+  L.push('  </fileinfo>');
+  return L.join('\n');
+}
