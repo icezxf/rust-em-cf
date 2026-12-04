@@ -161,13 +161,13 @@ export async function webHistory(request: Request, env: Env): Promise<Response> 
   try {
     const users = await env.DB.prepare(
       `SELECT h.user_id AS id, COALESCE(u.username, '#' || h.user_id) AS name,
-              COUNT(*) AS plays, COALESCE(SUM(h.duration_sec), 0) AS secs,
+              COUNT(*) AS plays, COALESCE(SUM(h.watched_sec), 0) AS secs,
               MAX(h.ended_at) AS last_at
        FROM play_history h LEFT JOIN users u ON u.id = h.user_id
        WHERE h.ended_at >= ?1 GROUP BY h.user_id ORDER BY plays DESC`,
     ).bind(since).all<{ id: number; name: string; plays: number; secs: number; last_at: number }>();
     const recent = await env.DB.prepare(
-      `SELECT h.id, h.item_id, h.item_name, h.ended_at, h.duration_sec, h.completed, h.client, h.device,
+      `SELECT h.id, h.item_id, h.item_name, h.ended_at, h.duration_sec, h.watched_sec, h.completed, h.client, h.device,
               COALESCE(u.username, '#' || h.user_id) AS user
        FROM play_history h LEFT JOIN users u ON u.id = h.user_id
        WHERE h.ended_at >= ?1 ORDER BY h.ended_at DESC LIMIT 60`,
@@ -182,7 +182,9 @@ export async function webHistory(request: Request, env: Env): Promise<Response> 
       })),
       recent: recent.results.map((r) => ({
         id: Number(r.id), itemId: String(r.item_id), item: String(r.item_name || ""),
-        at: Number(r.ended_at), minutes: Math.round(Number(r.duration_sec) / 60),
+        at: Number(r.ended_at),
+        minutes: Math.round(Number(r.watched_sec || 0) / 60),          // 真实观看时长
+        positionMinutes: Math.round(Number(r.duration_sec) / 60),      // 播到第几分钟
         completed: Number(r.completed) === 1, client: String(r.client || ""), device: String(r.device || ""),
         user: String(r.user),
       })),
