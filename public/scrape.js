@@ -9,7 +9,7 @@
   // 前端分区：影视（电影+剧集）合一，刮削逻辑仍按 kind 区分
   const GROUPS = [
     { id: "video", label: "影视（电影 / 剧集）", icon: "i-movie", kinds: ["movie", "tv"], sources: ["tmdb"],
-      fields: ["kindPick", "mode", "source", "dest", "secondary", "minSize", "cleanupSource"] },
+      fields: ["kindPick", "mode", "source", "dest", "minSize", "cleanupSource"] },
     { id: "av", label: "日系 AV", icon: "i-user", kinds: ["av"], sources: ["javstash"],
       fields: ["mode", "source", "dest", "naming", "vr", "removeWords", "minSize", "exts", "stills", "skipNoAvatar", "cleanupSource"] },
     { id: "west", label: "欧美", icon: "i-user", kinds: ["west"], sources: ["stashdb", "tpdb"],
@@ -32,7 +32,6 @@
     exts:          { label: "视频扩展名", type: "text", ph: "mp4,mkv,ts（留空=默认）" },
     stills:        { label: "剧照张数", type: "num", ph: "0-20" },
     skipNoAvatar:  { label: "过滤无头像演员", type: "bool" },
-    secondary:     { label: "开启二级分类", type: "bool" },
     cleanupSource: { label: "整理后清理空的源目录", type: "bool" },
     kindPick:      { label: "媒体类型", type: "select", options: [
       { v: "movie", t: "电影" },
