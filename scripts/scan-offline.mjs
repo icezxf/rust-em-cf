@@ -640,7 +640,20 @@ async function scanLibrary(lib, existing) {
         // 记录：这部剧有季评分，末尾统一给"没评分的剧集"补上（与 rust-em 一致）
         if (Number(seasonMeta.rating) > 0) seriesRatingFixup.add(seriesId);
         // 与 rust-em 一致：标题为空或含 "SxxExx" 时用「第 N 集」
-        let epTitle = meta.title || cleanTitle(name);
+        // 集标题：优先 NFO 的 <title>；否则从文件名里剥掉「剧名 - SxxEyy - 」前缀，只留真正的集名
+        let epTitle = String(meta.title || "").trim();
+        if (!epTitle) {
+          let t = cleanTitle(name);
+          // 去掉 S01E01 / S1E2 之类的季集标记及其前后分隔符
+          t = t.replace(/\bS\d{1,2}[\s._-]*E\d{1,3}\b/ig, " ")
+                .replace(/\s*[-–—_]+\s*/g, " ")
+                .replace(/\s{2,}/g, " ")
+                .trim();
+          // 只剩「第 N 集」时就用它，避免把剧名整串塞进集标题
+          const m = t.match(/第\s*[0-9一二三四五六七八九十百]+\s*[集话話]/);
+          epTitle = m ? m[0] : t;
+        }
+        // 仍然为空、或残留季集标记 → 用「第 N 集」
         if (!epTitle || /s\d{1,2}\s*e\d{1,3}/i.test(epTitle)) epTitle = `第 ${episode} 集`;
         // rust-em 用 NFO 的 <dateadded> 作为入库时间，取不到才用 mtime
         const daTs = meta.date_added ? Math.floor(Date.parse(meta.date_added) / 1000) : 0;
