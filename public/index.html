@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0f1115">
   <meta name="color-scheme" content="dark">
   <title>Rust-Em CF · 管理端</title>
-  <link rel="stylesheet" href="/style.css?v=202612041503">
+  <link rel="stylesheet" href="/style.css?v=202612041506">
 </head>
 <body>
 
@@ -159,6 +159,18 @@
           <p id="sc-state" class="hint"></p>
         </div>
 
+        <div class="card admin-panel">
+          <div class="sec-row">
+            <h2>刮削记录</h2>
+            <div class="btn-row">
+              <input id="sc-q" type="search" placeholder="搜索标题/番号/文件名" style="max-width:200px">
+              <button id="sc-rec-reload" class="btn-ghost small" type="button">刷新</button>
+            </div>
+          </div>
+          <div id="sc-rec-filter" class="chip-row"></div>
+          <div id="sc-records" class="entity-list"><div class="hint">加载中…</div></div>
+        </div>
+
         <details class="card admin-panel">
           <summary><svg class="ico"><use href="#i-play"/></svg><span class="sum-title">运行</span>
             <span class="e-count" id="sc-run-note"></span>
@@ -297,6 +309,6 @@
 
   <script src="/qrcode.min.js"></script>
   <script src="/scrape.js"></script>
-  <script src="/app.js?v=202612041503"></script>
+  <script src="/app.js?v=202612041506"></script>
 </body>
 </html>
