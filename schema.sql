@@ -180,3 +180,21 @@ CREATE TABLE IF NOT EXISTS scrape_records (
 );
 CREATE INDEX IF NOT EXISTS idx_scrape_records_created ON scrape_records (created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_scrape_records_status ON scrape_records (status, created_at DESC);
+
+-- 刮削元数据（供「仅整理」与重跑复用；键 = driver + src_id）
+CREATE TABLE IF NOT EXISTS scrape_items (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  path_id TEXT DEFAULT '', driver TEXT DEFAULT '', kind TEXT DEFAULT '',
+  src_id TEXT DEFAULT '', src_name TEXT DEFAULT '', src_path TEXT DEFAULT '',
+  code TEXT DEFAULT '', title TEXT DEFAULT '', original_title TEXT DEFAULT '',
+  year TEXT DEFAULT '', plot TEXT DEFAULT '', date TEXT DEFAULT '',
+  runtime INTEGER DEFAULT 0, rating REAL DEFAULT 0,
+  studio TEXT DEFAULT '', label TEXT DEFAULT '', director TEXT DEFAULT '',
+  genres TEXT DEFAULT '', tags TEXT DEFAULT '', actors TEXT DEFAULT '',
+  poster TEXT DEFAULT '', fanart TEXT DEFAULT '', tmdb_id TEXT DEFAULT '',
+  source TEXT DEFAULT '', meta_json TEXT DEFAULT '',
+  folder_name TEXT DEFAULT '', file_name TEXT DEFAULT '',
+  status TEXT DEFAULT 'scraped', created_at INTEGER DEFAULT 0, updated_at INTEGER DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_scrape_items_path ON scrape_items (path_id, status);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_scrape_items_src ON scrape_items (driver, src_id);
