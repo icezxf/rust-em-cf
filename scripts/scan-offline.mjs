@@ -97,7 +97,8 @@ function seriesFromPath(abs) {
   let season = 1; let title = rel[rel.length - 1] || '未分类剧集';
   let seriesDepth = rel.length; // 剧集根目录占据 rel[0..seriesDepth)
   for (let i = rel.length - 1; i >= 0; i--) {
-    const m = rel[i].match(/^(?:Season|S)\s*(\d{1,2})$/i);
+    // 与 rust-em 一致：只要求开头匹配，允许后面还有其它内容（如「Season 1 (2022)」）
+    const m = rel[i].match(/^(?:Season|S)\s*(\d{1,2})/i);
     if (m) { season = Number(m[1]); title = rel[i - 1] || title; seriesDepth = i; break; }
   }
   const seasonDirRel = rel.join('/');
