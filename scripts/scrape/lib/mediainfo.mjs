@@ -18,46 +18,35 @@ export async function hasFfprobe() {
 /**
  * 探测一个 URL，返回精简后的媒体信息对象；失败返回 null。
  */
-export async function probeUrl(url, { timeoutMs = 45000 } = {}) {
+export async function probeUrl(url, { timeoutMs = 90000 } = {}) {
   if (!url) return null;
+  // 大小片套两层探测：先小 probesize，拿不到视频流就放大重试（MKV 头部常在文件尾部/moov 较大）
+  const attempts = [
+    { probe: '20M', analyze: '20M' },
+    { probe: '64M', analyze: '30M' },
+  ];
+  for (const a of attempts) {
+    const info = await probeOnce(url, a, timeoutMs);
+    if (info && hasVideo(info)) return info;
+  }
+  return null;
+}
+
+function hasVideo(raw) {
+  const v = (raw.streams || []).find((x) => x.codec_type === 'video' && Number(x.width) > 0);
+  return Boolean(v);
+}
+
+async function probeOnce(url, { probe, analyze }, timeoutMs) {
   try {
     const { stdout } = await run('ffprobe', [
       '-v', 'error', '-print_format', 'json', '-show_format', '-show_streams',
-      '-analyzeduration', '10000000', '-probesize', '10000000',
+      '-analyzeduration', analyze, '-probesize', probe,
       String(url),
     ], { timeout: timeoutMs, maxBuffer: 8 * 1024 * 1024 });
     const j = JSON.parse(stdout || '{}');
-    const fmt = j.format || {};
-    const streams = j.streams || [];
-    const v = streams.find((s) => s.codec_type === 'video') || {};
-    const a = streams.find((s) => s.codec_type === 'audio') || {};
-    const num = (x) => (x == null ? 0 : Number(x) || 0);
-    return {
-      file: {
-        name: String(fmt.filename || ''),
-        size: num(fmt.size),
-        durationSec: Math.round(num(fmt.duration)),
-        bitrate: num(fmt.bit_rate),
-      },
-      video: {
-        codec: String(v.codec_name || ''),
-        profile: String(v.profile || ''),
-        width: num(v.width),
-        height: num(v.height),
-        fps: String(v.r_frame_rate || ''),
-        pixFmt: String(v.pix_fmt || ''),
-        bitrate: num(v.bit_rate),
-      },
-      audio: {
-        codec: String(a.codec_name || ''),
-        channels: num(a.channels),
-        sampleRate: num(a.sample_rate),
-        bitrate: num(a.bit_rate),
-        language: String(a.tags && a.tags.language || ''),
-      },
-      streams: streams.map((s) => ({ type: s.codec_type, codec: s.codec_name, lang: (s.tags && s.tags.language) || '' })),
-      probedAt: Math.floor(Date.now() / 1000),
-    };
+    // 直接返回 ffprobe 原始结构（format / streams[]），交给 toEmbyMediaInfo 转换
+    return j;
   } catch (e) {
     return null;
   }
