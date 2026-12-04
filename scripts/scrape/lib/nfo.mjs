@@ -26,51 +26,68 @@ const toMin = (sec) => Math.max(0, Math.round((Number(sec) || 0) / 60));
 export function buildNfo(m, opt = {}) {
   const { posterFile = '', fanartFile = '', root = 'movie' } = opt;
   const genres = (m.tags || []).filter(Boolean);
-  // 演员优先用带角色名/头像的 cast（TMDB 直接给），没有则退回名字数组
   const actors = Array.isArray(m.cast) && m.cast.length
     ? m.cast.map((c) => ({ name: c.name || "", role: c.role || "", thumb: c.thumb || "" }))
     : (m.actors || []).map((name) => ({ name }));
-
-  const lines = [];
-  lines.push('<?xml version="1.0" encoding="utf-8" standalone="yes"?>');
-  lines.push(`<${root}>`);
-  if (m.title) lines.push(`  <title>${esc(m.title)}</title>`);
-  if (root === 'movie' && m.code) {
-    lines.push(`  <num>${esc(m.code)}</num>`);
-    // 客户端列表里显示成「SSIS-698 标题」靠的就是 num + sorttitle
-    lines.push(`  <sorttitle>${esc(m.code)}</sorttitle>`);
+  const cdata = (v) => `<![CDATA[${String(v || "").replace(/\]\]>/g, "]]&gt;")}]]>`;
+  const L = [];
+  L.push('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>');
+  L.push(`<${root}>`);
+  if (m.title) L.push(`  <title>${esc(m.title)}</title>`);
+  if (m.originalTitle || m.title) L.push(`  <originaltitle>${esc(m.originalTitle || m.title)}</originaltitle>`);
+  const sortTitle = m.code ? `${m.code}${m.title ? " #(" + m.title + ")" : ""}` : (m.title || "");
+  if (sortTitle) L.push(`  <sorttitle>${esc(sortTitle)}</sorttitle>`);
+  // 评分：QMS 用 ratings/rating + votes，并带一份 userrating
+  if (m.rating) {
+    L.push('  <ratings>');
+    L.push('    <rating name="tmdb" max="10">');
+    L.push(`      <value>${Number(m.rating).toFixed(1)}</value>`);
+    L.push(`      <votes>${Number(m.votes || 0)}</votes>`);
+    L.push('    </rating>');
+    L.push('  </ratings>');
+    L.push(`  <userrating>${Number(m.rating).toFixed(1)}</userrating>`);
   }
-  if (m.plot) lines.push(`  <plot>${esc(m.plot)}</plot>`);
+  if (m.plot) {
+    L.push(`  <outline>${cdata(m.plot)}</outline>`);
+    L.push(`  <plot>${cdata(m.plot)}</plot>`);
+  }
+  if (m.poster) L.push(`  <thumb aspect="poster">${esc(m.poster)}</thumb>`);
+  if (m.fanart) {
+    L.push(`  <thumb aspect="backdrop">${esc(m.fanart)}</thumb>`);
+    L.push('  <fanart>');
+    L.push(`    <thumb aspect="fanart">${esc(m.fanart)}</thumb>`);
+    L.push('  </fanart>');
+  }
+  if (m.imdbId) L.push(`  <id>${esc(m.imdbId)}</id>`);
+  if (m.tmdbId) L.push(`  <tmdbid>${esc(m.tmdbId)}</tmdbid>`);
+  if (m.imdbId) L.push(`  <imdbid>${esc(m.imdbId)}</imdbid>`);
+  if (m.imdbId) L.push(`  <uniqueid type="imdb" default="true">${esc(m.imdbId)}</uniqueid>`);
+  if (m.tmdbId) L.push(`  <uniqueid type="tmdb">${esc(m.tmdbId)}</uniqueid>`);
+  if (m.code) L.push(`  <num>${esc(m.code)}</num>`);
+  for (const g of genres) L.push(`  <genre>${esc(g)}</genre>`);
+  L.push(m.collection ? `  <set><name>${esc(m.collection)}</name></set>` : '  <set></set>');
+  if (m.director) L.push(`  <director>${esc(m.director)}</director>`);
+  if (m.studio) L.push(`  <studio>${esc(m.studio)}</studio>`);
+  if (m.label) L.push(`  <label>${esc(m.label)}</label>`);
   if (m.date) {
-    lines.push(`  <premiered>${esc(m.date)}</premiered>`);
-    lines.push(`  <releasedate>${esc(m.date)}</releasedate>`);
+    L.push(`  <premiered>${esc(m.date)}</premiered>`);
+    L.push(`  <releasedate>${esc(m.date)}</releasedate>`);
   }
-  if (m.runtime) lines.push(`  <runtime>${toMin(m.runtime)}</runtime>`);
-  if (m.studio) lines.push(`  <studio>${esc(m.studio)}</studio>`);
-  if (m.label) lines.push(`  <label>${esc(m.label)}</label>`);
-  if (m.series) lines.push(`  <set><name>${esc(m.series)}</name></set>`);
-  if (m.director) lines.push(`  <director>${esc(m.director)}</director>`);
-  if (m.rating) lines.push(`  <rating>${Number(m.rating).toFixed(1)}</rating>`);
-  for (const g of genres) lines.push(`  <genre>${esc(g)}</genre>`);
-  for (const g of genres) lines.push(`  <tag>${esc(g)}</tag>`);
+  if (m.runtime) L.push(`  <runtime>${Math.max(0, Math.round(Number(m.runtime) / 60))}</runtime>`);
+  if (m.tagline) L.push(`  <tagline>${esc(m.tagline)}</tagline>`);
+  if (m.country) L.push(`  <country>${esc(m.country)}</country>`);
+  if (m.language) L.push(`  <language>${esc(m.language)}</language>`);
+  if (m.mpaa) L.push(`  <mpaa>${esc(m.mpaa)}</mpaa>`);
   for (const a of actors) {
-    lines.push('  <actor>');
-    lines.push(`    <name>${esc(a.name)}</name>`);
-    lines.push(`    <role>${esc(a.role || "")}</role>`);
-    lines.push(`    <thumb>${esc(a.thumb || "")}</thumb>`);
-    lines.push('  </actor>');
+    L.push('  <actor>');
+    L.push(`    <name>${esc(a.name)}</name>`);
+    L.push(`    <role>${esc(a.role || "")}</role>`);
+    L.push(`    <thumb>${esc(a.thumb || "")}</thumb>`);
+    L.push('  </actor>');
   }
-  if (m.tagline) lines.push(`  <tagline>${esc(m.tagline)}</tagline>`);
-  if (m.country) lines.push(`  <country>${esc(m.country)}</country>`);
-  if (m.language) lines.push(`  <language>${esc(m.language)}</language>`);
-  if (m.imdbId) lines.push(`  <imdbid>${esc(m.imdbId)}</imdbid>`);
-  if (m.tmdbId) lines.push(`  <tmdbid>${esc(m.tmdbId)}</tmdbid>`);
-  if (m.rating) lines.push(`  <votes>${Number(m.votes || 0)}</votes>`);
-  if (m.collection) lines.push(`  <set><name>${esc(m.collection)}</name></set>`);
-  if (m.originalTitle) lines.push(`  <originaltitle>${esc(m.originalTitle)}</originaltitle>`);
-  if (posterFile) lines.push(`  <poster>${esc(posterFile)}</poster>`);
-  if (fanartFile) lines.push(`  <fanart>${esc(fanartFile)}</fanart>`);
-  if (m.trailer) lines.push(`  <trailer>${esc(m.trailer)}</trailer>`);
-  lines.push(`</${root}>`);
-  return lines.join('\n') + '\n';
+  for (const g of genres) L.push(`  <tag>${esc(g)}</tag>`);
+  if (posterFile) L.push(`  <poster>${esc(posterFile)}</poster>`);
+  if (m.trailer) L.push(`  <trailer>${esc(m.trailer)}</trailer>`);
+  L.push(`</${root}>`);
+  return L.join('\n') + '\n';
 }
