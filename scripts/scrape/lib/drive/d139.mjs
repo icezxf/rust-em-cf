@@ -220,6 +220,12 @@ export async function make139Driver({ authorization, logger = console } = {}) {
       return { fileId, mode: 'oss' };
     },
 
+    /** 取下载直链（供 ffprobe 探测 / 播放用） */
+    async directUrl(fileId) {
+      const d = await call('/file/getDownloadUrl', { fileId: String(fileId) }, '/');
+      return String(d?.cdnUrl || d?.url || d?.downloadUrl || '');
+    },
+
     async close() {},
   };
 }
