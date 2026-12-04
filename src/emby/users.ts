@@ -205,6 +205,31 @@ export async function embyPlayingInner(request: Request, env: Env, user: UserRow
         ).bind(user.id, String(itemId), position, String(nowSec())).run();
       }
     }
+    // 播放历史：停播时记一条（谁、什么片、播到哪、什么设备、是否看完）
+    if (Number.isFinite(itemId) && itemId > 0 && position > 0) {
+      try {
+        const sess = await env.DB.prepare("SELECT client, device FROM sessions WHERE user_id = ?1")
+          .bind(user.id).first<{ client: string | null; device: string | null }>();
+        const item = await env.DB.prepare("SELECT title, runtime FROM items WHERE id = ?1")
+          .bind(itemId).first<{ title: string | null; runtime: number | null }>();
+        const rt = Number(item?.runtime || 0);
+        const completed = rt > 0 ? position >= rt * 9000000 : position >= 3000000000;
+        await env.DB.prepare(
+          `INSERT INTO play_history (user_id, item_id, item_name, ended_at, position_ticks, duration_sec, client, device, completed)
+           VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)`,
+        ).bind(
+          user.id, String(itemId), String(item?.title || ""), nowSec(), position,
+          Math.round(position / 10_000_000), String(sess?.client || ""), String(sess?.device || ""),
+          completed ? 1 : 0,
+        ).run();
+        // 只留最近 5000 条，避免无限增长
+        if (Math.random() < 0.05) {
+          await env.DB.prepare(
+            "DELETE FROM play_history WHERE id < (SELECT id FROM play_history ORDER BY id DESC LIMIT 1 OFFSET 5000)",
+          ).run().catch(() => {});
+        }
+      } catch { /* 历史写入失败不影响播放 */ }
+    }
     await stopPlaying(env, user.id);
     return new Response(null, { status: 204 });
   }
