@@ -186,10 +186,20 @@ export async function embyPlayingInner(request: Request, env: Env, user: UserRow
       // 只在 Stopped 带有效进度时覆盖；若客户端只发 ItemId（不带 PositionTicks），
       // 保留已有进度，避免把正确进度清成 0。
       if (position > 0) {
+        // 看完判定：播到片长的 90% 就算「已看」——play_count+1、进度清零。
+        // 之前 play_count 永远不累加（只有手动「标记已看」才写），
+        // 所以客户端「已看」标记不亮、「继续观看」里永远挂着看完的片子。
+        // 片长未知（runtime=0）时退化为「超过 5 分钟也算看完」。
         await env.DB.prepare(
-          `INSERT INTO user_data (user_id, item_id, playback_position_ticks, last_played_date)
-           VALUES (?1, ?2, ?3, ?4)
+          `INSERT INTO user_data (user_id, item_id, play_count, playback_position_ticks, last_played_date)
+           SELECT ?1, ?2,
+             CASE WHEN ?3 >= CASE WHEN rt > 0 THEN rt * 9000000 ELSE 3000000000 END THEN 1 ELSE 0 END,
+             CASE WHEN ?3 >= CASE WHEN rt > 0 THEN rt * 9000000 ELSE 3000000000 END THEN 0 ELSE ?3 END,
+             ?4
+           FROM (SELECT COALESCE((SELECT runtime FROM items WHERE id = ?2), 0) AS rt)
+           WHERE true   -- SQLite 要求 INSERT...SELECT + ON CONFLICT 之间必须有 WHERE，否则 near "DO" 语法错误
            ON CONFLICT(user_id, item_id) DO UPDATE SET
+             play_count = user_data.play_count + excluded.play_count,
              playback_position_ticks = excluded.playback_position_ticks,
              last_played_date = excluded.last_played_date`,
         ).bind(user.id, String(itemId), position, String(nowSec())).run();
