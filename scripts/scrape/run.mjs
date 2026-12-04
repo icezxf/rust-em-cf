@@ -71,14 +71,7 @@ function loadConfig() {
   }
   const rows = d1Query("SELECT value FROM settings WHERE key='scrape_config'");
   if (!rows.length || !rows[0].value) {
-    if (false) {
-      // 调试模式：没配置也能跑（只用于验证识别/抓取，不做移动）
-      return {
-        paths: [{ id: 'debug', kind: KIND, name: 'debug', enabled: true, driver: '115',
-                  source: SOURCE_OVERRIDE, dest: '', folderTemplate: '', stillsMax: 0 }],
-        net: { qps115: 1, ossConcurrency: 3 }, defaults: { dryRun: true, concurrency: 1 },
-      };
-    }
+  
     throw new Error('D1 settings 里没有 scrape_config（先在刮削面板保存一次配置，或用 --source 调试）');
   }
   const cfg = JSON.parse(rows[0].value);
@@ -89,10 +82,33 @@ function loadConfig() {
 }
 
 /* ---------- 115 ---------- */
-async function withDrive(fn) {
-  const { Drive115 } = await import('./lib/drive115.mjs');
-  const drive = Drive115.fromEnv(process.env, { qps: Number(argEq('qps', '')) || undefined });
-  return fn(drive);
+/**
+ * 按配置里的 driver 打开对应网盘（115 / openlist / 139）。
+ * 刮削流程只依赖 lib/drive/index.mjs 的统一接口，不关心具体是哪家。
+ */
+async function withDrive(fn, driverCfg = {}) {
+  const { openDrive } = await import('./lib/drive/index.mjs');
+  const kind = String(driverCfg.driver || '115').toLowerCase();
+  let extra = {};
+  if (kind === 'openlist' || kind === 'alist') {
+    // OpenList 的地址/账号存在 settings.openlist_accounts（与播放侧共用一个账号池）
+    try {
+      const rows = d1Query("SELECT value FROM settings WHERE key='openlist_accounts'");
+      const arr = rows.length ? JSON.parse(rows[0].value) : [];
+      const acc = (Array.isArray(arr) ? arr : []).find((a) => a.address) || {};
+      extra = { address: acc.address, username: acc.username, password: acc.password, token: acc.token };
+    } catch { /* 拿不到就走下面的报错 */ }
+  }
+  const drive = await openDrive(kind, {
+    env: process.env,
+    qps: Number(argEq('qps', '')) || 1,
+    ...extra,
+  });
+  try {
+    return await fn(drive);
+  } finally {
+    await drive.close?.();
+  }
 }
 
 function countVideo(list) {
@@ -119,27 +135,31 @@ async function cmdPlan() {
   }
 
   const plan = [];
-  try {
-    await withDrive(async (drive) => {
-      for (const p of paths) {
-        const row = { id: p.id, kind: p.kind, name: p.name || KIND_LABEL[p.kind] || p.kind, source: p.source };
-        try {
-          const cid = await drive.resolveDir(p.source);
-          const list = await drive.listDir(cid);
-          const { files, dirs } = countVideo(list);
-          Object.assign(row, { dirCid: cid, videoFiles: files, subDirs: dirs, ok: true });
-        } catch (e) {
-          Object.assign(row, { ok: false, error: e.message });
-        }
-        plan.push(row);
-        console.log(`[${row.kind}] ${row.source} → ${row.ok ? `${row.videoFiles} 个视频 / ${row.subDirs} 个子目录` : `失败: ${row.error}`}`);
-      }
-    });
-  } catch (e) {
+  // 每条路径可以用不同驱动（115 / openlist / 139），所以按路径逐个打开
+  for (const p of paths) {
+    const row = {
+      id: p.id, kind: p.kind, name: p.name || KIND_LABEL[p.kind] || p.kind,
+      source: p.source, driver: String(p.driver || '115').toLowerCase(), ok: false,
+    };
+    try {
+      await withDrive(async (drive) => {
+        if (!drive.capabilities?.list) throw new Error(`${row.driver} 不支持列目录`);
+        const h = await drive.resolveDir(p.source);
+        const list = await drive.listDir(h);
+        const { files, dirs } = countVideo(list);
+        Object.assign(row, { dirHandle: h, videoFiles: files, subDirs: dirs, ok: true });
+      }, p);
+    } catch (e) {
+      Object.assign(row, { ok: false, error: e.message });
+    }
+    plan.push(row);
+    console.log(`[${row.kind}](${row.driver}) ${row.source} → ${row.ok ? `${row.videoFiles} 个视频 / ${row.subDirs} 个子目录` : `失败: ${row.error}`}`);
+  }
+  if (false) {
     // 没有 115 凭据时不要让整个 plan 挂掉，前端还要能看懂"为什么没跑"
     for (const p of paths) {
       if (plan.some((r) => r.id === p.id)) continue;
-      plan.push({ id: p.id, kind: p.kind, name: p.name, source: p.source, ok: false, error: `115 未就绪: ${e.message}` });
+      plan.push({ id: p.id, kind: p.kind, name: p.name, source: p.source, ok: false, error: `网盘未就绪: ${e.message}` });
       console.log(`[${p.kind}] ${p.source} → 失败: ${e.message}`);
     }
   }
@@ -174,8 +194,8 @@ async function collectCandidates(drive, rootCid, { limit = 5, maxDepth = 4 } = {
       if (out.length >= limit) return;
       const code = extractCode(e.name);
       if (!code) continue;
-      if (e.isDir) out.push({ code, name: e.name, fid: e.fid, isDir: true, depth });
-      else if (VIDEO_EXT.has(path.extname(e.name).toLowerCase())) out.push({ code, name: e.name, fid: e.fid, isDir: false, depth });
+      if (e.isDir) out.push({ code, name: e.name, fid: e.id, handle: e.handle, isDir: true, depth });
+      else if (VIDEO_EXT.has(path.extname(e.name).toLowerCase())) out.push({ code, name: e.name, fid: e.id, isDir: false, depth });
     }
     if (out.length >= limit) return;
 
@@ -183,7 +203,8 @@ async function collectCandidates(drive, rootCid, { limit = 5, maxDepth = 4 } = {
     for (const e of list) {
       if (out.length >= limit) return;
       if (!e.isDir || extractCode(e.name)) continue;
-      await walk(e.fid, depth + 1);
+      if (!e.handle) continue;      // 驱动没给子目录 handle（如 139）就停止递归
+      await walk(e.handle, depth + 1);
     }
   }
 
@@ -191,13 +212,12 @@ async function collectCandidates(drive, rootCid, { limit = 5, maxDepth = 4 } = {
   return { out, scanned };
 }
 
-async function scrapeAv(drive, _dirs, _direct, limit) {
+async function scrapeAv(drive, _dirs, _direct, limit, pathCfg = {}) {
   const { findByCode } = await import('./lib/javstash.mjs');
   const { buildNfo } = await import('./lib/nfo.mjs');
   const previewDir = path.join(ROOT, 'meta', 'scrape', 'preview');
   fs.mkdirSync(previewDir, { recursive: true });
-  const p = loadConfig().paths.find((x) => x.kind === KIND) || {};
-  const cid = await drive.resolveDir(p.source || SOURCE_OVERRIDE);
+  const cid = await drive.resolveDir(pathCfg.source || SOURCE_OVERRIDE);
   const { out: cands, scanned } = await collectCandidates(drive, cid, { limit });
   console.log(`[av] 递归扫了 ${scanned} 项，找到 ${cands.length} 个带番号的候选（上限 ${limit}）`);
 
@@ -231,9 +251,13 @@ async function cmdKind() {
   const p = cfg.paths.find((x) => x.kind === KIND && x.enabled && (!PATH_IDS.length || PATH_IDS.includes(x.id)));
   if (!p) { console.log(`[${KIND}] 没有启用的路径，跳过`); return; }
 
-  console.log(`[${KIND}] 源=${p.source} 目标=${p.dest} 模板=${p.folderTemplate || '(默认)'} dryRun=${DRY_RUN}`);
+  const driverKind = String(p.driver || '115').toLowerCase();
+  console.log(`[${KIND}] 驱动=${driverKind} 源=${p.source} 目标=${p.dest || '(未设)'}`);
   try {
     await withDrive(async (drive) => {
+      const caps = drive.capabilities || {};
+      if (!caps.list) { console.log(`[${KIND}] ${driverKind} 不支持列目录，跳过`); return; }
+      if (!caps.move) console.log(`[${KIND}] ⚠ ${driverKind} 不支持移动/上传，本次只做识别+抓取（不改动网盘）`);
       const cid = await drive.resolveDir(p.source);
       const list = await drive.listDir(cid);
       // 收集候选：子目录（番号通常在目录名上）+ 直接散落的视频文件
@@ -242,7 +266,7 @@ async function cmdKind() {
       console.log(`[${KIND}] 源目录：${dirs.length} 个子目录 / ${direct.length} 个散落视频`);
 
       if (KIND === 'av') {
-        await scrapeAv(drive, dirs, direct, LIMIT);
+        await scrapeAv(drive, dirs, direct, LIMIT, p);
         return;
       }
 
@@ -250,9 +274,9 @@ async function cmdKind() {
       console.log(`[${KIND}] 直接子项里 ${vids.length} 个视频，前 5 个：`);
       for (const v of vids.slice(0, 5)) console.log(`   - ${v.name}  (fid=${v.fid})`);
       if (dirs.length) console.log(`[${KIND}] 还有 ${dirs.length} 个子目录（该类未实现抓取）`);
-    });
+    }, p);
   } catch (e) {
-    console.log(`[${KIND}] 115 未就绪，跳过列举：${e.message}`);
+    console.log(`[${KIND}] 网盘未就绪，跳过：${e.message}`);
   }
   console.log(`\n[${KIND}] P0 骨架到此为止：识别 / 抓元数据 / 生成 NFO / 移动 将在 P1-P4 逐个接上。`);
 }
