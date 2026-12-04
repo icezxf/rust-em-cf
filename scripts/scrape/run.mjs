@@ -217,6 +217,68 @@ function previewFolder(cfg, meta) {
     .replace(/\s+/g, ' ').trim() || meta.code || '';
 }
 
+/* ---------- 电影 / 剧集抓取（TMDB） ---------- */
+async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg) {
+  const { parseName } = await import('./lib/title.mjs');
+  const { buildNfo } = await import('./lib/nfo.mjs');
+  const { findTitle } = await import('./lib/tmdb.mjs');
+  const apiKey = ((cfg.sources || {}).tmdb || {}).key || process.env.TMDB_API_KEY || '';
+  if (!apiKey) { console.log(`[${KIND}] 缺少 TMDB 密钥（在刮削页「数据源密钥」里填）`); return; }
+
+  const previewDir = path.join(ROOT, 'meta', 'scrape', 'preview');
+  fs.mkdirSync(previewDir, { recursive: true });
+
+  // 递归收集视频文件
+  const cands = [];
+  async function walk(id, depth) {
+    if (cands.length >= limit || depth > 4) return;
+    const list = await drive.listDir(id);
+    for (const e of list) {
+      if (cands.length >= limit) return;
+      if (e.isDir) {
+        // 目录名像正片就收下（电影常是「片名 (年份)/xxx.mkv」）
+        const pn = parseName(e.name);
+        if (pn.title && (pn.year || depth >= 1)) cands.push({ ...pn, name: e.name, id: e.id, handle: e.handle, isDir: true });
+        else if (e.handle) await walk(e.handle, depth + 1);
+      } else if (VIDEO_EXT.has(path.extname(e.name).toLowerCase())) {
+        const pn = parseName(e.name);
+        if (pn.title) cands.push({ ...pn, name: e.name, id: e.id, isDir: false });
+      }
+    }
+  }
+  await walk(rootCid, 0);
+
+  const report = [];
+  for (const c of cands.slice(0, limit)) {
+    const row = { kind: KIND, name: c.name, fid: c.id, code: '', title: c.title, date: c.year, matched: false };
+    try {
+      const meta = await findTitle({ apiKey, kind: KIND, title: c.title, year: c.year });
+      if (meta) {
+        const label = KIND === 'tv'
+          ? `${c.title}${c.season ? ` S${String(c.season).padStart(2, '0')}${c.episode ? 'E' + String(c.episode).padStart(2, '0') : ''}` : ''}`
+          : `${c.title}${c.year ? ' (' + c.year + ')' : ''}`;
+        Object.assign(row, {
+          matched: true, title: meta.title, date: meta.date, runtime: meta.runtime,
+          rating: meta.rating, actors: meta.actors.length, tags: meta.genres.length,
+          poster: !!meta.poster, tmdbId: meta.tmdbId,
+          folderPreview: previewFolder({ ...pathCfg, folderTemplate: pathCfg.folderTemplate || (KIND === 'tv' ? '{title}' : '{title} ({year})') }, { ...meta, title: meta.title }),
+          displayName: label,
+        });
+        const xml = buildNfo(meta, { posterFile: 'poster.jpg', fanartFile: 'fanart.jpg' });
+        fs.writeFileSync(path.join(previewDir, `${String(meta.tmdbId)}.nfo`), xml);
+      }
+    } catch (e) { row.error = e.message; }
+    report.push(row);
+    console.log(`   ${row.matched ? '✓' : '✗'} ${String(row.displayName || c.name).slice(0, 46)}` +
+      (row.matched ? ` | ${row.date} | ★${(row.rating || 0).toFixed(1)} | ${row.actors} 演员` : ''));
+  }
+
+  const ok = report.filter((r) => r.matched).length;
+  console.log(`\n[${KIND}] 抓取结果：${ok}/${report.length} 命中（TMDB）`);
+  fs.writeFileSync(path.join(ROOT, `scrape-report-${KIND}.json`), JSON.stringify({ at: Date.now(), kind: KIND, dryRun: DRY_RUN, report }, null, 2));
+  writeRecords(KIND, (pathCfg && pathCfg.driver) || '115', report, (pathCfg && pathCfg.id) || '', 'b' + Date.now());
+}
+
 /* ---------- AV 抓取（P1：只抓不移动） ---------- */
 /**
  * 递归收集候选：115 里是「分类目录 → 番号目录/文件」的多层结构
@@ -257,6 +319,12 @@ async function collectCandidates(drive, rootCid, { limit = 5, maxDepth = 4 } = {
 }
 
 async function scrapeAv(drive, _dirs, _direct, limit, pathCfg = {}) {
+  // JavStash 密钥优先用页面里存的那份（scrape_config.sources.javstash），不依赖仓库 secret
+  try {
+    const all = loadConfig();
+    const jk = ((all.sources || {}).javstash || {}).key || '';
+    if (jk) process.env.JAVSTASH_API_KEY = jk;
+  } catch { /* 忽略 */ }
   const { findByCode } = await import('./lib/javstash.mjs');
   const { buildNfo } = await import('./lib/nfo.mjs');
   const previewDir = path.join(ROOT, 'meta', 'scrape', 'preview');
@@ -313,6 +381,10 @@ async function cmdKind() {
 
       if (KIND === 'av') {
         await scrapeAv(drive, dirs, direct, LIMIT, p);
+        return;
+      }
+      if (KIND === 'movie' || KIND === 'tv') {
+        await scrapeMovieTv(drive, cid, LIMIT, p, cfg);
         return;
       }
 
