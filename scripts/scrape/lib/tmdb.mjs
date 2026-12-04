@@ -1,0 +1,97 @@
+/**
+ * TMDB 客户端：按片名+年份搜电影/剧集，取元数据。
+ * 密钥从 scrape_config.sources.tmdb 传入（页面里填的那份）。
+ */
+const BASE = "https://api.themoviedb.org/3";
+const IMG = "https://image.tmdb.org/t/p/original";
+
+function key(k) {
+  const v = String(k || process.env.TMDB_API_KEY || "").trim();
+  if (!v) throw new Error("缺少 TMDB API Key（在刮削页「数据源密钥」里填）");
+  return v;
+}
+
+async function get(path, params, apiKey, { retries = 2 } = {}) {
+  const q = new URLSearchParams({ api_key: apiKey, language: "zh-CN", include_adult: "false", ...params });
+  let last = "";
+  for (let i = 0; i <= retries; i++) {
+    try {
+      const r = await fetch(`${BASE}${path}?${q}`, { signal: AbortSignal.timeout(25000) });
+      if (r.status === 429) { last = "限流"; await new Promise((s) => setTimeout(s, 1500 * (i + 1))); continue; }
+      if (!r.ok) { last = `HTTP ${r.status}`; continue; }
+      return await r.json();
+    } catch (e) { last = e instanceof Error ? e.message : String(e); }
+    await new Promise((s) => setTimeout(s, 800 * (i + 1)));
+  }
+  throw new Error(`TMDB ${path} 失败: ${last}`);
+}
+
+/** 搜片：kind = movie | tv。返回选中条目 + 详情 */
+export async function findTitle({ apiKey, kind, title, year }) {
+  const type = kind === "tv" ? "tv" : "movie";
+  const params = { query: title };
+  if (year) params[type === "tv" ? "first_air_date_year" : "year"] = String(year);
+  let data = await get(`/search/${type}`, params, apiKey);
+  let results = data?.results || [];
+  if (!results.length && year) {
+    // 年份可能不准，去掉年份再搜一次
+    data = await get(`/search/${type}`, { query: title }, apiKey);
+    results = data?.results || [];
+  }
+  if (!results.length) return null;
+
+  const score = (r) => {
+    const name = r.title || r.name || "";
+    const rYear = String(r.release_date || r.first_air_date || "").slice(0, 4);
+    let s = 0;
+    if (name === title) s += 100;
+    else if (name.includes(title) || title.includes(name)) s += 60;
+    if (year && rYear === String(year)) s += 40;
+    else if (year && Math.abs(Number(rYear) - Number(year)) <= 1) s += 15;
+    s += Math.min(20, Number(r.popularity || 0) / 10);
+    return s;
+  };
+  results.sort((a, b) => score(b) - score(a));
+  const hit = results[0];
+
+  const detail = await get(`/${type}/${hit.id}`, { append_to_response: "credits,images,external_ids" }, apiKey);
+  return toMeta(type, detail, hit);
+}
+
+function toMeta(type, d, hit) {
+  const isTv = type === "tv";
+  const genres = (d.genres || []).map((g) => g.name);
+  const cast = ((d.credits && d.credits.cast) || []).slice(0, 15)
+    .map((c) => ({ name: c.name, role: c.character || "", thumb: c.profile_path ? IMG + c.profile_path : "" }));
+  const crew = ((d.credits && d.credits.crew) || []);
+  const director = crew.filter((c) => c.job === "Director").map((c) => c.name).join(" / ");
+  const backdrops = ((d.images && d.images.backdrops) || []).map((i) => IMG + i.file_path);
+  const posters = ((d.images && d.images.posters) || []).map((i) => IMG + i.file_path);
+  return {
+    source: "TMDB",
+    tmdbId: String(d.id || ""),
+    imdbId: String((d.external_ids && d.external_ids.imdb_id) || ""),
+    title: isTv ? (d.name || "") : (d.title || ""),
+    originalTitle: isTv ? (d.original_name || "") : (d.original_title || ""),
+    plot: d.overview || "",
+    tagline: d.tagline || "",
+    date: isTv ? (d.first_air_date || "") : (d.release_date || ""),
+    runtime: isTv ? (Number((d.episode_run_time || [])[0]) || 0) * 60 : (Number(d.runtime) || 0) * 60,
+    rating: Number(d.vote_average) || 0,
+    genres,
+    tags: genres,
+    actors: cast.map((c) => c.name),
+    cast,
+    director,
+    studio: ((d.production_companies || [])[0] || {}).name || "",
+    country: ((d.production_countries || [])[0] || {}).iso_3166_1 || "",
+    language: String(d.original_language || ""),
+    poster: d.poster_path ? IMG + d.poster_path : (posters[0] || ""),
+    posters,
+    fanart: backdrops[0] || "",
+    backdrops,
+    seasons: isTv ? (d.number_of_seasons || 0) : 0,
+    episodes: isTv ? (d.number_of_episodes || 0) : 0,
+    popularity: Number((hit && hit.popularity) || d.popularity || 0),
+  };
+}
