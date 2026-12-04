@@ -9,7 +9,7 @@ export async function make115Driver({ env = process.env, qps = 1, logger = conso
 
   return {
     kind: '115',
-    capabilities: { list: true, move: true, rename: true, mkdir: true, upload: true, remove: true },
+    capabilities: { list: true, move: true, copy: true, rename: true, mkdir: true, upload: true, remove: true },
 
     /** 路径 → cid */
     async resolveDir(p) {
@@ -37,6 +37,13 @@ export async function make115Driver({ env = process.env, qps = 1, logger = conso
     async move(ids, toCid) {
       if (!ids.length) return 0;
       await d.api('/open/ufile/move', { file_ids: ids.join(','), to_cid: String(toCid) }, 'POST');
+      return ids.length;
+    },
+
+    /** 复制（整理方式=复制时用） */
+    async copy(ids, toCid) {
+      if (!ids.length) return 0;
+      await d.api('/open/ufile/copy', { pid: String(toCid), file_ids: ids.join(',') }, 'POST');
       return ids.length;
     },
 
