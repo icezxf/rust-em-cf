@@ -246,3 +246,54 @@ export async function scrapeRecords(request: Request, env: Env): Promise<Respons
     return json({ records: [], counts: [], note: `查询失败：${(e as Error).message}` });
   }
 }
+
+/**
+ * GET /api/scrape/browse?driver=&account=&path=&cid=
+ * 刮削自己的目录浏览（独立实现）：直接调驱动层的列目录函数，不做额外过滤。
+ * 现有 /api/drive/<driver>/browse 保持原样，刮削页只用这个。
+ */
+export async function scrapeBrowse(request: Request, env: Env): Promise<Response> {
+  const user = await requireUser(request, env);
+  if (!user) return json({ error: "forbidden" }, 403);
+  const url = new URL(request.url);
+  const driver = String(url.searchParams.get("driver") || "openlist").toLowerCase();
+  const path = String(url.searchParams.get("path") || "/");
+  const cid = String(url.searchParams.get("cid") || "0");
+  const account = String(url.searchParams.get("account") || "");
+
+  try {
+    if (driver === "openlist" || driver === "alist") {
+      const { listAccounts, listDir } = await import("./driveopenlist");
+      const accounts = await listAccounts(env);
+      if (!accounts.length) return json({ error: "OpenList 未配置实例" }, 400);
+      const acc = account ? (accounts.find((a) => a.name === account) || accounts[0]) : accounts[0];
+      const items = await listDir(env, acc.id, path);
+      return json({
+        driver, account: acc.name, path,
+        entries: items.map((e) => ({
+          name: e.name, isDir: e.isDir,
+          path: path === "/" ? "/" + e.name : path.replace(/\/+$/, "") + "/" + e.name,
+        })),
+      });
+    }
+    if (driver === "139" || driver === "mcloud") {
+      const { listDir } = await import("./drive139");
+      const items = await listDir(env, path);
+      return json({
+        driver, path,
+        entries: items.map((e) => ({
+          name: e.name, isDir: e.isDir, id: e.id,
+          path: path === "/" ? "/" + e.name : path.replace(/\/+$/, "") + "/" + e.name,
+        })),
+      });
+    }
+    if (driver === "115") {
+      // 115 直接复用已有的浏览处理函数（只读调用，不改它）
+      const { webV115Browse } = await import("./web");
+      return webV115Browse(request, env, url);
+    }
+    return json({ error: `未知驱动: ${driver}` }, 400);
+  } catch (e) {
+    return json({ error: (e as Error).message }, 502);
+  }
+}
