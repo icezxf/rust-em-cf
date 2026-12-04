@@ -183,6 +183,40 @@ async function cmdPlan() {
   writeOutput({ kinds: JSON.stringify(kinds), skip: kinds.length && total > 0 ? 'false' : 'true' });
 }
 
+/* ---------- 记录写库 ---------- */
+/** 把逐条结果写进 D1 的 scrape_records（前端记录页读它） */
+function writeRecords(kind, driver, report, pathId, batchId) {
+  if (!report.length) return;
+  const now = Math.floor(Date.now() / 1000);
+  const esc = (v) => String(v == null ? '' : v).replace(/'/g, "''").slice(0, 300);
+  const rows = report.map((r) => {
+    const status = r.error ? 'failed' : (r.matched ? (DRY_RUN ? 'pending' : 'scraped') : 'pending');
+    return `('${esc(pathId)}','${esc(kind)}','${esc(driver)}','${esc(r.name)}','${esc(r.fid)}','${esc(r.code)}',` +
+      `'${esc(r.title)}','${esc(r.date ? String(r.date).slice(0, 4) : '')}','${esc(r.folderPreview)}',` +
+      `'${status}','${esc(r.error || '')}','${esc(batchId)}',${now},${now})`;
+  }).join(',');
+  const sql = 'INSERT INTO scrape_records (path_id,kind,driver,src_name,src_id,code,title,year,folder_preview,status,message,batch_id,created_at,updated_at) VALUES ' + rows;
+  try {
+    d1Query(sql);
+    console.log(`  记录已写入 D1：${report.length} 条`);
+  } catch (e) {
+    console.log(`  记录写入失败（不影响抓取）：${e.message}`);
+  }
+}
+
+/** 按模板生成目标文件夹名（{code} {title} {year} {studio} {actor}） */
+function previewFolder(cfg, meta) {
+  const tpl = cfg.folderTemplate || '{code}';
+  return tpl
+    .replace(/\{code\}/g, meta.code || '')
+    .replace(/\{title\}/g, meta.title || '')
+    .replace(/\{year\}/g, meta.date ? String(meta.date).slice(0, 4) : '')
+    .replace(/\{studio\}/g, meta.studio || '')
+    .replace(/\{actor\}/g, (meta.actors && meta.actors[0]) || '')
+    .replace(/[\\/:*?"<>|]/g, '_')
+    .replace(/\s+/g, ' ').trim() || meta.code || '';
+}
+
 /* ---------- AV 抓取（P1：只抓不移动） ---------- */
 /**
  * 递归收集候选：115 里是「分类目录 → 番号目录/文件」的多层结构
@@ -244,6 +278,7 @@ async function scrapeAv(drive, _dirs, _direct, limit, pathCfg = {}) {
         fs.writeFileSync(file, xml);
         row.nfoPreview = path.relative(ROOT, file);
         row.posterUrl = meta.poster || '';
+        row.folderPreview = previewFolder(pathCfg, meta);
       }
     } catch (e) { row.error = e.message; }
     report.push(row);
@@ -253,6 +288,7 @@ async function scrapeAv(drive, _dirs, _direct, limit, pathCfg = {}) {
   const ok = report.filter((r) => r.matched).length;
   console.log(`\n[av] 抓取结果：${ok}/${report.length} 命中（dryRun=${DRY_RUN}，不移动；NFO 已写 meta/scrape/preview/）`);
   fs.writeFileSync(path.join(ROOT, `scrape-report-${KIND}.json`), JSON.stringify({ at: Date.now(), kind: KIND, dryRun: DRY_RUN, report }, null, 2));
+  writeRecords(KIND, (pathCfg && pathCfg.driver) || '115', report, (pathCfg && pathCfg.id) || '', 'b' + Date.now());
 }
 
 async function cmdKind() {
