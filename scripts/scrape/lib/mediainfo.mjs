@@ -128,9 +128,12 @@ export function toEmbyMediaInfo(raw, { name = '' } = {}) {
       o.IsHDR = extType !== 'None';
       // SDR 时不写 VideoRange/VideoRangeType（与 QMS 一致，客户端只显示分辨率如 2160p）
       if (extType !== 'None') o.VideoRange = 'HDR';
-      o.VideoRangeType = extType === 'Hdr10' ? 'HDR10'
-        : extType === 'Hdr10Plus' ? 'HDR10Plus'
-        : extType === 'DolbyVision' ? 'DolbyVision' : 'HLG';
+      if (extType !== 'None') {
+        o.VideoRangeType = extType === 'Hdr10' ? 'HDR10'
+          : extType === 'Hdr10Plus' ? 'HDR10Plus'
+          : extType === 'DolbyVision' ? 'DolbyVision'
+          : 'HLG';
+      }
       if (extType !== 'None') {
         o.ExtendedVideoType = extType;
         if (dovi) {
