@@ -1,0 +1,163 @@
+name: scrape
+
+# 刮削 + 整理（P0 骨架）
+#
+# 触发：只由前端「刮削」面板的按钮 dispatch（不开 schedule）
+# 阶段：plan（读 D1 配置 → 统计候选）→ scrape（matrix 4 类）→ publish（合并产物、同步、入库）
+#
+# 手动跑法（调试用）：
+#   kind=all / movie / tv / av / west   dry_run=true（默认，不移动任何文件）
+#   probe=true + probe_dir=/待整理/测试  → 跑 115 上传探针（P1 的验证步骤）
+
+on:
+  workflow_dispatch:
+    inputs:
+      kind:
+        description: '刮削类型'
+        type: choice
+        options: [all, movie, tv, av, west]
+        default: all
+      dry_run:
+        description: '只预演（不移动、不上传）'
+        type: boolean
+        default: true
+      force:
+        description: '忽略已完成状态，重刮'
+        type: boolean
+        default: false
+      concurrency:
+        description: '条目级并发（QMS 默认 1，别调高）'
+        type: string
+        default: '1'
+      path_ids:
+        description: '只跑指定路径 id（逗号分隔，留空=全部启用）'
+        type: string
+        default: ''
+      shard:
+        description: '分片 m/n'
+        type: string
+        default: '1/1'
+      probe:
+        description: '【调试】跑 115 上传探针'
+        type: boolean
+        default: false
+      probe_dir:
+        description: '【调试】探针目标目录（115 路径）'
+        type: string
+        default: ''
+
+concurrency:
+  group: scrape-${{ github.event.inputs.kind || 'all' }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+env:
+  CF_D1_DATABASE_ID: ${{ secrets.CF_D1_DATABASE_ID }}
+  CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+  CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+jobs:
+  # ---------- 1. 计划：读配置、数候选、算 matrix ----------
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      kinds: ${{ steps.plan.outputs.kinds }}
+      skip: ${{ steps.plan.outputs.skip }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install dependencies
+        run: npm ci
+      - name: Load 115 token from D1
+        run: node scripts/scrape/lib/load-115-env.mjs
+      - name: Plan
+        id: plan
+        env:
+          INPUT_KIND: ${{ inputs.kind }}
+        run: node scripts/scrape/run.mjs --plan --kind="$INPUT_KIND" --path-ids="${{ inputs.path_ids }}"
+      - name: Upload plan
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: scrape-plan
+          path: scrape-plan.json
+          if-no-files-found: ignore
+          retention-days: 14
+
+      # ---------- 调试：115 上传探针 ----------
+      - name: Install ali-oss (probe only)
+        if: ${{ inputs.probe }}
+        run: npm i --no-save ali-oss
+      - name: 115 upload probe
+        if: ${{ inputs.probe }}
+        run: |
+          if [ -z "${{ inputs.probe_dir }}" ]; then
+            echo "probe=true 但没有填 probe_dir"; exit 1
+          fi
+          node scripts/scrape/probe-upload.mjs --dir "${{ inputs.probe_dir }}" --qps 1
+
+  # ---------- 2. 刮削：每类一个 job ----------
+  scrape:
+    needs: plan
+    if: ${{ needs.plan.outputs.skip != 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: ${{ fromJSON(needs.plan.outputs.kinds) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install dependencies
+        run: npm ci
+      - name: Load 115 token from D1
+        run: node scripts/scrape/lib/load-115-env.mjs
+      - name: Scrape ${{ matrix.kind }}
+        run: |
+          node scripts/scrape/run.mjs \
+            --kind=${{ matrix.kind }} \
+            --concurrency="${{ inputs.concurrency }}" \
+            --path-ids="${{ inputs.path_ids }}" \
+            ${{ inputs.dry_run && '--dry-run' || '--no-dry-run' }}
+      - name: Upload ledger (placeholder)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: scrape-${{ matrix.kind }}
+          path: |
+            meta/scrape/moves/*.jsonl
+            meta/scrape/report.json
+          if-no-files-found: ignore
+          retention-days: 30
+
+  # ---------- 3. 发布：只有这一个 job 写仓库 ----------
+  publish:
+    needs: [plan, scrape]
+    if: ${{ always() && needs.scrape.result != 'skipped' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install dependencies
+        run: npm ci
+      - name: Download ledgers
+        uses: actions/download-artifact@v4
+        with:
+          pattern: scrape-*
+          path: artifacts
+          merge-multiple: true
+      - name: Publish (P0 skeleton)
+        run: |
+          echo "artifacts:"; ls -R artifacts 2>/dev/null || true
+          node scripts/scrape/run.mjs --publish
