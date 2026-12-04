@@ -476,6 +476,15 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
     moveIds = vids.map((x) => x.id);
     firstVideoName = vids[0].name;
   }
+  // mediainfo：必须探测真实的视频文件（列表候选可能是文件夹）
+  if (!extraArt) extraArt = {};
+  if (!extraArt.mediainfo && caps.upload) {
+    try {
+      const mi = await probeAndBuild(drive, moveIds[0], firstVideoName);
+      if (mi) extraArt.mediainfo = JSON.stringify(mi, null, 2);
+    } catch { /* ignore */ }
+  }
+
   // 整理方式：move（默认）或 copy
   const method = String(pathCfg.organizeMethod || 'move').toLowerCase();
   if (method === 'copy' && caps.copy) {
@@ -712,12 +721,6 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg) {
         else {
           try {
             const art = await downloadArtwork(meta, { stillsMax: pathCfg.stillsMax || 0 });
-            if (KIND === 'movie') {
-              try {
-                const mi = await probeAndBuild(drive, c.id, c.name);
-                if (mi) art.mediainfo = JSON.stringify(mi, null, 2);
-              } catch { /* ignore */ }
-            }
             if (KIND === 'tv') {
               const tvm = await import('./lib/tmdb.mjs');
               const spUrl = await tvm.seasonPoster({ apiKey, tvId: meta.tmdbId, season: c.season || 1 });
