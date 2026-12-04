@@ -280,13 +280,79 @@
     } catch (e) { if (st) st.textContent = "触发失败：" + e.message; }
   }
 
+  /* ---------- 刮削记录（可人工修正识别结果） ---------- */
+  const STATUS_LABEL = { all: "全部", pending: "待处理", scraped: "已刮削", moved: "已整理", failed: "失败" };
+  let curStatus = "all";
+
+  function renderFilter(counts) {
+    const box = $("sc-rec-filter");
+    if (!box) return;
+    const map = {};
+    for (const c of counts || []) map[c.status] = c.n;
+    const total = Object.values(map).reduce((a, b) => a + b, 0);
+    box.innerHTML = Object.keys(STATUS_LABEL).map((k) => {
+      const n = k === "all" ? total : (map[k] || 0);
+      return '<button type="button" class="chip' + (curStatus === k ? " active" : "") + '" data-st="' + k + '">' +
+        STATUS_LABEL[k] + (n ? " " + n : "") + '</button>';
+    }).join("");
+    box.querySelectorAll("[data-st]").forEach((b) => { b.onclick = () => { curStatus = b.dataset.st; loadRecords(); }; });
+  }
+
+  function editRecord(r) {
+    const M = makeModal("修正识别结果");
+    M.body.innerHTML =
+      '<div class="field"><label class="flabel">识别名称</label><input id="rc-title" value="' + esc(r.title || "") + '"></div>' +
+      '<div class="field"><label class="flabel">识别年份</label><input id="rc-year" value="' + esc(r.year || "") + '" placeholder="如 2012"></div>' +
+      '<div class="field"><label class="flabel">类型</label><select id="rc-kind">' +
+      ["movie", "tv", "av", "west"].map((k) => '<option value="' + k + '"' + ((r.kind || "movie") === k ? " selected" : "") + '>' + (KIND_LABEL(k)) + '</option>').join("") +
+      '</select></div>' +
+      '<p class="hint">保存后会重置为「待处理」，下次运行按修正后的信息重跑。</p>' +
+      '<div class="btn-row"><button class="btn-primary small" id="rc-save" type="button">保存并重试</button></div>';
+    M.body.querySelector("#rc-save").onclick = async () => {
+      try {
+        await api("/api/scrape/records/update", { method: "POST", body: JSON.stringify({
+          id: r.id,
+          title: M.body.querySelector("#rc-title").value.trim(),
+          year: M.body.querySelector("#rc-year").value.trim(),
+          kind: M.body.querySelector("#rc-kind").value,
+          status: "pending",
+        }) });
+        toast("已保存，下次运行生效", "ok"); M.close(); loadRecords();
+      } catch (e) { toast(e.message, "err"); }
+    };
+  }
+
+  async function loadRecords() {
+    const box = $("sc-records");
+    if (!box) return;
+    const q = ($("sc-q") || {}).value || "";
+    try {
+      const d = await api("/api/scrape/records?status=" + encodeURIComponent(curStatus) + "&q=" + encodeURIComponent(q) + "&limit=50");
+      renderFilter(d.counts);
+      const rows = d.records || [];
+      box.innerHTML = rows.length ? rows.map((r, i) =>
+        '<div class="erow"><div class="e-head"><span class="e-name">' + esc(r.title || r.src_name || r.code) + '</span>' +
+        '<span class="estate ' + (r.status === "failed" ? "warn" : "neutral") + '">' + esc(STATUS_LABEL[r.status] || r.status) + '</span></div>' +
+        '<div class="e-meta"><span>' + esc(r.code || "") + (r.year ? " · " + esc(r.year) : "") + '</span>' +
+        (r.folder_preview ? '<span>→ ' + esc(r.folder_preview) + '</span>' : "") + '</div>' +
+        (r.message ? '<div class="e-meta"><span>' + esc(r.message) + '</span></div>' : "") +
+        '<div class="e-act"><button class="btn-ghost small" data-edit-rec="' + i + '" type="button">修正</button></div></div>').join("")
+        : '<div class="hint">' + esc(d.note || "还没有记录（跑一次刮削后这里会出现）") + '</div>';
+      box.querySelectorAll("[data-edit-rec]").forEach((b) => { b.onclick = () => editRecord(rows[Number(b.dataset.editRec)]); });
+    } catch (e) { box.innerHTML = '<div class="hint">读取失败：' + esc(e.message) + '</div>'; }
+  }
+
   window.initScrape = function () {
     if (!inited) {
       inited = true;
       const bind = (id, fn) => { const el = $(id); if (el) el.onclick = fn; };
       bind("sc-save", saveConfig);
       bind("sc-run", trigger);
+      bind("sc-rec-reload", loadRecords);
+      const q = $("sc-q");
+      if (q) q.addEventListener("input", () => { clearTimeout(window.__recT); window.__recT = setTimeout(loadRecords, 350); });
     }
     loadConfig();
+    loadRecords();
   };
 })();
