@@ -115,6 +115,13 @@ export async function makeOpenListDriver({ address, username, password, token: p
       return { fileId: target, mode: 'put' };
     },
 
+    /** 取直链（alist /api/fs/get） */
+    async directUrl(pathOrId) {
+      const p = String(pathOrId || '');
+      const d = await post('/api/fs/get', { path: p, password: '' }).catch(() => null);
+      return String((d && (d.raw_url || d.url)) || '');
+    },
+
     /** 删除文件/目录（按完整路径，目录按「父目录 + 名字」分组） */
     async remove(paths) {
       const byDir = new Map();
