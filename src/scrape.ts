@@ -54,6 +54,7 @@ export interface ScrapePath {
   minSizeMb?: number;        // 最小视频体积（MB），0 = 不限
   exts?: string;             // 视频扩展名，逗号分隔
   secondaryCategory?: boolean; // 二级分类
+  generateStrm?: boolean;     // 整理后直接生成 strm（免去整库同步）
   stillsMax?: number;
   enabled?: boolean;
 }
@@ -152,6 +153,7 @@ export async function scrapeSaveConfig(request: Request, env: Env): Promise<Resp
       minSizeMb: Number(p.minSizeMb ?? 0) || 0,
       exts: p.exts || "",
       secondaryCategory: p.secondaryCategory === true,
+      generateStrm: p.generateStrm !== false,
       stillsMax: Number(p.stillsMax ?? (p.kind === "movie" || p.kind === "tv" ? 0 : 20)),
       enabled: p.enabled !== false,
     })).filter((p) => p.source);

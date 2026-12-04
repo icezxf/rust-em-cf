@@ -177,6 +177,7 @@ jobs:
             meta/scrape/moves/*.jsonl
             meta/scrape/report.json
             scrape-report-*.json
+            strm/**
           if-no-files-found: ignore
           retention-days: 30
 
@@ -199,7 +200,17 @@ jobs:
           pattern: scrape-*
           path: artifacts
           merge-multiple: true
-      - name: Publish (P0 skeleton)
+      - name: Restore strm from artifacts
         run: |
-          echo "artifacts:"; ls -R artifacts 2>/dev/null || true
-          node scripts/scrape/run.mjs --publish
+          if [ -d artifacts/strm ]; then mkdir -p strm && cp -r artifacts/strm/. strm/; echo "strm 已合并"; fi
+      - name: Commit strm changes
+        run: |
+          git config user.name "scrape-bot"
+          git config user.email "scrape-bot@users.noreply.github.com"
+          git add strm || true
+          if git diff --cached --quiet; then echo "没有 strm 变更"; else
+            git commit -m "chore(strm): 刮削直接生成 strm ($(date -u +%F_%H:%M))"
+            git push
+          fi
+      - name: Publish
+        run: node scripts/scrape/run.mjs --publish

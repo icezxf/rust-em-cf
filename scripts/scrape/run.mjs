@@ -363,6 +363,28 @@ async function collectForPlan(drive, rootHandle, kind, cap = 300) {
   return out;
 }
 
+/* ---------- 直接生成 strm（省掉整库 strm 同步） ---------- */
+const PLAY_ORIGIN = (process.env.PLAY_ORIGIN || 'https://re.icefire000.eu.org').replace(/\/+$/, '');
+
+/** 按驱动拼播放地址（与 sync-115 / sync-139 保持一致） */
+function buildPlayUrl(kind, { fileId, pickcode, relPath }) {
+  const p = encodeURIComponent(String(relPath || '').replace(/^\/+/, ''));
+  if (kind === '139') return `${PLAY_ORIGIN}/139/url/video?fileId=${encodeURIComponent(fileId)}&path=${p}`;
+  if (kind === 'openlist') return `${PLAY_ORIGIN}/d/${p}`;
+  return `${PLAY_ORIGIN}/115/url/video?pickcode=${encodeURIComponent(pickcode || '')}&path=${p}`;
+}
+
+/** 写 strm/<driver>/<account>/<相对路径>.strm */
+function writeStrmFile(driver, account, relPath, url) {
+  const safeDriver = driver === 'openlist' ? 'openlist' : driver;
+  const dir = path.join(ROOT, 'strm', safeDriver, account || 'default', path.dirname(relPath));
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(ROOT, 'strm', safeDriver, account || 'default', relPath.replace(/\.[a-z0-9]+$/i, '') + '.strm');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, url + '\n');
+  return path.relative(ROOT, file);
+}
+
 /* ---------- 统一删除 + 清理空源目录 ---------- */
 async function removeEntries(drive, parentId, entries) {
   if (!entries.length) return 0;
@@ -602,7 +624,20 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
       if (fa) { try { await drive.upload(showRootId, 'fanart.jpg', fa); uploaded.push('fanart'); } catch (e) { /* ignore */ } }
     }
   }
-  return { ok: true, destPath: destParts.join('/'), message: uploaded.length ? `已上传 ${uploaded.join('/')}` : '' };
+  // 同步生成 strm（勾选后才做）：把播放地址直接写进仓库，省掉整库 strm 同步
+  let strmNote = '';
+  if (pathCfg.generateStrm !== false) {
+    try {
+      const after = await drive.listDir(finalId);
+      const moved = after.find((x) => !x.isDir && (x.name === wantName || x.name === firstVideoName));
+      if (moved) {
+        const rel = [destParts.join('/'), moved.name].join('/').replace(/^\/+/, '');
+        const url = buildPlayUrl(drive.kind, { fileId: moved.id, pickcode: moved.pickcode, relPath: rel });
+        strmNote = ' + strm(' + writeStrmFile(drive.kind, pathCfg.account || '', rel, url) + ')';
+      }
+    } catch (e) { strmNote = ' + strm 失败: ' + e.message; }
+  }
+  return { ok: true, destPath: destParts.join('/'), message: (uploaded.length ? `已上传 ${uploaded.join('/')}` : '') + strmNote };
 }
 
 async function ensureDir(drive, parentId, name) {

@@ -9,18 +9,18 @@
   // 前端分区：影视（电影+剧集）合一，刮削逻辑仍按 kind 区分
   const GROUPS = [
     { id: "video", label: "影视（电影 / 剧集）", icon: "i-movie", kinds: ["movie", "tv"], sources: ["tmdb"],
-      fields: ["kindPick", "mode", "organizeMethod", "source", "dest", "minSize", "cleanupSource"] },
+      fields: ["kindPick", "mode", "organizeMethod", "source", "dest", "minSize", "generateStrm", "cleanupSource"] },
     { id: "av", label: "日系 AV", icon: "i-user", kinds: ["av"], sources: ["javstash"],
-      fields: ["mode", "organizeMethod", "source", "dest", "naming", "vr", "removeWords", "minSize", "exts", "stills", "skipNoAvatar", "cleanupSource"] },
+      fields: ["mode", "organizeMethod", "source", "dest", "naming", "vr", "removeWords", "minSize", "exts", "stills", "skipNoAvatar", "generateStrm", "cleanupSource"] },
     { id: "west", label: "欧美", icon: "i-user", kinds: ["west"], sources: ["stashdb", "tpdb"],
-      fields: ["mode", "organizeMethod", "source", "dest", "naming", "removeWords", "minSize", "exts", "stills", "skipNoAvatar", "cleanupSource"] },
+      fields: ["mode", "organizeMethod", "source", "dest", "naming", "removeWords", "minSize", "exts", "stills", "skipNoAvatar", "generateStrm", "cleanupSource"] },
   ];
 
   const KINDS = {
     movie: { label: "电影", icon: "i-movie", fields: ["mode", "source", "dest", "secondary", "minSize"], sources: ["tmdb"] },
     tv:    { label: "剧集", icon: "i-tv",    fields: ["mode", "source", "dest", "secondary", "minSize"], sources: ["tmdb"] },
-    av:    { label: "日系 AV", icon: "i-user", fields: ["mode", "organizeMethod", "source", "dest", "naming", "vr", "removeWords", "minSize", "exts", "stills", "skipNoAvatar", "cleanupSource"], sources: ["javstash"] },
-    west:  { label: "欧美", icon: "i-user", fields: ["mode", "organizeMethod", "source", "dest", "naming", "removeWords", "minSize", "exts", "stills", "skipNoAvatar", "cleanupSource"], sources: ["stashdb", "tpdb"] },
+    av:    { label: "日系 AV", icon: "i-user", fields: ["mode", "organizeMethod", "source", "dest", "naming", "vr", "removeWords", "minSize", "exts", "stills", "skipNoAvatar", "generateStrm", "cleanupSource"], sources: ["javstash"] },
+    west:  { label: "欧美", icon: "i-user", fields: ["mode", "organizeMethod", "source", "dest", "naming", "removeWords", "minSize", "exts", "stills", "skipNoAvatar", "generateStrm", "cleanupSource"], sources: ["stashdb", "tpdb"] },
   };
   const FIELD = {
     source:        { label: "来源路径（待刮削）", type: "dir", ph: "/片片/未完成" },
@@ -33,6 +33,7 @@
     stills:        { label: "剧照张数", type: "num", ph: "0-20" },
     skipNoAvatar:  { label: "过滤无头像演员", type: "bool" },
     cleanupSource: { label: "整理后清理空的源目录", type: "bool" },
+    generateStrm: { label: "同步生成 strm（免去整库 strm 同步）", type: "bool" },
     kindPick:      { label: "媒体类型", type: "select", options: [
       { v: "movie", t: "电影" },
       { v: "tv", t: "剧集" },
