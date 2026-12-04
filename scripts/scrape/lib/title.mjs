@@ -2,10 +2,14 @@
  * 从文件名/目录名解析「片名 + 年份」，剧集再解析「季 + 集」。
  * 只做常见命名，不做模糊猜测。
  */
-const QUALITY = /(4k|8k|2160p|1080p|720p|480p|uhd|hdr|dolby|dv|bluray|blu-ray|web-?dl|webrip|hdtv|remux|x264|x265|h265|h264|hevc|avc|aac|ac3|dts|truehd|atmos|10bit|hdr10|repack|proper|extended|remastered)/gi;
+const QUALITY = /(4k|8k|2160p|1440p|1080p|720p|480p|uhd|hdr|hd|fhd|sd|高清|超清|蓝光|国粤双语|国语|粤语|中字|中英字幕|dolby|dv|bluray|blu-ray|web-?dl|webrip|hdtv|remux|x264|x265|h265|h264|hevc|avc|aac|ac3|dts|truehd|atmos|10bit|hdr10|repack|proper|extended|remastered)/gi;
 
 export function parseName(input) {
   let s = String(input || "").replace(/\.[a-z0-9]{2,4}$/i, "");
+  // 去掉开头的 [站点/组名]、(组名)、【标签】
+  s = s.replace(/^\s*(?:[\[【(（][^\]】)）]{0,24}[\]】)）]\s*)+/g, "");
+  // 去掉结尾的 -站点名 / @站点名
+  s = s.replace(/\s*[-@]\s*(电影天堂|人人影视|飘花|高清mp4吧|迅雷下载|磁力|BT之家)\s*$/i, "");
   const out = { title: "", year: "", season: null, episode: null };
 
   // 季集：S01E02 / s1e2 / 第3季第4集 / S01 / EP05
