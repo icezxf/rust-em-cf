@@ -159,3 +159,24 @@ CREATE TABLE IF NOT EXISTS play_history (
 );
 CREATE INDEX IF NOT EXISTS idx_play_history_end ON play_history(ended_at);
 CREATE INDEX IF NOT EXISTS idx_play_history_user ON play_history(user_id, ended_at);
+
+-- 刮削记录（独立子模块；只由 Actions 写入，前端只读）
+CREATE TABLE IF NOT EXISTS scrape_records (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  path_id TEXT DEFAULT '',
+  kind TEXT DEFAULT '',
+  driver TEXT DEFAULT '',
+  src_name TEXT DEFAULT '',
+  src_id TEXT DEFAULT '',
+  code TEXT DEFAULT '',
+  title TEXT DEFAULT '',
+  year TEXT DEFAULT '',
+  folder_preview TEXT DEFAULT '',
+  status TEXT DEFAULT 'scraped',   -- scraped | moved | failed | pending
+  message TEXT DEFAULT '',
+  batch_id TEXT DEFAULT '',
+  created_at INTEGER DEFAULT 0,
+  updated_at INTEGER DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_scrape_records_created ON scrape_records (created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_scrape_records_status ON scrape_records (status, created_at DESC);
