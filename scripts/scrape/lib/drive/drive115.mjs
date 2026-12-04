@@ -61,6 +61,16 @@ export async function make115Driver({ env = process.env, qps = 1, logger = conso
       }
     },
 
+    /** 取播放直链（ffprobe / 播放用）：pickcode → /open/ufile/downurl */
+    async directUrl(fileId) {
+      const list = [];
+      try { for (const k of this._cache ? [] : []) { /* noop */ } } catch { /* ignore */ }
+      const data = await d.api('/open/ufile/downurl', { pick_code: String(fileId) }, 'POST').catch(() => null);
+      const arr = data && (Array.isArray(data) ? data : Object.values(data));
+      const first = Array.isArray(arr) && arr[0];
+      return String((first && first.url && (first.url.url || first.url)) || '');
+    },
+
     /** 删除：115 用 /open/ufile/delete，按父目录 + file_ids */
     async remove(items) {
       // items: [{ parentCid, ids }] 或 [{id, parentCid}]
