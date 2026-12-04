@@ -1,3 +1,4 @@
+import { scrapeGetConfig, scrapeSaveConfig, scrapeTrigger, scrapeRuns } from "./scrape";
 import {
   embyAuthenticate,
   embyBoxSetDetail,
@@ -689,6 +690,11 @@ async function handleWeb(request: Request, env: Env, segments: string[]): Promis
   }
   if (path === "/api/repo/list") return webRepoList(request, env);
   if (path === "/api/history" && method === "GET") return webHistory(request, env);
+  // ---- 刮削模块（独立子模块，与主功能零耦合）----
+  if (path === "/api/scrape/config" && method === "GET") return scrapeGetConfig(request, env);
+  if (path === "/api/scrape/config" && method === "POST") return scrapeSaveConfig(request, env);
+  if (path === "/api/scrape/trigger" && method === "POST") return scrapeTrigger(request, env);
+  if (path === "/api/scrape/runs" && method === "GET") return scrapeRuns(request, env);
   if (path === "/api/libraries" && method === "GET") return webLibraries(request, env);
   if (path === "/api/libraries" && method === "POST") return webCreateLibrary(request, env);
   if (segments[0] === "api" && segments[1] === "libraries" && segments[2] && method === "PUT") {
