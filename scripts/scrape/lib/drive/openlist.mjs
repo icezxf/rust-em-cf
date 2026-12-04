@@ -48,7 +48,7 @@ export async function makeOpenListDriver({ address, username, password, token: p
 
   return {
     kind: 'openlist',
-    capabilities: { list: true, move: true, rename: true, mkdir: true, upload: true, remove: true },
+    capabilities: { list: true, move: true, copy: true, rename: true, mkdir: true, upload: true, remove: true },
 
     /** 路径本身就是 handle */
     async resolveDir(p) { return norm(p); },
@@ -120,6 +120,20 @@ export async function makeOpenListDriver({ address, username, password, token: p
       const p = String(pathOrId || '');
       const d = await post('/api/fs/get', { path: p, password: '' }).catch(() => null);
       return String((d && (d.raw_url || d.url)) || '');
+    },
+
+    /** 复制（alist /api/fs/copy，参数与 move 相同） */
+    async copy(paths, destDir) {
+      const bySrc = new Map();
+      for (const p of paths) {
+        const parts = norm(p).split('/'); const name = parts.pop();
+        const dir = parts.join('/') || '/';
+        if (!bySrc.has(dir)) bySrc.set(dir, []);
+        bySrc.get(dir).push(name);
+      }
+      let n = 0;
+      for (const [dir, names] of bySrc) { await post('/api/fs/copy', { src_dir: dir, dst_dir: norm(destDir), names }); n += names.length; }
+      return n;
     },
 
     /** 删除文件/目录（按完整路径，目录按「父目录 + 名字」分组） */
