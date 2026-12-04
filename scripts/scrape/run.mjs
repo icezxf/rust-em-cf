@@ -510,14 +510,14 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
   let uploaded = [];
   if (caps.upload) {
     const nfoDir = kind === 'tv' ? showRootId : finalId;
-    const nfoName = kind === 'tv' ? 'tvshow.nfo' : 'movie.nfo';
+    const nfoName = kind === 'tv' ? 'tvshow.nfo' : `${base}.nfo`;
     if (nfoXml && nfoDir) { try { await drive.upload(nfoDir, nfoName, Buffer.from(nfoXml, 'utf8')); uploaded.push(nfoName); } catch (e) { /* ignore */ } }
     // 图与 mediainfo：电影直接放片目录，剧集此前已在剧根处理
     const base = path.basename(String(item.name || ''), path.extname(String(item.name || '')));
     const art = extraArt || {};
     if (art.poster && nfoDir) { try { await drive.upload(nfoDir, `${base}-poster.jpg`, art.poster); uploaded.push('poster'); } catch (e) { /* ignore */ } }
     if (art.fanart && nfoDir) { try { await drive.upload(nfoDir, `${base}-fanart.jpg`, art.fanart); uploaded.push('fanart'); } catch (e) { /* ignore */ } }
-    if (art.logo && nfoDir) { try { await drive.upload(nfoDir, 'clearlogo.png', art.logo); uploaded.push('logo'); } catch (e) { /* ignore */ } }
+    if (art.logo && nfoDir) { try { await drive.upload(nfoDir, kind === 'tv' ? 'clearlogo.png' : `${base}-clearlogo.png`, art.logo); uploaded.push('logo'); } catch (e) { /* ignore */ } }
     if (art.mediainfo && nfoDir) { try { await drive.upload(nfoDir, `${base}-mediainfo.json`, Buffer.from(art.mediainfo, 'utf8')); uploaded.push('mediainfo'); } catch (e) { /* ignore */ } }
     if (kind === 'tv' && finalId) {
       const se = `S${String(Number(meta.season) || 1).padStart(2, '0')}E${String(Number(meta.episode) || 1).padStart(2, '0')}`;
