@@ -321,7 +321,9 @@ async function loadHistory() {
       '<div class="erow">' +
         '<div class="e-head"><span class="e-name">' + esc(r.item || ("#" + r.itemId)) + '</span>' +
         (r.completed ? '<span class="estate neutral">已看完</span>' : "") + '</div>' +
-        '<div class="e-meta"><span>' + esc(r.user) + '</span><span>' + esc(fmtMinutes(r.minutes)) + '</span>' +
+        '<div class="e-meta"><span>' + esc(r.user) + '</span>' +
+        '<span>实看 ' + esc(fmtMinutes(r.minutes)) + '</span>' +
+        '<span>看到 ' + esc(r.positionMinutes || 0) + ' 分</span>' +
         '<span>' + esc(relTime(r.at)) + '</span>' +
         (r.client || r.device ? '<span>' + esc([r.client, r.device].filter(Boolean).join(" / ")) + '</span>' : "") +
         '</div>' +
