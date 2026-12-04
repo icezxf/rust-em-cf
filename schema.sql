@@ -143,3 +143,19 @@ CREATE TABLE IF NOT EXISTS boxset_favorites (
   boxset_id TEXT NOT NULL,
   PRIMARY KEY (user_id, boxset_id)
 );
+
+-- 播放历史（每个用户每次播放一条，供设置页「播放历史」展示）
+CREATE TABLE IF NOT EXISTS play_history (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  item_id TEXT NOT NULL,
+  item_name TEXT,
+  ended_at INTEGER NOT NULL,
+  position_ticks INTEGER DEFAULT 0,
+  duration_sec INTEGER DEFAULT 0,
+  client TEXT,
+  device TEXT,
+  completed INTEGER DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_play_history_end ON play_history(ended_at);
+CREATE INDEX IF NOT EXISTS idx_play_history_user ON play_history(user_id, ended_at);
