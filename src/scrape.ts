@@ -90,10 +90,22 @@ async function readConfig(env: Env): Promise<ScrapeConfig> {
 }
 
 /** 密钥只回「是否已配置」，绝不回明文 */
-function maskSources(input: Record<string, { configured?: boolean; key?: string }> | undefined) {
-  const out: Record<string, { configured: boolean }> = {};
+/**
+ * 管理员回完整密钥（用于回填输入框，方便直接改）；
+ * 其他登录用户只回末 4 位提示，拿不到明文。
+ */
+function maskSources(
+  input: Record<string, { configured?: boolean; key?: string }> | undefined,
+  withKey = false,
+) {
+  const out: Record<string, { configured: boolean; hint?: string; key?: string }> = {};
   for (const [k, v] of Object.entries(input || {})) {
-    out[k] = { configured: Boolean(v?.configured || v?.key) };
+    const key = String(v?.key || "");
+    const configured = Boolean(v?.configured || key);
+    if (!configured) { out[k] = { configured: false }; continue; }
+    out[k] = withKey && key
+      ? { configured: true, key }
+      : { configured: true, hint: key ? `…${key.slice(-4)}` : "已保存" };
   }
   return out;
 }
@@ -107,7 +119,7 @@ export async function scrapeGetConfig(request: Request, env: Env): Promise<Respo
     paths: cfg.paths,
     net: cfg.net,
     defaults: cfg.defaults,
-    sources: maskSources(cfg.sources as never),
+    sources: maskSources(cfg.sources as never, true),
     gh: { tokenConfigured: Boolean(env.GH_TOKEN) },
   });
 }
@@ -159,7 +171,7 @@ export async function scrapeSaveConfig(request: Request, env: Env): Promise<Resp
   await env.DB.prepare(
     "INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = ?2",
   ).bind(CONFIG_KEY, JSON.stringify(next)).run();
-  return json({ status: "ok", saved: maskSources(next.sources as never) });
+  return json({ status: "ok", saved: maskSources(next.sources as never, true) });
 }
 
 /** POST /api/scrape/trigger { kind, driver?, source?, limit?, dryRun?, force?, pathIds? } */
@@ -296,4 +308,30 @@ export async function scrapeBrowse(request: Request, env: Env): Promise<Response
   } catch (e) {
     return json({ error: (e as Error).message }, 502);
   }
+}
+
+/** POST /api/scrape/records/update — 人工修正识别结果，并可重置为待处理以便重跑 */
+export async function scrapeUpdateRecord(request: Request, env: Env): Promise<Response> {
+  const admin = await requireAdmin(request, env);
+  if (!admin) return json({ error: "forbidden" }, 403);
+  const b = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+  const id = Number(b.id) || 0;
+  if (!id) return json({ error: "缺少 id" }, 400);
+  const sets: string[] = [];
+  const binds: unknown[] = [];
+  for (const [k, col] of [["title", "title"], ["year", "year"], ["code", "code"], ["kind", "kind"], ["status", "status"]] as const) {
+    if (b[k] !== undefined) { sets.push(`${col} = ?`); binds.push(String(b[k])); }
+  }
+  if (!sets.length) return json({ error: "没有可更新的字段" }, 400);
+  sets.push("updated_at = ?");
+  binds.push(Math.floor(Date.now() / 1000));
+  binds.push(id);
+  await env.DB.prepare(`UPDATE scrape_records SET ${sets.join(", ")} WHERE id = ?`).bind(...binds).run();
+  // 同步到元数据表，便于「仅整理」直接用修正后的名字
+  if (b.title !== undefined || b.year !== undefined) {
+    await env.DB.prepare(
+      "UPDATE scrape_items SET title = COALESCE(?, title), year = COALESCE(?, year), updated_at = ? WHERE src_name = (SELECT src_name FROM scrape_records WHERE id = ?)",
+    ).bind(b.title ?? null, b.year ?? null, Math.floor(Date.now() / 1000), id).run().catch(() => null);
+  }
+  return json({ status: "ok" });
 }
