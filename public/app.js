@@ -310,11 +310,13 @@ async function loadHistory() {
     const d = await japi("/api/history?days=7");
     const users = d.users || [], recent = d.recent || [], total = d.total || {};
     if ($("hist-range")) $("hist-range").textContent = "近 " + (d.days || 7) + " 天 · " + (total.plays || 0) + " 次 · " + fmtMinutes(total.minutes);
+    // 用户用量一行显示：名称 · 次数 · 时长 · 最后时间（不再占两行）
     box.innerHTML = users.length ? users.map((u) =>
       '<div class="erow">' +
         '<div class="e-head"><span class="e-name">' + esc(u.name) + '</span>' +
-        '<span class="e-count">' + esc(u.plays) + ' 次</span></div>' +
-        '<div class="e-meta"><span>' + esc(fmtMinutes(u.minutes)) + '</span><span>' + esc(relTime(u.lastAt)) + '</span></div>' +
+        '<span class="e-count">' + esc(u.plays) + ' 次</span>' +
+        '<span class="e-count">' + esc(fmtMinutes(u.minutes)) + '</span>' +
+        '<span class="e-count">' + esc(relTime(u.lastAt)) + '</span></div>' +
       '</div>',
     ).join("") : '<div class="hint">近 ' + (d.days || 7) + ' 天没有播放记录</div>';
     rec.innerHTML = recent.length ? recent.map((r) =>
