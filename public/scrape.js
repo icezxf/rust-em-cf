@@ -77,15 +77,16 @@
 
   /* ---------- 目录浏览器 ---------- */
   async function listDirs(driver, cur) {
-    if (driver === "115") {
-      const d = await api("/api/115/browse?cid=" + encodeURIComponent(cur.cid || "0"));
-      return (d.entries || []).filter((e) => e.isDir !== false)
-        .map((e) => ({ name: e.name, next: { cid: e.fid, path: "" } }));
-    }
-    const base = driver === "139" ? "/api/drive/139/browse?path=" : "/api/drive/openlist/browse?path=";
-    const d = await api(base + encodeURIComponent(cur.path || "/"));
-    return (d.entries || []).filter((e) => e.isDir !== false)
-      .map((e) => ({ name: e.name, next: { path: (cur.path === "/" ? "/" : (cur.path || "") ) + "/" + e.name } }));
+    const q = "/api/scrape/browse?driver=" + encodeURIComponent(driver) +
+      "&path=" + encodeURIComponent(cur.path || "/") +
+      "&cid=" + encodeURIComponent(cur.cid || "0");
+    const d = await api(q);
+    if (d.error) throw new Error(d.error);
+    return (d.entries || []).map((e) => ({
+      name: e.name,
+      isDir: true,
+      next: { path: e.path || ((cur.path === "/" ? "" : cur.path) + "/" + e.name), cid: e.cid || e.id || "" },
+    }));
   }
 
   /** 打开目录浏览器；返回选中路径（字符串）或 null */
@@ -119,7 +120,7 @@
             const x = items[Number(b.dataset.i)];
             crumb.push("/" + x.name);
             cur.path = crumb.join("");
-            cur.cid = driver === "115" ? x.next.cid : cur.path;
+            cur.cid = x.next.cid || cur.path;
             render();
           };
         });
