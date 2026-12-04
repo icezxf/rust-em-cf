@@ -147,6 +147,8 @@ jobs:
           node-version: '22'
       - name: Install dependencies
         run: npm ci
+      - name: Install ffmpeg (ffprobe for mediainfo)
+        run: which ffprobe || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
       - name: Load 115 token from D1
         run: node scripts/scrape/lib/load-115-env.mjs
       - name: Scrape ${{ matrix.kind }}
