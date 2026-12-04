@@ -285,6 +285,54 @@ function switchPage(page) {
   else if (page === "settings") loadSettings().catch((e) => toast(e.message, "err"));
 }
 
+// ---------- 播放历史 ----------
+function relTime(ts) {
+  if (!ts) return "—";
+  const diff = Math.max(0, Math.floor(Date.now() / 1000) - Number(ts));
+  if (diff < 60) return "刚刚";
+  if (diff < 3600) return Math.floor(diff / 60) + " 分钟前";
+  if (diff < 86400) return Math.floor(diff / 3600) + " 小时前";
+  return Math.floor(diff / 86400) + " 天前";
+}
+
+function fmtMinutes(m) {
+  const n = Number(m) || 0;
+  if (n < 60) return n + " 分钟";
+  const h = Math.floor(n / 60), r = n % 60;
+  return r ? h + " 小时 " + r + " 分" : h + " 小时";
+}
+
+async function loadHistory() {
+  const box = $("history-users"), rec = $("history-recent"), st = $("history-state");
+  if (!box || !rec) return;
+  if (st) st.textContent = "加载中…";
+  try {
+    const d = await japi("/api/history?days=7");
+    const users = d.users || [], recent = d.recent || [], total = d.total || {};
+    if ($("hist-range")) $("hist-range").textContent = "近 " + (d.days || 7) + " 天 · " + (total.plays || 0) + " 次 · " + fmtMinutes(total.minutes);
+    box.innerHTML = users.length ? users.map((u) =>
+      '<div class="erow">' +
+        '<div class="e-head"><span class="e-name">' + esc(u.name) + '</span>' +
+        '<span class="e-count">' + esc(u.plays) + ' 次</span></div>' +
+        '<div class="e-meta"><span>' + esc(fmtMinutes(u.minutes)) + '</span><span>' + esc(relTime(u.lastAt)) + '</span></div>' +
+      '</div>',
+    ).join("") : '<div class="hint">近 ' + (d.days || 7) + ' 天没有播放记录</div>';
+    rec.innerHTML = recent.length ? recent.map((r) =>
+      '<div class="erow">' +
+        '<div class="e-head"><span class="e-name">' + esc(r.item || ("#" + r.itemId)) + '</span>' +
+        (r.completed ? '<span class="estate neutral">已看完</span>' : "") + '</div>' +
+        '<div class="e-meta"><span>' + esc(r.user) + '</span><span>' + esc(fmtMinutes(r.minutes)) + '</span>' +
+        '<span>' + esc(relTime(r.at)) + '</span>' +
+        (r.client || r.device ? '<span>' + esc([r.client, r.device].filter(Boolean).join(" / ")) + '</span>' : "") +
+        '</div>' +
+      '</div>',
+    ).join("") : '<div class="hint">还没有播放记录</div>';
+    if (st) st.textContent = "";
+  } catch (e) {
+    if (st) st.textContent = "加载失败：" + e.message;
+  }
+}
+
 async function loadSettings() {
   loadLibraryAdmin().catch(() => {});
   loadUsers().catch(() => {});
@@ -292,6 +340,7 @@ async function loadSettings() {
   loadV115().catch(() => {});
   loadD139().catch(() => {});
   loadOL().catch(() => {});
+  loadHistory().catch(() => {});
 }
 
 // ===== 首页（电影 / 剧集） =====
@@ -1815,6 +1864,8 @@ function bindEvents() {
       loadLibraryAdmin().catch(() => {}); loadLibraries().catch(() => {});
     } catch (e) { if (st) st.textContent = "失败：" + e.message; }
   };
+  const hreload = $("hist-reload");
+  if (hreload) hreload.onclick = () => loadHistory().catch((e) => toast(e.message, "err"));
   const useradd = $("user-add");
   if (useradd) useradd.onclick = async (ev) => {
     ev.preventDefault(); ev.stopPropagation();
