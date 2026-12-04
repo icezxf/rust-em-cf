@@ -175,6 +175,7 @@ CREATE TABLE IF NOT EXISTS scrape_records (
   status TEXT DEFAULT 'scraped',   -- scraped | moved | failed | pending
   message TEXT DEFAULT '',
   batch_id TEXT DEFAULT '',
+  missing TEXT DEFAULT '',
   created_at INTEGER DEFAULT 0,
   updated_at INTEGER DEFAULT 0
 );
