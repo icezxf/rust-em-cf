@@ -290,8 +290,20 @@ export class Drive115 {
   async uploadToken() {
     const data = await this.api('/open/upload/get_token', {}, 'GET');
     const arr = Array.isArray(data) ? data[0] : data;
-    if (!arr || !arr.AccessKeyId) throw new Error('115 upload/get_token 返回异常');
-    return arr;
+    if (!arr || !(arr.AccessKeyId || arr.access_key_id)) {
+      throw new Error(`115 upload/get_token 返回异常（keys=${Object.keys(arr || {}).join(',')}）`);
+    }
+    // 字段名兼容：115 文档是首字母大写，部分环境返回下划线写法
+    const pick = (...names) => names.map((n) => arr[n]).find((v) => v) || '';
+    const tok = {
+      Endpoint: pick('Endpoint', 'endpoint', 'end_point'),
+      AccessKeyId: pick('AccessKeyId', 'access_key_id', 'AccessKeyID'),
+      AccessKeySecret: pick('AccessKeySecret', 'access_key_secret', 'AccessKeySecrett', 'access_key_secrett'),
+      SecurityToken: pick('SecurityToken', 'security_token', 'SessionToken'),
+    };
+    // 诊断：只打印字段是否存在，不打印值
+    this.log(`upload/get_token: endpoint=${tok.Endpoint ? '有' : '无'} ak=${tok.AccessKeyId ? '有' : '无'} sk=${tok.AccessKeySecret ? '有' : '无'} sts=${tok.SecurityToken ? '有' : '无'}`);
+    return tok;
   }
 
   /**
@@ -315,8 +327,13 @@ export class Drive115 {
       throw new Error('需要 ali-oss：npm i --no-save ali-oss（或在 workflow 里安装）');
     });
 
-    const endpoint = String(token.Endpoint || '').replace(/^https?:\/\//, '');
-    const region = (endpoint.match(/oss-[a-z0-9-]+/) || ['oss-cn-hangzhou'])[0];
+    let endpoint = String(token.Endpoint || '').trim().replace(/^https?:\/\//, '').replace(/\/+$/, '');
+    if (!endpoint) {
+      // 115 的 OSS 固定在深圳；没拿到 endpoint 时用默认值兜底
+      endpoint = 'oss-cn-shenzhen.aliyuncs.com';
+      this.log('upload/get_token 没给 endpoint，回退 oss-cn-shenzhen.aliyuncs.com');
+    }
+    const region = (endpoint.match(/oss-[a-z0-9-]+/) || ['oss-cn-shenzhen'])[0];
     const client = new OSS({
       region,
       endpoint: `https://${endpoint}`,
