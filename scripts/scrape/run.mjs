@@ -229,13 +229,26 @@ async function cmdPlan() {
  * 仅刮削：把 NFO / 海报写进视频所在的目录，不动文件本身。
  * NFO 用「视频主名.nfo」，这样 scan-offline 的 nfoMap 能按 basename 命中。
  */
-async function scrapeInPlace(drive, parentId, itemId, itemName, xml, posterBuf) {
+async function scrapeInPlace(drive, parentId, itemId, itemName, xml, artwork) {
   const caps = drive.capabilities || {};
   if (!caps.upload) return { ok: false, message: `${drive.kind} 不支持上传，跳过写 NFO` };
   const base = path.basename(String(itemName || ''), path.extname(String(itemName || '')));
   const wrote = [];
   if (xml) { try { await drive.upload(parentId, `${base}.nfo`, Buffer.from(xml, 'utf8')); wrote.push('nfo'); } catch (e) { /* ignore */ } }
-  if (posterBuf) { try { await drive.upload(parentId, 'poster.jpg', posterBuf); wrote.push('poster'); } catch (e) { /* ignore */ } }
+  const art = artwork || {};
+  if (art.poster) { try { await drive.upload(parentId, 'poster.jpg', art.poster); wrote.push('poster'); } catch (e) { /* ignore */ } }
+  if (art.fanart) { try { await drive.upload(parentId, 'fanart.jpg', art.fanart); wrote.push('fanart'); } catch (e) { /* ignore */ } }
+  if (art.stills && art.stills.length) {
+    try {
+      const efId = await ensureDir(drive, parentId, 'extrafanart');
+      let i = 0;
+      for (const b of art.stills) {
+        i++;
+        try { await drive.upload(efId, `fanart${i}.jpg`, b); } catch { /* ignore */ }
+      }
+      wrote.push(`stills x${i}`);
+    } catch { /* ignore */ }
+  }
   // 媒体信息 JSON：能拿直链且 runner 有 ffprobe 才做
   try {
     if (typeof drive.directUrl === 'function') {
@@ -251,6 +264,39 @@ async function scrapeInPlace(drive, parentId, itemId, itemName, xml, posterBuf) 
     }
   } catch { /* 探测失败不影响刮削 */ }
   return { ok: wrote.length > 0, message: wrote.length ? `就地写入 ${wrote.join('/')}` : '写入失败' };
+}
+
+/* ---------- 图片下载 ---------- */
+async function fetchImage(url, { maxBytes = 12 * 1024 * 1024 } = {}) {
+  if (!url) return null;
+  try {
+    const r = await fetch(url, { signal: AbortSignal.timeout(25000) });
+    if (!r.ok) return null;
+    const buf = Buffer.from(await r.arrayBuffer());
+    if (!buf.length || buf.length > maxBytes) return null;
+    return buf;
+  } catch { return null; }
+}
+
+/**
+ * 下载一套图：poster / fanart / 剧照
+ * 返回 { poster, fanart, stills: Buffer[] }
+ */
+async function downloadArtwork(meta, { stillsMax = 0, maxStills = 20 } = {}) {
+  const out = { poster: null, fanart: null, stills: [] };
+  out.poster = await fetchImage(meta.poster);
+  const backs = (meta.backdrops && meta.backdrops.length ? meta.backdrops : (meta.fanart ? [meta.fanart] : []))
+    .filter(Boolean);
+  out.fanart = backs.length ? await fetchImage(backs[0]) : null;
+  const n = Math.max(0, Math.min(Number(stillsMax) || 0, maxStills));
+  if (n > 0) {
+    const pool = backs.slice(1);
+    for (const u of pool.slice(0, n)) {
+      const b = await fetchImage(u);
+      if (b) out.stills.push(b);
+    }
+  }
+  return out;
 }
 
 /* ---------- 统一删除 + 清理空源目录 ---------- */
@@ -543,8 +589,8 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg) {
         const mode = String(pathCfg.mode || MODE || 'all').toLowerCase();
         if (mode === 'scrape') {
           try {
-            const pb = meta.poster ? Buffer.from(await (await fetch(meta.poster, { signal: AbortSignal.timeout(20000) })).arrayBuffer()) : null;
-            const ip = await scrapeInPlace(drive, c.parentId, c.id, c.name, xml, pb);
+            const art = await downloadArtwork(meta, { stillsMax: pathCfg.stillsMax || 0 });
+            const ip = await scrapeInPlace(drive, c.parentId, c.id, c.name, xml, art);
             row.status = 'scraped';
             row.message = ip.message;
             console.log(`     → 就地刮削：${ip.ok ? '✓ ' : '✗ '}${ip.message}`);
@@ -553,8 +599,8 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg) {
         else if (mode === 'organize') { row.note = '仅整理模式：跳过抓取内容，按已有元数据整理'; }
         else {
           try {
-            const posterBuf = meta.poster ? Buffer.from(await (await fetch(meta.poster, { signal: AbortSignal.timeout(20000) })).arrayBuffer()) : null;
-            const org = await organizeOne(drive, pathCfg, { ...c, kind: KIND }, { ...meta, season: c.season, episode: c.episode }, xml, posterBuf);
+            const art = await downloadArtwork(meta, { stillsMax: pathCfg.stillsMax || 0 });
+            const org = await organizeOne(drive, pathCfg, { ...c, kind: KIND }, { ...meta, season: c.season, episode: c.episode }, xml, art.poster);
             row.status = org.ok ? 'moved' : 'failed';
             row.destPath = org.destPath;
             row.message = org.message;
@@ -651,8 +697,8 @@ async function scrapeAv(drive, _dirs, _direct, limit, pathCfg = {}) {
         if (mode === 'all') {
           try {
             const xml2 = buildNfo(meta, { posterFile: 'poster.jpg' });
-            const posterBuf2 = meta.poster ? Buffer.from(await (await fetch(meta.poster, { signal: AbortSignal.timeout(20000) })).arrayBuffer()) : null;
-            const org = await organizeOne(drive, pathCfg, { ...c, kind: KIND }, meta, xml2, posterBuf2);
+            const art2 = await downloadArtwork(meta, { stillsMax: pathCfg.stillsMax || 0 });
+            const org = await organizeOne(drive, pathCfg, { ...c, kind: KIND }, meta, xml2, art2.poster);
             row.status = org.ok ? 'moved' : 'failed';
             row.destPath = org.destPath;
             if (org.message) row.message = org.message;
@@ -661,8 +707,8 @@ async function scrapeAv(drive, _dirs, _direct, limit, pathCfg = {}) {
         } else if (mode === 'scrape') {
           try {
             const xml3 = buildNfo(meta, { posterFile: 'poster.jpg' });
-            const pb3 = meta.poster ? Buffer.from(await (await fetch(meta.poster, { signal: AbortSignal.timeout(20000) })).arrayBuffer()) : null;
-            const ip = await scrapeInPlace(drive, c.parentId, c.fid || c.id, c.name, xml3, pb3);
+            const art3 = await downloadArtwork(meta, { stillsMax: pathCfg.stillsMax || 0 });
+            const ip = await scrapeInPlace(drive, c.parentId, c.fid || c.id, c.name, xml3, art3);
             row.status = 'scraped';
             row.message = ip.message;
             console.log(`     → 就地刮削：${ip.ok ? '✓ ' : '✗ '}${ip.message}`);
