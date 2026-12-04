@@ -26,13 +26,15 @@ const toMin = (sec) => Math.max(0, Math.round((Number(sec) || 0) / 60));
 export function buildNfo(m, opt = {}) {
   const { posterFile = '', fanartFile = '' } = opt;
   const genres = (m.tags || []).filter(Boolean);
-  const actors = (m.actors || []).map((name) => ({ name }));
+  // 演员优先用带角色名/头像的 cast（TMDB 直接给），没有则退回名字数组
+  const actors = Array.isArray(m.cast) && m.cast.length
+    ? m.cast.map((c) => ({ name: c.name || "", role: c.role || "", thumb: c.thumb || "" }))
+    : (m.actors || []).map((name) => ({ name }));
 
   const lines = [];
   lines.push('<?xml version="1.0" encoding="utf-8" standalone="yes"?>');
   lines.push('<movie>');
   if (m.title) lines.push(`  <title>${esc(m.title)}</title>`);
-  if (m.title) lines.push(`  <originaltitle>${esc(m.title)}</originaltitle>`);
   if (m.code) {
     lines.push(`  <num>${esc(m.code)}</num>`);
     // 客户端列表里显示成「SSIS-698 标题」靠的就是 num + sorttitle
@@ -54,10 +56,18 @@ export function buildNfo(m, opt = {}) {
   for (const a of actors) {
     lines.push('  <actor>');
     lines.push(`    <name>${esc(a.name)}</name>`);
-    lines.push('    <role></role>');
-    lines.push('    <thumb></thumb>');
+    lines.push(`    <role>${esc(a.role || "")}</role>`);
+    lines.push(`    <thumb>${esc(a.thumb || "")}</thumb>`);
     lines.push('  </actor>');
   }
+  if (m.tagline) lines.push(`  <tagline>${esc(m.tagline)}</tagline>`);
+  if (m.country) lines.push(`  <country>${esc(m.country)}</country>`);
+  if (m.language) lines.push(`  <language>${esc(m.language)}</language>`);
+  if (m.imdbId) lines.push(`  <imdbid>${esc(m.imdbId)}</imdbid>`);
+  if (m.tmdbId) lines.push(`  <tmdbid>${esc(m.tmdbId)}</tmdbid>`);
+  if (m.rating) lines.push(`  <votes>${Number(m.votes || 0)}</votes>`);
+  if (m.collection) lines.push(`  <set><name>${esc(m.collection)}</name></set>`);
+  if (m.originalTitle) lines.push(`  <originaltitle>${esc(m.originalTitle)}</originaltitle>`);
   if (posterFile) lines.push(`  <poster>${esc(posterFile)}</poster>`);
   if (fanartFile) lines.push(`  <fanart>${esc(fanartFile)}</fanart>`);
   if (m.trailer) lines.push(`  <trailer>${esc(m.trailer)}</trailer>`);
