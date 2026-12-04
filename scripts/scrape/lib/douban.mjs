@@ -1,33 +1,69 @@
 /**
- * 豆瓣评分（对齐 QMS internal/douban/douban.go）
- *   ① 有 IMDb ID → api.douban.com/v2/movie/imdb/{id}
- *   ② 兜底 → movie.douban.com/j/subject_suggest?q=标题 → api.douban.com/v2/movie/subject/{sid}
- * 失败返回 null（评分回退 TMDB），不影响整条刮削。
+ * 豆瓣评分（不依赖已关闭的 v2 API）
+ *   ① movie.douban.com/j/subject_suggest?q=标题 → 取 subject id
+ *   ② 抓 https://movie.douban.com/subject/{id}/ 页面解析评分
+ *   ③ 若配置了 DOUBAN_API_KEY，则优先走 v2 API（QMS 的做法）
+ * 任一步失败返回 null（评分回退 TMDB），不影响刮削。
  */
-const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36';
+const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
+const MUA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.0 Mobile/15E148 Safari/604.1';
 
-async function j(url, opts = {}) {
-  const r = await fetch(url, {
-    headers: { 'User-Agent': UA, Referer: 'https://movie.douban.com/', ...(opts.headers || {}) },
+/** 移动端 rexxar 接口：无需 apikey，返回 rating.value */
+async function rexxarRating(subjectId) {
+  const r = await fetch(`https://m.douban.com/rexxar/api/v2/movie/${encodeURIComponent(subjectId)}`, {
+    headers: { 'User-Agent': MUA, Referer: `https://m.douban.com/movie/subject/${subjectId}/` },
     signal: AbortSignal.timeout(15000),
-  });
-  if (!r.ok) return null;
-  try { return await r.json(); } catch { return null; }
+  }).catch(() => null);
+  if (!r || !r.ok) return 0;
+  const j = await r.json().catch(() => null);
+  const v = j && j.rating ? Number(j.rating.value ?? j.rating.average ?? 0) : 0;
+  return Number.isFinite(v) ? v : 0;
 }
 
-/** 返回 { rating: number, subjectId: string } 或 null */
+async function get(url, { json = false } = {}) {
+  const r = await fetch(url, {
+    headers: { 'User-Agent': UA, Referer: 'https://movie.douban.com/', 'Accept-Language': 'zh-CN,zh;q=0.9' },
+    signal: AbortSignal.timeout(15000),
+    redirect: 'follow',
+  });
+  if (!r.ok) return null;
+  return json ? r.json().catch(() => null) : r.text();
+}
+
+function pickFromHtml(html) {
+  if (!html) return 0;
+  const m = html.match(/property="v:average"[^>]*>\s*([\d.]+)/)
+    || html.match(/"ratingValue"\s*:\s*"?([\d.]+)/)
+    || html.match(/<strong class="ll rating_num"[^>]*>\s*([\d.]+)/);
+  return m ? Number(m[1]) || 0 : 0;
+}
+
+/** 返回 { rating, subjectId } 或 null */
 export async function doubanRating({ imdbId, title }) {
-  if (imdbId) {
-    const d = await j(`https://api.douban.com/v2/movie/imdb/${encodeURIComponent(imdbId)}`).catch(() => null);
+  const apiKey = String(process.env.DOUBAN_API_KEY || '').trim();
+
+  // ① 有 key 走官方 v2（与 QMS 一致）
+  if (apiKey && imdbId) {
+    const d = await get(`https://api.douban.com/v2/movie/imdb/${encodeURIComponent(imdbId)}?apikey=${apiKey}`, { json: true }).catch(() => null);
     const r = Number(d && d.rating && d.rating.average);
-    if (r > 0) return { rating: r, subjectId: String((d && d.id) || '') };
+    if (r > 0) return { rating: r, subjectId: String(d.id || '') };
   }
+
   if (!title) return null;
-  const sug = await j(`https://movie.douban.com/j/subject_suggest?q=${encodeURIComponent(title)}`).catch(() => null);
-  const first = Array.isArray(sug) ? sug.find((x) => x && x.id) : null;
-  if (!first) return null;
-  const d = await j(`https://api.douban.com/v2/movie/subject/${encodeURIComponent(first.id)}`).catch(() => null);
-  const r = Number(d && d.rating && d.rating.average);
-  if (r > 0) return { rating: r, subjectId: String(first.id) };
+
+  // ② 搜 suggest 拿 subject id
+  const sug = await get(`https://movie.douban.com/j/subject_suggest?q=${encodeURIComponent(title)}`, { json: true }).catch(() => null);
+  const list = Array.isArray(sug) ? sug : [];
+  const hit = list.find((x) => x && x.id) || null;
+  if (!hit) return null;
+
+  // ③ 移动端 rexxar 接口（无需 key）
+  const rv = await rexxarRating(hit.id).catch(() => 0);
+  if (rv > 0) return { rating: rv, subjectId: String(hit.id) };
+
+  // ④ 兜底：抓网页解析（常有反爬，成功则用）
+  const html = await get(`https://movie.douban.com/subject/${encodeURIComponent(hit.id)}/`).catch(() => null);
+  const rating = pickFromHtml(html);
+  if (rating > 0) return { rating, subjectId: String(hit.id) };
   return null;
 }
