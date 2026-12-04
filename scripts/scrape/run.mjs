@@ -246,8 +246,8 @@ async function scrapeInPlace(drive, parentId, itemId, itemName, xml, artwork) {
   const wrote = [];
   if (xml) { try { await drive.upload(parentId, `${base}.nfo`, Buffer.from(xml, 'utf8')); wrote.push('nfo'); } catch (e) { /* ignore */ } }
   const art = artwork || {};
-  if (art.poster) { try { await drive.upload(parentId, 'poster.jpg', art.poster); wrote.push('poster'); } catch (e) { /* ignore */ } }
-  if (art.fanart) { try { await drive.upload(parentId, 'fanart.jpg', art.fanart); wrote.push('fanart'); } catch (e) { /* ignore */ } }
+  if (art.poster) { try { await drive.upload(parentId, `${base}-poster.jpg`, art.poster); wrote.push('poster'); } catch (e) { /* ignore */ } }
+  if (art.fanart) { try { await drive.upload(parentId, `${base}-fanart.jpg`, art.fanart); wrote.push('fanart'); } catch (e) { /* ignore */ } }
   if (art.stills && art.stills.length) {
     try {
       const efId = await ensureDir(drive, parentId, 'extrafanart');
@@ -419,8 +419,20 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf) {
     const subId = await ensureDir(drive, rootId, sub);
     rootId = subId; destParts.push(sub);
   }
-  const finalId = await ensureDir(drive, rootId, dirName);
-  destParts.push(dirName);
+  // 剧集用「剧名 (年份)/Season NN/」结构，并在剧根写 tvshow.nfo 与图
+  let finalId;
+  let showRootId = null;
+  if (kind === 'tv') {
+    const year = (meta.date || '').slice(0, 4);
+    const showName = `${cleanName(meta.title || dirName, pathCfg)}${year ? ` (${year})` : ''}`;
+    showRootId = await ensureDir(drive, rootId, showName);
+    const seasonName = `Season ${String(Number(meta.season) || 1).padStart(2, '0')}`;
+    finalId = await ensureDir(drive, showRootId, seasonName);
+    destParts.push(showName, seasonName);
+  } else {
+    finalId = await ensureDir(drive, rootId, dirName);
+    destParts.push(dirName);
+  }
 
   // 移动（子目录场景直接整目录移走；否则移动文件并改名）
   if (caps.move && item.isDir) {
@@ -433,9 +445,11 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf) {
 
   // 上传元数据（能上传的驱动）
   let uploaded = [];
-  if (caps.upload && (nfoXml || posterBuf)) {
-    if (nfoXml) { try { await drive.upload(finalId, 'movie.nfo', Buffer.from(nfoXml, 'utf8')); uploaded.push('nfo'); } catch (e) { /* 记录但不失败 */ } }
-    if (posterBuf) { try { await drive.upload(finalId, 'poster.jpg', posterBuf); uploaded.push('poster'); } catch (e) { /* ignore */ } }
+  if (caps.upload) {
+    const nfoDir = kind === 'tv' ? showRootId : finalId;
+    const nfoName = kind === 'tv' ? 'tvshow.nfo' : 'movie.nfo';
+    if (nfoXml && nfoDir) { try { await drive.upload(nfoDir, nfoName, Buffer.from(nfoXml, 'utf8')); uploaded.push(nfoName); } catch (e) { /* ignore */ } }
+    if (posterBuf && nfoDir) { try { await drive.upload(nfoDir, 'poster.jpg', posterBuf); uploaded.push('poster'); } catch (e) { /* ignore */ } }
   }
   return { ok: true, destPath: destParts.join('/'), message: uploaded.length ? `已上传 ${uploaded.join('/')}` : '' };
 }
@@ -592,7 +606,7 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg) {
           folderPreview: previewFolder({ ...pathCfg, folderTemplate: pathCfg.folderTemplate || (KIND === 'tv' ? '{title}' : '{title} ({year})') }, { ...meta, title: meta.title }),
           displayName: label,
         });
-        const xml = buildNfo(meta, { posterFile: 'poster.jpg', fanartFile: 'fanart.jpg' });
+        const xml = buildNfo(meta, { posterFile: 'poster.jpg', fanartFile: 'fanart.jpg', root: KIND === 'tv' ? 'tvshow' : 'movie' });
         fs.writeFileSync(path.join(previewDir, `${String(meta.tmdbId)}.nfo`), xml);
 
         dbRows.push({ srcId: c.id, name: c.name, srcPath: pathCfg.source, meta, folderName: row.folderPreview });
@@ -695,7 +709,7 @@ async function scrapeAv(drive, _dirs, _direct, limit, pathCfg = {}) {
       if (meta) {
         Object.assign(row, { matched: true, title: meta.title, date: meta.date, runtime: meta.runtime, studio: meta.studio, actors: meta.actors.length, tags: meta.tags.length, poster: !!meta.poster });
         // 生成 NFO（P1 只落本地预览目录，不上传、不移动）
-        const xml = buildNfo(meta, { posterFile: 'poster.jpg', fanartFile: 'fanart.jpg' });
+        const xml = buildNfo(meta, { posterFile: 'poster.jpg', fanartFile: 'fanart.jpg', root: KIND === 'tv' ? 'tvshow' : 'movie' });
         const file = path.join(previewDir, `${meta.code}.nfo`);
         fs.writeFileSync(file, xml);
         row.nfoPreview = path.relative(ROOT, file);
