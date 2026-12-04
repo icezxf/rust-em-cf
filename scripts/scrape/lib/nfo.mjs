@@ -73,6 +73,7 @@ export function buildNfo(m, opt = {}) {
     L.push(`  <premiered>${esc(m.date)}</premiered>`);
     L.push(`  <releasedate>${esc(m.date)}</releasedate>`);
   }
+  if (m.date || m.year) L.push(`  <year>${esc(String(m.year || m.date || '').slice(0, 4))}</year>`);
   if (m.runtime) L.push(`  <runtime>${Math.max(0, Math.round(Number(m.runtime) / 60))}</runtime>`);
   if (m.tagline) L.push(`  <tagline>${esc(m.tagline)}</tagline>`);
   if (m.country) L.push(`  <country>${esc(m.country)}</country>`);
@@ -83,6 +84,8 @@ export function buildNfo(m, opt = {}) {
     L.push(`    <name>${esc(a.name)}</name>`);
     L.push(`    <role>${esc(a.role || "")}</role>`);
     L.push(`    <thumb>${esc(a.thumb || "")}</thumb>`);
+    L.push(`    <profile>${esc(a.profile || "")}</profile>`);
+    L.push(`    <order>${actors.indexOf(a)}</order>`);
     L.push('  </actor>');
   }
   for (const g of genres) L.push(`  <tag>${esc(g)}</tag>`);
