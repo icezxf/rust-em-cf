@@ -68,5 +68,16 @@ const lines = [
 ];
 const envFile = process.env.GITHUB_ENV;
 if (envFile) fs.appendFileSync(envFile, lines.join('\n') + '\n');
-else for (const l of lines) console.log(l);   // 本地跑时直接打印（注意含 token）
+else {
+  // 绝不打印 token 明文：只回显 key 名和长度
+  for (const l of lines) {
+    const [k, v = ""] = l.split("=");
+    console.log(`${k}=<${String(v).length} 字符，已隐藏>`);
+  }
+}
+// 主动注册掩码：即使后续步骤误把 env 打出来，GitHub 也会替换成 ***
+for (const l of lines) {
+  const v = l.split("=").slice(1).join("=");
+  if (v) console.log(`::add-mask::${v}`);
+}
 console.log(`已导出 115 账号: ${row.name}（token 长度 ${String(cred.access_token).length}）`);
