@@ -594,9 +594,14 @@ export function clientInfo(headers: Headers): { client: string; device: string }
   const directDevice = headers.get("X-Emby-Device-Name") || headers.get("X-Emby-Device-Id");
   const auth = headers.get("X-Emby-Authorization") || "";
   const match = (key: string) => auth.match(new RegExp(`${key}="([^"]+)"`, "i"))?.[1];
+  // 头里没有时退回解析 UA：很多客户端（Hills/AfuseKt 等）只带 UA 不带 X-Emby-Authorization，
+  // 之前一律记成 unknown，导致会话表里一堆 unknown、播放历史也认不出设备。
+  const ua = headers.get("User-Agent") || "";
+  const uaClient = /^([A-Za-z][\w.-]*)\//.exec(ua)?.[1] || "";
+  const uaDevice = /\(([^)]+)\)/.exec(ua)?.[1] || "";
   return {
-    client: directClient || match("Client") || "unknown",
-    device: directDevice || match("Device") || match("DeviceId") || "unknown",
+    client: directClient || match("Client") || uaClient || "unknown",
+    device: directDevice || match("Device") || match("DeviceId") || uaDevice || "unknown",
   };
 }
 
