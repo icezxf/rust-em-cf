@@ -361,12 +361,25 @@ function writeRecords(kind, driver, report, pathId, batchId) {
   const now = Math.floor(Date.now() / 1000);
   const esc = (v) => String(v == null ? '' : v).replace(/'/g, "''").slice(0, 300);
   const rows = report.map((r) => {
-    const status = r.error ? 'failed' : (r.matched ? (DRY_RUN ? 'pending' : 'scraped') : 'pending');
+    // 状态细分：failed（出错）/ no_match（没搜到）/ incomplete（缺件）/ scraped
+    const miss = [];
+    if (r.matched && !r.poster) miss.push('poster');
+    if (r.matched && r.missingMediainfo) miss.push('mediainfo');
+    const status = r.error ? 'failed'
+      : !r.matched ? 'no_match'
+      : (miss.length ? 'incomplete' : (DRY_RUN ? 'pending' : 'scraped'));
+    r._missing = miss.join(',');
     return `('${esc(pathId)}','${esc(kind)}','${esc(driver)}','${esc(r.name)}','${esc(r.fid)}','${esc(r.code)}',` +
       `'${esc(r.title)}','${esc(r.date ? String(r.date).slice(0, 4) : '')}','${esc(r.folderPreview)}',` +
-      `'${status}','${esc(r.error || '')}','${esc(batchId)}',${now},${now})`;
+      `'${status}','${esc(r.error || '')}','${esc(batchId)}',${now},${now},'${esc(r._missing || '')}')`;
   }).join(',');
-  const sql = 'INSERT INTO scrape_records (path_id,kind,driver,src_name,src_id,code,title,year,folder_preview,status,message,batch_id,created_at,updated_at) VALUES ' + rows;
+  const sql = 'INSERT INTO scrape_records (path_id,kind,driver,src_name,src_id,code,title,year,folder_preview,status,message,batch_id,created_at,updated_at,missing) VALUES ' + rows;
+  const stat = { ok: 0, no_match: 0, incomplete: 0, failed: 0 };
+  for (const r of report) {
+    const st = r.error ? 'failed' : !r.matched ? 'no_match' : (r._missing ? 'incomplete' : 'ok');
+    stat[st] = (stat[st] || 0) + 1;
+  }
+  console.log(`  批次汇总：共 ${report.length}｜成功 ${stat.ok}｜无匹配 ${stat.no_match}｜缺件 ${stat.incomplete}｜失败 ${stat.failed}`);
   try {
     d1Query(sql);
     console.log(`  记录已写入 D1：${report.length} 条`);
