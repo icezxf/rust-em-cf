@@ -258,7 +258,7 @@ async function showApp() {
   try {
     const hash = (location.hash || "").replace(/^#\/?/, "");
     const saved = localStorage.getItem("dsh_page") || "";
-    const valid = ["movies", "tvshows", "actors", "settings"];
+    const valid = ["movies", "tvshows", "actors", "scrape", "settings"];
     if (valid.indexOf(hash) >= 0) page = hash;
     else if (valid.indexOf(saved) >= 0) page = saved;
   } catch { /* ignore */ }
@@ -271,7 +271,7 @@ async function loadLibraries() {
 }
 
 function switchPage(page) {
-  if (["movies", "tvshows", "actors", "settings"].indexOf(page) < 0) return;
+  if (["movies", "tvshows", "actors", "scrape", "settings"].indexOf(page) < 0) return;
   state.page = page;
   try {
     localStorage.setItem("dsh_page", page);
@@ -282,6 +282,7 @@ function switchPage(page) {
 
   if (page === "movies" || page === "tvshows") openFirstLib(page);
   else if (page === "actors") initActors().catch((e) => toast(e.message, "err"));
+  else if (page === "scrape") { if (typeof initScrape === "function") initScrape(); }
   else if (page === "settings") loadSettings().catch((e) => toast(e.message, "err"));
 }
 
