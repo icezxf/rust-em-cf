@@ -777,105 +777,96 @@ export function finalizeDtoStreams(dto: Record<string, unknown>, estBitrate = 0,
 export function normalizeStreams(raw: string | null | undefined, estBitrate: number, runTimeTicks = 0): Record<string, unknown>[] {
   let arr: any[] = [];
   try { const p = raw ? JSON.parse(raw) : []; if (Array.isArray(p)) arr = p; } catch { /* ignore */ }
-  // 没有 mediainfo 就返回空数组，不伪造编码/分辨率（否则客户端会显示不存在的 "1080p H264"）
+  // 没有 mediainfo 就返回空数组，不伪造编码/分辨率
   if (!arr.length) return [];
+
+  const LANG = LANG_ZH;
+  const langName = (code: string) => {
+    const c = String(code || "").toLowerCase();
+    if (!c) return "";
+    return LANG[c] || (c === "und" ? "" : c);
+  };
+
   return arr.map((s, i) => {
     const o: Record<string, unknown> = { ...s };
-    // 键名迁移（rust-em 同款）：老字段名 → 标准字段名
+    // 老字段名 → Emby 标准名
     for (const [oldK, newK] of [
       ["Default", "IsDefault"], ["Forced", "IsForced"], ["External", "IsExternal"],
       ["CodecType", "Type"], ["codec_type", "Type"],
     ] as const) {
       if (o[newK] === undefined && o[oldK] !== undefined) { o[newK] = o[oldK]; delete o[oldK]; }
     }
-    // Type 归一到标准大小写
-    const typeMap: Record<string, string> = {
-      video: "Video", audio: "Audio", subtitle: "Subtitle", attachment: "Attachment", data: "Data",
-    };
+    const typeMap: Record<string, string> = { video: "Video", audio: "Audio", subtitle: "Subtitle", attachment: "Attachment", data: "Data", embeddedimage: "EmbeddedImage" };
     if (typeof o.Type === "string") o.Type = typeMap[o.Type.toLowerCase()] || o.Type;
+    const type = String(o.Type || "");
+
+    // ---- 公共字段（Emby MediaStream 基础集）----
     if (typeof o.Index !== "number") o.Index = i;
-    if (typeof o.IsDefault !== "boolean") o.IsDefault = o.Type === "Video";
+    if (typeof o.Codec !== "string") o.Codec = "";
+    if (typeof o.CodecTag !== "string") o.CodecTag = "";
+    if (!o.TimeBase) o.TimeBase = "1/1000";
+    if (typeof o.Title !== "string") o.Title = "";
+    if (typeof o.IsDefault !== "boolean") o.IsDefault = type === "Video";
     if (typeof o.IsForced !== "boolean") o.IsForced = false;
     if (typeof o.IsExternal !== "boolean") o.IsExternal = false;
-    if (typeof o.SupportsExternalStream !== "boolean") o.SupportsExternalStream = o.Type === "Subtitle";
-    if (typeof o.IsTextSubtitleStream !== "boolean") o.IsTextSubtitleStream = o.Type === "Subtitle";
-    if (typeof o.IsHDR !== "boolean") o.IsHDR = false;
+    if (typeof o.IsHearingImpaired !== "boolean") o.IsHearingImpaired = false;
     if (!o.Protocol) o.Protocol = "File";
     if (typeof o.BitRate !== "number") o.BitRate = Number(o.BitRate) || 0;
-    if (typeof o.RunTimeTicks !== "number" || !o.RunTimeTicks) o.RunTimeTicks = runTimeTicks || 0;
-    if (typeof o.StartTimeTicks !== "number") o.StartTimeTicks = 0;
-    if (!o.TimeBase) o.TimeBase = "1/1000";
-    // 按类型补必填字段（rust-em 同款）+ 中文 DisplayLanguage
-    const lang = String(o.Language || "").toLowerCase();
-    const zh = LANG_ZH[lang];
-    if (lang && zh) o.DisplayLanguage = zh;
-    if (o.Type === "Video") {
-      for (const k of ["Width","Height","BitDepth","Level","RefFrames"]) if (typeof o[k] !== "number") o[k] = 0;
-      for (const k of ["AverageFrameRate","RealFrameRate"]) if (typeof o[k] !== "number") o[k] = 0;
-      for (const k of ["PixelFormat","Profile","ColorSpace","ColorTransfer","ColorPrimaries","ColorRange","AspectRatio"]) if (!o[k]) o[k] = "";
-      if (!o.VideoRange) o.VideoRange = "SDR";
-      if (!o.VideoRangeType) o.VideoRangeType = "SDR";
+    if (typeof o.Comment !== "string") o.Comment = "";
+
+    // 语言与显示语言（Emby 客户端「显示语言」字段）
+    const langCode = String(o.Language || "");
+    if (langCode) o.DisplayLanguage = langName(langCode);
+
+    if (type === "Video") {
+      for (const k of ["Width", "Height", "BitDepth", "Level", "RefFrames"]) if (typeof o[k] !== "number") o[k] = 0;
+      for (const k of ["AverageFrameRate", "RealFrameRate", "ReferenceFrameRate"]) if (typeof o[k] !== "number") o[k] = 0;
+      for (const k of ["PixelFormat", "Profile", "ColorSpace", "ColorTransfer", "ColorPrimaries", "ColorRange", "AspectRatio", "CodecTag", "NalLengthSize", "VideoDoViTitle"]) {
+        if (typeof o[k] !== "string") o[k] = String(o[k] || "");
+      }
       if (typeof o.IsInterlaced !== "boolean") o.IsInterlaced = false;
-      if (!o.CodecTag) o.CodecTag = "";
-      // 源里常见 AvgFrameRate="25/1"，之前一直留 0，客户端媒体信息里帧率是空的
-      if (!Number(o.RealFrameRate)) o.RealFrameRate = parseFrameRate(o.RealFrameRate) || parseFrameRate(o.AvgFrameRate);
-      if (!Number(o.AverageFrameRate)) o.AverageFrameRate = Number(o.RealFrameRate) || parseFrameRate(o.AvgFrameRate);
-      if (!o.AspectRatio) o.AspectRatio = aspectRatioStr(Number(o.Width) || 0, Number(o.Height) || 0);
-    } else if (o.Type === "Audio") {
-      if (!o.Language) o.Language = "";
-      if (!o.DisplayLanguage) o.DisplayLanguage = "";
-      for (const k of ["Channels","SampleRate"]) if (typeof o[k] !== "number") o[k] = 0;
-      if (!o.ChannelLayout) o.ChannelLayout = "";
-    } else if (o.Type === "Subtitle") {
-      if (!o.Language) o.Language = "";
-      if (!o.DisplayLanguage) o.DisplayLanguage = "";
-      // 去掉 SDH 标记：部分客户端会无条件优先选 SDH 字幕，导致中文默认失效
-      if (typeof o.Title === "string" && /sdh/i.test(o.Title)) o.Title = "";
-      o.IsTextSubtitleStream = true;
-      o.SupportsExternalStream = true;
-    }
-    // DisplayTitle：源里的 Title 常是英文（"English EAC3 5.1"），中文界面要翻译语言部分。
-    // 用 DisplayLanguage（已中文化）替换 Title 开头的英文语言名。
-    const codec = String(o.Codec || "").toUpperCase();
-    if (o.Type === "Video") {
+      if (typeof o.IsAVC !== "boolean") o.IsAVC = /^(h264|avc1)$/i.test(String(o.Codec));
+      if (typeof o.IsAnamorphic !== "boolean") o.IsAnamorphic = false;
+      // HDR / 杜比视界：以 mediainfo 为准，缺失时按 SDR（Emby 默认口径）
+      const rangeType = String(o.VideoRangeType || "");
+      const isHdr = Boolean(o.IsHDR) || /hdr|dolby/i.test(rangeType);
+      o.IsHDR = isHdr;
+      if (!o.VideoRange) o.VideoRange = isHdr ? "HDR" : "SDR";
+      if (!o.VideoRangeType) o.VideoRangeType = isHdr ? "HDR10" : "SDR";
+      if (isHdr) {
+        if (!o.ExtendedVideoType) {
+          o.ExtendedVideoType = /dolby/i.test(String(o.VideoRangeType)) ? "DolbyVision"
+            : /plus/i.test(String(o.VideoRangeType)) ? "Hdr10Plus"
+            : /hlg/i.test(String(o.VideoRangeType)) ? "HyperLogGamma" : "Hdr10";
+        }
+        for (const k of ["DvVersionMajor", "DvVersionMinor", "DvProfile", "DvLevel", "RpuPresentFlag", "BlPresentFlag", "ElPresentFlag", "DvBlSignalCompatibilityId"]) {
+          if (typeof o[k] !== "number") o[k] = 0;
+        }
+      }
+    } else if (type === "Audio") {
+      for (const k of ["Channels", "SampleRate", "BitDepth", "BitRate"]) if (typeof o[k] !== "number") o[k] = 0;
+      if (typeof o.ChannelLayout !== "string") o.ChannelLayout = "";
+      if (typeof o.Profile !== "string") o.Profile = "";
       if (!o.DisplayTitle) {
-        const h = Number(o.Height) || 0;
-        const res = h >= 2160 ? "4K" : h >= 1080 ? "1080p" : h > 0 ? "720p" : "";
-        o.DisplayTitle = `${res} ${codec}`.trim();
+        const ch = Number(o.Channels) || 0;
+        const layout = ch === 1 ? "mono" : ch === 2 ? "stereo" : ch >= 6 ? `${ch - 1}.1` : `${ch} ch`;
+        o.DisplayTitle = [o.DisplayLanguage || "", String(o.Codec || "").toUpperCase(), layout].filter(Boolean).join(" ");
       }
-    } else {
-      // 源的 DisplayTitle 经常只有编码名（40 个字幕全是 "SUBRIP"，无法区分），
-      // 必须用 Language + Title 重建，客户端才分得清每条语言/版本。
-      const dl = String(o.DisplayLanguage || "");
-      const srcTitle = String(o.Title || "");
-      const code = String(o.Codec || "").toUpperCase();
-      const parts: string[] = [];
-      if (dl && dl !== "未知") parts.push(dl);
-      // 注意：某些客户端（Yamby 等）会把 Title 含 "SDH" 的字幕当成默认字幕，
-      // 即使 IsDefault=false 也会优先选它。把 SDH 标记去掉，避免覆盖我们的中文默认。
-      let safeTitle = srcTitle;
-      if (/^sdh$/i.test(safeTitle) || /^dub\s*\|\s*stripped_sdh$/i.test(safeTitle)) safeTitle = "";
-      // Title 里常带英文语言名（"German EAC3 5.1"），中文界面再拼「德语」就重复了，去掉前缀
-      if (safeTitle && dl && dl !== "未知") {
-        const en = LANG_EN[lang];
-        if (en) safeTitle = safeTitle.replace(new RegExp(`^${en}[\\s:_-]*`, "i"), "").trim();
+    } else if (type === "Subtitle") {
+      if (typeof o.IsTextSubtitleStream !== "boolean") {
+        o.IsTextSubtitleStream = /^(subrip|srt|ass|ssa|mov_text|webvtt|text)$/i.test(String(o.Codec));
       }
-      // Title 里有有效描述（Simplified/Traditional/Brazilian/HiFi无损声...）就保留
-      if (safeTitle && !/^(eng|chi|jpn|und|subrip)$/i.test(safeTitle)) parts.push(safeTitle);
-      parts.push(code);
-      // 音轨补声道和码率，否则界面上只有个 "AAC"，看不出立体声还是 5.1
-      if (o.Type === "Audio") {
-        const cl = channelLayoutZh(String(o.ChannelLayout || ""), Number(o.Channels) || 0);
-        const br = Number(o.BitRate) || 0;
-        // 源 Title 已经写明声道（如 "EAC3 5.1"）时不再重复
-        if (cl && !/5\.1|7\.1|立体声|单声道/.test(safeTitle)) parts.push(cl);
-        if (br > 0) parts.push(`${Math.round(br / 1000)}kbps`);
-      }
-      o.DisplayTitle = [...new Set(parts)].join(" ").trim() || codec;
+      if (typeof o.SupportsExternalStream !== "boolean") o.SupportsExternalStream = true;
+      if (typeof o.IsExternalUrl !== "boolean") o.IsExternalUrl = false;
     }
+
+    // RunTimeTicks 只对容器级有意义，流上给 0 更贴近 Emby
+    if (typeof o.RunTimeTicks !== "number") o.RunTimeTicks = 0;
+    if (typeof o.StartTimeTicks !== "number") o.StartTimeTicks = 0;
     return o;
   });
 }
+
 
 /** 构造完整的 Emby MediaSource（详情和 PlaybackInfo 共用；Hills 等客户端直接从详情取 DirectStreamUrl 播放） */
 /** 播放直链缓存 key：不含 UA（UA 只影响后端解析请求，不该让不同客户端各缓存一份） */
