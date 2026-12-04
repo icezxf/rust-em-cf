@@ -156,8 +156,18 @@ async function cmdPlan() {
         if (!drive.capabilities?.list) throw new Error(`${row.driver} 不支持列目录`);
         const h = await drive.resolveDir(p.source);
         const list = await drive.listDir(h);
-        const { files, dirs } = countVideo(list);
-        Object.assign(row, { dirHandle: h, videoFiles: files, subDirs: dirs, ok: true });
+        let { files, dirs } = countVideo(list);
+        // 视频常放在子目录里（片名 (年份)/xxx.mkv），plan 必须往下数，否则会判成 0 候选而跳过
+        let scanned = 0;
+        for (const e of list) {
+          if (!e.isDir || !e.handle || scanned > 60) continue;
+          scanned++;
+          try {
+            const sub = await drive.listDir(e.handle);
+            files += countVideo(sub).files;
+          } catch { /* 单个子目录失败忽略 */ }
+        }
+        Object.assign(row, { dirHandle: h, videoFiles: files, subDirs: dirs, ok: files > 0 || dirs > 0 });
       }, p);
     } catch (e) {
       Object.assign(row, { ok: false, error: e.message });
