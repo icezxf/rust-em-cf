@@ -88,6 +88,7 @@ function toMeta(type, d, hit) {
     language: String(d.original_language || ""),
     poster: d.poster_path ? IMG + d.poster_path : (posters[0] || ""),
     posters,
+    logos: ((d.images && d.images.logos) || []).map((i) => IMG + i.file_path),
     fanart: backdrops[0] || "",
     backdrops,
     collection: (d.belongs_to_collection && d.belongs_to_collection.name) || "",
@@ -96,4 +97,13 @@ function toMeta(type, d, hit) {
     episodes: isTv ? (d.number_of_episodes || 0) : 0,
     popularity: Number((hit && hit.popularity) || d.popularity || 0),
   };
+}
+
+/** 季海报：/tv/{id}/season/{n}/images → 第一张 poster */
+export async function seasonPoster({ apiKey, tvId, season }) {
+  try {
+    const d = await get(`/tv/${tvId}/season/${Number(season) || 1}/images`, {}, apiKey, { retries: 1 });
+    const list = (d && d.posters) || [];
+    return list.length ? IMG + list[0].file_path : "";
+  } catch { return ""; }
 }
