@@ -181,7 +181,7 @@
         else p[f] = el.value.trim();
       }
       p.enabled = M.body.querySelector("#pf-enabled").checked;
-      M.close(); renderAll();
+      M.close(); renderAll(); autoSave();
     };
   }
 
@@ -220,7 +220,8 @@
       (p.enabled === false ? '<span class="estate warn">已停用</span>' : '') + '</div>' +
       '<div class="e-meta"><span title="' + esc(p.source || "") + '">' + esc(p.source || "(未选源)") + '</span>' +
       (p.dest ? '<span title="' + esc(p.dest) + '">→ ' + esc(p.dest) + '</span>' : "") + '</div>' +
-      '<div class="e-act"><button class="btn-ghost small" data-edit="' + idx + '" type="button">编辑</button>' +
+      '<div class="e-act"><button class="btn-primary small" data-runone="' + idx + '" type="button">开始</button>' +
+      '<button class="btn-ghost small" data-edit="' + idx + '" type="button">编辑</button>' +
       '<button class="btn-danger small" data-del="' + idx + '" type="button">删除</button></div></div>';
   }
   const KIND_LABEL = (k) => (KINDS[k] || {}).label || k;
@@ -255,11 +256,27 @@
       };
     });
     box.querySelectorAll("[data-src]").forEach((b) => { b.onclick = () => editSources(b.dataset.src); });
+    box.querySelectorAll("[data-runone]").forEach((b) => {
+      b.onclick = async () => {
+        const p = cfg.paths[Number(b.dataset.runone)];
+        const st = $("sc-state");
+        if (!p || !p.source) { toast("这条路径还没选源目录", "err"); return; }
+        if (st) st.textContent = "正在触发：" + (p.name || p.source);
+        try {
+          await api("/api/scrape/config", { method: "POST", body: JSON.stringify({ patch: { paths: cfg.paths } }) });
+          await api("/api/scrape/trigger", { method: "POST", body: JSON.stringify({
+            kind: p.kind || "movie", pathIds: [p.id], dryRun: false, limit: 20,
+          }) });
+          if (st) st.textContent = "已触发单条路径：" + (p.name || p.source);
+          toast("已触发", "ok");
+        } catch (e) { if (st) st.textContent = "触发失败：" + e.message; }
+      };
+    });
     box.querySelectorAll("[data-edit]").forEach((b) => {
       b.onclick = () => { const i = Number(b.dataset.edit); editPath(cfg.paths[i].kind || "movie", i); };
     });
     box.querySelectorAll("[data-del]").forEach((b) => {
-      b.onclick = () => { cfg.paths.splice(Number(b.dataset.del), 1); renderAll(); };
+      b.onclick = () => { cfg.paths.splice(Number(b.dataset.del), 1); renderAll(); autoSave(); };
     });
   }
 
@@ -276,6 +293,21 @@
     }
   }
 
+  let saveTimer = null;
+  function autoSave() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(async () => {
+      try {
+        await api("/api/scrape/config", { method: "POST", body: JSON.stringify({ patch: { paths: cfg.paths } }) });
+        const st = $("sc-state");
+        if (st) st.textContent = "已自动保存 " + cfg.paths.length + " 条路径";
+      } catch (e) {
+        const st = $("sc-state");
+        if (st) st.textContent = "自动保存失败：" + e.message;
+      }
+    }, 400);
+  }
+
   async function saveConfig() {
     const st = $("sc-state");
     if (st) st.textContent = "保存中…";
@@ -288,8 +320,11 @@
 
   async function trigger() {
     const st = $("sc-state");
-    if (st) st.textContent = "触发中…";
+    if (!cfg.paths.length) { if (st) st.textContent = "还没有刮削路径，先添加一条"; toast("还没有刮削路径", "err"); return; }
+    if (st) st.textContent = "保存路径并触发中…";
     try {
+      // 先落库，避免"加了路径但没保存"导致跑了个空任务
+      await api("/api/scrape/config", { method: "POST", body: JSON.stringify({ patch: { paths: cfg.paths } }) });
       await api("/api/scrape/trigger", { method: "POST", body: JSON.stringify({ kind: "all", dryRun: false, limit: 20 }) });
       if (st) st.textContent = "已触发，去 Actions 看进度";
       toast("已触发", "ok");
