@@ -67,3 +67,89 @@ export async function probeUrl(url, { timeoutMs = 45000 } = {}) {
 export function mediainfoJson(info) {
   return JSON.stringify(info, null, 2) + '\n';
 }
+
+/**
+ * 转换成 Emby / Jellyfin 的媒体信息结构（QMS helpers.BuildMediaInfoJSON 的做法）：
+ *   [ { "MediaSourceInfo": { Size, RunTimeTicks, Bitrate, MediaStreams: [...] } } ]
+ * scan-offline.mjs 正是按这个结构读取 RunTimeTicks / Size / MediaStreams。
+ */
+export function toEmbyMediaInfo(raw, { name = '' } = {}) {
+  if (!raw) return null;
+  const fmt = raw.format || {};
+  const streams = raw.streams || [];
+  if (!streams.length) return null;
+
+  const num = (v) => (v === undefined || v === null ? 0 : Number(v) || 0);
+  const size = num(fmt.size);
+  const secs = num(fmt.duration);
+  const bitrate = num(fmt.bit_rate);
+  const langName = (code) => {
+    const c = String(code || '').toLowerCase();
+    if (c === 'chi' || c === 'zho' || c === 'zh') return 'Chinese';
+    if (c === 'eng' || c === 'en') return 'English';
+    if (c === 'jpn' || c === 'ja') return 'Japanese';
+    return code || '';
+  };
+
+  const mediaStreams = streams.map((st, i) => {
+    const type = st.codec_type === 'video' ? 'Video' : st.codec_type === 'audio' ? 'Audio'
+      : st.codec_type === 'subtitle' ? 'Subtitle' : 'EmbeddedImage';
+    const tags = st.tags || {};
+    const disp = st.disposition || {};
+    const o = {
+      Type: type,
+      Index: Number.isFinite(st.index) ? st.index : i,
+      Codec: String(st.codec_name || ''),
+      Protocol: 'File',
+      IsDefault: disp.default === 1,
+      IsForced: disp.forced === 1,
+      IsExternal: disp.external === 1,
+    };
+    if (st.codec_tag_string) o.CodecTag = String(st.codec_tag_string);
+    if (tags.language) o.Language = String(tags.language);
+    if (tags.language) o.DisplayLanguage = langName(tags.language);
+    if (type === 'Video') {
+      o.Width = num(st.width);
+      o.Height = num(st.height);
+      o.BitRate = num(st.bit_rate);
+      o.Profile = String(st.profile || '');
+      o.PixelFormat = String(st.pix_fmt || '');
+      o.BitDepth = num(st.bits_per_raw_sample || st.bits_per_sample);
+      o.ColorSpace = String(st.color_space || '');
+      o.ColorTransfer = String(st.color_transfer || '');
+      o.ColorPrimaries = String(st.color_primaries || '');
+      o.ColorRange = String(st.color_range || '');
+      o.Level = num(st.level);
+      o.RefFrames = num(st.refs);
+      if (st.width && st.height) o.AspectRatio = `${st.width}:${st.height}`;
+      const isHdr = /smpte2084|arib-std-b67/i.test(String(st.color_transfer || '')) || Boolean(st.side_data_list && JSON.stringify(st.side_data_list).includes('DOVI'));
+      o.IsHDR = isHdr;
+      o.VideoRange = isHdr ? 'HDR' : 'SDR';
+      o.VideoRangeType = isHdr ? 'HDR10' : 'SDR';
+    }
+    if (type === 'Audio') {
+      o.Channels = num(st.channels);
+      o.SampleRate = num(st.sample_rate);
+      o.BitRate = num(st.bit_rate);
+      o.ChannelLayout = String(st.channel_layout || '');
+      o.Profile = String(st.profile || '');
+    }
+    if (type === 'Subtitle') {
+      if (tags.title) o.Title = String(tags.title);
+    }
+    return o;
+  });
+
+  return [{
+    MediaSourceInfo: {
+      Protocol: 'File',
+      Type: 'Default',
+      Name: name,
+      Container: String(fmt.format_name || '').split(',')[0] || '',
+      Size: size,
+      RunTimeTicks: Math.round(secs * 10_000_000),
+      Bitrate: bitrate,
+      MediaStreams: mediaStreams,
+    },
+  }];
+}

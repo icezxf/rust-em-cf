@@ -288,9 +288,11 @@ async function probeAndBuild(drive, fileId, fileName) {
   if (!(await mi.hasFfprobe())) { console.log('     ! 环境没有 ffprobe，跳过 mediainfo'); return null; }
   const url = await drive.directUrl(fileId);
   if (!url) { console.log('     ! 取不到直链，跳过 mediainfo'); return null; }
-  const info = await mi.probeUrl(url);
-  if (!info) { console.log('     ! ffprobe 探测失败，跳过 mediainfo'); return null; }
-  return { ...info, file: { ...(info.file || {}), name: fileName || '' } };
+  const raw = await mi.probeUrl(url);
+  if (!raw) { console.log('     ! ffprobe 探测失败，跳过 mediainfo'); return null; }
+  // 输出 Emby 结构 [{MediaSourceInfo:{...}}]，scan-offline 正是按这个读
+  const emby = mi.toEmbyMediaInfo(raw, { name: fileName || '' });
+  return emby || null;
 }
 
 /* ---------- 图片下载 ---------- */
@@ -799,7 +801,7 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCands = nul
               // 逐集 mediainfo：先探测（能取直链时）
               try {
                 if (typeof drive.directUrl === 'function') {
-                  art.episodeMediainfo = JSON.stringify(await probeAndBuild(drive, c.id, c.name));
+                  art.episodeMediainfo = JSON.stringify(await probeAndBuild(drive, c.id, c.name), null, 2);
                 }
               } catch { /* ignore */ }
             }
