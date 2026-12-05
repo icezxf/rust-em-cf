@@ -42,7 +42,11 @@
           "RpuPresentFlag": 1,
           "BlPresentFlag": 1,
           "ElPresentFlag": 0,
-          "DisplayTitle": "4K HDR 10 HEVC"
+          "DisplayTitle": "4K HDR 10 HEVC",
+          "IsAVC": false,
+          "IsAnamorphic": false,
+          "Hdr10PlusPresentFlag": false,
+          "TimeBase": "1/1000"
         },
         {
           "Type": "Audio",
@@ -90,8 +94,26 @@
           "DisplayLanguage": "Chinese",
           "IsTextSubtitleStream": true,
           "SupportsExternalStream": true,
-          "DisplayTitle": "Chinese (SUBRIP)"
+          "DisplayTitle": "Chinese (SUBRIP)",
+          "DeliveryMethod": "Embed",
+          "SubtitleLocationType": "InternalStream",
+          "IsExternalUrl": false
         }
+      ],
+      "VideoType": "VideoFile",
+      "IsRemote": true,
+      "HasSegments": false,
+      "SupportsDirectPlay": true,
+      "SupportsDirectStream": true,
+      "SupportsProbing": true,
+      "SupportsTranscoding": false,
+      "DefaultAudioStreamIndex": 1,
+      "DefaultSubtitleStreamIndex": 3,
+      "Formats": [
+        "mkv",
+        "hevc",
+        "eac3",
+        "subrip"
       ]
     }
   }

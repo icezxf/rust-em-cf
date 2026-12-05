@@ -26,11 +26,14 @@
           "Level": 120,
           "RefFrames": 1,
           "AspectRatio": "12:5",
-          "IsHDR": false,
           "VideoRange": "SDR",
           "VideoRangeType": "SDR",
           "ExtendedVideoType": "None",
-          "DisplayTitle": "1080p HEVC"
+          "DisplayTitle": "1080p HEVC",
+          "IsAVC": false,
+          "IsAnamorphic": false,
+          "Hdr10PlusPresentFlag": false,
+          "TimeBase": "1/1000"
         },
         {
           "Type": "Audio",
@@ -64,6 +67,7 @@
           "BitRate": 1536000,
           "ChannelLayout": "5.1(side)",
           "Title": "Cantonese",
+          "Profile": "DTS",
           "DisplayTitle": "Chinese Simplified DTS 5.1(side)"
         },
         {
@@ -78,7 +82,10 @@
           "DisplayLanguage": "Chinese Simplified",
           "Title": "chs",
           "SupportsExternalStream": true,
-          "DisplayTitle": "Chinese Simplified PGSSUB"
+          "DisplayTitle": "Chinese Simplified PGSSUB",
+          "DeliveryMethod": "Embed",
+          "SubtitleLocationType": "InternalStream",
+          "IsExternalUrl": false
         },
         {
           "Type": "Subtitle",
@@ -92,7 +99,10 @@
           "DisplayLanguage": "Chinese Traditional",
           "Title": "cht",
           "SupportsExternalStream": true,
-          "DisplayTitle": "Chinese Traditional PGSSUB"
+          "DisplayTitle": "Chinese Traditional PGSSUB",
+          "DeliveryMethod": "Embed",
+          "SubtitleLocationType": "InternalStream",
+          "IsExternalUrl": false
         },
         {
           "Type": "Subtitle",
@@ -106,7 +116,10 @@
           "DisplayLanguage": "English",
           "Title": "eng",
           "SupportsExternalStream": true,
-          "DisplayTitle": "English PGSSUB"
+          "DisplayTitle": "English PGSSUB",
+          "DeliveryMethod": "Embed",
+          "SubtitleLocationType": "InternalStream",
+          "IsExternalUrl": false
         },
         {
           "Type": "Video",
@@ -127,12 +140,32 @@
           "ColorRange": "pc",
           "Level": -99,
           "RefFrames": 1,
-          "IsHDR": false,
           "VideoRange": "SDR",
           "VideoRangeType": "SDR",
           "ExtendedVideoType": "None",
-          "DisplayTitle": "SD MJPEG"
+          "DisplayTitle": "SD MJPEG",
+          "IsAVC": false,
+          "IsAnamorphic": false,
+          "Hdr10PlusPresentFlag": false,
+          "TimeBase": "1/90000"
         }
+      ],
+      "VideoType": "VideoFile",
+      "IsRemote": true,
+      "HasSegments": false,
+      "SupportsDirectPlay": true,
+      "SupportsDirectStream": true,
+      "SupportsProbing": true,
+      "SupportsTranscoding": false,
+      "DefaultAudioStreamIndex": 1,
+      "DefaultSubtitleStreamIndex": 3,
+      "Formats": [
+        "mkv",
+        "hevc",
+        "ac3",
+        "dts",
+        "hdmv_pgs_subtitle",
+        "mjpeg"
       ]
     }
   }

@@ -33,7 +33,11 @@
           "VideoRange": "HDR",
           "VideoRangeType": "HDR10",
           "ExtendedVideoType": "Hdr10",
-          "DisplayTitle": "4K HDR 10 HEVC"
+          "DisplayTitle": "4K HDR 10 HEVC",
+          "IsAVC": false,
+          "IsAnamorphic": false,
+          "Hdr10PlusPresentFlag": false,
+          "TimeBase": "1/1000"
         },
         {
           "Type": "Audio",
@@ -64,7 +68,10 @@
           "Title": "简体",
           "IsTextSubtitleStream": true,
           "SupportsExternalStream": true,
-          "DisplayTitle": "简体 (SUBRIP)"
+          "DisplayTitle": "简体 (SUBRIP)",
+          "DeliveryMethod": "Embed",
+          "SubtitleLocationType": "InternalStream",
+          "IsExternalUrl": false
         },
         {
           "Type": "Subtitle",
@@ -79,7 +86,10 @@
           "Title": "English Forced",
           "IsTextSubtitleStream": true,
           "SupportsExternalStream": true,
-          "DisplayTitle": "English Forced (SUBRIP)"
+          "DisplayTitle": "English Forced (SUBRIP)",
+          "DeliveryMethod": "Embed",
+          "SubtitleLocationType": "InternalStream",
+          "IsExternalUrl": false
         },
         {
           "Type": "Subtitle",
@@ -94,8 +104,26 @@
           "Title": "English (United States)",
           "IsTextSubtitleStream": true,
           "SupportsExternalStream": true,
-          "DisplayTitle": "English (United States) (SUBRIP)"
+          "DisplayTitle": "English (United States) (SUBRIP)",
+          "DeliveryMethod": "Embed",
+          "SubtitleLocationType": "InternalStream",
+          "IsExternalUrl": false
         }
+      ],
+      "VideoType": "VideoFile",
+      "IsRemote": true,
+      "HasSegments": false,
+      "SupportsDirectPlay": true,
+      "SupportsDirectStream": true,
+      "SupportsProbing": true,
+      "SupportsTranscoding": false,
+      "DefaultAudioStreamIndex": 1,
+      "DefaultSubtitleStreamIndex": 2,
+      "Formats": [
+        "mkv",
+        "hevc",
+        "eac3",
+        "subrip"
       ]
     }
   }
