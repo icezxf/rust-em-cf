@@ -24,7 +24,7 @@ const toMin = (sec) => Math.max(0, Math.round((Number(sec) || 0) / 60));
  * @param {string} [opt.fanartFile]
  */
 export function buildNfo(m, opt = {}) {
-  const { posterFile = '', root = 'movie' } = opt;
+  const { posterFile = '', root = 'movie', dateAdded = '', namedSeasons = [] } = opt;
   const genres = (m.tags || []).filter(Boolean);
   const actors = Array.isArray(m.cast) && m.cast.length
     ? m.cast.map((c) => ({ name: c.name || "", role: c.role || "", thumb: c.thumb || "" }))
@@ -81,6 +81,14 @@ export function buildNfo(m, opt = {}) {
     L.push(`    <order>${i}</order>`);
     L.push('  </actor>');
   });
+  // dateadded：加入媒体库时间（QMS 有）
+  if (dateAdded) L.push(`  <dateadded>${esc(dateAdded)}</dateadded>`);
+  // namedseason：季名称（QMS 有，客户端可显示自定义季名）
+  for (const ns of (Array.isArray(namedSeasons) ? namedSeasons : [])) {
+    const n = Number(ns && ns.number) || 0;
+    if (!n) continue;
+    L.push(`  <namedseason number="${n}">${esc(String(ns.name || `Season ${n}`))}</namedseason>`);
+  }
   // 本地图片文件名（我们自己的 scan-offline 靠它定位，QMS 不写这个标签）
   if (posterFile) L.push(`  <poster>${esc(posterFile)}</poster>`);
   L.push(`</${root}>`);

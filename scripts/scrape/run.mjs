@@ -848,7 +848,9 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCands = nul
             if (db && db.rating > 0) meta.doubanRating = db.rating;
           } catch { /* ignore */ }
         }
-        const xml = buildNfo(meta, { root: KIND === 'tv' ? 'tvshow' : 'movie' });
+        const xml = buildNfo(meta, { root: KIND === 'tv' ? 'tvshow' : 'movie',
+          dateAdded: new Date().toISOString().replace('T', ' ').slice(0, 19),
+          namedSeasons: KIND === 'tv' ? [{ number: Number(meta.season) || 1, name: `Season ${Number(meta.season) || 1}` }] : [] });
         fs.writeFileSync(path.join(previewDir, `${String(meta.tmdbId)}.nfo`), xml);
 
         dbRows.push({ srcId: c.id, name: c.name, srcPath: pathCfg.source, meta, folderName: row.folderPreview });
@@ -987,7 +989,9 @@ async function scrapeAv(drive, _dirs, _direct, limit, pathCfg = {}, preCands = n
             if (db && db.rating > 0) meta.doubanRating = db.rating;
           } catch { /* ignore */ }
         }
-        const xml = buildNfo(meta, { root: KIND === 'tv' ? 'tvshow' : 'movie' });
+        const xml = buildNfo(meta, { root: KIND === 'tv' ? 'tvshow' : 'movie',
+          dateAdded: new Date().toISOString().replace('T', ' ').slice(0, 19),
+          namedSeasons: KIND === 'tv' ? [{ number: Number(meta.season) || 1, name: `Season ${Number(meta.season) || 1}` }] : [] });
         const file = path.join(previewDir, `${meta.code}.nfo`);
         fs.writeFileSync(file, xml);
         row.nfoPreview = path.relative(ROOT, file);
