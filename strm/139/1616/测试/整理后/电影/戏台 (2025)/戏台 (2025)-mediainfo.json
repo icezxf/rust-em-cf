@@ -32,7 +32,6 @@
           "Level": 153,
           "RefFrames": 1,
           "AspectRatio": "160:67",
-          "IsHDR": true,
           "VideoRange": "SDR",
           "VideoRangeType": "SDR",
           "ExtendedVideoType": "DolbyVision",
@@ -43,7 +42,7 @@
           "RpuPresentFlag": 0,
           "BlPresentFlag": 0,
           "ElPresentFlag": 0,
-          "DisplayTitle": "4K HDR 10 HEVC",
+          "DisplayTitle": "4K HEVC",
           "IsAVC": false,
           "IsAnamorphic": false,
           "TimeBase": "1/90000"
