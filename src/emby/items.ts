@@ -223,7 +223,10 @@ export async function embyItems(env: Env, url: URL, user: UserRow): Promise<Resp
     const wantsEpisodes = types.includes("Episode");
     if (parentType === "dict" || parentType === "folder") {
       // 字典文件夹：上面已经按 tag/genre/year 过滤，这里不再加 parent_id
-    } else if (parentRow?.type === "Series" && wantsEpisodes) {
+    } else if (parentRow?.type === "Series"
+      && (wantsEpisodes || url.searchParams.get("Recursive") === "true")) {
+      // Recursive=true 时父级是剧 → 递归返回它下面所有集（Emby 语义）。
+      // 只按 parent_id 查会拿到「季」，客户端拿季去播就显示成 S?E3。
       where += " AND series_id = ?";
       params.push(Number(parent));
     } else {
@@ -334,6 +337,10 @@ export async function embyItems(env: Env, url: URL, user: UserRow): Promise<Resp
     if (key === "isplayed") where += " AND id IN (SELECT CAST(item_id AS INTEGER) FROM user_data WHERE user_id = " + user.id + " AND play_count > 0)";
     else if (key === "isunplayed") where += " AND id NOT IN (SELECT CAST(item_id AS INTEGER) FROM user_data WHERE user_id = " + user.id + " AND play_count > 0)";
     else if (key === "isfavorite") where += " AND id IN (SELECT CAST(item_id AS INTEGER) FROM user_data WHERE user_id = " + user.id + " AND is_favorite > 0)";
+    // IsNotFolder / IsFolder：客户端用 IsNotFolder 拉「可直接播放」的条目，
+    // 不过滤的话 Series/Season 会被当成可播放项（Yamby 因此把季显示成 S?E3）
+    else if (key === "isnotfolder") where += " AND type NOT IN ('Series','Season','tvshows','seasons')";
+    else if (key === "isfolder") where += " AND type IN ('Series','Season','tvshows','seasons')";
   }
   // 搜索：与 Emby 一致——按空格分词，每个词都要命中（AND），可跨字段
   const tokens = search.split(/\s+/).filter(Boolean);
