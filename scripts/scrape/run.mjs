@@ -758,7 +758,7 @@ function upsertItems(driver, pathId, kind, rows) {
   const now = Math.floor(Date.now() / 1000);
   const q = (v) => String(v == null ? '' : v).replace(/'/g, "''").slice(0, 2000);
   // meta_json 是完整元数据，2000 字会截断成非法 JSON（缓存复用就失效了）
-  const qLong = (v) => String(v == null ? '' : v).replace(/'/g, "''").slice(0, 20000);
+  const qLong = (v) => String(v == null ? '' : v).replace(/'/g, "''").slice(0, 100000);
   const sql = rows.map((r) => {
     const m = r.meta || {};
     return `INSERT INTO scrape_items (path_id,driver,kind,src_id,src_name,src_path,code,title,original_title,year,plot,date,runtime,rating,studio,label,director,genres,tags,actors,poster,fanart,tmdb_id,source,meta_json,folder_name,status,created_at,updated_at) VALUES (` +

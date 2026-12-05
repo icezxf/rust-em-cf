@@ -65,10 +65,15 @@ export function templateVars(meta = {}, kind = 'movie') {
   return vars;
 }
 
-/** 渲染：{var} 替换，取不到的变量原样保留（QMS 行为） */
+/**
+ * 渲染：`{var}` 替换，取不到的变量原样保留（QMS 行为）。
+ * 同时兼容 QMS 新语法的写法 `{{ var }}` / `{{var}}`（只做变量替换，不支持 {% if %} 等控制结构）。
+ */
 export function renderTemplate(tpl, vars) {
-  return String(tpl || '').replace(/\{([a-z_]+)\}/g, (whole, key) =>
-    Object.prototype.hasOwnProperty.call(vars, key) ? String(vars[key]) : whole);
+  const has = (k) => Object.prototype.hasOwnProperty.call(vars, k);
+  return String(tpl || '')
+    .replace(/\{\{\s*([a-z_]+)\s*\}\}/g, (whole, key) => (has(key) ? String(vars[key]) : whole))
+    .replace(/\{([a-z_]+)\}/g, (whole, key) => (has(key) ? String(vars[key]) : whole));
 }
 /** 渲染后的收尾：清空括号、清「第 集」这类缺号残留、压缩空白与多余连字符 */
 export function tidy(name) {

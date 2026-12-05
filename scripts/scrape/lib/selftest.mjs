@@ -106,6 +106,10 @@ eq('naming 自定义模板', names('movie', { title: '寒战', date: '2012-11-08
 eq('naming 电影用季集变量=空值回退', names('movie', { title: '寒战', date: '2012-11-08' }, { fileTemplate: '{season_episode}' }, '寒战.mkv'),
   { fileBase: '寒战' });
 
+// 模板写法兼容：{{var}} 与 {var} 等价
+eq('naming 双花括号模板', names('movie', { title: '寒战', date: '2012-11-08' }, { folderTemplate: '{{title}} ({{ year }})' }, '寒战.mkv'),
+  { folderName: '寒战 (2012)' });
+
 // AV/欧美：旧行为不变（{code} 默认、文件名跟目录、/ 压成 _）
 eq('naming av 默认 {code}', names('av', { code: 'ABC-123' }, {}, 'ABC-123.mp4'),
   { folderName: 'ABC-123', fileBase: 'ABC-123' });
