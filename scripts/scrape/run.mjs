@@ -349,17 +349,17 @@ async function collectForPlan(drive, rootHandle, kind, cap = 300) {
     if (out.length >= cap || depth > 4) return;
     let list = [];
     try { list = await drive.listDir(id); } catch { return; }
-    const dp = dirName ? parseName(dirName) : null;
+    const dp = dirName ? parseName(dirName, { kind }) : null;
     for (const e of list) {
       if (out.length >= cap) return;
       if (e.isDir) {
-        const pn = parseName(e.name);
+        const pn = parseName(e.name, { kind });
         const isItem = kind === 'movie' || kind === 'tv' ? !!(pn.title && (pn.year || depth >= 1)) : false;
         if (isItem) {
           out.push({ name: e.name, id: e.id, handle: e.handle, isDir: true, size: e.size || 0, parentId: id, title: pn.title, year: pn.year });
         } else if (e.handle) await walk(e.handle, depth + 1, e.name);
       } else if (VIDEO_EXT.has(path.extname(e.name).toLowerCase())) {
-        const pn = parseName(e.name);
+        const pn = parseName(e.name, { kind });
         let title = pn.title, year = pn.year;
         if (dp && dp.title && (dp.year || !pn.year)) { title = dp.title; year = dp.year || pn.year; }
         out.push({ name: e.name, id: e.id, isDir: false, size: e.size || 0, parentId: id, title, year, season: pn.season, episode: pn.episode });
@@ -812,18 +812,18 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCands = nul
     if (cands.length >= limit || depth > 4) return;
     const list = await drive.listDir(id);
     // 父目录名：「片名 (年份)」这种比文件名更可靠
-    const dirParsed = dirName ? parseName(dirName) : null;
+    const dirParsed = dirName ? parseName(dirName, { kind: KIND }) : null;
     for (const e of list) {
       if (cands.length >= limit) return;
       if (e.isDir) {
         // 目录名像正片就收下（电影常是「片名 (年份)/xxx.mkv」）
-        const pn = parseName(e.name);
+        const pn = parseName(e.name, { kind: KIND });
         if (pn.title && (pn.year || depth >= 1)) cands.push({ ...pn, name: e.name, id: e.id, handle: e.handle, isDir: true, size: e.size });
         else if (e.handle) await walk(e.handle, depth + 1, e.name);
       } else if (VIDEO_EXT.has(path.extname(e.name).toLowerCase())) {
         const f = passFilters(e.name, e.size, pathCfg);
         if (!f.ok) { console.log(`   - 跳过 ${e.name}：${f.why}`); continue; }
-        let pn = parseName(e.name);
+        let pn = parseName(e.name, { kind: KIND });
         // 目录名有年份、或文件名没有年份时，用目录名（来源已按规范建好文件夹的情况）
         if (dirParsed && dirParsed.title && (dirParsed.year || !pn.year)) {
           pn = { ...pn, title: dirParsed.title, year: dirParsed.year || pn.year };
