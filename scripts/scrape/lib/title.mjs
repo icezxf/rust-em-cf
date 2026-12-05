@@ -37,6 +37,17 @@ export function parseName(input, opts = {}) {
   // 否则 1917 / 2012 / 沙丘2 这类片名里的数字会被当成集号吃掉。
   const isMovie = opts.kind === 'movie';
   if (!isMovie) {
+  // SplitTitle（QMS extract.go:201）：全角转半角，按高频分隔符切段后清洗再拼回。
+  // 主要解决 [字幕组][片名][2012][1080p] 这种方括号堆叠的命名。
+  s = s.replace(/【/g, '[').replace(/】/g, ']').replace(/（/g, '(').replace(/）/g, ')')
+       .replace(/《/g, '<').replace(/》/g, '>').replace(/｜/g, '|').replace(/－/g, '-');
+  for (const delim of ['][', ')(', '}{']) {
+    if (s.split(delim).length - 1 < 3) continue;
+    const segs = s.split(delim).map((x) => x.replace(/^[\[({<|\s]+|[\])}>|\s]+$/g, '').trim()).filter(Boolean);
+    s = segs.join(' ');
+    break;
+  }
+
   // 季集识别：完整复刻 QMS helpers/extract.go:307-322 的 12 条规则（按顺序，命中即停）
   const QMS_PATTERNS = [
     /S(\d{1,4})E[P]?(\d{1,4})/i,          // S01E01 / S01EP01 / S100E01
