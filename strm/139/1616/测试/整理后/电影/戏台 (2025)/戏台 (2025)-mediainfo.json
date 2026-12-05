@@ -16,7 +16,7 @@
           "IsExternal": false,
           "CodecTag": "dvh1",
           "Language": "und",
-          "DisplayLanguage": "und",
+          "DisplayLanguage": "",
           "Width": 3840,
           "Height": 1608,
           "BitRate": 21471289,
@@ -56,12 +56,12 @@
           "IsForced": false,
           "IsExternal": false,
           "Language": "und",
-          "DisplayLanguage": "und",
+          "DisplayLanguage": "",
           "Channels": 6,
           "SampleRate": 48000,
           "BitRate": 448000,
           "ChannelLayout": "5.1(side)",
-          "DisplayTitle": "und EAC3 5.1(side)"
+          "DisplayTitle": "杜比数字+ 5.1(side)"
         },
         {
           "Type": "Audio",
@@ -72,13 +72,13 @@
           "IsForced": false,
           "IsExternal": false,
           "Language": "und",
-          "DisplayLanguage": "und",
+          "DisplayLanguage": "",
           "Channels": 6,
           "SampleRate": 48000,
           "BitRate": 768000,
           "ChannelLayout": "5.1(side)",
           "Profile": "DTS",
-          "DisplayTitle": "und DTS 5.1(side)"
+          "DisplayTitle": "DTS 5.1(side)"
         },
         {
           "Type": "Audio",
@@ -89,13 +89,13 @@
           "IsForced": false,
           "IsExternal": false,
           "Language": "und",
-          "DisplayLanguage": "und",
+          "DisplayLanguage": "",
           "Channels": 2,
           "SampleRate": 44100,
           "BitRate": 256000,
           "ChannelLayout": "stereo",
           "Profile": "LC",
-          "DisplayTitle": "und AAC stereo"
+          "DisplayTitle": "AAC stereo"
         }
       ],
       "VideoType": "VideoFile",

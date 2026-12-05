@@ -49,7 +49,7 @@
           "BitRate": 384000,
           "ChannelLayout": "stereo",
           "Title": "Mandarin",
-          "DisplayTitle": "Chinese Simplified AC3 stereo"
+          "DisplayTitle": "Chinese Simplified 杜比数字 stereo"
         },
         {
           "Type": "Audio",
@@ -80,8 +80,9 @@
           "Language": "chi",
           "DisplayLanguage": "Chinese Simplified",
           "Title": "chs",
+          "IsTextSubtitleStream": false,
           "SupportsExternalStream": true,
-          "DisplayTitle": "Chinese Simplified PGSSUB",
+          "DisplayTitle": "Chinese Simplified (PGS)",
           "DeliveryMethod": "Embed",
           "SubtitleLocationType": "InternalStream",
           "IsExternalUrl": false
@@ -97,8 +98,9 @@
           "Language": "chi",
           "DisplayLanguage": "Chinese Traditional",
           "Title": "cht",
+          "IsTextSubtitleStream": false,
           "SupportsExternalStream": true,
-          "DisplayTitle": "Chinese Traditional PGSSUB",
+          "DisplayTitle": "Chinese Traditional (PGS)",
           "DeliveryMethod": "Embed",
           "SubtitleLocationType": "InternalStream",
           "IsExternalUrl": false
@@ -114,8 +116,9 @@
           "Language": "eng",
           "DisplayLanguage": "English",
           "Title": "eng",
+          "IsTextSubtitleStream": false,
           "SupportsExternalStream": true,
-          "DisplayTitle": "English PGSSUB",
+          "DisplayTitle": "English (PGS)",
           "DeliveryMethod": "Embed",
           "SubtitleLocationType": "InternalStream",
           "IsExternalUrl": false

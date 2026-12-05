@@ -60,7 +60,7 @@
           "BitRate": 640000,
           "ChannelLayout": "5.1(side)",
           "Title": "German",
-          "DisplayTitle": "German EAC3 5.1(side)"
+          "DisplayTitle": "German 杜比数字+ 5.1(side)"
         },
         {
           "Type": "Audio",
@@ -77,7 +77,7 @@
           "BitRate": 640000,
           "ChannelLayout": "5.1(side)",
           "Title": "English",
-          "DisplayTitle": "English EAC3 5.1(side)"
+          "DisplayTitle": "English 杜比数字+ 5.1(side)"
         },
         {
           "Type": "Subtitle",
@@ -91,7 +91,7 @@
           "DisplayLanguage": "Chinese",
           "IsTextSubtitleStream": true,
           "SupportsExternalStream": true,
-          "DisplayTitle": "Chinese (SUBRIP)",
+          "DisplayTitle": "Chinese (SRT)",
           "DeliveryMethod": "Embed",
           "SubtitleLocationType": "InternalStream",
           "IsExternalUrl": false

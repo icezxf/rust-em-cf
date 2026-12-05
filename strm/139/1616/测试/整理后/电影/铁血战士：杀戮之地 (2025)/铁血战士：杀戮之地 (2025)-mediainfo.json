@@ -52,7 +52,7 @@
           "SampleRate": 48000,
           "BitRate": 640000,
           "ChannelLayout": "5.1(side)",
-          "DisplayTitle": "English EAC3 5.1(side)"
+          "DisplayTitle": "English 杜比数字+ 5.1(side)"
         },
         {
           "Type": "Subtitle",
@@ -67,7 +67,7 @@
           "Title": "简体",
           "IsTextSubtitleStream": true,
           "SupportsExternalStream": true,
-          "DisplayTitle": "简体 (SUBRIP)",
+          "DisplayTitle": "简体 (SRT)",
           "DeliveryMethod": "Embed",
           "SubtitleLocationType": "InternalStream",
           "IsExternalUrl": false
@@ -85,7 +85,7 @@
           "Title": "English Forced",
           "IsTextSubtitleStream": true,
           "SupportsExternalStream": true,
-          "DisplayTitle": "English Forced (SUBRIP)",
+          "DisplayTitle": "English Forced (SRT)",
           "DeliveryMethod": "Embed",
           "SubtitleLocationType": "InternalStream",
           "IsExternalUrl": false
@@ -103,7 +103,7 @@
           "Title": "English (United States)",
           "IsTextSubtitleStream": true,
           "SupportsExternalStream": true,
-          "DisplayTitle": "English (United States) (SUBRIP)",
+          "DisplayTitle": "English (United States) (SRT)",
           "DeliveryMethod": "Embed",
           "SubtitleLocationType": "InternalStream",
           "IsExternalUrl": false
