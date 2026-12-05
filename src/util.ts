@@ -1,6 +1,43 @@
 import type { Env } from "./types";
 
+/**
+ * 全局兜底：Yamby 等客户端用 Gson 严格模式解析 Emby DTO，
+ * NameGuidPair（GenreItems / TagItems / Studios）的 Id 是必填字段。
+ * 无论哪个接口构造这些数组，出口统一补齐，避免漏网。
+ */
+function ensureGuidPairs(node: unknown, seen = new WeakSet<object>()): void {
+  if (!node || typeof node !== "object") return;
+  if (seen.has(node as object)) return;
+  seen.add(node as object);
+  if (Array.isArray(node)) {
+    for (const x of node) ensureGuidPairs(x, seen);
+    return;
+  }
+  const o = node as Record<string, unknown>;
+  for (const key of ["GenreItems", "TagItems", "Studios"]) {
+    const arr = o[key];
+    if (Array.isArray(arr)) {
+      for (const item of arr) {
+        if (item && typeof item === "object" && !Array.isArray(item)) {
+          const pair = item as Record<string, unknown>;
+          if (pair.Id === undefined || pair.Id === null || pair.Id === "") {
+            const name = String(pair.Name || "");
+            const prefix = key === "GenreItems" ? "genre_" : key === "TagItems" ? "tag_" : "studio_";
+            pair.Id = String(name).startsWith(prefix) ? name : `${prefix}${name}`;
+          }
+        }
+      }
+    }
+  }
+  for (const v of Object.values(o)) if (v && typeof v === "object") ensureGuidPairs(v, seen);
+}
+
+function stableGuid(name: string): string {
+  return name;  // 兜底场景保持裸名；带前缀的由各 DTO 自身生成
+}
+
 export function json(data: unknown, status = 200, headers: Record<string, string> = {}): Response {
+  ensureGuidPairs(data);
   return new Response(JSON.stringify(data), {
     status,
     headers: { "Content-Type": "application/json; charset=utf-8", ...headers },

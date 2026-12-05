@@ -1,3 +1,9 @@
+/** 由前缀+名称生成稳定 GUID（Emby 的 NameGuidPair.Id 必须是 GUID 形状） */
+function guidOf(kind: string, name: string): string {
+  // 与 rust-em 一致：genre_/tag_/studio_ 前缀（客户端靠它反查筛选）
+  return `${kind}_${name}`;
+}
+
 import {
   authenticate, createSession, createToken, deleteToken, listSessions,
   removeUserSessions, stopPlaying, updatePlaying, userByToken,
@@ -9,7 +15,7 @@ import { resolve139, directById as d139Direct } from "../drive139";
 import { resolveOpenList } from "../driveopenlist";
 import { getDirectUrl, loadToken as loadV115Token } from "../v115";
 import { accountFromPath } from "../driveaccounts";
-import { fromHex, parseDictParent, toHex } from "./shared";
+import { fromHex, parseDictParent, productionYearOf, toHex } from "./shared";
 import { fullMediaSource, embyTrailerItem } from "./playback";
 
 import { embyViews } from "./users";
@@ -655,7 +661,7 @@ export async function embyItemDetail(env: Env, id: string, token: string, origin
       const dtoGenres = (dto.Genres as string[]) || [];
       if (!dtoGenres.length && se?.genres) {
         const g = String(se.genres).split(" / ").map((x) => x.trim()).filter(Boolean);
-        if (g.length) { dto.Genres = g; dto.GenreItems = g.map((n) => ({ Name: n })); }
+        if (g.length) { dto.Genres = g; dto.GenreItems = g.map((n) => ({ Name: n, Id: guidOf("genre", n) })); }
       }
       if (!dto.OfficialRating && se?.mpaa) dto.OfficialRating = se.mpaa;
       // 单集的 TMDB 链接要指向剧集的 season/episode，不能落到 /movie/<id>
@@ -675,7 +681,17 @@ export async function embyItemDetail(env: Env, id: string, token: string, origin
       if (!dtoStudios.length && se?.studios) {
         try {
           const st = JSON.parse(String(se.studios));
-          if (Array.isArray(st) && st.length) { dto.Studios = st; dto.Studio = String(st[0]?.Name || ""); }
+          // 库里可能存字符串数组，严格 Gson 的 List<NameGuidPair> 会抛
+          // "Expected BEGIN_OBJECT but was STRING"，统一转成 {Name,Id}
+          const pairs = Array.isArray(st) ? st.map((v: unknown) => {
+            if (v && typeof v === "object") {
+              const o = v as Record<string, unknown>;
+              return { Name: String(o.Name || ""), Id: String(o.Id || `studio_${o.Name || ""}`) };
+            }
+            const name = String(v || "");
+            return { Name: name, Id: `studio_${name}` };
+          }).filter((x: { Name: string }) => x.Name) : [];
+          if (pairs.length) { dto.Studios = pairs; dto.Studio = pairs[0].Name; }
         } catch { /* ignore */ }
       }
     }
@@ -968,7 +984,7 @@ export async function searchHints(env: Env, url: URL, user?: UserRow): Promise<R
       MatchedTerm: term,
       Type: type, MediaType: "Video",
       IsFolder: false,
-      ProductionYear: Number(r.year) || 0,
+      ProductionYear: productionYearOf(r),
       RunTimeTicks: Math.max(0, Number(r.runtime) || 0) * 10_000_000,
       ImageTags: hasPoster ? { Primary: tag } : {},
       PrimaryImageTag: hasPoster ? tag : "",

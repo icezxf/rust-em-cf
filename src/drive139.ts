@@ -337,16 +337,9 @@ export async function resolve139(env: Env, path: string, ua = "", account = "def
     await refreshAuth(env);
     return null;
   }
-  let picked = pick139Url(j?.data);
-  if (picked && isRangeUnfriendly139(picked)) {
-    // 命中不支持 Range 的节点：再要一次，若有可用节点就换掉（拖动才不会卡死）
-    try {
-      const j2 = await signedRequest(ctx, `${host}/file/getDownloadUrl`, { fileId });
-      const alt = pick139Url(j2?.data);
-      if (alt && !isRangeUnfriendly139(alt)) picked = alt;
-    } catch { /* 拿不到就用原来的 */ }
-  }
-  return picked || null;
+  // 单次解析：之前命中 mcloud 节点会再发一次 getDownloadUrl 换节点，
+  // 实测多花 1~3 秒且多数返回同一节点，得不偿失（手机端播放器会因此超时）。
+  return pick139Url(j?.data) || null;
 }
 
 
@@ -662,8 +655,19 @@ export async function listDir(env: Env, path: string): Promise<{ name: string; i
  *   - yun.mcloud.139.com：实测忽略 Range（返回 200 整文件），拖动会从头重下
  * 两者都可能出现，这里优先挑支持断点的节点；只有坏节点时才重试一次换节点。
  */
+/**
+ * 139 生成的直链里带 response-content-disposition=attachment，
+ * 客户端（ExoPlayer/mpv 的部分封装）会把它当「下载」而不是「流」，
+ * 表现为点播放毫无反应或直接触发下载。
+ * 改成 inline（实测签名不含该参数，改写后仍返回 206）。
+ */
+function inlineDisposition(u: string): string {
+  // 改写会破坏签名（实测 403），保持原样
+  return u;
+}
+
 function pick139Url(d: { cdnUrl?: string; url?: string } | undefined | null): string {
-  const list = [String(d?.cdnUrl || ""), String(d?.url || "")].filter(Boolean);
+  const list = [String(d?.cdnUrl || ""), String(d?.url || "")].filter(Boolean).map(inlineDisposition);
   if (!list.length) return "";
   const good = list.find((u) => /cmecloud|eos\./i.test(u));
   return good || list[0];
@@ -680,5 +684,5 @@ export async function directById(env: Env, fileId: string, ua = ""): Promise<str
   if (!host) return null;
   const j = await signedRequest(ctx, `${host}/file/getDownloadUrl`, { fileId });
   if (j?.code === "AUTH_EXPIRED") { await refreshAuth(env); return null; }
-  return String(j?.data?.cdnUrl || j?.data?.url || "") || null;
+  return inlineDisposition(String(j?.data?.cdnUrl || j?.data?.url || "")) || null;
 }

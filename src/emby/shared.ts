@@ -1,3 +1,10 @@
+export function productionYearOf(row: any): number | null {
+  const y = Number(row && row.year);
+  if (Number.isFinite(y) && y > 0) return y;
+  const m = String((row && (row.premiered || row.releasedate)) || "").match(/^(\d{4})/);
+  return m ? Number(m[1]) : null;   // 没有年份就返回 null（客户端显示空白，而不是 0）
+}
+
 import {
   authenticate, createSession, createToken, deleteToken, listSessions,
   removeUserSessions, stopPlaying, updatePlaying, userByToken,
@@ -308,7 +315,9 @@ export function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolea
   if (numStr) taglineList.push(numStr);
   if (row.tagline && row.tagline !== numStr) taglineList.push(row.tagline);
   const taglines = taglineList;
-  const displayName = numStr && !row.title.toUpperCase().includes(numStr.toUpperCase())
+  // num 拼标题只针对番号（电影/AV）；剧集的 num 存的是集号，
+  // 客户端已经用 IndexNumber 拼了「S1:E2」，再拼就变成「S1:E2 - 2 标题」
+  const displayName = numStr && !isEpisode && !isSeason && !row.title.toUpperCase().includes(numStr.toUpperCase())
     ? `${numStr} ${row.title}`
     : row.title;
   const aspectRatio = type === "Episode" ? 1.7777777777777777 : 0.6666666666666666;
@@ -321,7 +330,7 @@ export function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolea
     Type: type,
     IsFolder: isFolder(rawType),
     MediaType: "Video",
-    ProductionYear: Number(row.year) || 0,
+    ProductionYear: productionYearOf(row),
     // Emby 的 PremiereDate 必须是完整 ISO 时间戳；NFO 里的 <premiered> 常是纯日期
     PremiereDate: (() => {
       const v = String(row.premiered || "").trim();
@@ -358,11 +367,11 @@ export function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolea
     LocationType: "FileSystem",
     Status: "Released",
     Genres: genresArr,
-    GenreItems: genresArr.map((g) => ({ Name: g, Id: g })),
+    GenreItems: genresArr.map((g) => ({ Name: g, Id: `genre_${g}` })),
     Tags: tagsArr,
-    TagItems: tagsArr.map((t) => ({ Name: t, Id: t })),
+    TagItems: tagsArr.map((t) => ({ Name: t, Id: `tag_${t}` })),
     Taglines: taglines,
-    Studios: studiosArr.map((n) => ({ Name: n, Id: n })),
+    Studios: studiosArr.map((n) => ({ Name: n, Id: `studio_${n}` })),
     People: people,
     ProviderIds: providerIds,
     ProductionLocations: countries,
@@ -447,11 +456,11 @@ export function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolea
       PlayCount: ud?.playCount ?? 0,
       IsFavorite: (ud?.isFavorite ?? 0) > 0,
       PlaybackPositionTicks: ud?.positionTicks ?? 0,
-      PlayedPercentage: ticks > 0 ? Math.round(((ud?.positionTicks ?? 0) / ticks) * 1000) / 10 : 0,
+      PlayedPercentage: ticks > 0 ? Math.floor(((ud?.positionTicks ?? 0) / ticks) * 100) : 0,
       LastPlayedDate: ud?.lastPlayed ? isoDate(ud.lastPlayed) : null,
     },
     // rust-em 也在顶层暴露这两个（部分客户端读顶层）
-    PlayedPercentage: ticks > 0 ? Math.round(((ud?.positionTicks ?? 0) / ticks) * 1000) / 10 : 0,
+    PlayedPercentage: ticks > 0 ? Math.floor(((ud?.positionTicks ?? 0) / ticks) * 100) : 0,
     UnplayedItemCount: (ud?.playCount ?? 0) > 0 ? 0 : 1,
   };
 }
@@ -789,6 +798,18 @@ export function normalizeStreams(raw: string | null | undefined, estBitrate: num
 
   return arr.map((s, i) => {
     const o: Record<string, unknown> = { ...s };
+    // 清理非标准字段：旧版 mediainfo 写入的 AvgFrameRate="24/1" 是字符串，
+    // 标准 Emby 帧率是 AverageFrameRate/RealFrameRate（数字）。严格 Gson 客户端会解析失败。
+    if (o.AvgFrameRate !== undefined) {
+      const m = String(o.AvgFrameRate).match(/^(\d+(?:\.\d+)?)\/(\d+(?:\.\d+)?)$/);
+      if (m) {
+        const v = Number(m[1]) / Number(m[2]);
+        if (Number.isFinite(v) && o.AverageFrameRate === undefined) o.AverageFrameRate = Math.round(v * 1000) / 1000;
+      }
+      delete o.AvgFrameRate;   // 无论能否转换都删掉非标准字段
+    }
+    // Default → IsDefault 已在下方迁移，保留兼容
+    if (o.Default !== undefined) { if (o.IsDefault === undefined) o.IsDefault = o.Default; delete o.Default; }
     // 老字段名 → Emby 标准名
     for (const [oldK, newK] of [
       ["Default", "IsDefault"], ["Forced", "IsForced"], ["External", "IsExternal"],

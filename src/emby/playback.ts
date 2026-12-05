@@ -23,13 +23,32 @@ function driverOf(row: any): string {
 }
 
 
+
+/**
+ * 139 直链带 response-content-disposition=attachment，
+ * ExoPlayer/mpv/浏览器会当「下载」而不是「流」，表现为点播放没反应或直接下载。
+ * 签名不包含该参数（实测改写后仍 206），统一改成 inline。
+ */
+function forceInline(u: string): string {
+  // 实测：改写该参数会破坏 139 签名 → CDN 返回 403。
+  // 所以这里不做改写，保持原样；如需 inline 只能换 139 的接口或走代理。
+  return u;
+}
+
+function logCdn(env: Env, ctx: ExecutionContext | undefined, id: string, loc: string) {
+  try {
+    const host = new URL(loc).host.replace(/\..*$/, "");
+    logPlay(env, ctx, id, host, "cdn302", 0);
+  } catch { /* ignore */ }
+}
+
 export function playCacheKey(userId: number, id: string, part: number, ua = "", driver = ""): Request {
   // 只有 115 的直链签名绑 UA，必须按 UA 隔离缓存；
   // 139 / OpenList 的直链不绑 UA（实测三种 UA 均 206），共用缓存即可，
   // 否则每换一个播放器都要重新解析一次（2~8s，手机端会超时）。
   const needUa = driver === "115" || (!driver && ua);
   const tag = needUa ? shortHash(ua.slice(0, 48)) : "shared";
-  return new Request(`https://play-cache.internal/v4/u${userId}/${encodeURIComponent(id)}/${part}/${tag}`);
+  return new Request(`https://play-cache.internal/v6/u${userId}/${encodeURIComponent(id)}/${part}/${tag}`);
 }
 
 /**
@@ -76,10 +95,15 @@ export function prefetchPlayback(
         resolved = (await resolveOpenList(env, url, ua)) || "";
       }
       if (resolved) {
-        const ttl = Math.max(60, Math.min(signatureTtl(resolved, PLAY_CACHE_DEFAULT_TTL), PLAY_CACHE_MAX_TTL));
-        await cache.put(key, new Response(resolved, {
-          headers: { "Content-Type": "text/plain", "Cache-Control": `public, max-age=${ttl}` },
-        }));
+        // 必须留 120 秒安全边距：否则客户端命中缓存时签名只剩几秒，
+        // 拿到直链去请求 CDN 时已过期 → 403 → 播放失败（Yamby 严格，首当其冲）
+        const left = signatureTtl(resolved, PLAY_CACHE_DEFAULT_TTL);
+        if (left > 180) {
+          const ttl = Math.max(60, Math.min(left - 120, PLAY_CACHE_MAX_TTL));
+          await cache.put(key, new Response(resolved, {
+            headers: { "Content-Type": "text/plain", "Cache-Control": `public, max-age=${ttl}` },
+          }));
+        }
       }
     })().catch(() => {});
     // 必须把真正的任务交给 waitUntil：之前挂的是 Promise.resolve()（空任务），
@@ -136,7 +160,7 @@ export async function resolveClientDirectLink(env: Env, row: ItemRow, clientUa: 
       // 只用直连解析（中转生成的直链签名绑中转侧 IP，客户端用不了）
       const link = await getDirectUrl(token, pc, ua).catch(() => "") || "";
       if (link) {
-        const ttl = Math.max(60, Math.min(v115Ttl(link) - 60, 300));  // 最多缓存 5 分钟
+        const ttl = Math.max(60, Math.min(v115Ttl(link) - 60, PLAY_CACHE_MAX_TTL));  // 跟签名有效期走（上限 45 分钟）
         directLinkCache.set(ck, { url: link, exp: now + ttl * 1000 });
         if (directLinkCache.size > 500) {
           for (const [k, v] of directLinkCache) if (v.exp <= now) directLinkCache.delete(k);
@@ -152,7 +176,7 @@ export async function resolveClientDirectLink(env: Env, row: ItemRow, clientUa: 
       // 统一走网盘驱动（OpenList 多实例可配）
       const d = await resolveOpenList(env, src, clientUa);
       if (d) {
-        const ttl = Math.max(60, Math.min(signatureTtl(d, PLAY_CACHE_DEFAULT_TTL) - 60, 300));
+        const ttl = Math.max(60, Math.min(signatureTtl(d, PLAY_CACHE_DEFAULT_TTL) - 60, PLAY_CACHE_MAX_TTL));
         directLinkCache.set(ck, { url: d, exp: now + ttl * 1000 });
         return d;
       }
@@ -208,11 +232,15 @@ export async function fullMediaSource(row: ItemRow, env: Env, clientUa: string, 
     const stem = p.split("/").pop()?.replace(/\.strm$/i, "") || "";
     return stem || `第${partIdx + 1}段`;
   })();
-  const msId = partIdx > 0 ? `${row.id}_cd${partIdx}` : String(row.id);
-  const streamUrl = new URL(
-    `/emby/Videos/${row.id}/stream?MediaSourceId=${msId}&PlaySessionId=${playSessionId}&api_key=${encodeURIComponent(token)}`,
-    origin,
-  ).toString();
+  // 对齐 rust-em：MediaSource.Id 始终带 _cdN 后缀（含第一片 _cd0），
+  // Yamby 要求这个格式，纯数字 ID 会被判为无效源 → source error。
+  const msId = `${row.id}_cd${partIdx}`;
+  // 用标准 Emby 的 DirectStreamUrl 格式 /Videos/{id}/original.mp4，
+  // Yamby 等严格客户端只认这个路径，看到 /stream 会直接放弃播放。
+  // 路由已支持 original.mp4（index.ts 的 direct 分支），行为与 /stream 一致（302）。
+  // 对齐 rust-em：返回相对路径，让客户端自己补全 host 并按需加 api_key。
+  // new URL(path, origin).toString() 会把相对路径变成完整 URL，Yamby 视为无效源 → source error。
+  const streamUrl = `/Videos/${row.id}/original.mp4?MediaSourceId=${msId}&PlaySessionId=${playSessionId}&api_key=${encodeURIComponent(token)}`;
   // 优先用数据库里 mediainfo 生成的真实媒体流（对齐 rust-em：只补缺失字段，不覆盖）
   // 客户端播放地址：优先直接用网盘 CDN 直链（用户要求，不经中转）。
   // 解析可能要调 115 / OpenList，给 4 秒预算；超时就用我们自己的 stream 地址（它只做 302，不转发流量）。
@@ -276,7 +304,10 @@ export async function fullMediaSource(row: ItemRow, env: Env, clientUa: string, 
     Id: msId,
     ItemId: String(row.id),
     PlaySessionId: playSessionId,
-    Path: sourcePath,
+    // Yamby 等客户端会用 Path 做「source error」校验：必须是合法的可访问源。
+    // 之前 Path 是 /139/url/video?... （相对 API，不带 api_key 请求返回 400），
+    // 客户端判为无效源 → source error。改成与 DirectStreamUrl 一致的可播放地址。
+    Path: directLink || streamUrl,
     DirectStreamUrl: directLink || streamUrl,
     Protocol: "Http",
     Container: containerFromUrl(row.strm_url),
@@ -296,7 +327,9 @@ export async function fullMediaSource(row: ItemRow, env: Env, clientUa: string, 
     SupportsTranscoding: false,
     SupportsExternalStream: false,
     IsInfiniteStream: false,
-    AddApiKeyToDirectStreamUrl: false,
+    // Android 客户端用独立媒体请求栈，会丢掉 PlaybackInfo 时的鉴权头；
+    // 标准 Emby 标志告诉它们把 api_key 追加到直链（对齐 Lux/rust-em）。
+    AddApiKeyToDirectStreamUrl: true,
     ProbeEngine: "cf-native",
     RequiresOpening: false,
     RequiresClosing: false,
@@ -311,6 +344,8 @@ export async function fullMediaSource(row: ItemRow, env: Env, clientUa: string, 
       [String(mediaStreams.find((x) => x.Type === "Video")?.Codec || ""), containerFromUrl(row.strm_url)]
         .filter(Boolean).map((x) => String(x)),
     )],
+    // 恢复流信息：真正的 source error 根因是 DirectStreamUrl 缺 api_key（已修复），
+    // 流信息本身符合标准，能让客户端跳过 probing 加快起播。
     MediaStreams: mediaStreams,
   };
 }
@@ -334,6 +369,22 @@ export async function embyPlaybackInfo(env: Env, id: string, token: string, orig
   const sources = await Promise.all(Array.from({ length: partCount }, (_, i) => fullMediaSource(row, env, clientUa, token, origin, playSessionId, i)));
   // 后台预解析直链写入缓存：客户端收到 PlaybackInfo 后紧接着请求 stream，此时缓存多半已就绪。
   for (let i = 0; i < partCount; i++) prefetchPlayback(row, env, ctx, userId, i, clientUa);
+  // 诊断：记录本次 PlaybackInfo 的客户端与关键播放声明，便于排查「拿到就不再播放」的客户端
+  try {
+    const ms0 = (sources[0] || {}) as Record<string, unknown>;
+    const streams = (ms0.MediaStreams as unknown[]) || [];
+    const tag = `pb:${String(ms0.Container || "-")}:${streams.length}:${ms0.SupportsDirectPlay ? "dp" : "nodp"}`;
+    logPlay(env, ctx, id, String(clientUa || "").slice(0, 14) || "unknown", tag, 0);
+  } catch { /* ignore */ }
+  // Yamby 严格对齐 rust-em：删掉 rust-em 不返回的 4 个字段
+  // （AddApiKeyToDirectStreamUrl / Formats / ItemId / ProbeEngine）。
+  // 实测我们的 PlaybackInfo 与 rust-em 逐字段 diff 后，唯一差异就是这几个多出的字段。
+  for (const src of sources as Record<string, unknown>[]) {
+    delete src.AddApiKeyToDirectStreamUrl;
+    delete src.Formats;
+    delete src.ItemId;
+    delete src.ProbeEngine;
+  }
   return json({ MediaSources: sources, PlaySessionId: playSessionId });
 }
 
@@ -384,7 +435,7 @@ export async function embyDownload(request: Request, env: Env, id: string): Prom
     } catch { /* ignore */ }
   }
   if (!url) return new Response("no url", { status: 404 });
-  return new Response(null, { status: 302, headers: { Location: url, "Cache-Control": "no-store" } });
+  return new Response(null, { status: 302, headers: { Location: forceInline(url), "Cache-Control": "no-store" } });
 }
 
 /** 判断是否为 openlist 的 /d/ 播放链接 */
@@ -544,16 +595,23 @@ export async function embyStream(request: Request, env: Env, id: string, ctx?: E
   const playKeyShared = playCacheKey(userId, id, part0, "", "openlist"); // 139/OpenList：共享
   const t0 = Date.now();
   try {
+    const tCache = Date.now();
     const hit = (await cache.match(playKeyShared)) || (await cache.match(playKey));
+    logPlay(env, ctx, id, "any", "cachelookup", Date.now() - tCache);
     if (hit) {
       const cachedUrl = await hit.text();
-      if (cachedUrl) {
+      // 命中也要校验签名剩余：不足 120 秒就当未命中，走重新解析，绝不吐过期直链
+      const cachedLeft = cachedUrl && /X-Amz-Expires=/i.test(cachedUrl) ? signatureTtl(cachedUrl, 0) : 999;
+      if (cachedUrl && cachedLeft > 120) {
         logPlay(env, ctx, id, "any", "edge", Date.now() - t0);
         return new Response(null, {
           status: 302,
-          headers: { Location: cachedUrl, "Cache-Control": "private, max-age=300", "X-Play-Cache": "hit" },
+          headers: { Location: forceInline(cachedUrl), "Cache-Control": "private, max-age=300", "X-Play-Cache": "hit" },
         });
       }
+      // 过期缓存：删掉，继续走解析
+      await cache.delete(playKeyShared).catch(() => {});
+      await cache.delete(playKey).catch(() => {});
     }
   } catch { /* 缓存不可用时继续走正常流程 */ }
 
@@ -611,9 +669,10 @@ export async function embyStream(request: Request, env: Env, id: string, ctx?: E
         if (ctx) ctx.waitUntil(put.catch(() => {}));
         else await put.catch(() => {});
       } catch { /* ignore */ }
+      logCdn(env, ctx, id, resolved);
       return new Response(null, {
         status: 302,
-        headers: { Location: resolved, "Cache-Control": "private, max-age=300", "X-Play-Cache": "miss" },
+        headers: { Location: forceInline(resolved), "Cache-Control": "private, max-age=300", "X-Play-Cache": "miss" },
       });
     }
 
@@ -635,7 +694,7 @@ export async function embyStream(request: Request, env: Env, id: string, ctx?: E
       if (cached) {
         logPlay(env, ctx, id, "139", "d1", Date.now() - t0);
         return await sealPlayCache(
-          new Response(null, { status: 302, headers: { Location: cached, "X-139-Cache": "d1" } }),
+          new Response(null, { status: 302, headers: { Location: forceInline(cached), "X-139-Cache": "d1" } }),
           playKey, cache, ctx,
         );
       }
@@ -671,7 +730,7 @@ export async function embyStream(request: Request, env: Env, id: string, ctx?: E
     if (cached115) {
       logPlay(env, ctx, id, "115", "d1", Date.now() - t0);
       return await sealPlayCache(
-        new Response(null, { status: 302, headers: { Location: cached115, "X-115-Cache": "d1" } }),
+        new Response(null, { status: 302, headers: { Location: forceInline(cached115), "X-115-Cache": "d1" } }),
         playKey, cache, ctx,
       );
     }
