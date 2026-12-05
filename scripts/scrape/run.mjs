@@ -765,7 +765,10 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
       }
     } catch (e) { strmNote = ' + strm 失败: ' + e.message; }
   }
-  return { ok: true, destPath: destParts.join('/'), message: (uploaded.length ? `已上传 ${uploaded.join('/')}` : '') + strmNote };
+  const parts = [];
+  if (uploaded.length) parts.push(`已上传 ${uploaded.join('/')}`);
+  if (strmNote) parts.push(strmNote.replace(/^ \+ /, ''));
+  return { ok: true, destPath: destParts.join('/'), message: parts.join(' + ') };
 }
 
 async function ensureDir(drive, parentId, name) {
@@ -1061,7 +1064,9 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCands = nul
                   // 集 mediainfo：探测真实视频文件（之前拿文件夹 id 探测，永远失败）
                   try {
                     if (typeof drive.directUrl === 'function') {
-                      epArt.episodeMediainfo = JSON.stringify(await probeAndBuild(drive, ep.id, ep.name), null, 2);
+                      // 探测失败返回 null，JSON.stringify(null) 是 "null" 字符串，会往网盘写个假文件
+                      const mi = await probeAndBuild(drive, ep.id, ep.name);
+                      if (mi) epArt.episodeMediainfo = JSON.stringify(mi, null, 2);
                     }
                   } catch { /* ignore */ }
                   const org = await organizeOne(drive, pathCfg,
@@ -1091,7 +1096,8 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCands = nul
                 art.episodeExt = path.extname(c.name || '') || '.mkv';
                 try {
                   if (typeof drive.directUrl === 'function') {
-                    art.episodeMediainfo = JSON.stringify(await probeAndBuild(drive, c.id, c.name), null, 2);
+                    const mi = await probeAndBuild(drive, c.id, c.name);
+                    if (mi) art.episodeMediainfo = JSON.stringify(mi, null, 2);
                   }
                 } catch { /* ignore */ }
               }
