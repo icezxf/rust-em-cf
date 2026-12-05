@@ -77,6 +77,9 @@
     失败与无匹配累计 attempts，成功清零；仅整理模式重跑时超过 `--max-attempts`（默认 3）不再重试，
     `--force` 忽略上限
   - 自检 85 条
+  - **已验证**：`findTitleById` 打真 TMDB（98357→破碎之城 2013、1399→权力的游戏 2011、
+    不存在 ID→null 优雅返回）；状态机落 D1 实测
+    `扫毒风暴 | failed | attempts:1 | 剧集文件夹里没有视频文件；目录内容…`、`戏台 | scraped | attempts:0`
 
 
   - 移植 `RemovePreExlucde` 的 `preExclucdePatterns`（实际 12 条）：`[公众号:xxx]`、`CCTV6-HD`、
