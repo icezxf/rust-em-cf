@@ -221,8 +221,9 @@ export function toEmbyMediaInfo(raw, { name = '' } = {}) {
       // 显示规则以 Emby 标准为准，不跟 QMS：杜比视界标 DV，HDR10+ 标 HDR10+
       // 自包含判定（不能引用后面作用域的 vrt，否则 TDZ 报错导致整个 mediainfo 生成失败）
       const sdJ = JSON.stringify(st.side_data_list || []);
-      const dvT = (st.side_data_list || []).some((x) => /DOVI configuration record/i.test(String(x.side_data_type || '')) && Number(x.dv_profile) > 0)
-        || /^(dvh1|dvhe)$/i.test(String(st.codec_tag_string || ''));
+      // 与 VideoRangeType 判定保持一致：只有真正拿到 DV 配置(profile>0)才标 DV，
+      // 否则戏台那种「SDR + codec tag dvhe」会被标成 DV，和 VideoRangeType 矛盾
+      const dvT = (st.side_data_list || []).some((x) => /DOVI configuration record/i.test(String(x.side_data_type || '')) && Number(x.dv_profile) > 0);
       const hdrPlusT = /smpte2094-40/i.test(sdJ);
       const ctT = String(st.color_transfer || '').toLowerCase();
       const marker = dvT ? 'DV'
