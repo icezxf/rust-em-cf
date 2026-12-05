@@ -208,6 +208,19 @@ export function toEmbyMediaInfo(raw, { name = '' } = {}) {
       const res = w >= 3800 ? '4K' : w >= 1900 ? '1080p' : w >= 1200 ? '720p' : 'SD';
       o.DisplayTitle = [res, o.IsHDR ? 'HDR' : '', o.IsHDR && o.BitDepth ? String(o.BitDepth) : '',
         String(st.codec_name || '').toUpperCase()].filter(Boolean).join(' ');
+      // ===== 以下为超越 QMS 的标准字段（QMS 不写，标准 Emby 有）=====
+      const cn0 = String(st.codec_name || '').toLowerCase();
+      o.IsAVC = cn0 === 'h264' || cn0 === 'avc';
+      const sar = String(st.sample_aspect_ratio || '');
+      o.IsAnamorphic = Boolean(sar && sar !== '1:1' && sar !== '0:1');
+      const sdRaw = JSON.stringify(st.side_data_list || []);
+      o.Hdr10PlusPresentFlag = /smpte2094-40/i.test(sdRaw);
+      if (st.time_base) o.TimeBase = String(st.time_base);
+      if (st.codec_time_base) o.CodecTimeBase = String(st.codec_time_base);
+      // 手机竖拍视频：旋转角在 side_data 的 Display Matrix 里
+      const rotSd = (st.side_data_list || []).find((x) => /display matrix/i.test(String(x.side_data_type || '')));
+      const rot = Number((rotSd && rotSd.rotation) || (tags.rotate || 0));
+      if (Number.isFinite(rot) && rot !== 0) o.Rotation = rot;
     }
     if (type === 'Audio') {
       o.Channels = num(st.channels);
@@ -215,6 +228,8 @@ export function toEmbyMediaInfo(raw, { name = '' } = {}) {
       o.BitRate = num(st.bit_rate);
       o.ChannelLayout = String(st.channel_layout || '');
       if (tags.title) o.Title = String(tags.title);
+      // 超越 QMS：保留 Profile（DTS-HD MA / TrueHD 等，客户端会显示）
+      if (st.profile) o.Profile = String(st.profile);
       const langA = String(tags.language || '');
       const chA = String(st.channel_layout || '') || (num(st.channels) === 6 ? '5.1' : num(st.channels) === 8 ? '7.1' : num(st.channels) === 2 ? 'stereo' : '');
       o.DisplayTitle = [langA ? langName(langA, tags.title) : '', String(st.codec_name || '').toUpperCase(), chA].filter(Boolean).join(' ');
@@ -232,13 +247,24 @@ export function toEmbyMediaInfo(raw, { name = '' } = {}) {
       o.DisplayTitle = isText
         ? `${String(tags.title || '') || dispS} (${cn})`   // 文本字幕：简体 (SUBRIP)
         : `${dispS} ${cn}`;                                 // 图形字幕：Chinese Simplified PGSSUB
+      // ===== 超越 QMS：字幕投递方式（内嵌流 / 外挂文件）=====
+      const isExt = disp.external === 1;
+      o.DeliveryMethod = isExt ? 'External' : 'Embed';
+      o.SubtitleLocationType = isExt ? 'ExternalFile' : 'InternalStream';
+      o.IsExternalUrl = false;
     }
+    for (const k of Object.keys(o)) if (o[k] === undefined) delete o[k];
     return o;
   });
 
   // QMS 用扩展名（mkv/mp4），ffprobe 的 format_name 是 matroska，客户端容器判断依赖这个
   const rawFmt = String(fmt.format_name || '').split(',')[0] || '';
   const container = rawFmt === 'matroska' ? 'mkv' : rawFmt === 'mov,mp4,m4a,3gp,3g2,mj2' ? 'mp4' : rawFmt;
+  // ===== 超越 QMS：MediaSourceInfo 补齐标准字段 =====
+  // 默认音轨/字幕轨：客户端不用自己猜（第一条可用的）
+  const firstAudio = mediaStreams.find((x) => x.Type === 'Audio' && x.IsDefault) || mediaStreams.find((x) => x.Type === 'Audio');
+  const firstSub = mediaStreams.find((x) => x.Type === 'Subtitle' && x.IsDefault);
+  const formats = [container, ...new Set(mediaStreams.map((x) => String(x.Codec || '')).filter(Boolean))];
   return [{
     MediaSourceInfo: {
       Container: container,
@@ -246,6 +272,16 @@ export function toEmbyMediaInfo(raw, { name = '' } = {}) {
       RunTimeTicks: Math.round(secs * 10_000_000),
       Bitrate: bitrate,
       MediaStreams: mediaStreams,
+      VideoType: 'VideoFile',
+      IsRemote: true,                      // .strm 指向远端网盘
+      HasSegments: false,
+      SupportsDirectPlay: true,
+      SupportsDirectStream: true,
+      SupportsProbing: true,
+      SupportsTranscoding: false,          // 本服务不转码
+      DefaultAudioStreamIndex: firstAudio ? firstAudio.Index : -1,
+      DefaultSubtitleStreamIndex: firstSub ? firstSub.Index : -1,
+      Formats: formats,
     },
   }];
 }
