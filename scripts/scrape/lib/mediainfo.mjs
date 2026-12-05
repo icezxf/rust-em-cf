@@ -172,8 +172,6 @@ export function toEmbyMediaInfo(raw, { name = '' } = {}) {
       else if (hdr10plus) extType = 'Hdr10Plus';
       else if (hdr10) extType = 'Hdr10';
       else if (hlg) extType = 'HyperLogGamma';
-      // QMS 只在 HDR 时写 IsHDR，SDR 直接省略
-      if (extType !== 'None') o.IsHDR = true;
       // QMS 对 SDR 也写这三个字段（SDR / None），不是省略
       // 按标准 Emby/Jellyfin 的 VideoRange / VideoRangeType 枚举输出
       // （不再用 QMS 那种笼统的 "DolbyVision"，而是 DOVIWithHDR10 这类精确值）
