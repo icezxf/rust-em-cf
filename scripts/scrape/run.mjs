@@ -385,9 +385,20 @@ function writeStrmFile(driver, account, relPath, url, sidecars = {}) {
   // 元数据旁挂文件：扫描器 scan-offline 依赖它们读 year/genres/plot/流信息
   for (const [suffix, content] of Object.entries(sidecars)) {
     if (!content) continue;
-    try { fs.writeFileSync(path.join(root, base + suffix), String(content)); } catch { /* ignore */ }
+    try { fs.writeFileSync(path.join(root, base + suffix), content); } catch { /* ignore */ }
   }
   return path.relative(ROOT, file);
+}
+
+/** 写剧根的封面/背景/logo（与 QMS 同名：poster.jpg / fanart.jpg / clearlogo.png） */
+function writeShowArt(driver, account, showRel, art = {}) {
+  const safeDriver = driver === 'openlist' ? 'openlist' : driver;
+  const dir = path.join(ROOT, 'strm', safeDriver, account || 'default', showRel);
+  fs.mkdirSync(dir, { recursive: true });
+  const pairs = [['poster.jpg', art.poster], ['fanart.jpg', art.fanart], ['clearlogo.png', art.logo]];
+  for (const [name, buf] of pairs) {
+    if (buf) { try { fs.writeFileSync(path.join(dir, name), buf); } catch { /* ignore */ } }
+  }
 }
 
 /* ---------- 统一删除 + 清理空源目录 ---------- */
@@ -640,11 +651,23 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
         const destRoot = String(pathCfg.dest || pathCfg.source || '').replace(/^\/+/, '').replace(/\/+$/, '');
         const rel = [destRoot, ...destParts, moved.name].filter(Boolean).join('/').replace(/^\/+/, '');
         const url = buildPlayUrl(drive.kind, { fileId: moved.id, pickcode: moved.pickcode, relPath: rel });
+        // 与网盘同名同规则写旁挂文件，扫描器靠它们出元数据/封面/流信息
+        const artBuf = extraArt || {};
         const sidecars = {
-          '.nfo': nfoXml || '',
-          '-mediainfo.json': (extraArt && extraArt.mediainfo) || '',
+          '.nfo': nfoXml ? Buffer.from(nfoXml, 'utf8') : null,
+          '-mediainfo.json': artBuf.mediainfo ? Buffer.from(artBuf.mediainfo, 'utf8') : null,
+          '-poster.jpg': artBuf.poster || null,
+          '-fanart.jpg': artBuf.fanart || null,
+          '-clearlogo.png': artBuf.logo || null,
         };
         strmNote = ' + strm(' + writeStrmFile(drive.kind, pathCfg.account || '', rel, url, sidecars) + ')';
+        // 剧集：海报/背景/logo 属于剧根，不能放在集目录里
+        if (kind === 'tv' && destParts.length >= 2) {
+          try {
+            const showRel = [destRoot, destParts[0]].filter(Boolean).join('/');
+            writeShowArt(drive.kind, pathCfg.account || '', showRel, artBuf);
+          } catch { /* ignore */ }
+        }
       }
     } catch (e) { strmNote = ' + strm 失败: ' + e.message; }
   }
