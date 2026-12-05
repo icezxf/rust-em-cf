@@ -655,7 +655,9 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
         const artBuf = extraArt || {};
         const sidecars = {
           '.nfo': nfoXml ? Buffer.from(nfoXml, 'utf8') : null,
-          '-mediainfo.json': artBuf.mediainfo ? Buffer.from(artBuf.mediainfo, 'utf8') : null,
+          // 电影用 mediainfo，剧集单集用 episodeMediainfo（之前只接了前者，剧集一直没写）
+          '-mediainfo.json': (artBuf.mediainfo || artBuf.episodeMediainfo)
+            ? Buffer.from(artBuf.mediainfo || artBuf.episodeMediainfo, 'utf8') : null,
           '-poster.jpg': artBuf.poster || null,
           '-fanart.jpg': artBuf.fanart || null,
           '-clearlogo.png': artBuf.logo || null,
