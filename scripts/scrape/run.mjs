@@ -812,21 +812,29 @@ function previewFolder(cfg, meta) {
  * 剧集源目录 → 逐集视频：递归找视频文件，按文件名解析季集号。
  * 一部剧/一季一个目录时，必须按集拆分，否则会全部塞进同一季、只按剧名改名。
  */
-async function collectEpisodeVideos(drive, handle, depth = 1, out = []) {
-  if (depth > 4 || out.length >= 30) return out;
+async function collectEpisodeVideos(drive, handle, depth = 1, out = [], diag = null) {
+  const d = diag || { seen: [], listErrors: 0 };
+  if (depth > 4 || out.length >= 30) return { eps: out, diag: d };
   let list = [];
-  try { list = await drive.listDir(handle); } catch { return out; }
+  try {
+    list = await drive.listDir(handle);
+  } catch (e) {
+    d.listErrors++;
+    if (depth === 1) d.err = e.message;
+    return { eps: out, diag: d };
+  }
   for (const e of list) {
     if (out.length >= 30) break;
+    if (depth === 1 && d.seen.length < 10) d.seen.push(`${e.name}${e.isDir ? '/' : ''}`);
     if (e.isDir) {
-      if (e.handle) await collectEpisodeVideos(drive, e.handle, depth + 1, out);
+      if (e.handle) await collectEpisodeVideos(drive, e.handle, depth + 1, out, d);
       continue;
     }
     if (!VIDEO_EXT.has(path.extname(e.name).toLowerCase())) continue;
     const pn = parseName(e.name, { kind: 'tv' });
     out.push({ ...e, parentId: handle, season: pn.season, episode: pn.episode });
   }
-  return out;
+  return { eps: out, diag: d };
 }
 
 async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCands = null) {
@@ -927,10 +935,13 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCands = nul
 
             // 剧集源目录通常是「整部剧 / 整季」，按集展开：逐集算季集号 → 逐集移动+改名
             if (KIND === 'tv' && c.isDir && c.handle) {
-              const eps = await collectEpisodeVideos(drive, c.handle);
+              const { eps, diag } = await collectEpisodeVideos(drive, c.handle);
               if (!eps.length) {
                 row.status = 'failed';
-                row.message = '剧集文件夹里没有视频文件';
+                // 排查用：把目录里看到了什么、列目录有没有失败都打出来
+                const why = diag.seen.length ? `目录内容：${diag.seen.join('、')}` : '（列目录为空）';
+                row.message = `剧集文件夹里没有视频文件；${why}`
+                  + (diag.listErrors ? `；列目录失败 ${diag.listErrors} 次${diag.err ? '：' + diag.err : ''}` : '');
                 console.log(`     ✗ ${row.message}`);
               } else {
                 const donePaths = [];
