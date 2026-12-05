@@ -711,7 +711,8 @@ async function organizeOnly(drive, pathCfg, limit) {
     let meta = {};
     try { meta = JSON.parse(r.meta_json || '{}'); } catch { meta = { title: r.title, code: r.code, date: r.date, actors: String(r.actors || '').split('/') }; }
     try {
-      const xml = (await import('./lib/nfo.mjs')).buildNfo(meta, {})   // QMS 不写 <poster>/<fanart>，靠文件名匹配;
+      // QMS 不写 <poster>/<fanart>，靠「<名>-poster.jpg」文件名匹配
+      const xml = (await import('./lib/nfo.mjs')).buildNfo(meta, {});
       const posterBuf = meta.poster ? Buffer.from(await (await fetch(meta.poster, { signal: AbortSignal.timeout(20000) })).arrayBuffer()) : null;
       const org = await organizeOne(drive, pathCfg, { kind: r.kind || KIND, name: r.src_name, id: r.src_id, isDir: false }, meta, xml, posterBuf);
       const st = org.ok ? 'moved' : 'failed';
