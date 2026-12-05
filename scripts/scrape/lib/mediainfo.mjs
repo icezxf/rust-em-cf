@@ -94,15 +94,14 @@ export function toEmbyMediaInfo(raw, { name = '' } = {}) {
       IsForced: disp.forced === 1,
       IsExternal: disp.external === 1,
     };
-    const tagStr = String(st.codec_tag_string || '');
-    // QMS 不写无意义的 [0][0][0][0]
-    if (tagStr && tagStr !== '[0][0][0][0]') o.CodecTag = tagStr;
+    // CodecTag：QMS 只在视频流写（即使值是 [0][0][0][0]），音轨/字幕不写
+    if (type === 'Video' && st.codec_tag_string) o.CodecTag = String(st.codec_tag_string);
     if (tags.language) o.Language = String(tags.language);
     if (tags.language) o.DisplayLanguage = langName(tags.language);
     if (type === 'Video') {
       o.Width = num(st.width);
       o.Height = num(st.height);
-      o.BitRate = num(st.bit_rate);
+      if (num(st.bit_rate) > 0) o.BitRate = num(st.bit_rate);
       o.Profile = String(st.profile || '');
       o.PixelFormat = String(st.pix_fmt || '');
       // ffprobe 对 HEVC 10bit 常把 bits_per_raw_sample 给 0，需从 pix_fmt 兜底，
@@ -128,7 +127,12 @@ export function toEmbyMediaInfo(raw, { name = '' } = {}) {
       o.ColorRange = String(st.color_range || '');
       o.Level = num(st.level);
       o.RefFrames = num(st.refs);
-      if (st.width && st.height) o.AspectRatio = `${st.width}:${st.height}`;
+      if (st.width && st.height) {
+        // QMS 写约分后的比例（3840:1600 → 12:5）
+        const g = (a, b) => (b ? g(b, a % b) : a);
+        const d = g(Number(st.width), Number(st.height)) || 1;
+        o.AspectRatio = `${Number(st.width) / d}:${Number(st.height) / d}`;
+      }
       // HDR / 杜比视界判定（对齐 QMS 的 ExtendedVideoType / VideoRangeType 口径）
       const ct = String(st.color_transfer || '').toLowerCase();
       const sideRaw = JSON.stringify(st.side_data_list || []);
@@ -185,7 +189,7 @@ export function toEmbyMediaInfo(raw, { name = '' } = {}) {
       o.SampleRate = num(st.sample_rate);
       o.BitRate = num(st.bit_rate);
       o.ChannelLayout = String(st.channel_layout || '');
-      o.Profile = String(st.profile || '');
+      if (st.profile) o.Profile = String(st.profile);
       const langA = String(tags.language || '');
       const chA = String(st.channel_layout || '') || (num(st.channels) === 6 ? '5.1' : num(st.channels) === 8 ? '7.1' : num(st.channels) === 2 ? 'stereo' : '');
       o.DisplayTitle = [langA ? langName(langA) : '', String(st.codec_name || '').toUpperCase(), chA].filter(Boolean).join(' ');
