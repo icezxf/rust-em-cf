@@ -34,7 +34,7 @@
           "AspectRatio": "160:67",
           "IsHDR": true,
           "VideoRange": "SDR",
-          "VideoRangeType": "DOVIWithSDR",
+          "VideoRangeType": "SDR",
           "ExtendedVideoType": "DolbyVision",
           "DvVersionMajor": 0,
           "DvVersionMinor": 0,
