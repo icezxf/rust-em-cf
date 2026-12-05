@@ -1,9 +1,6 @@
 [
   {
     "MediaSourceInfo": {
-      "Protocol": "File",
-      "Type": "Default",
-      "Name": "戏台 (2025).mp4",
       "Container": "mov",
       "Size": 20178204499,
       "RunTimeTicks": 70304320000,
@@ -25,14 +22,16 @@
           "BitRate": 21471289,
           "Profile": "Main 10",
           "PixelFormat": "yuv420p10le",
-          "BitDepth": 0,
+          "BitDepth": 10,
+          "AverageFrameRate": 24,
+          "RealFrameRate": 24,
           "ColorSpace": "bt709",
           "ColorTransfer": "bt709",
           "ColorPrimaries": "bt709",
           "ColorRange": "tv",
           "Level": 153,
           "RefFrames": 1,
-          "AspectRatio": "3840:1608",
+          "AspectRatio": "160:67",
           "IsHDR": true,
           "VideoRange": "HDR",
           "VideoRangeType": "DolbyVision",
@@ -45,7 +44,8 @@
           "DvLevel": 0,
           "RpuPresentFlag": 0,
           "BlPresentFlag": 0,
-          "ElPresentFlag": 0
+          "ElPresentFlag": 0,
+          "DisplayTitle": "4K HDR 10 HEVC"
         },
         {
           "Type": "Audio",
@@ -55,14 +55,13 @@
           "IsDefault": true,
           "IsForced": false,
           "IsExternal": false,
-          "CodecTag": "ec-3",
           "Language": "und",
           "DisplayLanguage": "und",
           "Channels": 6,
           "SampleRate": 48000,
           "BitRate": 448000,
           "ChannelLayout": "5.1(side)",
-          "Profile": ""
+          "DisplayTitle": "und EAC3 5.1(side)"
         },
         {
           "Type": "Audio",
@@ -72,14 +71,14 @@
           "IsDefault": true,
           "IsForced": false,
           "IsExternal": false,
-          "CodecTag": "mp4a",
           "Language": "und",
           "DisplayLanguage": "und",
           "Channels": 6,
           "SampleRate": 48000,
           "BitRate": 768000,
           "ChannelLayout": "5.1(side)",
-          "Profile": "DTS"
+          "Profile": "DTS",
+          "DisplayTitle": "und DTS 5.1(side)"
         },
         {
           "Type": "Audio",
@@ -89,14 +88,14 @@
           "IsDefault": true,
           "IsForced": false,
           "IsExternal": false,
-          "CodecTag": "mp4a",
           "Language": "und",
           "DisplayLanguage": "und",
           "Channels": 2,
           "SampleRate": 44100,
           "BitRate": 256000,
           "ChannelLayout": "stereo",
-          "Profile": "LC"
+          "Profile": "LC",
+          "DisplayTitle": "und AAC stereo"
         }
       ]
     }

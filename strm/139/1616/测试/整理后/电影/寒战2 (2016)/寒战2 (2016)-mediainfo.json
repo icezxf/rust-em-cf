@@ -1,9 +1,6 @@
 [
   {
     "MediaSourceInfo": {
-      "Protocol": "File",
-      "Type": "Default",
-      "Name": "寒战2 (2016).mp4",
       "Container": "mov",
       "Size": 4536103077,
       "RunTimeTicks": 65922106250,
@@ -26,14 +23,17 @@
           "Profile": "High",
           "PixelFormat": "yuv420p",
           "BitDepth": 8,
+          "AverageFrameRate": 23.976,
+          "RealFrameRate": 23.976,
           "ColorSpace": "",
           "ColorTransfer": "",
           "ColorPrimaries": "",
           "ColorRange": "",
           "Level": 40,
           "RefFrames": 1,
-          "AspectRatio": "1920:804",
-          "IsHDR": false
+          "AspectRatio": "160:67",
+          "IsHDR": false,
+          "DisplayTitle": "804p 8 H264"
         },
         {
           "Type": "Audio",
@@ -43,14 +43,14 @@
           "IsDefault": true,
           "IsForced": false,
           "IsExternal": false,
-          "CodecTag": "mp4a",
           "Language": "chi",
           "DisplayLanguage": "Chinese",
           "Channels": 2,
           "SampleRate": 48000,
           "BitRate": 224441,
           "ChannelLayout": "stereo",
-          "Profile": "LC"
+          "Profile": "LC",
+          "DisplayTitle": "Chinese AAC stereo"
         },
         {
           "Type": "Audio",
@@ -60,14 +60,14 @@
           "IsDefault": false,
           "IsForced": false,
           "IsExternal": false,
-          "CodecTag": "mp4a",
           "Language": "chi",
           "DisplayLanguage": "Chinese",
           "Channels": 2,
           "SampleRate": 48000,
           "BitRate": 224641,
           "ChannelLayout": "stereo",
-          "Profile": "LC"
+          "Profile": "LC",
+          "DisplayTitle": "Chinese AAC stereo"
         }
       ]
     }

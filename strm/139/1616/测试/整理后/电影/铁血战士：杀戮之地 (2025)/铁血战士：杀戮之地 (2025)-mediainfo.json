@@ -1,10 +1,7 @@
 [
   {
     "MediaSourceInfo": {
-      "Protocol": "File",
-      "Type": "Default",
-      "Name": "铁血战士：杀戮之地 (2025).mkv",
-      "Container": "matroska",
+      "Container": "mkv",
       "Size": 16267735085,
       "RunTimeTicks": 64807680000,
       "Bitrate": 20081243,
@@ -20,21 +17,23 @@
           "CodecTag": "[0][0][0][0]",
           "Width": 3840,
           "Height": 1600,
-          "BitRate": 0,
           "Profile": "Main 10",
           "PixelFormat": "yuv420p10le",
-          "BitDepth": 0,
+          "BitDepth": 10,
+          "AverageFrameRate": 24,
+          "RealFrameRate": 24,
           "ColorSpace": "bt2020nc",
           "ColorTransfer": "smpte2084",
           "ColorPrimaries": "bt2020",
           "ColorRange": "tv",
           "Level": 150,
           "RefFrames": 1,
-          "AspectRatio": "3840:1600",
+          "AspectRatio": "12:5",
           "IsHDR": true,
           "VideoRange": "HDR",
           "VideoRangeType": "HDR10",
-          "ExtendedVideoType": "Hdr10"
+          "ExtendedVideoType": "Hdr10",
+          "DisplayTitle": "4K HDR 10 HEVC"
         },
         {
           "Type": "Audio",
@@ -44,14 +43,13 @@
           "IsDefault": true,
           "IsForced": false,
           "IsExternal": false,
-          "CodecTag": "[0][0][0][0]",
           "Language": "eng",
           "DisplayLanguage": "English",
           "Channels": 6,
           "SampleRate": 48000,
           "BitRate": 640000,
           "ChannelLayout": "5.1(side)",
-          "Profile": ""
+          "DisplayTitle": "English EAC3 5.1(side)"
         },
         {
           "Type": "Subtitle",
@@ -61,10 +59,12 @@
           "IsDefault": true,
           "IsForced": false,
           "IsExternal": false,
-          "CodecTag": "[0][0][0][0]",
           "Language": "chi",
           "DisplayLanguage": "Chinese",
-          "Title": "简体"
+          "Title": "简体",
+          "IsTextSubtitleStream": true,
+          "SupportsExternalStream": true,
+          "DisplayTitle": "简体 (SUBRIP)"
         },
         {
           "Type": "Subtitle",
@@ -74,10 +74,12 @@
           "IsDefault": false,
           "IsForced": false,
           "IsExternal": false,
-          "CodecTag": "[0][0][0][0]",
           "Language": "eng",
           "DisplayLanguage": "English",
-          "Title": "English Forced"
+          "Title": "English Forced",
+          "IsTextSubtitleStream": true,
+          "SupportsExternalStream": true,
+          "DisplayTitle": "English Forced (SUBRIP)"
         },
         {
           "Type": "Subtitle",
@@ -87,10 +89,12 @@
           "IsDefault": false,
           "IsForced": false,
           "IsExternal": false,
-          "CodecTag": "[0][0][0][0]",
           "Language": "eng",
           "DisplayLanguage": "English",
-          "Title": "English (United States)"
+          "Title": "English (United States)",
+          "IsTextSubtitleStream": true,
+          "SupportsExternalStream": true,
+          "DisplayTitle": "English (United States) (SUBRIP)"
         }
       ]
     }

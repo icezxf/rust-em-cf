@@ -1,10 +1,7 @@
 [
   {
     "MediaSourceInfo": {
-      "Protocol": "File",
-      "Type": "Default",
-      "Name": "寒战 (2012).mkv",
-      "Container": "matroska",
+      "Container": "mkv",
       "Size": 4034696865,
       "RunTimeTicks": 61090240000,
       "Bitrate": 5283589,
@@ -20,18 +17,20 @@
           "CodecTag": "[0][0][0][0]",
           "Width": 1920,
           "Height": 800,
-          "BitRate": 0,
           "Profile": "Main 10",
           "PixelFormat": "yuv420p10le",
-          "BitDepth": 0,
+          "BitDepth": 10,
+          "AverageFrameRate": 24,
+          "RealFrameRate": 24,
           "ColorSpace": "",
           "ColorTransfer": "",
           "ColorPrimaries": "",
           "ColorRange": "tv",
           "Level": 120,
           "RefFrames": 1,
-          "AspectRatio": "1920:800",
-          "IsHDR": false
+          "AspectRatio": "12:5",
+          "IsHDR": false,
+          "DisplayTitle": "800p 10 HEVC"
         },
         {
           "Type": "Audio",
@@ -41,14 +40,13 @@
           "IsDefault": true,
           "IsForced": false,
           "IsExternal": false,
-          "CodecTag": "[0][0][0][0]",
           "Language": "chi",
           "DisplayLanguage": "Chinese",
           "Channels": 2,
           "SampleRate": 48000,
           "BitRate": 384000,
           "ChannelLayout": "stereo",
-          "Profile": ""
+          "DisplayTitle": "Chinese AC3 stereo"
         },
         {
           "Type": "Audio",
@@ -58,14 +56,14 @@
           "IsDefault": false,
           "IsForced": false,
           "IsExternal": false,
-          "CodecTag": "[0][0][0][0]",
           "Language": "chi",
           "DisplayLanguage": "Chinese",
           "Channels": 6,
           "SampleRate": 48000,
           "BitRate": 1536000,
           "ChannelLayout": "5.1(side)",
-          "Profile": "DTS"
+          "Profile": "DTS",
+          "DisplayTitle": "Chinese DTS 5.1(side)"
         },
         {
           "Type": "Subtitle",
@@ -75,10 +73,12 @@
           "IsDefault": true,
           "IsForced": false,
           "IsExternal": false,
-          "CodecTag": "[0][0][0][0]",
           "Language": "chi",
           "DisplayLanguage": "Chinese",
-          "Title": "chs"
+          "Title": "chs",
+          "IsTextSubtitleStream": false,
+          "SupportsExternalStream": false,
+          "DisplayTitle": "chs (HDMV_PGS_SUBTITLE)"
         },
         {
           "Type": "Subtitle",
@@ -88,10 +88,12 @@
           "IsDefault": false,
           "IsForced": false,
           "IsExternal": false,
-          "CodecTag": "[0][0][0][0]",
           "Language": "chi",
           "DisplayLanguage": "Chinese",
-          "Title": "cht"
+          "Title": "cht",
+          "IsTextSubtitleStream": false,
+          "SupportsExternalStream": false,
+          "DisplayTitle": "cht (HDMV_PGS_SUBTITLE)"
         },
         {
           "Type": "Subtitle",
@@ -101,10 +103,12 @@
           "IsDefault": false,
           "IsForced": false,
           "IsExternal": false,
-          "CodecTag": "[0][0][0][0]",
           "Language": "eng",
           "DisplayLanguage": "English",
-          "Title": "eng"
+          "Title": "eng",
+          "IsTextSubtitleStream": false,
+          "SupportsExternalStream": false,
+          "DisplayTitle": "eng (HDMV_PGS_SUBTITLE)"
         },
         {
           "Type": "Video",
@@ -117,18 +121,19 @@
           "CodecTag": "[0][0][0][0]",
           "Width": 640,
           "Height": 360,
-          "BitRate": 0,
           "Profile": "Baseline",
           "PixelFormat": "yuvj444p",
           "BitDepth": 8,
+          "RealFrameRate": 90000,
           "ColorSpace": "bt470bg",
           "ColorTransfer": "",
           "ColorPrimaries": "",
           "ColorRange": "pc",
           "Level": -99,
           "RefFrames": 1,
-          "AspectRatio": "640:360",
-          "IsHDR": false
+          "AspectRatio": "16:9",
+          "IsHDR": false,
+          "DisplayTitle": "360p 8 MJPEG"
         }
       ]
     }
