@@ -92,6 +92,7 @@ export interface ItemRow {
   trailer?: string | null;
   releasedate?: string | null;
   media_streams?: string | null;
+  media_source?: string | null;
   date_created?: number | null;
   primary_image_aspect_ratio?: number | null;
   original_language?: string | null;

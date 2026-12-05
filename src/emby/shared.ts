@@ -206,7 +206,15 @@ export function itemPartSources(row: ItemRow, ticks: number, withStreams?: boole
   const n = itemPartCount(row);
   const streams = withStreams && row.media_streams ? normalizeStreams(row.media_streams, 0, ticks) : undefined;
   const container = containerFromUrl(row.strm_url);
+  // 扫描时已把完整 MediaSourceInfo 存进 D1（media_source），这里直接作为基底，
+  // 后面用 Id/Path/分片等条目相关信息覆盖——避免每部片现算一遍
+  let savedSource: Record<string, unknown> = {};
+  try {
+    const p = row.media_source ? JSON.parse(String(row.media_source)) : null;
+    if (p && typeof p === "object" && !Array.isArray(p)) savedSource = p as Record<string, unknown>;
+  } catch { /* ignore */ }
   return Array.from({ length: n }, (_, i) => ({
+    ...savedSource,
     Id: i > 0 ? `${row.id}_cd${i}` : String(row.id),
     ItemId: String(row.id),
     Protocol: "Http",
@@ -217,8 +225,20 @@ export function itemPartSources(row: ItemRow, ticks: number, withStreams?: boole
     AddApiKeyToDirectStreamUrl: false,
     RequiresClosing: false,
     RequiresOpening: false,
+    RequiresLooping: false,
+    HasSegments: false,
+    UseMostCompatibleTranscodingProfile: false,
+    IsRemote: true,
+    IsInfiniteStream: false,
+    ReadAtNativeFramerate: false,
+    RequiredHttpHeaders: {},
+    MediaAttachments: [],
     Container: container,
     VideoType: "VideoFile",
+    Bitrate: (row.size && row.runtime) ? Math.floor((row.size * 8) / row.runtime) : 0,
+    Formats: [...new Set([String(container || ""), ...(streams || []).map((x) => String(x.Codec || ""))].filter(Boolean))],
+    DefaultAudioStreamIndex: (() => { const a = (streams || []).find((x) => x.Type === "Audio" && x.IsDefault) || (streams || []).find((x) => x.Type === "Audio"); return a ? Number(a.Index) : -1; })(),
+    DefaultSubtitleStreamIndex: (() => { const b2 = (streams || []).find((x) => x.Type === "Subtitle" && x.IsDefault); return b2 ? Number(b2.Index) : -1; })(),
     Size: row.size || 0,
     Type: "Default",
     Name: n > 1 ? partStemOf(row, i) : row.title,
@@ -312,7 +332,8 @@ export function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolea
   const numStr = String(row.num || "").trim();
   // 同时写进 Taglines（Emby 的副标题位，部分客户端显示在标题下方）
   const taglineList: string[] = [];
-  if (numStr) taglineList.push(numStr);
+  // 剧集的 num 是集号，塞进 Taglines 会让客户端在剧情上方多显示一个数字（番号才需要）
+  if (numStr && !isEpisode && !isSeason) taglineList.push(numStr);
   if (row.tagline && row.tagline !== numStr) taglineList.push(row.tagline);
   const taglines = taglineList;
   // num 拼标题只针对番号（电影/AV）；剧集的 num 存的是集号，
@@ -831,6 +852,9 @@ export function normalizeStreams(raw: string | null | undefined, estBitrate: num
     if (typeof o.IsForced !== "boolean") o.IsForced = false;
     if (typeof o.IsExternal !== "boolean") o.IsExternal = false;
     if (typeof o.IsHearingImpaired !== "boolean") o.IsHearingImpaired = false;
+    // 标准 Emby MediaStream 必填的 bool（Jellyfin 模型里是非空类型）
+    if (typeof o.IsOriginal !== "boolean") o.IsOriginal = false;
+    if (typeof o.SupportsDirectPlay !== "boolean") o.SupportsDirectPlay = true;
     if (!o.Protocol) o.Protocol = "File";
     if (typeof o.BitRate !== "number") o.BitRate = Number(o.BitRate) || 0;
     if (typeof o.Comment !== "string") o.Comment = "";
@@ -882,6 +906,10 @@ export function normalizeStreams(raw: string | null | undefined, estBitrate: num
     }
 
     // RunTimeTicks 只对容器级有意义，流上给 0 更贴近 Emby
+    // 标准 Emby MediaStream 在所有流类型上都带这几个 bool，缺一个严格客户端就解析失败
+    if (typeof o.IsInterlaced !== "boolean") o.IsInterlaced = false;
+    if (typeof o.SupportsExternalStream !== "boolean") o.SupportsExternalStream = false;
+    if (typeof o.IsTextSubtitleStream !== "boolean") o.IsTextSubtitleStream = false;
     if (typeof o.RunTimeTicks !== "number") o.RunTimeTicks = 0;
     if (typeof o.StartTimeTicks !== "number") o.StartTimeTicks = 0;
     return o;

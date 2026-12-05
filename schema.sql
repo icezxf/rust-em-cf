@@ -65,7 +65,7 @@ CREATE TABLE IF NOT EXISTS items (
   premiered TEXT, tagline TEXT, studios TEXT, tmdb_id TEXT, imdb_id TEXT,
   series TEXT, label TEXT, set_name TEXT, strm_content TEXT, stills TEXT, parts TEXT,
   original_title TEXT, sort_title TEXT, country TEXT, language TEXT, writers TEXT,
-  trailer TEXT, releasedate TEXT, media_streams TEXT, date_created INTEGER DEFAULT 0,
+  trailer TEXT, releasedate TEXT, media_streams TEXT, media_source TEXT, date_created INTEGER DEFAULT 0,
   primary_image_aspect_ratio REAL DEFAULT 0, original_language TEXT,
   UNIQUE(library_id, strm_path)
 );

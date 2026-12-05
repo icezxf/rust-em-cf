@@ -300,7 +300,15 @@ export async function fullMediaSource(row: ItemRow, env: Env, clientUa: string, 
   // DirectStreamUrl 用的是独立的 streamUrl，完全不受这里影响。
   // 展示用：保留整条 strm 内容，只把百分号编码解开（播放地址在 DirectStreamUrl，不受影响）
   try { sourcePath = decodeURIComponent(sourcePath); } catch { /* 解码失败保持原样 */ }
+  // 扫描时存下的完整 MediaSourceInfo 作为基底（DefaultAudioStreamIndex/Formats/
+  // Supports* 等直接复用，不再现算），下面用播放相关的动态字段覆盖。
+  let savedSource: Record<string, unknown> = {};
+  try {
+    const p = row.media_source ? JSON.parse(String(row.media_source)) : null;
+    if (p && typeof p === "object" && !Array.isArray(p)) savedSource = p as Record<string, unknown>;
+  } catch { /* ignore */ }
   return {
+    ...savedSource,
     Id: msId,
     ItemId: String(row.id),
     PlaySessionId: playSessionId,
@@ -334,6 +342,11 @@ export async function fullMediaSource(row: ItemRow, env: Env, clientUa: string, 
     RequiresOpening: false,
     RequiresClosing: false,
     RequiresLooping: false,
+    // 标准 Emby MediaSourceInfo 必填/常用字段
+    HasSegments: false,
+    UseMostCompatibleTranscodingProfile: false,
+    RequiredHttpHeaders: {},
+    MediaAttachments: [],
     ReadAtNativeFramerate: false,
     IgnoreDts: false,
     IgnoreIndex: false,
