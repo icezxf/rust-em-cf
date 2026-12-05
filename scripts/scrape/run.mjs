@@ -398,7 +398,7 @@ function writeStrmFile(driver, account, relPath, url, sidecars = {}) {
 }
 
 /** 写剧根的封面/背景/logo（与 QMS 同名：poster.jpg / fanart.jpg / clearlogo.png） */
-function writeShowArt(driver, account, showRel, art = {}) {
+function writeShowArt(driver, account, showRel, art = {}, nfoXml = '') {
   const safeDriver = driver === 'openlist' ? 'openlist' : driver;
   const dir = path.join(ROOT, 'strm', safeDriver, account || 'default', showRel);
   fs.mkdirSync(dir, { recursive: true });
@@ -406,6 +406,8 @@ function writeShowArt(driver, account, showRel, art = {}) {
   for (const [name, buf] of pairs) {
     if (buf) { try { fs.writeFileSync(path.join(dir, name), buf); } catch { /* ignore */ } }
   }
+  // 剧级 NFO 也要进仓库，否则扫描器读不到剧的 year/genres/plot
+  if (nfoXml) { try { fs.writeFileSync(path.join(dir, 'tvshow.nfo'), String(nfoXml)); } catch { /* ignore */ } }
 }
 
 /* ---------- 统一删除 + 清理空源目录 ---------- */
@@ -674,7 +676,7 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
         if (kind === 'tv' && destParts.length >= 2) {
           try {
             const showRel = [destRoot, destParts[0]].filter(Boolean).join('/');
-            writeShowArt(drive.kind, pathCfg.account || '', showRel, artBuf);
+            writeShowArt(drive.kind, pathCfg.account || '', showRel, artBuf, nfoXml);
           } catch { /* ignore */ }
         }
       }
