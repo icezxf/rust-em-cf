@@ -113,9 +113,13 @@ export function toEmbyMediaInfo(raw, { name = '' } = {}) {
   // 字幕编解码显示名（QMS 用 PGSSUB/SUBRIP 这类短名）
   const subCodecName = (codec) => {
     const c = String(codec || '').toLowerCase();
-    if (c === 'hdmv_pgs_subtitle' || c === 'pgssub') return 'PGSSUB';
+    if (c === 'hdmv_pgs_subtitle' || c === 'pgssub') return 'PGS';
     if (c === 'dvd_subtitle' || c === 'dvdsub') return 'DVDSUB';
-    if (c === 'subrip' || c === 'srt') return 'SUBRIP';
+    if (c === 'subrip' || c === 'srt') return 'SRT';
+    if (c === 'ass') return 'ASS';
+    if (c === 'ssa') return 'SSA';
+    if (c === 'mov_text') return 'TX3G';
+    if (c === 'webvtt' || c === 'vtt') return 'VTT';
     return c.toUpperCase();
   };
 
@@ -292,9 +296,12 @@ export function toEmbyMediaInfo(raw, { name = '' } = {}) {
       const langS = String(tags.language || '');
       const dispS = langS ? langName(langS, tags.title) : '';
       const cn = subCodecName(codecS);
-      o.DisplayTitle = isText
-        ? `${String(tags.title || '') || dispS || cn} (${cn})`   // 文本字幕：简体 (SUBRIP)
-        : [dispS, cn].filter(Boolean).join(' ');                  // 图形字幕：Chinese Simplified PGSSUB
+      // 与 Emby 一致：统一为「名称 (编解码)」。title 若只是语言代码(chs/cht/eng)则改用语言名，
+      // 否则会出现 "chs (PGS)" 这种不可读的显示
+      const rawTitle = String(tags.title || '');
+      const codeLike = /^(chs|cht|eng|jpn|kor|chi|zho|zh|und)$/i.test(rawTitle);
+      const nameS = codeLike || !rawTitle ? (dispS || cn) : rawTitle;
+      o.DisplayTitle = `${nameS} (${cn})`;
       // ===== 超越 QMS：字幕投递方式（内嵌流 / 外挂文件）=====
       const isExt = disp.external === 1;
       o.DeliveryMethod = isExt ? 'External' : 'Embed';
