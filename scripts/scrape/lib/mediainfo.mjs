@@ -72,14 +72,19 @@ export function toEmbyMediaInfo(raw, { name = '' } = {}) {
   const size = num(fmt.size);
   const secs = num(fmt.duration);
   const bitrate = num(fmt.bit_rate);
-  // QMS 的中文分简繁：语言码是 chi 时靠 Title（chs/cht）区分
+  // QMS 的语言名规则：先查 Title 映射表，查不到才回退语言码。
+  // 所以 Title=chs/Mandarin → Chinese Simplified，Title=简体（不在表里）→ Chinese。
+  const TITLE_LANG = {
+    mandarin: 'Chinese Simplified', cantonese: 'Chinese Simplified',
+    chs: 'Chinese Simplified', cht: 'Chinese Traditional',
+    eng: 'English', jpn: 'Japanese', kor: 'Korean',
+  };
   const langName = (code, title) => {
-    const c = String(code || '').toLowerCase();
     const t = String(title || '').toLowerCase();
-    const trad = /^(cht|zh-hant|zh-tw|zh-hk)$/.test(c) || /^(cht|traditional)/.test(t);
-    if (c === 'chi' || c === 'zho' || c === 'zh' || /^(chs|cht)$/.test(t)) {
-      return trad ? 'Chinese Traditional' : 'Chinese Simplified';
-    }
+    if (TITLE_LANG[t]) return TITLE_LANG[t];
+    const c = String(code || '').toLowerCase();
+    if (c === 'chi' || c === 'zho' || c === 'zh') return 'Chinese';
+    if (c === 'cht' || c === 'zh-hant' || c === 'zh-tw' || c === 'zh-hk') return 'Chinese Traditional';
     if (c === 'eng' || c === 'en') return 'English';
     if (c === 'jpn' || c === 'ja') return 'Japanese';
     if (c === 'kor' || c === 'ko') return 'Korean';
