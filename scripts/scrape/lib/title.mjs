@@ -7,16 +7,26 @@ const QUALITY = /(4k|8k|2160p|1440p|1080p|720p|480p|uhd|hdr|hd|fhd|sd|高清|超
 export function parseName(input, opts = {}) {
   let s = String(input || "").replace(/\.[a-z0-9]{2,4}$/i, "");
   var bookTitle = '';
-  // 去掉开头的 [站点/组名]、(组名)、【标签】
-  // 只剥「像组名」的开头括号（字幕组/Raws/HD/短英文缩写），别把 [寒战] 这种真标题剥掉
-  s = s.replace(/^\s*(?:[\[【(（][^\]】)）]{0,24}(?:字幕组|字幕社|压制|Raws?|RAW)[\]】)）]\s*)+/gi, "");
-  // 去掉结尾的 -站点名 / @站点名
-  s = s.replace(/\s*[-@]\s*(电影天堂|人人影视|飘花|高清mp4吧|迅雷下载|磁力|BT之家)\s*$/i, "");
   const out = { title: "", year: "", season: null, episode: null };
   // 兜底：标题被清空时用原始文件名（1917 / 2012 这类片名会被年份规则吃掉）
   const rawBase = String(input || "").replace(/\.[A-Za-z0-9]{2,5}$/, "").trim();
 
-  // QMS 的优先级：先认「标题 (年份)」这种规范结构，命中就直接用，避免过度清洗
+  // 《书名号》：只有一个时直接取其中内容（QMS 同样处理）。
+  // 必须赶在「全角转半角」之前，否则 《》 已被换成 <> 就抓不到了。
+  const bm = s.match(/《(.+?)》/);
+  if (bm && (s.match(/《/g) || []).length === 1) {
+    bookTitle = bm[1].trim();
+    s = s.replace(bm[0], " ");
+  }
+
+  // 【1】全角转半角：必须最先做。否则 【字幕组】【片名】… 这种命名
+  // 走不到下面的 SplitTitle，整段回退成原始文件名。
+  s = toHalfWidth(s);
+
+  // 去掉结尾的 -站点名 / @站点名
+  s = s.replace(/\s*[-@]\s*(电影天堂|人人影视|飘花|高清mp4吧|迅雷下载|磁力|BT之家)\s*$/i, "");
+
+  // 【2】QMS 的优先级：先认「标题 (年份)」这种规范结构，命中就直接用，避免过度清洗
   const strict = /^([^\[\]【】()（）]{1,80}?)\s*[\(（](\d{4})[\)）]/.exec(s);
   if (strict && strict[1].trim()) {
     out.title = strict[1].trim();
@@ -27,23 +37,11 @@ export function parseName(input, opts = {}) {
     return out;
   }
 
-  // 《书名号》：只有一个时直接取其中内容（QMS 同样处理）
-  const bm = s.match(/《(.+?)》/);
-  if (bm && (s.match(/《/g) || []).length === 1) {
-    s = s.replace(bm[0], ' ');
-    var bookTitle = bm[1].trim();
-  }
-
-  // SplitTitle（QMS extract.go:201）：全角转半角，按高频分隔符切段后清洗再拼回。
-  // 主要解决 [字幕组][片名][2012][1080p] 这种方括号堆叠的命名。
-  s = s.replace(/【/g, '[').replace(/】/g, ']').replace(/（/g, '(').replace(/）/g, ')')
-       .replace(/《/g, '<').replace(/》/g, '>').replace(/｜/g, '|').replace(/－/g, '-');
-  for (const delim of ['][', ')(', '}{']) {
-    if (s.split(delim).length - 1 < 3) continue;
-    const segs = s.split(delim).map((x) => x.replace(/^[\[({<|\s]+|[\])}>|\s]+$/g, '').trim()).filter(Boolean);
-    s = segs.join(' ');
-    break;
-  }
+  // 【3】SplitTitle（QMS extract.go:201）：[组][片名][2012][1080p] 这种方括号堆叠。
+  // 按 ][ / )( / }{ 切段（≥3 个分隔符才切，避免误伤），段内丢「组名段」和「纯英文数字短段」
+  // （FRDS / WiKi / 2160p / x264 / BluRay），年份段单独记下来留到最后一步提。
+  const split = splitTitle(s, { movie: opts.kind === 'movie' });
+  if (split.text !== s) s = split.text;
 
   // 电影不做季集识别（QMS: isMovie 时 Season/Episode 恒为 -1）。
   // 否则 1917 / 2012 / 沙丘2 这类片名里的数字会被当成集号吃掉。
@@ -91,9 +89,16 @@ export function parseName(input, opts = {}) {
   s = s.replace(/\s(\[[^\]]+?\])$/, " ");
   // 2) 开头的序号前缀：01. / 01、 / 01《
   s = s.replace(/^\d+(\.|、)(《)?/, " ").replace(/^\d+(《)/, " ");
-  // 3) 字幕组等前缀：[xxx] / 【xxx】 / xxx组
-  s = s.replace(/^\s*[\[【][^\]】]{1,20}[\]】]\s*/, " ")
-       .replace(/^\s*[A-Za-z0-9]{2,12}(组|字幕组|压制组)\s*/, " ")
+  // 3) 组名前缀：只剥「像组名」的开头括号，别把 [寒战] 这种真片名剥掉
+  //    a) 括号里带明确组名关键词（字幕组/字幕社/压制/Raws/RAW）
+  //    b) 括号里是纯英文短词，且后面还有中文正文（[FRDS] 寒战 / [HDSky] 流浪地球）
+  for (let i = 0; i < 3; i++) {
+    const before = s;
+    s = s.replace(new RegExp(`^\\s*[\\[(][^\\]()]{0,24}(?:${GROUP_WORDS})[\\])]\\s*`, 'gi'), " ")
+         .replace(/^\s*[\[(]([A-Za-z][A-Za-z0-9._\-]{0,11})[\])]\s*(?=[\s\S]*[\u4e00-\u9fff])/, " ");
+    if (s === before) break;
+  }
+  s = s.replace(/^\s*[A-Za-z0-9]{2,12}(组|字幕组|压制组)\s*/, " ")
        .replace(/^\s*-\s*/, " ");
   // 4) 季集文字残留：第 N 集 / 第 N 季
   s = s.replace(/第\s?\d+\s?[集话話]/g, " ").replace(/第\s?\d+\s?季/g, " ");
@@ -104,13 +109,19 @@ export function parseName(input, opts = {}) {
   }
 
   // 年份：(2012) / 2012 / .2012.
-  const yr = /[\(\[]?\b(19\d{2}|20\d{2})\b[\)\]]?/.exec(s);
-  if (yr) { out.year = yr[1]; s = s.replace(yr[0], " "); }
+  // SplitTitle 已确认过「哪一段是年份」时直接用，不再从标题里挖（1917 这类片名会被吃掉）
+  if (split.locked && split.year) {
+    out.year = split.year;
+  } else {
+    const yr = /[\(\[]?\b(19\d{2}|20\d{2})\b[\)\]]?/.exec(s);
+    if (yr) { out.year = yr[1]; s = s.replace(yr[0], " "); }
+    else if (split.year) out.year = split.year;
+  }
 
   s = s.replace(/[-_\s][A-Za-z0-9]{2,12}$/, (m) => (/^[-_\s](CMCT|FRDS|WiKi|HDS|HDCTV|ADWeb|QHstudIo|CHD|MySiLU|NGB|TLF|iNT|EVO|FGT|DDR|MAC|PandaQT|HONE)$/i.test(m.trim().replace(/^[-_\s]+/, '') ? m : '') ? ' ' : m));
   s = s.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu, ' ');
   s = s.replace(QUALITY, " ")
-    .replace(/[[\]()【】{}]/g, " ")
+    .replace(/[[\](){}<>【】]/g, " ")
     .replace(/[._]+/g, " ")
     .replace(/\s*-\s*$/g, "")
     .replace(/\s+/g, " ")
@@ -119,6 +130,69 @@ export function parseName(input, opts = {}) {
   if (out.episode !== null && out.season === null) out.season = 1;
   out.title = bookTitle || s || rawBase;
   return out;
+}
+
+/**
+ * 全角 → 半角（SplitTitle 前必须先做）：
+ * 【】《》 不在全角 ASCII 区，单独映射；其余走 U+FF01-FF5E 整体减 0xFEE0。
+ */
+function toHalfWidth(str) {
+  return String(str || '')
+    .replace(/【/g, '[').replace(/】/g, ']')
+    .replace(/《/g, '<').replace(/》/g, '>')
+    .replace(/[\uFF01-\uFF5E]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
+    .replace(/\u3000/g, ' ');
+}
+
+// 组名/站点关键词：切段丢弃、开头括号剥离共用一份，避免两处口径不一致
+const GROUP_WORDS = '字幕组|字幕社|字幕|压制|压片|发布组|制作组|汉化组|翻译组|资源组|影视组|高清组|Raws?|RAW|rip组|人人影视|电影天堂|飘花|BT之家|高清mp4吧|迅雷下载';
+const SEG_GROUP = new RegExp(`(${GROUP_WORDS})`, 'i');
+const SEG_ASCII = /^[A-Za-z0-9.\-]{2,12}$/;
+const SEG_YEAR = /^(19\d{2}|20\d{2})$/;
+// 切段里必须保留的 ASCII 段：季集标记、2-3 位集号，别被「纯英文数字短段」规则误杀
+const SEG_KEEP = /(S\d{1,4}[.\s_-]*E[P]?\d{1,4}|E[P]?\d{1,4}\b|\d{1,2}x\d{1,3}|Season|Episode|Vol[.\s]*\d)/i;
+
+/**
+ * SplitTitle（QMS extract.go:201 的移植版）：
+ * [FRDS][寒战][2012][1080p][BluRay] → 寒战 + 年份 2012
+ * 只有出现 ≥3 次的 ][ / )( / }{ 才切，避免误伤正常命名。
+ * 返回 { text, year, locked }：locked=true 表示 year 是确认过的年份段。
+ */
+function splitTitle(str, opts = {}) {
+  const res = { text: str, year: '', locked: false };
+  // 剧集里裸的 2-3 位数字多半是集号（[组][龙族][03][1080p]），电影不做季集识别就不留
+  const keepEpNum = !opts.movie;
+  for (const delim of ['][', ')(', '}{']) {
+    if (str.split(delim).length - 1 < 3) continue;
+    const segs = [];
+    const years = [];
+    const dropped = [];
+    for (const raw of str.split(delim)) {
+      const seg = raw.replace(/^[\[({<|\s]+|[\])}>|\s]+$/g, '').trim();
+      if (!seg) continue;
+      // 含明确组名的段直接丢（字幕组 / DBD-Raws）
+      if (SEG_GROUP.test(seg)) continue;
+      if (keepEpNum && /^\d{1,3}$/.test(seg)) { segs.push(seg); continue; }
+      if (SEG_ASCII.test(seg) && !/[\u4e00-\u9fff]/.test(seg) && !SEG_KEEP.test(seg)) {
+        if (SEG_YEAR.test(seg)) years.push(seg);
+        else dropped.push(seg);   // FRDS / WiKi / 2160p / x264 / BluRay
+        continue;
+      }
+      segs.push(seg);
+    }
+    if (years.length) {
+      // 约定「标题在前、年份在后」：末尾那个是发行年，多出来的留作标题兜底
+      res.year = years[years.length - 1];
+      res.locked = true;
+      for (const y of years.slice(0, -1)) segs.push(y);
+    }
+    // 段全被丢光（如 [Group][Coco][2017]）时，把非首段的英文段当标题兜底：
+    // 首段通常是组名，后面才是片名
+    if (!segs.length && dropped.length > 1) segs.push(dropped[1]);
+    res.text = segs.join(' ');
+    break;
+  }
+  return res;
 }
 
 function cnNum(str) {
