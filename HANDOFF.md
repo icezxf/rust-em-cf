@@ -51,6 +51,14 @@
 - 云端触发：scrape.yml（inputs: kind=movie|tv, dry_run=false, limit）
              scan.yml（inputs: full=true）
 
+## 预演验证（2026-12-05 晚，改完 title.mjs 后）
+- `kind=tv dry_run` → `//测试/整理前/电视剧` 2 个子目录，2/2 命中 TMDB（识别链路正常）
+- `kind=movie dry_run` → `//测试/整理前/电影` **目录为空**（0 视频 / 0 子目录），
+  电影侧暂时无法用真实文件验证方括号修复，需要往 `/测试/整理前/电影` 放样再跑
+- 顺手修：空源目录原来被打印成「失败: undefined」（ok=false 但 error 字段没设），
+  现在打「目录为空（0 视频 / 0 子目录，已跳过）」，真实报错也会打出 name+message
+- 注意：`--source` 调试参数不带 `--driver` 时默认按 115 解析，139 目录要直接用面板里配好的源
+
 ## 识别回归用例（改 title.mjs 后必须跑）
 ```js
 const { parseName } = await import('./scripts/scrape/lib/title.mjs');
