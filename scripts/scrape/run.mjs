@@ -154,6 +154,12 @@ async function withDrive(fn, driverCfg = {}) {
   if (rawRemove) drive.remove = async (...a) => { const r = await rawRemove(...a); invalidate(); return r; };
   const rawMkdir = drive.mkdir && drive.mkdir.bind(drive);
   if (rawMkdir) drive.mkdir = async (...a) => { const r = await rawMkdir(...a); invalidate(); return r; };
+  // rename/upload 也会改变目录内容：不失效缓存的话，后面按名字找文件会拿到改名前的旧列表，
+  // strm 就会用源文件名（2026-12-06 实录：寒战2 (2016) 1080p BluRay x264.strm）
+  const rawRename = drive.rename && drive.rename.bind(drive);
+  if (rawRename) drive.rename = async (...a) => { const r = await rawRename(...a); invalidate(); return r; };
+  const rawUpload = drive.upload && drive.upload.bind(drive);
+  if (rawUpload) drive.upload = async (...a) => { const r = await rawUpload(...a); invalidate(); return r; };
   try {
     return await fn(drive);
   } finally {

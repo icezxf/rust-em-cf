@@ -48,9 +48,11 @@ export function makeLimiter({ qps = 1, qpm = 60, qph = 900, label = '' } = {}) {
         } catch (e) {
           const msg = e instanceof Error ? e.message : String(e);
           const transient = /fetch failed|网络失败|ETIMEDOUT|ECONNRESET|socket|timeout/i.test(msg);
-          if (transient && attempt < 3) {
+          // 网络抖动（fetch failed）比限流更常见，多给几次机会；2026-12-06 实测 3 次不够，
+          // 一次抖动就把整个 kind 跳过
+          if (transient && attempt < 5) {
             attempt++;
-            const backoff = 2000 * attempt;
+            const backoff = 3000 * attempt;
             if (label) console.log(`    [限流] ${label} ${name} 失败（${msg.slice(0, 40)}），${backoff / 1000}s 后重试`);
             await sleep(backoff);
             continue;
