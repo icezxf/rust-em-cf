@@ -4,11 +4,12 @@
   <originaltitle>寒戰</originaltitle>
   <sorttitle>寒战</sorttitle>
   <ratings>
-    <rating name="douban" max="10">
-      <value>7.6</value>
+    <rating name="tmdb" max="10">
+      <value>6.7</value>
+      <votes>212</votes>
     </rating>
   </ratings>
-  <userrating>7.6</userrating>
+  <userrating>6.7</userrating>
   <outline><![CDATA[一向以安全著称的香港突然发生重大警务危机：一辆前线冲锋车连同车内五名警员及武器装备被神秘匪徒劫持。适逢警务处处长外访，行动副处长李文彬与管理副处长刘杰辉临危受命处理事件，并将营救行动命名为“寒战”。由于李文彬的儿子也是被劫警员之一，他在行动中的激进决策逐渐引发质疑，刘杰辉也开始以另一套方式介入指挥。更令人不安的是，匪徒似乎对警队内部的部署、程序和弱点了如指掌。随着双方不断角力，这场原本针对五名警员的绑架案，逐渐演变成一场直逼香港警队内部的危机……]]></outline>
   <plot><![CDATA[一向以安全著称的香港突然发生重大警务危机：一辆前线冲锋车连同车内五名警员及武器装备被神秘匪徒劫持。适逢警务处处长外访，行动副处长李文彬与管理副处长刘杰辉临危受命处理事件，并将营救行动命名为“寒战”。由于李文彬的儿子也是被劫警员之一，他在行动中的激进决策逐渐引发质疑，刘杰辉也开始以另一套方式介入指挥。更令人不安的是，匪徒似乎对警队内部的部署、程序和弱点了如指掌。随着双方不断角力，这场原本针对五名警员的绑架案，逐渐演变成一场直逼香港警队内部的危机……]]></plot>
   <thumb aspect="poster">https://image.tmdb.org/t/p/original/m8P6pMSDOXex71WX4eckB2Nngx7.jpg</thumb>
@@ -133,5 +134,5 @@
     <profile></profile>
     <order>14</order>
   </actor>
-  <dateadded>2026-12-05 17:12:07</dateadded>
+  <dateadded>2026-12-05 17:21:47</dateadded>
 </movie>

@@ -4,11 +4,12 @@
   <originaltitle>寒戰 II</originaltitle>
   <sorttitle>寒战2</sorttitle>
   <ratings>
-    <rating name="douban" max="10">
-      <value>7.2</value>
+    <rating name="tmdb" max="10">
+      <value>6.3</value>
+      <votes>139</votes>
     </rating>
   </ratings>
-  <userrating>7.2</userrating>
+  <userrating>6.3</userrating>
   <outline><![CDATA[“寒战”行动之后，刘杰辉升任香港警务处处长，但危机并未真正结束。他的妻儿突然遭到绑架，匪徒提出以在押的李家俊作为交换条件。营救行动最终让李家俊逃脱，而刘杰辉也因未经正常程序擅自行动，受到司法机关的质询。与此同时，已经离开警队的李文彬重新被卷入事件，并在关键时刻与刘杰辉产生新的对立。资深大律师、立法会议员简奥伟也察觉其中疑点，开始追查事件背后的关系。随着调查不断深入，第一场“寒战”留下的谜团重新浮现，而警队内部、司法体系乃至更高层的权力角力也逐渐显露出来……]]></outline>
   <plot><![CDATA[“寒战”行动之后，刘杰辉升任香港警务处处长，但危机并未真正结束。他的妻儿突然遭到绑架，匪徒提出以在押的李家俊作为交换条件。营救行动最终让李家俊逃脱，而刘杰辉也因未经正常程序擅自行动，受到司法机关的质询。与此同时，已经离开警队的李文彬重新被卷入事件，并在关键时刻与刘杰辉产生新的对立。资深大律师、立法会议员简奥伟也察觉其中疑点，开始追查事件背后的关系。随着调查不断深入，第一场“寒战”留下的谜团重新浮现，而警队内部、司法体系乃至更高层的权力角力也逐渐显露出来……]]></plot>
   <thumb aspect="poster">https://image.tmdb.org/t/p/original/iGbufLTaGrvhF7UnBU1ww2GW0z3.jpg</thumb>
@@ -134,4 +135,5 @@
     <profile></profile>
     <order>14</order>
   </actor>
+  <dateadded>2026-12-05 17:21:07</dateadded>
 </movie>
