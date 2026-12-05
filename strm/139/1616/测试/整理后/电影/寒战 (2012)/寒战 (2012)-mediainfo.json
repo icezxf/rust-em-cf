@@ -32,7 +32,6 @@
           "DisplayTitle": "1080p HEVC",
           "IsAVC": false,
           "IsAnamorphic": false,
-          "Hdr10PlusPresentFlag": false,
           "TimeBase": "1/1000"
         },
         {
@@ -146,7 +145,6 @@
           "DisplayTitle": "SD MJPEG",
           "IsAVC": false,
           "IsAnamorphic": false,
-          "Hdr10PlusPresentFlag": false,
           "TimeBase": "1/90000"
         }
       ],

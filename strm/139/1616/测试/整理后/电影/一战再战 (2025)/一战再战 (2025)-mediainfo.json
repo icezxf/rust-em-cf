@@ -31,10 +31,8 @@
           "AspectRatio": "16:9",
           "IsHDR": true,
           "VideoRange": "HDR",
-          "VideoRangeType": "DolbyVision",
+          "VideoRangeType": "DOVIWithHDR10",
           "ExtendedVideoType": "DolbyVision",
-          "ExtendedVideoSubtype": "DoviProfile81",
-          "ExtendedVideoSubTypeDescription": "Profile 8.1",
           "DvVersionMajor": 1,
           "DvVersionMinor": 0,
           "DvProfile": 8,
@@ -45,7 +43,6 @@
           "DisplayTitle": "4K HDR 10 HEVC",
           "IsAVC": false,
           "IsAnamorphic": false,
-          "Hdr10PlusPresentFlag": false,
           "TimeBase": "1/1000"
         },
         {

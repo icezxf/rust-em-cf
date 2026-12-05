@@ -36,7 +36,6 @@
           "DisplayTitle": "4K HDR 10 HEVC",
           "IsAVC": false,
           "IsAnamorphic": false,
-          "Hdr10PlusPresentFlag": false,
           "TimeBase": "1/1000"
         },
         {
