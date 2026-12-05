@@ -9,7 +9,7 @@
   // 前端分区：影视（电影+剧集）合一，刮削逻辑仍按 kind 区分
   const GROUPS = [
     { id: "video", label: "影视（电影 / 剧集）", icon: "i-movie", kinds: ["movie", "tv"], sources: ["tmdb"],
-      fields: ["kindPick", "mode", "organizeMethod", "source", "dest", "folderTemplate", "fileTemplate", "secondary", "minSize", "generateStrm", "cleanupSource"] },
+      fields: ["kindPick", "mode", "organizeMethod", "source", "dest", "folderTemplate", "fileTemplate", "secondary", "categoryRules", "minSize", "generateStrm", "cleanupSource"] },
     { id: "av", label: "日系 AV", icon: "i-user", kinds: ["av"], sources: ["javstash"],
       fields: ["mode", "organizeMethod", "source", "dest", "naming", "vr", "removeWords", "minSize", "exts", "stills", "skipNoAvatar", "generateStrm", "cleanupSource"] },
     { id: "west", label: "欧美", icon: "i-user", kinds: ["west"], sources: ["stashdb", "tpdb"],
@@ -23,6 +23,7 @@
     folderTemplate: { label: "目录命名模板（影视）", type: "text", ph: "留空 = {title} ({year})" },
     fileTemplate:   { label: "文件命名模板（影视）", type: "text", ph: "留空 = 电影 {title} ({year})；剧集 {title} - {season_episode} - 第 {episode_number} 集" },
     secondary:      { label: "按类型建二级目录（影视）", type: "bool" },
+    categoryRules:  { label: "二级分类规则（影视）", type: "area", ph: "每行一条，例如\n动画: 16\n日本动画: 16 | ja\n其他: *" },
     vr:            { label: "VR 专用目录", type: "dir", ph: "留空表示不区分" },
     removeWords:   { label: "要删除的关键词", type: "text", ph: "中文字幕,无码,4K" },
     minSize:       { label: "最小体积 (MB)", type: "num", ph: "100" },
@@ -153,6 +154,9 @@
         html += '<div class="field"><label class="flabel">' + spec.label + '</label><select id="pf-' + f + '">' +
           spec.options.map((o) => '<option value="' + o.v + '"' + (cur === o.v ? " selected" : "") + '>' + o.t + '</option>').join("") +
           '</select></div>';
+      } else if (spec.type === "area") {
+        html += '<div class="field"><label class="flabel">' + spec.label + '</label>' +
+          '<textarea id="pf-' + f + '" rows="4" placeholder="' + spec.ph.replace(/"/g, "&quot;") + '">' + esc(p[f] || "") + '</textarea></div>';
       } else if (spec.type === "bool") {
         html += '<div class="field chk-row"><label><input id="pf-' + f + '" type="checkbox"' + (p[f] ? " checked" : "") + '> ' + spec.label + '</label></div>';
       } else {

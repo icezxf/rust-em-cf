@@ -51,17 +51,26 @@
   - **顺手修的两个安全问题**：`dry_run` 之前根本没拦住整理——预演会真移动/改名/上传/删空源目录；
     现在 `organizeOne`/`scrapeInPlace`/`cleanupEmptySource` 全部按 `DRY_RUN` 短路，只打印计划路径
   - 排查增强：源目录里找不到视频时，日志会带上目录实际内容（以前只有一句「文件夹里没有视频文件」）
-  - 自检：`node scripts/scrape/lib/selftest.mjs`（识别 28 条 + 命名 13 条，共 41 条，退出码非 0 即失败）
+- **补齐 QMS 的剩余机制（同日第二批）**
+  - 元数据复用：抓取前先查 `scrape_items`（`driver + src_id`，默认 30 天内保鲜），
+    命中就跳过 TMDB 搜索；`--force` / workflow 的 `force` 输入可强制重刮。
+    顺带修 `meta_json` 被 2000 字截断（截断后 JSON 非法，缓存等于不存在）
+  - 二级分类规则：`categoryRules`（面板「二级分类规则」）+ `parseCategoryRules`/`pickCategory`，
+    按「流派 ID + 语言/国家」匹配，语义对齐 QMS `category_movie.go`/`category_tvshow.go`：
+    两种条件都写要求同时命中，只写一种只看那种，`*` 或两边都留空 = 默认兜底分类。
+    没配规则时退回旧行为（`genres[0]` / `actors[0]`）
+  - TMDB 元数据新增 `genreIds` / `countries`（分类规则要用）
+  - 自检扩到 59 条（+ 分类规则 8 条 + 季号 7 条）
 
 ## 待办（按优先级）
 1. **真实视频验一遍洗版**：往 `/测试/整理前/电视剧`（和/或 `电影`）放 2-3 个片子/集，
    跑 `scrape.yml kind=tv|movie dry_run=true` 看计划路径，再 `dry_run=false` 落盘核对：
    预期 `剧名 (年份)/Season N/剧名 - S01E01 - 第 1 集.mkv`
 2. 剧集目录结构验收（`Season 3` / `season.nfo` / 剧根 `season03-poster.jpg` / `tvshow.nfo`）
-3. 与 QMS 剩余差异（子代理调研结论，未做）：
-   - TMDB 结果没做库内复用，每集都重查；QMS 用 `scrape_items` 里的元数据
-   - 二级分类规则：QMS 用「类型 ID → 分类名」配置表，我们取 `genres[0]`，目录层级可能不同
+3. 与 QMS 剩余差异（很小了）：
    - `clearlogo` 我们统一 `.png`（QMS 剧级写 `.jpg`，字节其实也是 png；Emby 两者都认）
+   - QMS 的「新语法」模板（`{{var}}` / `{% if %}`，Pongo2）未实现，我们只有单花括号
+   - QMS 有分类文件夹的「按分类建目录 + 每分类独立 fileId」，我们是单层目录名
 4. QMS `RemovePreExlucde` 4 条特殊正则、`《》` 标题提取未验证
 
 ## 关键约定

@@ -55,6 +55,7 @@ export interface ScrapePath {
   minSize?: number;          // 同上（面板字段名，保存时归一成 minSizeMb）
   exts?: string;             // 视频扩展名，逗号分隔
   secondaryCategory?: boolean; // 二级分类
+  categoryRules?: string;    // 二级分类规则（每行「名称: 流派ID | 语言/国家」）
   secondary?: boolean;       // 同上（面板字段名）
   generateStrm?: boolean;     // 整理后直接生成 strm（免去整库同步）
   stillsMax?: number;
@@ -156,6 +157,7 @@ export async function scrapeSaveConfig(request: Request, env: Env): Promise<Resp
       minSizeMb: Number(p.minSizeMb ?? p.minSize ?? 0) || 0,
       exts: p.exts || "",
       secondaryCategory: p.secondaryCategory === true || p.secondary === true,
+      categoryRules: String(p.categoryRules || ""),
       generateStrm: p.generateStrm !== false,
       stillsMax: Number(p.stillsMax ?? p.stills ?? (p.kind === "movie" || p.kind === "tv" ? 0 : 20)),
       enabled: p.enabled !== false,

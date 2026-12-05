@@ -18,7 +18,7 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { buildNames, episodeCompanions } from './lib/naming.mjs';
+import { buildNames, episodeCompanions, parseCategoryRules, pickCategory } from './lib/naming.mjs';
 import { parseName, seasonFromName, hasExplicitSeason } from './lib/title.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '../..');
@@ -47,6 +47,8 @@ const USEPLAN = flag('from-plan');
 
 const KIND = argEq('kind', arg('kind', ''));
 const DRY_RUN = !flag('no-dry-run');           // 默认预演（安全默认）
+const FORCE = flag('force');                   // 忽略库内缓存 / 已完成状态，强制重刮
+const CACHE_DAYS = Number(arg('cache-days', '30')) || 0;  // 元数据复用的保鲜期（0 = 不复用）
 const CONCURRENCY = Number(argEq('concurrency', arg('concurrency', '1')) || 1);
 const PATH_IDS = String(argEq('path-ids', arg('path-ids', '')) || '').split(',').map((s) => s.trim()).filter(Boolean);
 
@@ -504,12 +506,30 @@ function buildSeasonNfo(meta, sn) {
 `;
 }
 
-/** 二级分类：影视取第一个类型，AV/欧美取第一个演员 */
+/**
+ * 二级分类：配了分类规则就按「流派 ID + 语言/国家」匹配（QMS category_*.go 口径），
+ * 没配规则时退回旧行为（影视取第一个类型，AV/欧美取第一个演员）。
+ */
 function secondaryDir(cfg, meta, kind) {
   if (!cfg || !cfg.secondaryCategory) return '';
   const clean = (v) => String(v || '').replace(/[\\/:*?"<>|]/g, '_').trim();
+  const rules = parseCategoryRules(cfg.categoryRules);
+  if (rules.length) return clean(pickCategory(rules, meta, kind));
   if (kind === 'movie' || kind === 'tv') return clean((meta.genres || meta.tags || [])[0] || '未分类');
   return clean((meta.actors || [])[0] || '未知演员');
+}
+
+/** 复用库里已有的元数据（QMS 用 scrape_items 复用，避免每集/每次重查 TMDB） */
+function loadCachedMeta(driver, srcId) {
+  if (CACHE_DAYS <= 0) return null;
+  try {
+    const rows = d1Query(`SELECT meta_json, updated_at FROM scrape_items WHERE driver='${q2(driver)}' AND src_id='${q2(srcId)}' LIMIT 1`);
+    if (!rows.length) return null;
+    const age = Date.now() / 1000 - Number(rows[0].updated_at || 0);
+    if (age > CACHE_DAYS * 86400) return null;
+    const meta = JSON.parse(rows[0].meta_json || '{}');
+    return meta && meta.title ? meta : null;
+  } catch { return null; }
 }
 
 /**
@@ -737,13 +757,15 @@ function upsertItems(driver, pathId, kind, rows) {
   if (!rows.length) return;
   const now = Math.floor(Date.now() / 1000);
   const q = (v) => String(v == null ? '' : v).replace(/'/g, "''").slice(0, 2000);
+  // meta_json 是完整元数据，2000 字会截断成非法 JSON（缓存复用就失效了）
+  const qLong = (v) => String(v == null ? '' : v).replace(/'/g, "''").slice(0, 20000);
   const sql = rows.map((r) => {
     const m = r.meta || {};
     return `INSERT INTO scrape_items (path_id,driver,kind,src_id,src_name,src_path,code,title,original_title,year,plot,date,runtime,rating,studio,label,director,genres,tags,actors,poster,fanart,tmdb_id,source,meta_json,folder_name,status,created_at,updated_at) VALUES (` +
       `'${q(pathId)}','${q(driver)}','${q(kind)}','${q(r.srcId)}','${q(r.name)}','${q(r.srcPath)}','${q(m.code)}','${q(m.title)}','${q(m.originalTitle)}','${q((m.date || '').slice(0, 4))}',` +
       `'${q(m.plot)}','${q(m.date)}',${Number(m.runtime) || 0},${Number(m.rating) || 0},'${q(m.studio)}','${q(m.label)}','${q(m.director)}',` +
       `'${q((m.genres || []).join('/'))}','${q((m.tags || []).join('/'))}','${q((m.actors || []).join('/'))}','${q(m.poster)}','${q(m.fanart)}','${q(m.tmdbId)}','${q(m.source)}',` +
-      `'${q(JSON.stringify(m))}','${q(r.folderName)}','scraped',${now},${now}) ` +
+      `'${qLong(JSON.stringify(m))}','${q(r.folderName)}','scraped',${now},${now}) ` +
       `ON CONFLICT(driver,src_id) DO UPDATE SET title=excluded.title, meta_json=excluded.meta_json, folder_name=excluded.folder_name, updated_at=excluded.updated_at`;
   }).join('; ');
   try { d1Query(sql); } catch (e) { console.log(`  元数据入库失败：${e.message}`); }
@@ -904,7 +926,9 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCands = nul
   for (const c of cands.slice(0, limit)) {
     const row = { kind: KIND, name: c.name, fid: c.id, code: '', title: c.title, date: c.year, matched: false };
     try {
-      const meta = await findTitle({ apiKey, kind: KIND, title: c.title, year: c.year });
+      const cached = FORCE ? null : loadCachedMeta(pathCfg.driver || '115', c.id);
+      const meta = cached || await findTitle({ apiKey, kind: KIND, title: c.title, year: c.year });
+      if (cached) console.log(`     · 复用库内元数据（${CACHE_DAYS} 天内，--force 可强制重查）`);
       if (meta) {
         const label = KIND === 'tv'
           ? `${c.title}${c.season ? ` S${String(c.season).padStart(2, '0')}${c.episode ? 'E' + String(c.episode).padStart(2, '0') : ''}` : ''}`

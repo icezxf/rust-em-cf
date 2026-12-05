@@ -167,7 +167,8 @@ jobs:
             --path-ids="${{ inputs.path_ids }}" \
             ${{ inputs.source != '' && format('--source={0}', inputs.source) || '' }} \
             --limit="${{ inputs.limit }}" \
-            ${{ inputs.dry_run && '--dry-run' || '--no-dry-run' }}
+            ${{ inputs.dry_run && '--dry-run' || '--no-dry-run' }} \
+            ${{ inputs.force && '--force' || '' }}
       - name: Upload ledger (placeholder)
         if: always()
         uses: actions/upload-artifact@v4

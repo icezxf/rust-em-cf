@@ -62,6 +62,10 @@ export async function findTitle({ apiKey, kind, title, year }) {
 function toMeta(type, d, hit) {
   const isTv = type === "tv";
   const genres = (d.genres || []).map((g) => g.name);
+  // 二级分类规则要按 TMDB 流派 ID / 语言 / 国家匹配（对齐 QMS 的 MovieCategory/TvShowCategory）
+  const genreIds = (d.genres || []).map((g) => Number(g.id)).filter(Boolean);
+  const countries = ((d.origin_country && d.origin_country.length) ? d.origin_country
+    : (d.production_countries || []).map((x) => x.iso_3166_1)).filter(Boolean);
   const cast = ((d.credits && d.credits.cast) || []).slice(0, 15)
     .map((c) => ({ name: c.name, role: c.character || "", thumb: c.profile_path ? IMG + c.profile_path : "", tmdbId: String(c.id || "") }));
   const crew = ((d.credits && d.credits.crew) || []);
@@ -83,6 +87,8 @@ function toMeta(type, d, hit) {
     runtime: isTv ? (Number((d.episode_run_time || [])[0]) || 0) * 60 : (Number(d.runtime) || 0) * 60,
     rating: Number(d.vote_average) || 0,
     genres,
+    genreIds,
+    countries,
     tags: genres,
     actors: cast.map((c) => c.name),
     cast,
