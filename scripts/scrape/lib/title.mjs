@@ -72,6 +72,8 @@ export function parseName(input, opts = {}) {
   if (cn) s = s.replace(cn[0], " ");
   }
 
+  // QMS excludeKeyword 整表（helpers/extract.go:12），用于清洗片名噪声
+  const QMS_EXCLUDE = ["1080p GER", "2160p GRE", "720p", "1080p", "2160p", "4196p", "1920x1080", "1080i", "2160i", "4096i", "4kHDR", "片源", "原盘", "[8k]", "[4k]", "[2k]", "4k精品影视", "2k精品影视", "4k典藏版", "杜比视界", "杜比", "超清", "未删减", "剧场版", "4k+", "CHT", "Bilibili", "CHS-JAP", "HK", "EN", "MULTi", "VF2", "60fps", "120fps", "AAC 2.0", "AAC2.0", "HEVC", "mkv", "mp4", "AVC", "flac", "avi", "flv", "QuickIO", "Uindex", "WEBLE", "YTS.MX", "hamivideo", "AC3.", "MP2", "MPEG-2", "MPEG-4", "MPEG", "DDP5.1", "DDP 5.1", "DDP 2.0", "ddp2.0", "ddp7.1", "ddp 7.1", "DDP", "TrueHD7.1", "truehd5.1", "truehd 5.1", "truehd5", "truehd 5", "truehd", "dd5.1", "dd7.1", "dd 7.1", "DD2.0", "dd 2.0", "dd5", "dd7", "Atmos", "DTS-HD", "MA 5.1", "MA5.1", "MA.5.1", "MA 2.0", "MA2.0", "MA.2.0", "MA7.1", "MA 7.1", "MA.7.1", "5.1 BONE", "5.1BONE", "CR", "VC-1", "DOVI", "NF", "ZmWeb", "DV", "HQ", "friDay", "amzn", "CC", "DTS", "dd+", "dvd5", "Extended", "Cut", "MVSTP", "2Audios", "2Audio", "2Audios5.1", "2Audio5.1", "3Audios", "3AUDIO", "8Audios", "8Audio", "5Audios", "5Audio", "sharphd", "AAC", "GER", "MA", "FRA", "BFI", "EUR", "CN", "JP", "RU", "USA", "dd", "HDR", "HDR10", "CTRLHD", "FraMeSToR", "10bit", "IMAX", "web-dl", "uhd", "HDMA5", "BlueRay", "bluray", "blu-ray", "blue-ray", "DBD-Raws", "DBD", "WEBRIP", "DreamHD", "Remux", "ExKinoRay", "PandaQT", "CMCTV", "HDSKY", "tptv", "HDTV", "mnhd", "hhweb", "frds", "iTunes", "hybrid", "blu", "c0kE", "mteam", "carpt", "1ptba", "SupaHacka", "lpcm2.0", "lpcm 1.0", "lpcm 2.0", "lpcm1.0", "lpcm", "hdspace", "diy", "F13@", "h264", "x264", "x265", "h265", "h.264", "h.265", "x.264", "x.265", "5.1", "7.1", "2.0", "类型：剧情", "类型：动作", "类型：爱情", "类型：科幻", "类型：悬疑", "类型：恐怖", "类型：动画", "类型：家庭", "类型：儿童", "HD国语中字", "国语配音", "中文字幕", "简日双语", "繁日双语", "简繁日多语", "特效字幕", "国英多音轨", "满屏版", "国语中字", "无水印", "简繁外挂", "高码版", "高码率", "中字", "畅享版", "黄渤新片", "国粤配", "日版", "简英字幕", "简英", "简繁字幕", "简繁", "国语配音+中文字幕", "60帧率版本", "120帧率版本", "amazon", "超清修复版", "彩色修复版", "老片修复版", "超清无台标版", "超清有台标版", "默声修复版", "CCTV6-HD", "4KHDR片源", "中字畅享版", "(CR", "WEB", "KR", "CUSTOM", "remastered", "FRE"];
   // ===== 剧名清洗：移植 QMS helpers/extract.go 的清理顺序 =====
   // 1) 结尾的 [xxx]（如 [1080p]、[字幕组]）
   s = s.replace(/\s(\[[^\]]+?\])$/, " ");
@@ -84,8 +86,9 @@ export function parseName(input, opts = {}) {
   // 4) 季集文字残留：第 N 集 / 第 N 季
   s = s.replace(/第\s?\d+\s?[集话話]/g, " ").replace(/第\s?\d+\s?季/g, " ");
   // 5) 常见噪声词
-  for (const w of ["国语", "粤语", "中字", "双语", "内封", "内嵌", "简繁", "高清", "蓝光", "未删减"]) {
-    s = s.replace(new RegExp(w, "g"), " ");
+  // 长的优先，避免 "HDR" 先匹配把 "HDR10" 拆成 "10"
+  for (const w of [...QMS_EXCLUDE].filter((x) => x && x.length >= 2).sort((a, b) => b.length - a.length)) {
+    s = s.split(w).join(" ");
   }
 
   // 年份：(2012) / 2012 / .2012.
