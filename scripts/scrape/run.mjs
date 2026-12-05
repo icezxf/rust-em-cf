@@ -374,14 +374,19 @@ function buildPlayUrl(kind, { fileId, pickcode, relPath }) {
   return `${PLAY_ORIGIN}/115/url/video?pickcode=${encodeURIComponent(pickcode || '')}&path=${p}`;
 }
 
-/** 写 strm/<driver>/<account>/<相对路径>.strm */
-function writeStrmFile(driver, account, relPath, url) {
+/** 写 strm/<driver>/<account>/<相对路径>.strm，并把 NFO/mediainfo 一起写进仓库供扫描器读 */
+function writeStrmFile(driver, account, relPath, url, sidecars = {}) {
   const safeDriver = driver === 'openlist' ? 'openlist' : driver;
-  const dir = path.join(ROOT, 'strm', safeDriver, account || 'default', path.dirname(relPath));
-  fs.mkdirSync(dir, { recursive: true });
-  const file = path.join(ROOT, 'strm', safeDriver, account || 'default', relPath.replace(/\.[a-z0-9]+$/i, '') + '.strm');
+  const root = path.join(ROOT, 'strm', safeDriver, account || 'default');
+  const base = relPath.replace(/\.[a-z0-9]+$/i, '');
+  const file = path.join(root, base + '.strm');
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, url + '\n');
+  // 元数据旁挂文件：扫描器 scan-offline 依赖它们读 year/genres/plot/流信息
+  for (const [suffix, content] of Object.entries(sidecars)) {
+    if (!content) continue;
+    try { fs.writeFileSync(path.join(root, base + suffix), String(content)); } catch { /* ignore */ }
+  }
   return path.relative(ROOT, file);
 }
 
@@ -635,7 +640,11 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
         const destRoot = String(pathCfg.dest || pathCfg.source || '').replace(/^\/+/, '').replace(/\/+$/, '');
         const rel = [destRoot, ...destParts, moved.name].filter(Boolean).join('/').replace(/^\/+/, '');
         const url = buildPlayUrl(drive.kind, { fileId: moved.id, pickcode: moved.pickcode, relPath: rel });
-        strmNote = ' + strm(' + writeStrmFile(drive.kind, pathCfg.account || '', rel, url) + ')';
+        const sidecars = {
+          '.nfo': nfoXml || '',
+          '-mediainfo.json': (extraArt && extraArt.mediainfo) || '',
+        };
+        strmNote = ' + strm(' + writeStrmFile(drive.kind, pathCfg.account || '', rel, url, sidecars) + ')';
       }
     } catch (e) { strmNote = ' + strm 失败: ' + e.message; }
   }
