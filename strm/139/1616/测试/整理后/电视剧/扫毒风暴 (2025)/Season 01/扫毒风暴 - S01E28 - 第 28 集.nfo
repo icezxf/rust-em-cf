@@ -1,0 +1,137 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<tvshow>
+  <title>扫毒风暴</title>
+  <originaltitle>扫毒风暴</originaltitle>
+  <sorttitle>扫毒风暴</sorttitle>
+  <ratings>
+    <rating name="douban" max="10">
+      <value>7.5</value>
+    </rating>
+  </ratings>
+  <userrating>7.5</userrating>
+  <outline><![CDATA[1995年，走私商卢少骅一夜间倾家荡产，却也因此意识到一种新型毒品——冰毒，所能带来的巨大利润，他心生邪念，成为一名制毒师。彼时，缉毒警林强峰结束卧底生涯，为追查毒品线索调任西港市缉毒支队。数年间，林强峰带队投身于这场扫毒风暴，而卢少骅则辗转国内外，结识了一众毒枭，野心不断膨胀……最终，以林强峰为代表的缉毒警不辱使命，力破卢少骅诡诈的毒网阴谋。]]></outline>
+  <plot><![CDATA[1995年，走私商卢少骅一夜间倾家荡产，却也因此意识到一种新型毒品——冰毒，所能带来的巨大利润，他心生邪念，成为一名制毒师。彼时，缉毒警林强峰结束卧底生涯，为追查毒品线索调任西港市缉毒支队。数年间，林强峰带队投身于这场扫毒风暴，而卢少骅则辗转国内外，结识了一众毒枭，野心不断膨胀……最终，以林强峰为代表的缉毒警不辱使命，力破卢少骅诡诈的毒网阴谋。]]></plot>
+  <thumb aspect="poster">https://image.tmdb.org/t/p/original/1573FCIqFn46QjSNqiQxnJSUiYS.jpg</thumb>
+  <thumb aspect="backdrop">https://image.tmdb.org/t/p/original/aZB8p8mM90tGCIozwVwS7w3KC4A.jpg</thumb>
+  <fanart>
+    <thumb aspect="fanart">https://image.tmdb.org/t/p/original/aZB8p8mM90tGCIozwVwS7w3KC4A.jpg</thumb>
+  </fanart>
+  <id>tt35045720</id>
+  <tmdbid>292575</tmdbid>
+  <imdbid>tt35045720</imdbid>
+  <uniqueid type="imdb" default="true">tt35045720</uniqueid>
+  <uniqueid type="tmdb">292575</uniqueid>
+  <genre>犯罪</genre>
+  <genre>剧情</genre>
+  <set></set>
+  <director>五百</director>
+  <premiered>2025-07-12</premiered>
+  <year>2025</year>
+  <actor>
+    <name>段奕宏</name>
+    <role>Lin Qiangfeng</role>
+    <thumb>https://image.tmdb.org/t/p/original/id7h8vSCwcbpxpDAv8WnqOBg02X.jpg</thumb>
+    <profile></profile>
+    <order>0</order>
+  </actor>
+  <actor>
+    <name>秦昊</name>
+    <role>Lu Shaohua</role>
+    <thumb>https://image.tmdb.org/t/p/original/nBlIPKKCj5x4hBPLAKGacwTUdlQ.jpg</thumb>
+    <profile></profile>
+    <order>1</order>
+  </actor>
+  <actor>
+    <name>于文文</name>
+    <role>Wang Qi</role>
+    <thumb>https://image.tmdb.org/t/p/original/p5mHHHr3Wa3iKBca6dwkdZWN7QF.jpg</thumb>
+    <profile></profile>
+    <order>2</order>
+  </actor>
+  <actor>
+    <name>吴幸键</name>
+    <role>Yang Wei</role>
+    <thumb>https://image.tmdb.org/t/p/original/h2DP3AVrkG6AHjAwA0qF3uA9iTE.jpg</thumb>
+    <profile></profile>
+    <order>3</order>
+  </actor>
+  <actor>
+    <name>刘欢</name>
+    <role>Li An</role>
+    <thumb>https://image.tmdb.org/t/p/original/tUL4Znn78vSZdUEC3BgD0cfQgnP.jpg</thumb>
+    <profile></profile>
+    <order>4</order>
+  </actor>
+  <actor>
+    <name>侯岩松</name>
+    <role>Luo Bingzhang</role>
+    <thumb>https://image.tmdb.org/t/p/original/gBD72JE65lXVPJLHglF7xnfLroK.jpg</thumb>
+    <profile></profile>
+    <order>5</order>
+  </actor>
+  <actor>
+    <name>李依晓</name>
+    <role>Shen Ping</role>
+    <thumb>https://image.tmdb.org/t/p/original/ejGSpJfRXghXjcyhARz8EJbE2Sy.jpg</thumb>
+    <profile></profile>
+    <order>6</order>
+  </actor>
+  <actor>
+    <name>吴晓亮</name>
+    <role>Zhou Shaoxiong</role>
+    <thumb>https://image.tmdb.org/t/p/original/5p8OrMUsXN8d9svs2EJMSm5Mweb.jpg</thumb>
+    <profile></profile>
+    <order>7</order>
+  </actor>
+  <actor>
+    <name>胡明</name>
+    <role>Wang Hui</role>
+    <thumb>https://image.tmdb.org/t/p/original/uBPKn5pwHFKfPhzVUiA3BH4sSCz.jpg</thumb>
+    <profile></profile>
+    <order>8</order>
+  </actor>
+  <actor>
+    <name>张世</name>
+    <role>Lao Gui</role>
+    <thumb>https://image.tmdb.org/t/p/original/ozM4ZKgwiI1NYAAwjKB8CMMerDB.jpg</thumb>
+    <profile></profile>
+    <order>9</order>
+  </actor>
+  <actor>
+    <name>王建新</name>
+    <role>Jin Yongxiang</role>
+    <thumb></thumb>
+    <profile></profile>
+    <order>10</order>
+  </actor>
+  <actor>
+    <name>闫楠</name>
+    <role>San Bao</role>
+    <thumb>https://image.tmdb.org/t/p/original/fZu9wvwteyuC4tg8lCUocWk4aiC.jpg</thumb>
+    <profile></profile>
+    <order>11</order>
+  </actor>
+  <actor>
+    <name>刘帅良</name>
+    <role>Wang Lin</role>
+    <thumb>https://image.tmdb.org/t/p/original/k8YvTKBMv3jaXa0LLtinVg7hSNV.jpg</thumb>
+    <profile></profile>
+    <order>12</order>
+  </actor>
+  <actor>
+    <name>吴莫愁</name>
+    <role></role>
+    <thumb>https://image.tmdb.org/t/p/original/9iN4MQpLbE7zi9G92SSU7m4itCe.jpg</thumb>
+    <profile></profile>
+    <order>13</order>
+  </actor>
+  <actor>
+    <name>刘柏辛</name>
+    <role></role>
+    <thumb>https://image.tmdb.org/t/p/original/hjNcbUOO2muxiozoZOsP2rseXxZ.jpg</thumb>
+    <profile></profile>
+    <order>14</order>
+  </actor>
+  <dateadded>2026-12-05 11:30:56</dateadded>
+  <namedseason number="1">Season 1</namedseason>
+</tvshow>
