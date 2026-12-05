@@ -19,8 +19,11 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { buildNames, episodeCompanions } from './lib/naming.mjs';
+import { parseName } from './lib/title.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '../..');
+// 本次运行已写过剧根/季级文件的目录（逐集循环时避免每集都重传 tvshow.nfo/海报）
+const showArtWritten = new Set();
 const argv = process.argv.slice(2);
 const arg = (name, def = '') => {
   // 支持两种写法：--name value 和 --name=value（workflow 里用的是后者）
@@ -634,10 +637,13 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
   //   剧根  tvshow.nfo + poster.jpg/fanart.jpg/clearlogo.png + seasonNN-poster.jpg
   //   季目录 season.nfo；每集 <集基名>.nfo/.jpg/-mediainfo.json
   let uploaded = [];
+  const artKey = kind === 'tv' && showRootId ? `${showRootId}|${names.seasonNumber}` : '';
+  const showArtDone = artKey && showArtWritten.has(artKey);
   if (caps.upload) {
     const art = extraArt || {};
     const sn = names.seasonNumber;
-    if (kind === 'tv' && showRootId) {
+    if (kind === 'tv' && showRootId && !showArtDone) {
+      showArtWritten.add(artKey);
       const put = async (name, buf) => { try { await drive.upload(showRootId, name, buf); uploaded.push(name); } catch { /* ignore */ } };
       if (nfoXml) await put('tvshow.nfo', Buffer.from(nfoXml, 'utf8'));
       if (art.poster) await put('poster.jpg', art.poster);
@@ -653,9 +659,11 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
       if (art.mediainfo) await put(`${names.fileBase}-mediainfo.json`, Buffer.from(art.mediainfo, 'utf8'));
     }
     if (kind === 'tv' && finalId) {
-      // 季 NFO（QMS：有独立季目录时叫 season.nfo）
-      const seasonNfo = buildSeasonNfo(meta, sn);
-      try { await drive.upload(finalId, 'season.nfo', Buffer.from(seasonNfo, 'utf8')); uploaded.push('season.nfo'); } catch { /* ignore */ }
+      // 季 NFO（QMS：有独立季目录时叫 season.nfo）——与剧根图一样，整批只写一次
+      if (!showArtDone) {
+        const seasonNfo = buildSeasonNfo(meta, sn);
+        try { await drive.upload(finalId, 'season.nfo', Buffer.from(seasonNfo, 'utf8')); uploaded.push('season.nfo'); } catch { /* ignore */ }
+      }
       // 每集旁挂：基名与集文件同名，Emby 才认
       const epi = episodeCompanions(names.fileBase);
       if (art.episodeNfo) { try { await drive.upload(finalId, epi.nfo, Buffer.from(art.episodeNfo, 'utf8')); uploaded.push(epi.nfo); } catch { /* ignore */ } }
@@ -800,6 +808,27 @@ function previewFolder(cfg, meta) {
 }
 
 /* ---------- 电影 / 剧集抓取（TMDB） ---------- */
+/**
+ * 剧集源目录 → 逐集视频：递归找视频文件，按文件名解析季集号。
+ * 一部剧/一季一个目录时，必须按集拆分，否则会全部塞进同一季、只按剧名改名。
+ */
+async function collectEpisodeVideos(drive, handle, depth = 1, out = []) {
+  if (depth > 4 || out.length >= 30) return out;
+  let list = [];
+  try { list = await drive.listDir(handle); } catch { return out; }
+  for (const e of list) {
+    if (out.length >= 30) break;
+    if (e.isDir) {
+      if (e.handle) await collectEpisodeVideos(drive, e.handle, depth + 1, out);
+      continue;
+    }
+    if (!VIDEO_EXT.has(path.extname(e.name).toLowerCase())) continue;
+    const pn = parseName(e.name, { kind: 'tv' });
+    out.push({ ...e, parentId: handle, season: pn.season, episode: pn.episode });
+  }
+  return out;
+}
+
 async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCands = null) {
   const { parseName } = await import('./lib/title.mjs');
   const { buildNfo } = await import('./lib/nfo.mjs');
@@ -885,31 +914,83 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCands = nul
         else {
           try {
             const art = await downloadArtwork(meta, { stillsMax: pathCfg.stillsMax || 0 });
-            if (KIND === 'tv') {
-              const tvm = await import('./lib/tmdb.mjs');
-              const spUrl = await tvm.seasonPoster({ apiKey, tvId: meta.tmdbId, season: c.season || 1 });
-              art.seasonPoster = spUrl ? await fetchImage(spUrl) : null;
-              // 逐集：详情 → 集 NFO → 集海报
-              const ep = await tvm.episodeDetail({ apiKey, tvId: meta.tmdbId, season: c.season || 1, episode: c.episode || 1 });
-              if (ep) {
-                art.episodeNfo = buildNfo({ ...meta, title: ep.title || meta.title, plot: ep.plot || meta.plot,
-                  date: ep.airDate || meta.date, runtime: ep.runtime || meta.runtime, rating: ep.rating || meta.rating,
-                  cast: ep.cast && ep.cast.length ? ep.cast : meta.cast }, { root: 'episodedetails' });
-                art.episodeStill = ep.still ? await fetchImage(ep.still) : null;
+            const tvm = KIND === 'tv' ? await import('./lib/tmdb.mjs') : null;
+            // 季海报按季缓存：整部剧一次跑完，别每集都重下
+            const seasonPosterCache = new Map();
+            const seasonPosterOf = async (sn) => {
+              if (!seasonPosterCache.has(sn)) {
+                const u = await tvm.seasonPoster({ apiKey, tvId: meta.tmdbId, season: sn });
+                seasonPosterCache.set(sn, u ? await fetchImage(u) : null);
               }
-              art.episodeExt = path.extname(c.name || '') || '.mkv';
-              // 逐集 mediainfo：先探测（能取直链时）
-              try {
-                if (typeof drive.directUrl === 'function') {
-                  art.episodeMediainfo = JSON.stringify(await probeAndBuild(drive, c.id, c.name), null, 2);
+              return seasonPosterCache.get(sn);
+            };
+
+            // 剧集源目录通常是「整部剧 / 整季」，按集展开：逐集算季集号 → 逐集移动+改名
+            if (KIND === 'tv' && c.isDir && c.handle) {
+              const eps = await collectEpisodeVideos(drive, c.handle);
+              if (!eps.length) {
+                row.status = 'failed';
+                row.message = '剧集文件夹里没有视频文件';
+                console.log(`     ✗ ${row.message}`);
+              } else {
+                const donePaths = [];
+                for (const ep of eps) {
+                  const sn = Number(ep.season) || Number(c.season) || 1;
+                  const en = Number(ep.episode) || null;
+                  const epArt = { ...art, seasonPoster: await seasonPosterOf(sn), episodeExt: path.extname(ep.name) || '.mkv' };
+                  if (en) {
+                    const det = await tvm.episodeDetail({ apiKey, tvId: meta.tmdbId, season: sn, episode: en });
+                    if (det) {
+                      epArt.episodeName = det.title || '';
+                      epArt.episodeNfo = buildNfo({ ...meta, title: det.title || meta.title, plot: det.plot || meta.plot,
+                        date: det.airDate || meta.date, runtime: det.runtime || meta.runtime, rating: det.rating || meta.rating,
+                        cast: det.cast && det.cast.length ? det.cast : meta.cast }, { root: 'episodedetails' });
+                      epArt.episodeStill = det.still ? await fetchImage(det.still) : null;
+                    }
+                  }
+                  // 集 mediainfo：探测真实视频文件（之前拿文件夹 id 探测，永远失败）
+                  try {
+                    if (typeof drive.directUrl === 'function') {
+                      epArt.episodeMediainfo = JSON.stringify(await probeAndBuild(drive, ep.id, ep.name), null, 2);
+                    }
+                  } catch { /* ignore */ }
+                  const org = await organizeOne(drive, pathCfg,
+                    { kind: 'tv', name: ep.name, id: ep.id, isDir: false, parentId: ep.parentId },
+                    { ...meta, season: sn, episode: en, episodeName: epArt.episodeName }, xml, art.poster, epArt);
+                  donePaths.push(org.destPath);
+                  const tag = en ? `S${String(sn).padStart(2, '0')}E${String(en).padStart(2, '0')}` : '未知集号';
+                  console.log(`     → 第 ${tag} 集：${org.ok ? '✓ ' + org.destPath + (org.message ? '（' + org.message + '）' : '') : '✗ ' + org.message}`);
                 }
-              } catch { /* ignore */ }
+                row.status = 'moved';
+                row.destPath = donePaths.join(' | ');
+                row.message = `按集整理 ${eps.length} 集`;
+              }
+            } else {
+              // 电影 / 单集文件：一次整理
+              if (KIND === 'tv') {
+                art.seasonPoster = await seasonPosterOf(Number(c.season) || 1);
+                const det = await tvm.episodeDetail({ apiKey, tvId: meta.tmdbId, season: c.season || 1, episode: c.episode || 1 });
+                if (det) {
+                  art.episodeName = det.title || '';
+                  art.episodeNfo = buildNfo({ ...meta, title: det.title || meta.title, plot: det.plot || meta.plot,
+                    date: det.airDate || meta.date, runtime: det.runtime || meta.runtime, rating: det.rating || meta.rating,
+                    cast: det.cast && det.cast.length ? det.cast : meta.cast }, { root: 'episodedetails' });
+                  art.episodeStill = det.still ? await fetchImage(det.still) : null;
+                }
+                art.episodeExt = path.extname(c.name || '') || '.mkv';
+                try {
+                  if (typeof drive.directUrl === 'function') {
+                    art.episodeMediainfo = JSON.stringify(await probeAndBuild(drive, c.id, c.name), null, 2);
+                  }
+                } catch { /* ignore */ }
+              }
+              const org = await organizeOne(drive, pathCfg, { ...c, kind: KIND },
+                { ...meta, season: c.season, episode: c.episode, episodeName: art.episodeName }, xml, art.poster, art);
+              row.status = org.ok ? 'moved' : 'failed';
+              row.destPath = org.destPath;
+              row.message = org.message;
+              console.log(`     → 整理：${org.ok ? '✓ ' + org.destPath + (org.message ? '（' + org.message + '）' : '') : '✗ ' + org.message}`);
             }
-            const org = await organizeOne(drive, pathCfg, { ...c, kind: KIND }, { ...meta, season: c.season, episode: c.episode }, xml, art.poster, art);
-            row.status = org.ok ? 'moved' : 'failed';
-            row.destPath = org.destPath;
-            row.message = org.message;
-            console.log(`     → 整理：${org.ok ? '✓ ' + org.destPath + (org.message ? '（' + org.message + '）' : '') : '✗ ' + org.message}`);
           } catch (e) { row.status = 'failed'; row.message = '整理失败: ' + e.message; }
         }
       }

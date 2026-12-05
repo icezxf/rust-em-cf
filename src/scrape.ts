@@ -52,10 +52,13 @@ export interface ScrapePath {
   fileTemplate?: string;     // 文件重命名模板
   removeWords?: string;      // 要从标题里删掉的关键词（逗号分隔）
   minSizeMb?: number;        // 最小视频体积（MB），0 = 不限
+  minSize?: number;          // 同上（面板字段名，保存时归一成 minSizeMb）
   exts?: string;             // 视频扩展名，逗号分隔
   secondaryCategory?: boolean; // 二级分类
+  secondary?: boolean;       // 同上（面板字段名）
   generateStrm?: boolean;     // 整理后直接生成 strm（免去整库同步）
   stillsMax?: number;
+  stills?: number;           // 同上（面板字段名）
   enabled?: boolean;
 }
 
@@ -150,11 +153,11 @@ export async function scrapeSaveConfig(request: Request, env: Env): Promise<Resp
       folderTemplate: p.folderTemplate || "",
       fileTemplate: p.fileTemplate || "",
       removeWords: p.removeWords || "",
-      minSizeMb: Number(p.minSizeMb ?? 0) || 0,
+      minSizeMb: Number(p.minSizeMb ?? p.minSize ?? 0) || 0,
       exts: p.exts || "",
-      secondaryCategory: p.secondaryCategory === true,
+      secondaryCategory: p.secondaryCategory === true || p.secondary === true,
       generateStrm: p.generateStrm !== false,
-      stillsMax: Number(p.stillsMax ?? (p.kind === "movie" || p.kind === "tv" ? 0 : 20)),
+      stillsMax: Number(p.stillsMax ?? p.stills ?? (p.kind === "movie" || p.kind === "tv" ? 0 : 20)),
       enabled: p.enabled !== false,
     })).filter((p) => p.source);
   }

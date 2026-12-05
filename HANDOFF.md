@@ -43,7 +43,11 @@
   - 旁挂文件跟集基名：`<集基名>.nfo` / `.jpg` / `-mediainfo.json`（Emby 认这套）；
     剧根 `tvshow.nfo`+`poster.jpg`/`fanart.jpg`/`clearlogo.png`+`seasonNN-poster.jpg`；
     电影 `<片名 (年份)>.nfo/-poster.jpg/-fanart.jpg/-mediainfo.json`+`clearlogo.png`
-  - 面板：影视路径新增「目录命名模板 / 文件命名模板」两项（留空=上面的默认值）
+  - **按集展开**：剧集源目录是「整部剧/整季」时（`collectEpisodeVideos`），逐集解析季集号 →
+    逐集移动+改名，各进 `Season N`；剧根 `tvshow.nfo`/图/季 NFO 整批只写一次
+  - 面板：影视路径新增「目录/文件命名模板」+「按类型建二级目录」；
+    后端归一化兼容面板字段名（`minSize`/`stills`/`secondary` → `minSizeMb`/`stillsMax`/`secondaryCategory`），
+    之前这三项面板填了也不生效
   - **顺手修的两个安全问题**：`dry_run` 之前根本没拦住整理——预演会真移动/改名/上传/删空源目录；
     现在 `organizeOne`/`scrapeInPlace`/`cleanupEmptySource` 全部按 `DRY_RUN` 短路，只打印计划路径
   - 排查增强：源目录里找不到视频时，日志会带上目录实际内容（以前只有一句「文件夹里没有视频文件」）

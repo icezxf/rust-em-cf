@@ -9,25 +9,20 @@
   // 前端分区：影视（电影+剧集）合一，刮削逻辑仍按 kind 区分
   const GROUPS = [
     { id: "video", label: "影视（电影 / 剧集）", icon: "i-movie", kinds: ["movie", "tv"], sources: ["tmdb"],
-      fields: ["kindPick", "mode", "organizeMethod", "source", "dest", "folderTemplate", "fileTemplate", "minSize", "generateStrm", "cleanupSource"] },
+      fields: ["kindPick", "mode", "organizeMethod", "source", "dest", "folderTemplate", "fileTemplate", "secondary", "minSize", "generateStrm", "cleanupSource"] },
     { id: "av", label: "日系 AV", icon: "i-user", kinds: ["av"], sources: ["javstash"],
       fields: ["mode", "organizeMethod", "source", "dest", "naming", "vr", "removeWords", "minSize", "exts", "stills", "skipNoAvatar", "generateStrm", "cleanupSource"] },
     { id: "west", label: "欧美", icon: "i-user", kinds: ["west"], sources: ["stashdb", "tpdb"],
       fields: ["mode", "organizeMethod", "source", "dest", "naming", "removeWords", "minSize", "exts", "stills", "skipNoAvatar", "generateStrm", "cleanupSource"] },
   ];
 
-  const KINDS = {
-    movie: { label: "电影", icon: "i-movie", fields: ["mode", "source", "dest", "folderTemplate", "fileTemplate", "secondary", "minSize"], sources: ["tmdb"] },
-    tv:    { label: "剧集", icon: "i-tv",    fields: ["mode", "source", "dest", "folderTemplate", "fileTemplate", "secondary", "minSize"], sources: ["tmdb"] },
-    av:    { label: "日系 AV", icon: "i-user", fields: ["mode", "organizeMethod", "source", "dest", "naming", "vr", "removeWords", "minSize", "exts", "stills", "skipNoAvatar", "generateStrm", "cleanupSource"], sources: ["javstash"] },
-    west:  { label: "欧美", icon: "i-user", fields: ["mode", "organizeMethod", "source", "dest", "naming", "removeWords", "minSize", "exts", "stills", "skipNoAvatar", "generateStrm", "cleanupSource"], sources: ["stashdb", "tpdb"] },
-  };
   const FIELD = {
     source:        { label: "来源路径（待刮削）", type: "dir", ph: "/片片/未完成" },
     dest:          { label: "目标路径（整理后，可留空）", type: "dir", ph: "/片片/完成" },
     naming:        { label: "命名模板", type: "text", ph: "{actor}/{code}" },
     folderTemplate: { label: "目录命名模板（影视）", type: "text", ph: "留空 = {title} ({year})" },
     fileTemplate:   { label: "文件命名模板（影视）", type: "text", ph: "留空 = 电影 {title} ({year})；剧集 {title} - {season_episode} - 第 {episode_number} 集" },
+    secondary:      { label: "按类型建二级目录（影视）", type: "bool" },
     vr:            { label: "VR 专用目录", type: "dir", ph: "留空表示不区分" },
     removeWords:   { label: "要删除的关键词", type: "text", ph: "中文字幕,无码,4K" },
     minSize:       { label: "最小体积 (MB)", type: "num", ph: "100" },
