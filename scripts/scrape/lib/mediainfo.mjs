@@ -94,7 +94,9 @@ export function toEmbyMediaInfo(raw, { name = '' } = {}) {
       IsForced: disp.forced === 1,
       IsExternal: disp.external === 1,
     };
-    if (st.codec_tag_string) o.CodecTag = String(st.codec_tag_string);
+    const tagStr = String(st.codec_tag_string || '');
+    // QMS 不写无意义的 [0][0][0][0]
+    if (tagStr && tagStr !== '[0][0][0][0]') o.CodecTag = tagStr;
     if (tags.language) o.Language = String(tags.language);
     if (tags.language) o.DisplayLanguage = langName(tags.language);
     if (type === 'Video') {
@@ -103,7 +105,23 @@ export function toEmbyMediaInfo(raw, { name = '' } = {}) {
       o.BitRate = num(st.bit_rate);
       o.Profile = String(st.profile || '');
       o.PixelFormat = String(st.pix_fmt || '');
-      o.BitDepth = num(st.bits_per_raw_sample || st.bits_per_sample);
+      // ffprobe 对 HEVC 10bit 常把 bits_per_raw_sample 给 0，需从 pix_fmt 兜底，
+      // 否则客户端拿不到位深，「4K HDR 10 HEVC」这类显示会缺 10
+      let depth = num(st.bits_per_raw_sample || st.bits_per_sample);
+      if (!depth) {
+        const m = String(st.pix_fmt || '').match(/p(\d{2})(?:le|be)?$/);
+        if (m) depth = Number(m[1]);
+        else if (/yuv420p$|yuvj420p$/.test(String(st.pix_fmt || ''))) depth = 8;
+      }
+      o.BitDepth = depth;
+      const fps = (v) => {
+        const t = String(v || '').split('/');
+        if (t.length === 2 && Number(t[1])) return Math.round((Number(t[0]) / Number(t[1])) * 1000) / 1000;
+        const n = Number(v); return Number.isFinite(n) && n > 0 ? n : 0;
+      };
+      const afr = fps(st.avg_frame_rate); const rfr = fps(st.r_frame_rate);
+      if (afr) o.AverageFrameRate = afr;
+      if (rfr) o.RealFrameRate = rfr;
       o.ColorSpace = String(st.color_space || '');
       o.ColorTransfer = String(st.color_transfer || '');
       o.ColorPrimaries = String(st.color_primaries || '');
@@ -156,25 +174,41 @@ export function toEmbyMediaInfo(raw, { name = '' } = {}) {
         }
       }
     }
+    if (type === 'Video') {
+      // 与 QMS 一致：4K HDR 10 HEVC / 1080p H264
+      const res = num(st.width) >= 3800 ? '4K' : `${num(st.height)}p`;
+      o.DisplayTitle = [res, o.IsHDR ? 'HDR' : '', o.BitDepth ? String(o.BitDepth) : '', String(st.codec_name || '').toUpperCase()]
+        .filter(Boolean).join(' ');
+    }
     if (type === 'Audio') {
       o.Channels = num(st.channels);
       o.SampleRate = num(st.sample_rate);
       o.BitRate = num(st.bit_rate);
       o.ChannelLayout = String(st.channel_layout || '');
       o.Profile = String(st.profile || '');
+      const langA = String(tags.language || '');
+      const chA = String(st.channel_layout || '') || (num(st.channels) === 6 ? '5.1' : num(st.channels) === 8 ? '7.1' : num(st.channels) === 2 ? 'stereo' : '');
+      o.DisplayTitle = [langA ? langName(langA) : '', String(st.codec_name || '').toUpperCase(), chA].filter(Boolean).join(' ');
     }
     if (type === 'Subtitle') {
       if (tags.title) o.Title = String(tags.title);
+      const codecS = String(st.codec_name || '').toLowerCase();
+      const isText = /^(subrip|srt|ass|ssa|mov_text|webvtt|text)$/.test(codecS);
+      o.IsTextSubtitleStream = isText;
+      o.SupportsExternalStream = isText;
+      const langS = String(tags.language || '');
+      const nameS = String(tags.title || '') || (langS ? langName(langS) : 'Unknown');
+      o.DisplayTitle = `${nameS} (${codecS.toUpperCase()})`;
     }
     return o;
   });
 
+  // QMS 用扩展名（mkv/mp4），ffprobe 的 format_name 是 matroska，客户端容器判断依赖这个
+  const rawFmt = String(fmt.format_name || '').split(',')[0] || '';
+  const container = rawFmt === 'matroska' ? 'mkv' : rawFmt === 'mov,mp4,m4a,3gp,3g2,mj2' ? 'mp4' : rawFmt;
   return [{
     MediaSourceInfo: {
-      Protocol: 'File',
-      Type: 'Default',
-      Name: name,
-      Container: String(fmt.format_name || '').split(',')[0] || '',
+      Container: container,
       Size: size,
       RunTimeTicks: Math.round(secs * 10_000_000),
       Bitrate: bitrate,
