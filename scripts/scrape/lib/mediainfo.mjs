@@ -219,10 +219,16 @@ export function toEmbyMediaInfo(raw, { name = '' } = {}) {
       const w = num(st.width);
       const res = w >= 3800 ? '4K' : w >= 1900 ? '1080p' : w >= 1200 ? '720p' : 'SD';
       // 显示规则以 Emby 标准为准，不跟 QMS：杜比视界标 DV，HDR10+ 标 HDR10+
-      const marker = /^DOVI/.test(vrt) ? 'DV'
-        : vrt === 'HDR10Plus' ? 'HDR10+'
-        : vrt === 'HLG' ? 'HLG'
-        : vrt === 'HDR10' ? 'HDR'
+      // 自包含判定（不能引用后面作用域的 vrt，否则 TDZ 报错导致整个 mediainfo 生成失败）
+      const sdJ = JSON.stringify(st.side_data_list || []);
+      const dvT = (st.side_data_list || []).some((x) => /DOVI configuration record/i.test(String(x.side_data_type || '')) && Number(x.dv_profile) > 0)
+        || /^(dvh1|dvhe)$/i.test(String(st.codec_tag_string || ''));
+      const hdrPlusT = /smpte2094-40/i.test(sdJ);
+      const ctT = String(st.color_transfer || '').toLowerCase();
+      const marker = dvT ? 'DV'
+        : hdrPlusT ? 'HDR10+'
+        : ctT === 'arib-std-b67' ? 'HLG'
+        : ctT === 'smpte2084' ? 'HDR'
         : '';
       o.DisplayTitle = [res, marker, marker && o.BitDepth ? String(o.BitDepth) : '',
         String(st.codec_name || '').toUpperCase()].filter(Boolean).join(' ');
