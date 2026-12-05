@@ -1173,7 +1173,9 @@ function askLibraryDialog(item = null) {
         '<label class="flabel">目录（仓库 strm/ 下）</label><div class="chips" id="lb-paths">' + pathChips + '</div>' +
         '<div class="btn-row"><button class="btn-ghost small" id="lb-browse" type="button">' + (browsing ? "收起浏览" : "+ 添加目录") + '</button></div>' +
         '<div id="lb-browser"' + (browsing ? "" : ' class="hidden"') + '></div>' +
-        '<p class="error" id="lb-err"></p>';
+        '<p class="error" id="lb-err"></p>' +
+        '<div class="btn-row"><button class="btn-primary small" id="lb-ok" type="button">' +
+        (item ? "保存" : "添加") + '</button></div>';
       m.qa("[data-delp]").forEach((el) => {
         el.onclick = () => { draft.paths = draft.paths.filter((x) => x !== el.dataset.delp); render(); };
       });
@@ -1181,8 +1183,8 @@ function askLibraryDialog(item = null) {
       q("#lb-type").onchange = () => { draft.type = q("#lb-type").value; };
       q("#lb-browse").onclick = () => { browsing = !browsing; render(); if (browsing) renderBrowser(); };
       if (browsing) renderBrowser();
-      m.q(".modal-foot").innerHTML = '<button class="btn-primary small" id="lb-ok" type="button">' + (item ? "保存" : "添加") + '</button>';
-      q("#lb-ok").onclick = () => {
+      const okBtn = q("#lb-ok");
+      if (okBtn) okBtn.onclick = () => {
         const name = String(q("#lb-name").value || "").trim();
         if (!name) { q("#lb-err").textContent = "请填写名称"; return; }
         if (!draft.paths.length) { q("#lb-err").textContent = "请至少选一个目录"; return; }
