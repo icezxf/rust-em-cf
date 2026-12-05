@@ -40,7 +40,7 @@
           "RpuPresentFlag": 1,
           "BlPresentFlag": 1,
           "ElPresentFlag": 0,
-          "DisplayTitle": "4K HDR 10 HEVC",
+          "DisplayTitle": "4K DV 10 HEVC",
           "IsAVC": false,
           "IsAnamorphic": false,
           "TimeBase": "1/1000"
