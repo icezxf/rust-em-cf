@@ -91,6 +91,7 @@ export function toEmbyMediaInfo(raw, { name = '' } = {}) {
     if (c === 'fre' || c === 'fra' || c === 'fr') return 'French';
     if (c === 'ger' || c === 'deu' || c === 'de') return 'German';
     if (c === 'spa' || c === 'es') return 'Spanish';
+    if (c === 'und' || c === '') return '';   // 未知语言不写前缀（标准不显示 und）
     return code || '';
   };
   // 字幕编解码显示名（QMS 用 PGSSUB/SUBRIP 这类短名）
@@ -269,15 +270,15 @@ export function toEmbyMediaInfo(raw, { name = '' } = {}) {
       if (tags.title) o.Title = String(tags.title);
       const codecS = String(st.codec_name || '').toLowerCase();
       const isText = /^(subrip|srt|ass|ssa|mov_text|webvtt|text)$/.test(codecS);
-      // QMS：图形字幕也写 SupportsExternalStream=true；IsTextSubtitleStream 只在 true 时出现
-      if (isText) o.IsTextSubtitleStream = true;
+      // 标准 Emby：IsTextSubtitleStream 是非空 bool，图形字幕也必须写 false
+      o.IsTextSubtitleStream = isText;
       o.SupportsExternalStream = true;
       const langS = String(tags.language || '');
-      const dispS = langS ? langName(langS, tags.title) : 'Unknown';
+      const dispS = langS ? langName(langS, tags.title) : '';
       const cn = subCodecName(codecS);
       o.DisplayTitle = isText
-        ? `${String(tags.title || '') || dispS} (${cn})`   // 文本字幕：简体 (SUBRIP)
-        : `${dispS} ${cn}`;                                 // 图形字幕：Chinese Simplified PGSSUB
+        ? `${String(tags.title || '') || dispS || cn} (${cn})`   // 文本字幕：简体 (SUBRIP)
+        : [dispS, cn].filter(Boolean).join(' ');                  // 图形字幕：Chinese Simplified PGSSUB
       // ===== 超越 QMS：字幕投递方式（内嵌流 / 外挂文件）=====
       const isExt = disp.external === 1;
       o.DeliveryMethod = isExt ? 'External' : 'Embed';
