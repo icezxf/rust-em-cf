@@ -8,7 +8,8 @@ export function parseName(input, opts = {}) {
   let s = String(input || "").replace(/\.[a-z0-9]{2,4}$/i, "");
   var bookTitle = '';
   // 去掉开头的 [站点/组名]、(组名)、【标签】
-  s = s.replace(/^\s*(?:[\[【(（][^\]】)）]{0,24}[\]】)）]\s*)+/g, "");
+  // 只剥「像组名」的开头括号（字幕组/Raws/HD/短英文缩写），别把 [寒战] 这种真标题剥掉
+  s = s.replace(/^\s*(?:[\[【(（][^\]】)）]{0,24}(?:字幕组|字幕社|压制|Raws?|RAW)[\]】)）]\s*)+/gi, "");
   // 去掉结尾的 -站点名 / @站点名
   s = s.replace(/\s*[-@]\s*(电影天堂|人人影视|飘花|高清mp4吧|迅雷下载|磁力|BT之家)\s*$/i, "");
   const out = { title: "", year: "", season: null, episode: null };
@@ -33,10 +34,6 @@ export function parseName(input, opts = {}) {
     var bookTitle = bm[1].trim();
   }
 
-  // 电影不做季集识别（QMS: isMovie 时 Season/Episode 恒为 -1）。
-  // 否则 1917 / 2012 / 沙丘2 这类片名里的数字会被当成集号吃掉。
-  const isMovie = opts.kind === 'movie';
-  if (!isMovie) {
   // SplitTitle（QMS extract.go:201）：全角转半角，按高频分隔符切段后清洗再拼回。
   // 主要解决 [字幕组][片名][2012][1080p] 这种方括号堆叠的命名。
   s = s.replace(/【/g, '[').replace(/】/g, ']').replace(/（/g, '(').replace(/）/g, ')')
@@ -48,6 +45,10 @@ export function parseName(input, opts = {}) {
     break;
   }
 
+  // 电影不做季集识别（QMS: isMovie 时 Season/Episode 恒为 -1）。
+  // 否则 1917 / 2012 / 沙丘2 这类片名里的数字会被当成集号吃掉。
+  const isMovie = opts.kind === 'movie';
+  if (!isMovie) {
   // 季集识别：完整复刻 QMS helpers/extract.go:307-322 的 12 条规则（按顺序，命中即停）
   const QMS_PATTERNS = [
     /S(\d{1,4})E[P]?(\d{1,4})/i,          // S01E01 / S01EP01 / S100E01
