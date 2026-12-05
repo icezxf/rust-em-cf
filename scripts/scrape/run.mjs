@@ -406,6 +406,11 @@ function writeShowArt(driver, account, showRel, art = {}, nfoXml = '') {
   for (const [name, buf] of pairs) {
     if (buf) { try { fs.writeFileSync(path.join(dir, name), buf); } catch { /* ignore */ } }
   }
+  // 季海报放剧根（QMS 命名 seasonNN-poster.jpg，NN 补零）
+  if (art.seasonPoster) {
+    const nn = String(Number(art.seasonNumber) || 1).padStart(2, '0');
+    try { fs.writeFileSync(path.join(dir, `season${nn}-poster.jpg`), art.seasonPoster); } catch { /* ignore */ }
+  }
   // 剧级 NFO 也要进仓库，否则扫描器读不到剧的 year/genres/plot
   if (nfoXml) { try { fs.writeFileSync(path.join(dir, 'tvshow.nfo'), String(nfoXml)); } catch { /* ignore */ } }
 }
@@ -529,7 +534,8 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
     const year = (meta.date || '').slice(0, 4);
     const showName = `${cleanName(meta.title || dirName, pathCfg)}${year ? ` (${year})` : ''}`;
     showRootId = await ensureDir(drive, rootId, showName);
-    const seasonName = `Season ${String(Number(meta.season) || 1).padStart(2, '0')}`;
+    // QMS: fmt.Sprintf("Season %d", seasonNumber) —— 不补零，Season 3 / Season 1
+    const seasonName = `Season ${Number(meta.season) || 1}`;
     finalId = await ensureDir(drive, showRootId, seasonName);
     destParts.push(showName, seasonName);
   } else {
@@ -667,16 +673,15 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
           // 电影用 mediainfo，剧集单集用 episodeMediainfo（之前只接了前者，剧集一直没写）
           '-mediainfo.json': (artBuf.mediainfo || artBuf.episodeMediainfo)
             ? Buffer.from(artBuf.mediainfo || artBuf.episodeMediainfo, 'utf8') : null,
-          '-poster.jpg': artBuf.poster || null,
-          '-fanart.jpg': artBuf.fanart || null,
-          '-clearlogo.png': artBuf.logo || null,
+          // QMS 集目录只放 strm/nfo/mediainfo/集截图，封面类只在剧根写一次
+          '.jpg': artBuf.episodeStill || null,
         };
         strmNote = ' + strm(' + writeStrmFile(drive.kind, pathCfg.account || '', rel, url, sidecars) + ')';
         // 剧集：海报/背景/logo 属于剧根，不能放在集目录里
         if (kind === 'tv' && destParts.length >= 2) {
           try {
             const showRel = [destRoot, destParts[0]].filter(Boolean).join('/');
-            writeShowArt(drive.kind, pathCfg.account || '', showRel, artBuf, nfoXml);
+            writeShowArt(drive.kind, pathCfg.account || '', showRel, { ...artBuf, seasonPoster: artBuf.seasonPoster, seasonNumber: meta.season }, nfoXml);
           } catch { /* ignore */ }
         }
       }
