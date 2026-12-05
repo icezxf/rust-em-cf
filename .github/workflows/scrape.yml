@@ -211,9 +211,14 @@ jobs:
           git config user.name "scrape-bot"
           git config user.email "scrape-bot@users.noreply.github.com"
           git add strm || true
-          if git diff --cached --quiet; then echo "没有 strm 变更"; else
-            git commit -m "chore(strm): 刮削直接生成 strm ($(date -u +%F_%H:%M))"
-            git push
-          fi
+          if git diff --cached --quiet; then echo "没有 strm 变更"; exit 0; fi
+          git commit -m "chore(strm): 刮削直接生成 strm ($(date -u +%F_%H:%M))"
+          # 运行期间远端 main 可能被其它提交推进（手动提交/其它 workflow），
+          # 直接 push 会被 fetch first 拒绝，导致本次 strm 全部丢失。先 rebase 再推，失败重试。
+          for i in 1 2 3 4 5; do
+            git pull --rebase --autostash origin main && git push && { echo "strm 推送成功"; exit 0; }
+            echo "第 $i 次推送失败，5 秒后重试"; sleep 5
+          done
+          echo "strm 推送最终失败"; exit 1
       - name: Publish
         run: node scripts/scrape/run.mjs --publish
