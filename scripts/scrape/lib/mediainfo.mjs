@@ -72,12 +72,29 @@ export function toEmbyMediaInfo(raw, { name = '' } = {}) {
   const size = num(fmt.size);
   const secs = num(fmt.duration);
   const bitrate = num(fmt.bit_rate);
-  const langName = (code) => {
+  // QMS 的中文分简繁：语言码是 chi 时靠 Title（chs/cht）区分
+  const langName = (code, title) => {
     const c = String(code || '').toLowerCase();
-    if (c === 'chi' || c === 'zho' || c === 'zh') return 'Chinese';
+    const t = String(title || '').toLowerCase();
+    const trad = /^(cht|zh-hant|zh-tw|zh-hk)$/.test(c) || /^(cht|traditional)/.test(t);
+    if (c === 'chi' || c === 'zho' || c === 'zh' || /^(chs|cht)$/.test(t)) {
+      return trad ? 'Chinese Traditional' : 'Chinese Simplified';
+    }
     if (c === 'eng' || c === 'en') return 'English';
     if (c === 'jpn' || c === 'ja') return 'Japanese';
+    if (c === 'kor' || c === 'ko') return 'Korean';
+    if (c === 'fre' || c === 'fra' || c === 'fr') return 'French';
+    if (c === 'ger' || c === 'deu' || c === 'de') return 'German';
+    if (c === 'spa' || c === 'es') return 'Spanish';
     return code || '';
+  };
+  // 字幕编解码显示名（QMS 用 PGSSUB/SUBRIP 这类短名）
+  const subCodecName = (codec) => {
+    const c = String(codec || '').toLowerCase();
+    if (c === 'hdmv_pgs_subtitle' || c === 'pgssub') return 'PGSSUB';
+    if (c === 'dvd_subtitle' || c === 'dvdsub') return 'DVDSUB';
+    if (c === 'subrip' || c === 'srt') return 'SUBRIP';
+    return c.toUpperCase();
   };
 
   const mediaStreams = streams.map((st, i) => {
@@ -97,7 +114,7 @@ export function toEmbyMediaInfo(raw, { name = '' } = {}) {
     // CodecTag：QMS 只在视频流写（即使值是 [0][0][0][0]），音轨/字幕不写
     if (type === 'Video' && st.codec_tag_string) o.CodecTag = String(st.codec_tag_string);
     if (tags.language) o.Language = String(tags.language);
-    if (tags.language) o.DisplayLanguage = langName(tags.language);
+    if (tags.language) o.DisplayLanguage = langName(tags.language, tags.title);
     if (type === 'Video') {
       o.Width = num(st.width);
       o.Height = num(st.height);
@@ -180,9 +197,11 @@ export function toEmbyMediaInfo(raw, { name = '' } = {}) {
     }
     if (type === 'Video') {
       // 与 QMS 一致：4K HDR 10 HEVC / 1080p H264
-      const res = num(st.width) >= 3800 ? '4K' : `${num(st.height)}p`;
-      o.DisplayTitle = [res, o.IsHDR ? 'HDR' : '', o.BitDepth ? String(o.BitDepth) : '', String(st.codec_name || '').toUpperCase()]
-        .filter(Boolean).join(' ');
+      // QMS 按宽度定档：1920x800 也算 1080p；640x360 算 SD
+      const w = num(st.width);
+      const res = w >= 3800 ? '4K' : w >= 1900 ? '1080p' : w >= 1200 ? '720p' : 'SD';
+      o.DisplayTitle = [res, o.IsHDR ? 'HDR' : '', o.IsHDR && o.BitDepth ? String(o.BitDepth) : '',
+        String(st.codec_name || '').toUpperCase()].filter(Boolean).join(' ');
     }
     if (type === 'Audio') {
       o.Channels = num(st.channels);
@@ -190,9 +209,10 @@ export function toEmbyMediaInfo(raw, { name = '' } = {}) {
       o.BitRate = num(st.bit_rate);
       o.ChannelLayout = String(st.channel_layout || '');
       if (st.profile) o.Profile = String(st.profile);
+      if (tags.title) o.Title = String(tags.title);
       const langA = String(tags.language || '');
       const chA = String(st.channel_layout || '') || (num(st.channels) === 6 ? '5.1' : num(st.channels) === 8 ? '7.1' : num(st.channels) === 2 ? 'stereo' : '');
-      o.DisplayTitle = [langA ? langName(langA) : '', String(st.codec_name || '').toUpperCase(), chA].filter(Boolean).join(' ');
+      o.DisplayTitle = [langA ? langName(langA, tags.title) : '', String(st.codec_name || '').toUpperCase(), chA].filter(Boolean).join(' ');
     }
     if (type === 'Subtitle') {
       if (tags.title) o.Title = String(tags.title);
@@ -201,8 +221,11 @@ export function toEmbyMediaInfo(raw, { name = '' } = {}) {
       o.IsTextSubtitleStream = isText;
       o.SupportsExternalStream = isText;
       const langS = String(tags.language || '');
-      const nameS = String(tags.title || '') || (langS ? langName(langS) : 'Unknown');
-      o.DisplayTitle = `${nameS} (${codecS.toUpperCase()})`;
+      const dispS = langS ? langName(langS, tags.title) : 'Unknown';
+      const cn = subCodecName(codecS);
+      o.DisplayTitle = isText
+        ? `${String(tags.title || '') || dispS} (${cn})`   // 文本字幕：简体 (SUBRIP)
+        : `${dispS} ${cn}`;                                 // 图形字幕：Chinese Simplified PGSSUB
     }
     return o;
   });
