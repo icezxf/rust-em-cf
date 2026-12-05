@@ -31,25 +31,39 @@ export function parseName(input) {
     var bookTitle = bm[1].trim();
   }
 
-  // 季集：S01E02 / s1e2 / 1x02 / 第3季第4集 / S01 / EP05
-  const se = /\bS(\d{1,2})[\s._-]*E(\d{1,3})\b/i.exec(s);
-  if (se) { out.season = Number(se[1]); out.episode = Number(se[2]); s = s.replace(se[0], " "); }
-  else {
-    const xe = /\b(\d{1,2})x(\d{1,3})\b/i.exec(s);   // 1x02
-    if (xe) { out.season = Number(xe[1]); out.episode = Number(xe[2]); s = s.replace(xe[0], " "); }
-    else {
-      const ep = /\bE(?:P)?(\d{1,3})\b/i.exec(s);
-      if (ep) { out.episode = Number(ep[1]); s = s.replace(ep[0], " "); }
-      const sn = /\bS(\d{1,2})\b/i.exec(s);
-      if (sn) { out.season = Number(sn[1]); s = s.replace(sn[0], " "); }
+  // 季集识别：完整复刻 QMS helpers/extract.go:307-322 的 12 条规则（按顺序，命中即停）
+  const QMS_PATTERNS = [
+    /S(\d{1,4})E[P]?(\d{1,4})/i,          // S01E01 / S01EP01 / S100E01
+    /E[P]?(\d{1,3})/i,                      // E01 / EP01
+    /Season\s*(\d+)\s*Episode\s*(\d+)/i,  // Season 1 Episode 1
+    /(\d{1,2})x(\d{1,3})/i,                 // 1x01
+    /第\s*(\d+)\s*季.*第\s*(\d+)\s*集/,     // 第1季第1集
+    /第\s*(\d+)\s*集/,                     // 第1集
+    /Vol[.\s]+(\d+)/i,                     // 卷号
+    /\s?(\d{1,3})$/,                       // 剧名 10 / 10.mp4
+    /-\s(\d{1,3})\s/,                      // - 10 xxx
+    /(\d{2,4})[\s._-]4[Kk]/,               // 01 4K / 01_4K
+    /\[(\d{1,3})\]/,                       // [01]
+    /(\d{2,4})/,                            // 10.mkv
+  ];
+  for (const re of QMS_PATTERNS) {
+    const m = re.exec(s);
+    if (!m) continue;
+    if (m.length > 2) {
+      out.season = Number(m[1]); out.episode = Number(m[2]);
+      s = s.replace(m[0], " ");
+      break;
+    }
+    if (m.length === 2) {
+      out.episode = Number(m[1]);
+      s = s.replace(m[0], " ");
+      break;
     }
   }
+  // 中文季号补充（QMS 的中文规则只处理「第N集」，季单独出现时也认）
   const cn = /第\s*([0-9一二三四五六七八九十]+)\s*季/.exec(s);
   if (cn && out.season === null) out.season = cnNum(cn[1]);
   if (cn) s = s.replace(cn[0], " ");
-  const cne = /第\s*([0-9一二三四五六七八九十百]+)\s*[集话話]/.exec(s);
-  if (cne && out.episode === null) out.episode = cnNum(cne[1]);
-  if (cne) s = s.replace(cne[0], " ");
 
   // 年份：(2012) / 2012 / .2012.
   const yr = /[\(\[]?\b(19\d{2}|20\d{2})\b[\)\]]?/.exec(s);
