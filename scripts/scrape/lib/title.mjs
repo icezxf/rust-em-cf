@@ -65,6 +65,22 @@ export function parseName(input) {
   if (cn && out.season === null) out.season = cnNum(cn[1]);
   if (cn) s = s.replace(cn[0], " ");
 
+  // ===== 剧名清洗：移植 QMS helpers/extract.go 的清理顺序 =====
+  // 1) 结尾的 [xxx]（如 [1080p]、[字幕组]）
+  s = s.replace(/\s(\[[^\]]+?\])$/, " ");
+  // 2) 开头的序号前缀：01. / 01、 / 01《
+  s = s.replace(/^\d+(\.|、)(《)?/, " ").replace(/^\d+(《)/, " ");
+  // 3) 字幕组等前缀：[xxx] / 【xxx】 / xxx组
+  s = s.replace(/^\s*[\[【][^\]】]{1,20}[\]】]\s*/, " ")
+       .replace(/^\s*[A-Za-z0-9]{2,12}(组|字幕组|压制组)\s*/, " ")
+       .replace(/^\s*-\s*/, " ");
+  // 4) 季集文字残留：第 N 集 / 第 N 季
+  s = s.replace(/第\s?\d+\s?[集话話]/g, " ").replace(/第\s?\d+\s?季/g, " ");
+  // 5) 常见噪声词
+  for (const w of ["国语", "粤语", "中字", "双语", "内封", "内嵌", "简繁", "高清", "蓝光", "未删减"]) {
+    s = s.replace(new RegExp(w, "g"), " ");
+  }
+
   // 年份：(2012) / 2012 / .2012.
   const yr = /[\(\[]?\b(19\d{2}|20\d{2})\b[\)\]]?/.exec(s);
   if (yr) { out.year = yr[1]; s = s.replace(yr[0], " "); }
