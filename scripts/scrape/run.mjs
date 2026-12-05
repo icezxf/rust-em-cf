@@ -228,7 +228,9 @@ async function cmdPlan() {
       Object.assign(row, { ok: false, error: errText(e) });
     }
     plan.push(row);
-    console.log(`[${row.kind}](${row.driver}) ${row.source} → ${row.ok ? `${row.videoFiles} 个视频 / ${row.subDirs} 个子目录` : `失败: ${row.error}`}`);
+    console.log(`[${row.kind}](${row.driver}) ${row.source} → ${row.ok
+      ? `${row.videoFiles} 个视频 / ${row.subDirs} 个子目录`
+      : (row.error ? `失败: ${row.error}` : '目录为空（0 视频 / 0 子目录，已跳过）')}`);
   }
   if (false) {
     // 没有 115 凭据时不要让整个 plan 挂掉，前端还要能看懂"为什么没跑"
