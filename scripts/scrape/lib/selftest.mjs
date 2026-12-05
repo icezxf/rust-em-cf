@@ -39,6 +39,16 @@ const movieCases = [
   ['[Group][Coco][2017][1080p][BluRay].mkv', { title: 'Coco', year: '2017' }],
   ['寒战(2012)(1080p)(BluRay)(x264).mkv', { title: '寒战', year: '2012' }],
   ['（飘花）（寒战）（2012）（1080p）.mkv', { title: '寒战', year: '2012' }],
+  // QMS RemovePreExlucde 移植的正则 + 《》取值条件
+  ['沙丘2 《幕后花絮》 2024 2160p.mkv', { title: '沙丘2', year: '2024' }],
+  ['《沙丘2》.mkv', { title: '沙丘2', year: '' }],
+  ['《我爱我家》 1993.mkv', { title: '我爱我家', year: '1993' }],
+  ['[CCTV6-HD] 寒战 (2012).mkv', { title: '寒战', year: '2012' }],
+  ['公众号:手机软件资源局 寒战 (2012).mkv', { title: '寒战', year: '2012' }],
+  ['【公众号：手机软件资源局】沙丘2 2024.mkv', { title: '沙丘2', year: '2024' }],
+  ['寒战 (2012) - HDSky.mkv', { title: '寒战', year: '2012' }],
+  ['第二十条 2024 4K 24fps HDR.mkv', { title: '第二十条', year: '2024' }],
+  ['流浪地球2 2023 DDP5.1 H.265.mkv', { title: '流浪地球2', year: '2023' }],
 ];
 for (const [input, want] of movieCases) {
   eq(`parseName movie ${input}`, pick(parseName(input, { kind: 'movie' }), ['title', 'year']), want);
@@ -56,6 +66,8 @@ const tvCases = [
   ['【字幕组】【龙族】【S03E03】【2160p】.mkv', { title: '龙族', season: 3, episode: 3 }],
   ['[FRDS][龙族][2019][S03E03][1080p][BluRay].mkv', { title: '龙族', season: 3, episode: 3 }],
   ['【人人影视】【龙族】【第3季】【第3集】【2160p】.mkv', { title: '龙族', season: 3, episode: 3 }],
+  ['龙族 S03E03 24fps.mkv', { title: '龙族', season: 3, episode: 3 }],
+  ['龙族 第3季 第3集 日本.mkv', { title: '龙族', season: 3, episode: 3 }],
 ];
 for (const [input, want] of tvCases) {
   eq(`parseName tv ${input}`, pick(parseName(input, { kind: 'tv' }), ['title', 'season', 'episode']), want);

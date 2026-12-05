@@ -23,6 +23,11 @@ export function parseName(input, opts = {}) {
   // 走不到下面的 SplitTitle，整段回退成原始文件名。
   s = toHalfWidth(s);
 
+  // QMS RemovePreExlucde（helpers/extract.go:36）的特殊正则：站点/公众号标签、CCTV6-HD、
+  // 音频编码、帧率、结尾国家、「- 组名」。必须放在「标题 (年份)」规范名判定之前，
+  // 否则 `公众号:xxx 寒战 (2012)` 会带着标签直接命中 strict
+  for (const re of PRE_EXCLUDE) s = s.replace(re, ' ');
+
   // 去掉结尾的 -站点名 / @站点名
   s = s.replace(/\s*[-@]\s*(电影天堂|人人影视|飘花|高清mp4吧|迅雷下载|磁力|BT之家)\s*$/i, "");
 
@@ -128,7 +133,10 @@ export function parseName(input, opts = {}) {
     .trim();
   // 只知道集、不知道季时，默认第 1 季（QMS 默认 SeasonNumber=1）
   if (out.episode !== null && out.season === null) out.season = 1;
-  out.title = bookTitle || s || rawBase;
+  // 《》里的内容只在「其余部分洗不出标题」时才用（QMS extract.go:107 的条件）：
+  // 否则 `沙丘2 《幕后花絮》 2024` 会被当成片名「幕后花絮」
+  const cleaned = s && !/^[\d\s\-_.]+$/.test(s) ? s : '';
+  out.title = cleaned || bookTitle || s || rawBase;
   return out;
 }
 
@@ -146,6 +154,21 @@ function toHalfWidth(str) {
 
 // 组名/站点关键词：切段丢弃、开头括号剥离共用一份，避免两处口径不一致
 const GROUP_WORDS = '字幕组|字幕社|字幕|压制|压片|发布组|制作组|汉化组|翻译组|资源组|影视组|高清组|Raws?|RAW|rip组|人人影视|电影天堂|飘花|BT之家|高清mp4吧|迅雷下载';
+// QMS RemovePreExlucde 的 preExclucdePatterns 移植（站点名 / CCTV6-HD / 音频编码 / 帧率 / 国家尾巴 /
+// 结尾「- 组名」）；`-` 尾巴只在前面还剩标题时才删，避免把整串删空
+const PRE_EXCLUDE = [
+  // 全角已转半角，所以这里匹配 [公众号:xxx]，前后括号可有可无
+  /\[?公众号\s*[:：][^\]\s]{0,40}\]?/gi,
+  /CCTV\s*\d+\s*-?\s*HD/gi,
+  /\b(?:LPCM|TRUEHD|DDP|DD|AAC|PCM)\s*\.?\s*\d\.?\d?/gi,
+  /\bMA\.?\d\.\d/gi,
+  /\bH\.?26[45]\b/gi,
+  /\b[A-Za-z0-9]{4,10}\s?-?\s?(?:HD|PT)\b/gi,
+  /\bPT[A-Za-z0-9]{4,10}\b/gi,
+  /\d{2}\s?fps/gi,
+  /\s(?:日本|德国|英国|美国|韩国)\s*$/gi,
+];
+
 const SEG_GROUP = new RegExp(`(${GROUP_WORDS})`, 'i');
 const SEG_ASCII = /^[A-Za-z0-9.\-]{2,12}$/;
 const SEG_YEAR = /^(19\d{2}|20\d{2})$/;
