@@ -20,7 +20,19 @@
 ## 待办（按优先级）
 1. **方括号堆叠文件名**：`[FRDS][寒战][2012][1080p]` 标题残留 "FRDS"；
    `【字幕组】【沙丘2】…` 全角括号未处理。
-   正确顺序：全角转半角 → SplitTitle 切段 → 过滤纯英文短段 → 剥组名 → 提年份
+
+   **已知修法（顺序不能反）**，改 `scripts/scrape/lib/title.mjs`：
+   a. 全角转半角必须最先做（`【】（）《》｜－` → `[]()<>|-`），
+      当前 SplitTitle 的转换在「开头括号剥离」之后，导致全角命名走不到
+   b. SplitTitle 切段：按 `][` / `)(` / `}{`（出现 ≥3 次）切分，逐段去首尾括号
+   c. 切段后过滤「纯英文/数字短段」（如 `FRDS`、`WiKi`、`2160p`、`x264`）：
+      `/^[A-Za-z0-9.\-]{2,12}$/` 且不含中文的段直接丢弃
+   d. 再剥离含明确组名的括号（字幕组/字幕社/压制/Raws/RAW）
+   e. 最后提年份（只取第一个 19xx/20xx，且该段不能被当作纯数字集号）
+
+   当前残留：`[FRDS][寒战][2012][1080p][BluRay]` → "FRDS 寒战"（年份已对）；
+   `【字幕组】【沙丘2】【2024】【2160p】` → 回退原始文件名。
+   回归样例见下方「识别回归用例」。
 2. 剧集目录结构在真实产出中验证（`Season 3` / `season.nfo` / 剧根 season03-poster）
 3. 洗版（重命名/移动）未对齐：QMS 用命名模板，我们沿用源名
 4. QMS `RemovePreExlucde` 4 条特殊正则、`《》` 标题提取未验证
@@ -37,3 +49,20 @@
 - 参照：`/整理完成/...`（QMS 产出，用于逐字段对比）
 - 云端触发：scrape.yml（inputs: kind=movie|tv, dry_run=false, limit）
              scan.yml（inputs: full=true）
+
+## 识别回归用例（改 title.mjs 后必须跑）
+```js
+const { parseName } = await import('./scripts/scrape/lib/title.mjs');
+// 电影：不做季集识别，片名数字不能被吃
+['1917.mkv','2012.mkv','沙丘2.mkv','流浪地球2.mkv','10 Cloverfield Lane.mkv',
+ '寒战 (2012).mkv','寒战 (2012) 1080p BluRay x264 DTS-HD MA 5.1.mkv',
+ '沙丘2 2024 2160p UHD HDR10 DDP5.1.mkv','第二十条 2024 4K HDR10 国语中字.mkv',
+ '[FRDS][寒战][2012][1080p][BluRay].mkv','【字幕组】【沙丘2】【2024】【2160p】.mkv']
+ .forEach(c => console.log(c, parseName(c,{kind:'movie'})));
+// 剧集：12 条季集正则
+['龙族_S03E03_4K_HDR.mkv','[字幕组] 龙族 - 03 [1080p].mkv','龙族 第3季 第3集.mkv',
+ '龙族 Season 3 Episode 3.mkv','龙族 3x03.mkv','龙族 03.mkv',
+ 'House.of.the.Dragon.S03E03.mkv']
+ .forEach(c => console.log(c, parseName(c,{kind:'tv'})));
+```
+期望：电影 title 不含季集数字、year 正确；剧集 S/E 正确、title 不含方括号。
