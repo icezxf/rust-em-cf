@@ -668,8 +668,14 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
         const url = buildPlayUrl(drive.kind, { fileId: moved.id, pickcode: moved.pickcode, relPath: rel });
         // 与网盘同名同规则写旁挂文件，扫描器靠它们出元数据/封面/流信息
         const artBuf = extraArt || {};
+        const sn = Number(meta.season) || 1;
+        // 季 NFO：QMS 在有独立季目录时命名 season.nfo（models/scrapemedia.go:1205）
+        const seasonNfoXml = kind === 'tv'
+          ? `<?xml version="1.0" encoding="utf-8" standalone="yes"?>\n<season>\n  <seasonnumber>${sn}</seasonnumber>\n  <title>Season ${sn}</title>\n  <seasonname>Season ${sn}</seasonname>${meta.date ? `\n  <premiered>${String(meta.date).slice(0, 10)}</premiered>` : ''}${String(meta.date || '').slice(0, 4) ? `\n  <year>${String(meta.date).slice(0, 4)}</year>` : ''}\n</season>\n`
+          : null;
         const sidecars = {
           '.nfo': nfoXml ? Buffer.from(nfoXml, 'utf8') : null,
+          'season.nfo': seasonNfoXml ? Buffer.from(seasonNfoXml, 'utf8') : null,
           // 电影用 mediainfo，剧集单集用 episodeMediainfo（之前只接了前者，剧集一直没写）
           '-mediainfo.json': (artBuf.mediainfo || artBuf.episodeMediainfo)
             ? Buffer.from(artBuf.mediainfo || artBuf.episodeMediainfo, 'utf8') : null,
