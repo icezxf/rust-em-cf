@@ -22,14 +22,14 @@
           "BitDepth": 10,
           "AverageFrameRate": 24,
           "RealFrameRate": 24,
-          "ColorSpace": "",
-          "ColorTransfer": "",
-          "ColorPrimaries": "",
           "ColorRange": "tv",
           "Level": 120,
           "RefFrames": 1,
           "AspectRatio": "12:5",
           "IsHDR": false,
+          "VideoRange": "SDR",
+          "VideoRangeType": "SDR",
+          "ExtendedVideoType": "None",
           "DisplayTitle": "1080p HEVC"
         },
         {
@@ -63,7 +63,6 @@
           "SampleRate": 48000,
           "BitRate": 1536000,
           "ChannelLayout": "5.1(side)",
-          "Profile": "DTS",
           "Title": "Cantonese",
           "DisplayTitle": "Chinese Simplified DTS 5.1(side)"
         },
@@ -78,8 +77,7 @@
           "Language": "chi",
           "DisplayLanguage": "Chinese Simplified",
           "Title": "chs",
-          "IsTextSubtitleStream": false,
-          "SupportsExternalStream": false,
+          "SupportsExternalStream": true,
           "DisplayTitle": "Chinese Simplified PGSSUB"
         },
         {
@@ -93,8 +91,7 @@
           "Language": "chi",
           "DisplayLanguage": "Chinese Traditional",
           "Title": "cht",
-          "IsTextSubtitleStream": false,
-          "SupportsExternalStream": false,
+          "SupportsExternalStream": true,
           "DisplayTitle": "Chinese Traditional PGSSUB"
         },
         {
@@ -108,8 +105,7 @@
           "Language": "eng",
           "DisplayLanguage": "English",
           "Title": "eng",
-          "IsTextSubtitleStream": false,
-          "SupportsExternalStream": false,
+          "SupportsExternalStream": true,
           "DisplayTitle": "English PGSSUB"
         },
         {
@@ -128,13 +124,13 @@
           "BitDepth": 8,
           "RealFrameRate": 90000,
           "ColorSpace": "bt470bg",
-          "ColorTransfer": "",
-          "ColorPrimaries": "",
           "ColorRange": "pc",
           "Level": -99,
           "RefFrames": 1,
-          "AspectRatio": "16:9",
           "IsHDR": false,
+          "VideoRange": "SDR",
+          "VideoRangeType": "SDR",
+          "ExtendedVideoType": "None",
           "DisplayTitle": "SD MJPEG"
         }
       ]

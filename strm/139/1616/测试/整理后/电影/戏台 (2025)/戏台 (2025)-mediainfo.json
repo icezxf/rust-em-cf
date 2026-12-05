@@ -77,7 +77,6 @@
           "SampleRate": 48000,
           "BitRate": 768000,
           "ChannelLayout": "5.1(side)",
-          "Profile": "DTS",
           "DisplayTitle": "und DTS 5.1(side)"
         },
         {
@@ -94,7 +93,6 @@
           "SampleRate": 44100,
           "BitRate": 256000,
           "ChannelLayout": "stereo",
-          "Profile": "LC",
           "DisplayTitle": "und AAC stereo"
         }
       ]

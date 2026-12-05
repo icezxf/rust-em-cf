@@ -25,14 +25,13 @@
           "BitDepth": 8,
           "AverageFrameRate": 23.976,
           "RealFrameRate": 23.976,
-          "ColorSpace": "",
-          "ColorTransfer": "",
-          "ColorPrimaries": "",
-          "ColorRange": "",
           "Level": 40,
           "RefFrames": 1,
           "AspectRatio": "160:67",
           "IsHDR": false,
+          "VideoRange": "SDR",
+          "VideoRangeType": "SDR",
+          "ExtendedVideoType": "None",
           "DisplayTitle": "1080p H264"
         },
         {
@@ -49,7 +48,6 @@
           "SampleRate": 48000,
           "BitRate": 224441,
           "ChannelLayout": "stereo",
-          "Profile": "LC",
           "DisplayTitle": "Chinese Simplified AAC stereo"
         },
         {
@@ -66,7 +64,6 @@
           "SampleRate": 48000,
           "BitRate": 224641,
           "ChannelLayout": "stereo",
-          "Profile": "LC",
           "DisplayTitle": "Chinese Simplified AAC stereo"
         }
       ]
