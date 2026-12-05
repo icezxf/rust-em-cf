@@ -173,12 +173,28 @@ export function toEmbyMediaInfo(raw, { name = '' } = {}) {
       // QMS 只在 HDR 时写 IsHDR，SDR 直接省略
       if (extType !== 'None') o.IsHDR = true;
       // QMS 对 SDR 也写这三个字段（SDR / None），不是省略
-      o.VideoRange = extType === 'None' ? 'SDR' : 'HDR';
-      o.VideoRangeType = extType === 'None' ? 'SDR'
-        : extType === 'Hdr10' ? 'HDR10'
-        : extType === 'Hdr10Plus' ? 'HDR10Plus'
-        : extType === 'DolbyVision' ? 'DolbyVision'
-        : 'HLG';
+      // 按标准 Emby/Jellyfin 的 VideoRange / VideoRangeType 枚举输出
+      // （不再用 QMS 那种笼统的 "DolbyVision"，而是 DOVIWithHDR10 这类精确值）
+      const dvCfg = (st.side_data_list || []).find((x) => /DOVI configuration record/i.test(String(x.side_data_type || ''))) || {};
+      const dvProf = num(dvCfg.dv_profile);
+      const dvEl = num(dvCfg.el_present_flag) === 1;
+      let vrt;
+      if (dovi) {
+        // Profile 5 = 无 HDR 兼容层；8.x 按基础层区分 HDR10/HLG/SDR；7 = 双层带 EL
+        if (dvProf === 5) vrt = 'DOVI';
+        else if (dvProf === 7) vrt = dvEl ? 'DOVIWithEL' : 'DOVIWithHDR10';
+        else if (hdr10plus) vrt = 'DOVIWithELHDR10Plus';
+        else if (hlg) vrt = 'DOVIWithHLG';
+        else if (hdr10) vrt = 'DOVIWithHDR10';
+        else vrt = 'DOVIWithSDR';
+      } else if (hdr10plus) vrt = 'HDR10Plus';
+      else if (hdr10) vrt = 'HDR10';
+      else if (hlg) vrt = 'HLG';
+      else vrt = 'SDR';
+      // VideoRange：DV 且无 HDR 兼容层(Profile5) 时按 SDR 记，其余 DV/HDR 记 HDR
+      o.VideoRange = vrt === 'SDR' || vrt === 'DOVIWithSDR' || vrt === 'DOVI' ? 'SDR' : 'HDR';
+      o.VideoRangeType = vrt;
+      if (vrt !== 'SDR') o.IsHDR = true;
       o.ExtendedVideoType = extType;
       if (extType !== 'None') {
         if (dovi) {
@@ -187,10 +203,6 @@ export function toEmbyMediaInfo(raw, { name = '' } = {}) {
           const bl = num(dv.dv_bl_signal_compatibility_id);
           const sub = prof === 8 ? (bl === 1 ? 'DoviProfile81' : bl === 4 ? 'DoviProfile84' : bl === 2 ? 'DoviProfile82' : 'DoviProfile80')
             : prof === 5 ? 'DoviProfile50' : prof === 7 ? 'DoviProfile76' : prof ? `DoviProfile${prof}0` : 'None';
-          o.ExtendedVideoSubtype = sub;
-          o.ExtendedVideoSubTypeDescription = sub.startsWith('DoviProfile')
-            ? `Profile ${sub.replace('DoviProfile', '').split('').join('.')}`.replace(/\.$/, '')
-            : 'Profile 8.1';
           o.DvVersionMajor = num(dv.dv_version_major);
           o.DvVersionMinor = num(dv.dv_version_minor);
           o.DvProfile = prof;
@@ -214,7 +226,7 @@ export function toEmbyMediaInfo(raw, { name = '' } = {}) {
       const sar = String(st.sample_aspect_ratio || '');
       o.IsAnamorphic = Boolean(sar && sar !== '1:1' && sar !== '0:1');
       const sdRaw = JSON.stringify(st.side_data_list || []);
-      o.Hdr10PlusPresentFlag = /smpte2094-40/i.test(sdRaw);
+      if (/smpte2094-40/i.test(sdRaw)) o.Hdr10PlusPresentFlag = true;
       if (st.time_base) o.TimeBase = String(st.time_base);
       if (st.codec_time_base) o.CodecTimeBase = String(st.codec_time_base);
       // 手机竖拍视频：旋转角在 side_data 的 Display Matrix 里
@@ -230,6 +242,12 @@ export function toEmbyMediaInfo(raw, { name = '' } = {}) {
       if (tags.title) o.Title = String(tags.title);
       // 超越 QMS：保留 Profile（DTS-HD MA / TrueHD 等，客户端会显示）
       if (st.profile) o.Profile = String(st.profile);
+      // 标准 Emby 的 AudioSpatialFormat：杜比全景声 / DTS:X
+      const cnA = String(st.codec_name || '').toLowerCase();
+      const prA = String(st.profile || '').toLowerCase();
+      const jocA = /joc|atmos/i.test(JSON.stringify(st.side_data_list || [])) || /atmos/i.test(prA);
+      if ((cnA === 'truehd' || cnA === 'eac3' || cnA === 'ac3') && jocA) o.AudioSpatialFormat = 'DolbyAtmos';
+      else if (cnA === 'dts' && /\bx\b|dts.?x/i.test(prA)) o.AudioSpatialFormat = 'DTSX';
       const langA = String(tags.language || '');
       const chA = String(st.channel_layout || '') || (num(st.channels) === 6 ? '5.1' : num(st.channels) === 8 ? '7.1' : num(st.channels) === 2 ? 'stereo' : '');
       o.DisplayTitle = [langA ? langName(langA, tags.title) : '', String(st.codec_name || '').toUpperCase(), chA].filter(Boolean).join(' ');
