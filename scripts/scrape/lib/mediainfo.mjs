@@ -161,6 +161,8 @@ export function toEmbyMediaInfo(raw, { name = '' } = {}) {
       const sideRaw = JSON.stringify(st.side_data_list || []);
       const doviSide = (st.side_data_list || []).some((x) => /^DOVI configuration record$/i.test(String(x.side_data_type || '')) && Number(x.dv_profile) > 0);
       const tag = String(st.codec_tag_string || '').toLowerCase();
+      // 只有真正拿到 DOVI 配置记录(profile>0)或 codec tag 是 dvh1/dvhe 才算杜比视界，
+      // 否则会把普通 HDR10 误判成 DOVI（戏台那种 DvProfile=0 的情况）
       const dovi = doviSide || /^(dvh1|dvhe)$/.test(tag);
       const hdr10plus = /smpte2094-40/i.test(sideRaw) || /hdr10\+/i.test(sideRaw);
       const hdr10 = ct === 'smpte2084';
@@ -179,7 +181,7 @@ export function toEmbyMediaInfo(raw, { name = '' } = {}) {
       const dvProf = num(dvCfg.dv_profile);
       const dvEl = num(dvCfg.el_present_flag) === 1;
       let vrt;
-      if (dovi) {
+      if (dovi && dvProf > 0) {
         // Profile 5 = 无 HDR 兼容层；8.x 按基础层区分 HDR10/HLG/SDR；7 = 双层带 EL
         if (dvProf === 5) vrt = 'DOVI';
         else if (dvProf === 7) vrt = dvEl ? 'DOVIWithEL' : 'DOVIWithHDR10';
@@ -194,7 +196,7 @@ export function toEmbyMediaInfo(raw, { name = '' } = {}) {
       // VideoRange：DV 且无 HDR 兼容层(Profile5) 时按 SDR 记，其余 DV/HDR 记 HDR
       o.VideoRange = vrt === 'SDR' || vrt === 'DOVIWithSDR' || vrt === 'DOVI' ? 'SDR' : 'HDR';
       o.VideoRangeType = vrt;
-      if (vrt !== 'SDR') o.IsHDR = true;
+      if (o.VideoRange === 'HDR') o.IsHDR = true;
       o.ExtendedVideoType = extType;
       if (extType !== 'None') {
         if (dovi) {
