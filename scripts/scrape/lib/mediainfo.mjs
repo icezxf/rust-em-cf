@@ -138,14 +138,15 @@ export function toEmbyMediaInfo(raw, { name = '' } = {}) {
       const afr = fps(st.avg_frame_rate); const rfr = fps(st.r_frame_rate);
       if (afr) o.AverageFrameRate = afr;
       if (rfr) o.RealFrameRate = rfr;
-      o.ColorSpace = String(st.color_space || '');
-      o.ColorTransfer = String(st.color_transfer || '');
-      o.ColorPrimaries = String(st.color_primaries || '');
-      o.ColorRange = String(st.color_range || '');
+      // 空值一律不写（QMS 省略而不是写空串）
+      if (st.color_space) o.ColorSpace = String(st.color_space);
+      if (st.color_transfer) o.ColorTransfer = String(st.color_transfer);
+      if (st.color_primaries) o.ColorPrimaries = String(st.color_primaries);
+      if (st.color_range) o.ColorRange = String(st.color_range);
       o.Level = num(st.level);
       o.RefFrames = num(st.refs);
-      if (st.width && st.height) {
-        // QMS 写约分后的比例（3840:1600 → 12:5）
+      if (st.width && st.height && !(disp.attached_pic === 1)) {
+        // QMS 写约分后的比例（封面图 attached_pic 不写）（3840:1600 → 12:5）
         const g = (a, b) => (b ? g(b, a % b) : a);
         const d = g(Number(st.width), Number(st.height)) || 1;
         o.AspectRatio = `${Number(st.width) / d}:${Number(st.height) / d}`;
@@ -165,16 +166,15 @@ export function toEmbyMediaInfo(raw, { name = '' } = {}) {
       else if (hdr10) extType = 'Hdr10';
       else if (hlg) extType = 'HyperLogGamma';
       o.IsHDR = extType !== 'None';
-      // SDR 时不写 VideoRange/VideoRangeType（与 QMS 一致，客户端只显示分辨率如 2160p）
-      if (extType !== 'None') o.VideoRange = 'HDR';
+      // QMS 对 SDR 也写这三个字段（SDR / None），不是省略
+      o.VideoRange = extType === 'None' ? 'SDR' : 'HDR';
+      o.VideoRangeType = extType === 'None' ? 'SDR'
+        : extType === 'Hdr10' ? 'HDR10'
+        : extType === 'Hdr10Plus' ? 'HDR10Plus'
+        : extType === 'DolbyVision' ? 'DolbyVision'
+        : 'HLG';
+      o.ExtendedVideoType = extType;
       if (extType !== 'None') {
-        o.VideoRangeType = extType === 'Hdr10' ? 'HDR10'
-          : extType === 'Hdr10Plus' ? 'HDR10Plus'
-          : extType === 'DolbyVision' ? 'DolbyVision'
-          : 'HLG';
-      }
-      if (extType !== 'None') {
-        o.ExtendedVideoType = extType;
         if (dovi) {
           const dv = (st.side_data_list || []).find((x) => /DOVI configuration record/i.test(String(x.side_data_type || ''))) || {};
           const prof = num(dv.dv_profile);
@@ -208,7 +208,6 @@ export function toEmbyMediaInfo(raw, { name = '' } = {}) {
       o.SampleRate = num(st.sample_rate);
       o.BitRate = num(st.bit_rate);
       o.ChannelLayout = String(st.channel_layout || '');
-      if (st.profile) o.Profile = String(st.profile);
       if (tags.title) o.Title = String(tags.title);
       const langA = String(tags.language || '');
       const chA = String(st.channel_layout || '') || (num(st.channels) === 6 ? '5.1' : num(st.channels) === 8 ? '7.1' : num(st.channels) === 2 ? 'stereo' : '');
@@ -218,8 +217,9 @@ export function toEmbyMediaInfo(raw, { name = '' } = {}) {
       if (tags.title) o.Title = String(tags.title);
       const codecS = String(st.codec_name || '').toLowerCase();
       const isText = /^(subrip|srt|ass|ssa|mov_text|webvtt|text)$/.test(codecS);
-      o.IsTextSubtitleStream = isText;
-      o.SupportsExternalStream = isText;
+      // QMS：图形字幕也写 SupportsExternalStream=true；IsTextSubtitleStream 只在 true 时出现
+      if (isText) o.IsTextSubtitleStream = true;
+      o.SupportsExternalStream = true;
       const langS = String(tags.language || '');
       const dispS = langS ? langName(langS, tags.title) : 'Unknown';
       const cn = subCodecName(codecS);
