@@ -118,6 +118,22 @@ eq('naming 自定义模板', names('movie', { title: '寒战', date: '2012-11-08
 eq('naming 电影用季集变量=空值回退', names('movie', { title: '寒战', date: '2012-11-08' }, { fileTemplate: '{season_episode}' }, '寒战.mkv'),
   { fileBase: '寒战' });
 
+// 新语法子集（QMS Pongo2 里命名会用到的部分）
+const hz = { title: '寒战', date: '2012-11-08' };
+const noYear = { title: '沙丘2' };
+const tvMeta = { title: 'dragon', date: '2022-08-19', season: 3, episode: 3 };
+const tplName = (tpl, meta, kind = 'movie') =>
+  names(kind, meta, { folderTemplate: tpl }, `${meta.title || 'x'}.mkv`).folderName;
+eq('template if 有值', tplName('{% if year %}{title} ({year}){% else %}{title}{% endif %}', hz), '寒战 (2012)');
+eq('template if 无值走 else', tplName('{% if year %}{title} ({year}){% else %}{title}{% endif %}', noYear), '沙丘2');
+eq('template if not', tplName('{% if not year %}{title}{% endif %}', noYear), '沙丘2');
+eq('template elif 季号', tplName('{% if season_number == "3" %}{{ title }} S3{% elif season_number == "1" %}{{ title }} S1{% else %}{{ title }}{% endif %}', tvMeta, 'tv'), 'dragon S3');
+eq('template 嵌套 if', tplName('{% if title %}{% if year %}{title} ({year}){% else %}{title}{% endif %}{% endif %}', hz), '寒战 (2012)');
+eq('template 过滤器 upper', tplName('{{ title|upper }}', tvMeta, 'tv'), 'DRAGON');
+eq('template 过滤器 default', tplName('{{ year|default:"未知年份" }}', noYear), '未知年份');
+eq('template and 条件', tplName('{% if year and title %}{title} ({year}){% endif %}', hz), '寒战 (2012)');
+eq('template for 整块跳过', tplName('{% for x in y %}{title}{% endfor %}片名', hz), '片名');
+
 // 模板写法兼容：{{var}} 与 {var} 等价
 eq('naming 双花括号模板', names('movie', { title: '寒战', date: '2012-11-08' }, { folderTemplate: '{{title}} ({{ year }})' }, '寒战.mkv'),
   { folderName: '寒战 (2012)' });

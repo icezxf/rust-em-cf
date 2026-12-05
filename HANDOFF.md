@@ -60,9 +60,12 @@
     两种条件都写要求同时命中，只写一种只看那种，`*` 或两边都留空 = 默认兜底分类。
     没配规则时退回旧行为（`genres[0]` / `actors[0]`）
   - TMDB 元数据新增 `genreIds` / `countries`（分类规则要用）
-  - 模板兼容 QMS 新语法的变量写法 `{{title}}`（只支持变量替换，不支持 `{% if %}`）
+  - 模板兼容 QMS 新语法（Pongo2 的命名子集）：`{{title}}`、过滤器
+    `|upper/lower/title/capfirst/trim/default:"x"/safe`、条件
+    `{% if %}/{% elif %}/{% else %}/{% endif %}`（支持 `not`/`and`/`or`/`==`/`!=`、可嵌套）；
+    `{% for %}` 整块跳过；不做 Pongo2 的 HTML 转义（`A&B` 保持原样）
   - `meta_json` 上限提到 100000 字（20KB 级元数据原来会截断成非法 JSON）
-  - 自检扩到 71 条（+ 分类规则 8 条 + 季号 7 条 + 双花括号 1 条 + 预处理/《》 11 条）
+  - 自检扩到 80 条（+ 分类规则 8 条 + 季号 7 条 + 双花括号 1 条 + 预处理/《》 11 条 + 新语法 9 条）
 - **QMS 预处理正则与《》规则对齐（同日第三批）**
   - 移植 `RemovePreExlucde` 的 `preExclucdePatterns`（实际 12 条）：`[公众号:xxx]`、`CCTV6-HD`、
     音频编码（`DDP5.1`/`TRUEHD7.1`/`MA5.1`）、`H.265`、`xxxxHD/xxxxPT`/`PTxxxx`、`24fps`、
@@ -81,7 +84,7 @@
 2. 剧集目录结构验收（`Season 3` / `season.nfo` / 剧根 `season03-poster.jpg` / `tvshow.nfo`）
 3. 与 QMS 剩余差异（很小了）：
    - `clearlogo` 我们统一 `.png`（QMS 剧级写 `.jpg`，字节其实也是 png；Emby 两者都认）
-   - QMS 新语法里的控制结构（`{% if %}` / 过滤器，Pongo2）未实现，我们只做了 `{{var}}` 变量等价
+   - QMS 新语法还差：`{% for %}` 循环、Pongo2 全量过滤器（命名基本用不到）
    - QMS 有分类文件夹的「按分类建目录 + 每分类独立 fileId」，我们是单层目录名
 4. QMS 「新语法」模板里的控制结构（`{% if %}` / Pongo2 过滤器）未实现
 

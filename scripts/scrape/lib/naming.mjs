@@ -66,15 +66,168 @@ export function templateVars(meta = {}, kind = 'movie') {
 }
 
 /**
- * 渲染：`{var}` 替换，取不到的变量原样保留（QMS 行为）。
- * 同时兼容 QMS 新语法的写法 `{{ var }}` / `{{var}}`（只做变量替换，不支持 {% if %} 等控制结构）。
+ * 命名模板渲染。
+ *
+ * 支持三种写法（与 QMS 对齐，但只做「命名」用得到的子集）：
+ *   1. 旧语法单花括号：`{title} ({year})`（取不到的变量原样保留，QMS 行为）
+ *   2. 新语法变量：`{{ title }}`、`{{ title|upper }}`、`{{ year|default:"未知" }}`
+ *   3. 新语法条件：`{% if year %} ({year}){% endif %}`、`{% elif %}`、`{% else %}`、
+ *      `{% if not year %}`、`{% if season_number == "3" %}`、`and` / `or`
+ *
+ * 不支持（也不影响命名）：`{% for %}`（整块跳过）、Pongo2 的全量过滤器，
+ * 以及 Pongo2 默认的 HTML 转义（`A&B` 我们保持原样，文件名里不该出现 `&amp;`）。
  */
 export function renderTemplate(tpl, vars) {
-  const has = (k) => Object.prototype.hasOwnProperty.call(vars, k);
-  return String(tpl || '')
-    .replace(/\{\{\s*([a-z_]+)\s*\}\}/g, (whole, key) => (has(key) ? String(vars[key]) : whole))
-    .replace(/\{([a-z_]+)\}/g, (whole, key) => (has(key) ? String(vars[key]) : whole));
+  const t = String(tpl || '');
+  if (!t.includes('{%')) return substitute(t, vars);
+  const tokens = t.split(/(\{%[\s\S]*?%\})/).filter((x) => x !== '');
+  return renderTokens(tokens, 0, vars, []).out;
 }
+
+/** 只做变量替换：`{{ expr }}` 与 `{var}` */
+function substitute(text, vars) {
+  return String(text || '')
+    .replace(/\{\{\s*([\s\S]*?)\s*\}\}/g, (whole, expr) => {
+      const v = evalValue(expr, vars);
+      return v === undefined ? whole : String(v);
+    })
+    .replace(/\{([a-z_]+)\}/g, (whole, key) =>
+      Object.prototype.hasOwnProperty.call(vars, key) ? String(vars[key]) : whole);
+}
+
+const TAG_RE = /^\{%\s*(\w+)\s*([\s\S]*?)%\}$/;
+
+function renderTokens(tokens, start, vars, endTags) {
+  let out = '';
+  let i = start;
+  while (i < tokens.length) {
+    const tk = tokens[i];
+    const m = TAG_RE.exec(tk);
+    if (m) {
+      const name = m[1].toLowerCase();
+      if (endTags.includes(name)) return { out, i };
+      if (name === 'if') {
+        const r = renderIf(tokens, i, vars);
+        out += r.out;
+        i = r.i;
+        continue;
+      }
+      if (name === 'for') {            // 不支持 for：整块跳过，不输出内容
+        let depth = 0;
+        i += 1;
+        while (i < tokens.length) {
+          const t2 = TAG_RE.exec(tokens[i]);
+          if (t2) {
+            const n2 = t2[1].toLowerCase();
+            if (n2 === 'for') depth++;
+            else if (n2 === 'endfor') { if (depth === 0) { i += 1; break; } depth--; }
+          }
+          i += 1;
+        }
+        continue;
+      }
+      i += 1;                          // 未知标签（endif/else 等）直接忽略
+      continue;
+    }
+    out += substitute(tk, vars);
+    i += 1;
+  }
+  return { out, i };
+}
+
+function renderIf(tokens, start, vars) {
+  const head = TAG_RE.exec(tokens[start]);
+  const branches = [{ cond: head ? head[2] : '', body: [] }];
+  let cur = branches[0];
+  let depth = 0;
+  let i = start + 1;
+  for (; i < tokens.length; i++) {
+    const m = TAG_RE.exec(tokens[i]);
+    if (m) {
+      const name = m[1].toLowerCase();
+      if (name === 'if') { depth++; cur.body.push(tokens[i]); continue; }
+      if (name === 'endif') {
+        if (depth === 0) { i += 1; break; }
+        depth--; cur.body.push(tokens[i]); continue;
+      }
+      if (depth === 0 && (name === 'else' || name === 'elif')) {
+        cur = { cond: name === 'elif' ? m[2] : null, body: [] };
+        branches.push(cur);
+        continue;
+      }
+    }
+    cur.body.push(tokens[i]);
+  }
+  for (const b of branches) {
+    if (b.cond === null || evalCondition(b.cond, vars)) {
+      return { out: renderTokens(b.body, 0, vars, []).out, i };
+    }
+  }
+  return { out: '', i };
+}
+
+/** 拆 `a or b or c`（只按第一层，不做括号） */
+function splitTopLevel(expr, sep) {
+  const parts = [];
+  let rest = expr;
+  for (;;) {
+    const idx = rest.indexOf(sep);
+    if (idx < 0) { parts.push(rest); break; }
+    parts.push(rest.slice(0, idx));
+    rest = rest.slice(idx + sep.length);
+  }
+  return parts;
+}
+
+function evalCondition(expr, vars) {
+  const e = String(expr || '').trim();
+  if (!e) return false;
+  const ors = splitTopLevel(e, ' or ');
+  if (ors.length > 1) return ors.some((p) => evalCondition(p, vars));
+  const ands = splitTopLevel(e, ' and ');
+  if (ands.length > 1) return ands.every((p) => evalCondition(p, vars));
+  if (/^not\s+/i.test(e)) return !evalCondition(e.replace(/^not\s+/i, ''), vars);
+  const cmp = /^(.*?)\s*(==|!=)\s*(.*)$/.exec(e);
+  if (cmp) {
+    const l = String(evalValue(cmp[1], vars) ?? '');
+    const r = String(evalValue(cmp[3], vars) ?? '');
+    return cmp[2] === '==' ? l === r : l !== r;
+  }
+  const v = evalValue(e, vars);
+  if (Array.isArray(v)) return v.length > 0;
+  return Boolean(v && String(v).trim());
+}
+
+/** 取值：变量名 / 字面量 / 带过滤器 */
+function evalValue(token, vars) {
+  const t = String(token || '').trim();
+  if (!t) return '';
+  if ((t.startsWith('"') && t.endsWith('"')) || (t.startsWith("'") && t.endsWith("'"))) return t.slice(1, -1);
+  if (/^-?\d+(\.\d+)?$/.test(t)) return t;
+  const parts = t.split('|').map((x) => x.trim()).filter(Boolean);
+  const name = parts[0];
+  let v = Object.prototype.hasOwnProperty.call(vars, name) ? vars[name] : undefined;
+  for (const f of parts.slice(1)) v = applyFilter(v, f);
+  return v;
+}
+
+function applyFilter(value, spec) {
+  const m = /^(\w+)\s*(?::\s*["']?([\s\S]*?)["']?)?$/.exec(spec);
+  const name = (m ? m[1] : spec).toLowerCase();
+  const arg = m ? m[2] : '';
+  const s = value === undefined || value === null ? '' : String(value);
+  switch (name) {
+    case 'safe': return value;                 // 不做 HTML 转义，原样输出
+    case 'upper': return s.toUpperCase();
+    case 'lower': return s.toLowerCase();
+    case 'title': return s.replace(/\b\w/g, (c) => c.toUpperCase());
+    case 'capfirst': return s.charAt(0).toUpperCase() + s.slice(1);
+    case 'trim': return s.trim();
+    case 'default': return s.trim() ? value : String(arg || '');
+    default: return value;                     // 未知过滤器当没写
+  }
+}
+
 /** 渲染后的收尾：清空括号、清「第 集」这类缺号残留、压缩空白与多余连字符 */
 export function tidy(name) {
   return String(name || '')
