@@ -130,6 +130,34 @@
 - 部署：面板/Worker 走 `scan.yml`（push 不会自动触发，`workflow_dispatch` full=false 即可）；
   线上 `scrape.js` 已含 `folderTemplate`/`fileTemplate`/`secondary`/`categoryRules` 四项
 
+## 真实数据自测（2026-12-06 凌晨）
+用户授权在 139 测试目录造样例自测，工具是 `scripts/scrape/devtest.mjs` +
+`devtest.yml`（seed / status / clean [--dest]），只在 `//测试/整理前|整理后/{电影,电视剧}` 里动。
+
+跑法：`devtest seed` → `scrape.yml kind=movie|tv dry_run=true` → `dry_run=false` → 核对，
+验完 `devtest clean --dest` 清场。
+
+### 实测通过
+- 电影：`[FRDS][寒战][2012][1080p][BluRay].mkv`→`寒战 (2012)/寒战 (2012).mkv`；
+  `【字幕组】【沙丘2】【2024】【2160p】.mkv`→`沙丘2 (2024)/…`；普通命名也对；
+  旁挂 `.nfo/-poster/-fanart/-clearlogo` 名字正确，3/3 命中 TMDB
+- 剧集：`龙族 (2022)/` 逐集展开 → `Season 1/龙族 - S01E01 - 第 1 集.mkv`、`S01E02`、
+  `season3/03.mkv` → `Season 3/龙族 - S03E03 - 第 3 集.mkv`（季号从目录推断）；
+  剧根 `tvshow.nfo/poster/fanart/clearlogo` 只写一次、每季 `seasonNN-poster + season.nfo`；
+  重复来源命中「目标已存在…跳过移动/改名（复用已有文件）」
+- 状态机：D1 里 `failed + attempts:1 + 失败原因` 实测可见
+
+### 本轮实录并修掉的 4 个 bug
+1. **strm 用源文件名**：`withDrive` 的 listCache 在 rename/upload 后没失效，
+   strm 会写成 `寒战2 (2016) 1080p BluRay x264.strm`（改名前的名字）→ 已修
+2. **剧根图换季后重传失败**：剧根文件与季级文件共用一个去重 key，第二季时重传
+   `poster.jpg/tvshow.nfo` 撞 139 同名 → 静默失败；现在剧根 key / 季 key 分开
+3. **剧集掉进电影分支**：季已写过时 `else if` 落到电影逻辑，往季目录写了
+   `剧名 - S01E02 - 第 2 集-poster.jpg` → 条件改成 `kind !== 'tv'`
+4. **null mediainfo**：`JSON.stringify(null)` = `"null"`，探测失败仍写了个内容为 null 的文件 → 已修
+另：139 一次网络抖动（`fetch failed`）会把整个 kind 跳过 —— limiter 网络重试 3→5 次、
+退避 2s→3s，d139 内层 6→8 次。
+
 ## 识别 + 命名回归用例（改 title.mjs / naming.mjs 后必须跑）
 
 首选：`node scripts/scrape/lib/selftest.mjs`（下面这段是等价的手工版，内容已并入脚本）
