@@ -218,7 +218,13 @@ export function toEmbyMediaInfo(raw, { name = '' } = {}) {
       // QMS 按宽度定档：1920x800 也算 1080p；640x360 算 SD
       const w = num(st.width);
       const res = w >= 3800 ? '4K' : w >= 1900 ? '1080p' : w >= 1200 ? '720p' : 'SD';
-      o.DisplayTitle = [res, o.IsHDR ? 'HDR' : '', o.IsHDR && o.BitDepth ? String(o.BitDepth) : '',
+      // 显示规则以 Emby 标准为准，不跟 QMS：杜比视界标 DV，HDR10+ 标 HDR10+
+      const marker = /^DOVI/.test(vrt) ? 'DV'
+        : vrt === 'HDR10Plus' ? 'HDR10+'
+        : vrt === 'HLG' ? 'HLG'
+        : vrt === 'HDR10' ? 'HDR'
+        : '';
+      o.DisplayTitle = [res, marker, marker && o.BitDepth ? String(o.BitDepth) : '',
         String(st.codec_name || '').toUpperCase()].filter(Boolean).join(' ');
       // ===== 以下为超越 QMS 的标准字段（QMS 不写，标准 Emby 有）=====
       const cn0 = String(st.codec_name || '').toLowerCase();
