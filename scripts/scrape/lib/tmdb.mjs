@@ -29,13 +29,14 @@ async function get(path, params, apiKey, { retries = 2 } = {}) {
 /** 搜片：kind = movie | tv。返回选中条目 + 详情 */
 export async function findTitle({ apiKey, kind, title, year }) {
   const type = kind === "tv" ? "tv" : "movie";
-  const params = { query: title };
+  // QMS SearchMovie 传 includeAdult=true；TMDB 默认 false 会漏掉部分条目
+  const params = { query: title, include_adult: "true", language: "zh-CN" };
   if (year) params[type === "tv" ? "first_air_date_year" : "year"] = String(year);
   let data = await get(`/search/${type}`, params, apiKey);
   let results = data?.results || [];
   if (!results.length && year) {
     // 年份可能不准，去掉年份再搜一次
-    data = await get(`/search/${type}`, { query: title }, apiKey);
+    data = await get(`/search/${type}`, { query: title, include_adult: "true", language: "zh-CN" }, apiKey);
     results = data?.results || [];
   }
   if (!results.length) return null;
