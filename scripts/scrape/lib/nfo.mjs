@@ -81,6 +81,11 @@ export function buildNfo(m, opt = {}) {
     L.push(`    <order>${i}</order>`);
     L.push('  </actor>');
   });
+  // aired：首播日期（QMS 的 tvshow.nfo 里也有，补齐对齐）
+  if (root === 'tvshow') {
+    const air = String(opt.aired || meta.date || meta.premiered || '').slice(0, 10);
+    if (air) L.push(`  <aired>${esc(air)}</aired>`);
+  }
   // dateadded：加入媒体库时间（QMS 有）
   if (dateAdded) L.push(`  <dateadded>${esc(dateAdded)}</dateadded>`);
   // namedseason：季名称（QMS 有，客户端可显示自定义季名）
