@@ -66,7 +66,19 @@
     `{% for %}` 整块跳过；不做 Pongo2 的 HTML 转义（`A&B` 保持原样）
   - `meta_json` 上限提到 100000 字（20KB 级元数据原来会截断成非法 JSON）
   - 自检扩到 80 条（+ 分类规则 8 条 + 季号 7 条 + 双花括号 1 条 + 预处理/《》 11 条 + 新语法 9 条）
-- **QMS 预处理正则与《》规则对齐（同日第三批）**
+- **识别 / 过滤 / 失败回退补齐（同日第四批）**
+  - 识别 `{tmdbid-123}` / `[tmdbid=123]` / `【tmdb-123】`：`extractTmdbId()` 取出后从标题里删掉，
+    抓取时按 ID 直查（`findTitleById`），省一次搜索且不会错配（对齐 QMS `ExtractTmdbId`）
+  - 过滤修正：体积/扩展名/删除关键词原来只作用于「散落视频」，
+    `片名 (年份)/xxx.mkv`、`剧名/Season N/xx.mkv` 这类目录型候选完全没过滤 —— 现在
+    `collectEpisodeVideos` 与整理时的 `findVideos` 都会过一遍，被过滤掉的数量写进失败原因
+  - 逐条状态机（对齐 QMS）：`scrape_items` 增 `failed_reason` / `attempts`
+    （D1 已 ALTER，schema.sql 同步），状态 `scraped / moved / failed / no_match`；
+    失败与无匹配累计 attempts，成功清零；仅整理模式重跑时超过 `--max-attempts`（默认 3）不再重试，
+    `--force` 忽略上限
+  - 自检 85 条
+
+
   - 移植 `RemovePreExlucde` 的 `preExclucdePatterns`（实际 12 条）：`[公众号:xxx]`、`CCTV6-HD`、
     音频编码（`DDP5.1`/`TRUEHD7.1`/`MA5.1`）、`H.265`、`xxxxHD/xxxxPT`/`PTxxxx`、`24fps`、
     结尾 `日本/德国/英国/美国/韩国`、结尾「- 组名」
@@ -85,8 +97,9 @@
 3. 与 QMS 剩余差异（很小了）：
    - `clearlogo` 我们统一 `.png`（QMS 剧级写 `.jpg`，字节其实也是 png；Emby 两者都认）
    - QMS 新语法还差：`{% for %}` 循环、Pongo2 全量过滤器（命名基本用不到）
+   - FanartTv 图源、影视的「过滤无头像演员」仍未做
    - QMS 有分类文件夹的「按分类建目录 + 每分类独立 fileId」，我们是单层目录名
-4. QMS 「新语法」模板里的控制结构（`{% if %}` / Pongo2 过滤器）未实现
+4. QMS 新语法还差的：`{% for %}` 循环、Pongo2 全量过滤器（命名基本用不到）
 
 ## 关键约定
 - 用户要求：**不要本机测试，直接改代码部署**；云端一律用 GitHub Actions 跑

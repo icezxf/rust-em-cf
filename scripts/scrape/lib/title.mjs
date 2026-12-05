@@ -4,10 +4,16 @@
  */
 const QUALITY = /(4k|8k|2160p|1440p|1080p|720p|480p|uhd|hdr|hd|fhd|sd|高清|超清|蓝光|国粤双语|国语|粤语|中字|中英字幕|dolby|dv|bluray|blu-ray|web-?dl|webrip|hdtv|remux|x264|x265|h265|h264|hevc|avc|aac|ac3|dts|truehd|atmos|10bit|hdr10|repack|proper|extended|remastered|remux|web|dl|hc|tc|scr|r5|v2|v3|60fps|hq)/gi;
 
+/** 文件名里的 TMDB ID：`{tmdbid-123}` / `[tmdbid=123]` / `【tmdb-123】`（QMS ExtractTmdbId） */
+export function extractTmdbId(name) {
+  const m = /[{\[【](?:tmdbid|tmdb)[-=](\d+)[}\]】]/i.exec(String(name || ''));
+  return m ? { raw: m[0], id: Number(m[1]) } : null;
+}
+
 export function parseName(input, opts = {}) {
   let s = String(input || "").replace(/\.[a-z0-9]{2,4}$/i, "");
   var bookTitle = '';
-  const out = { title: "", year: "", season: null, episode: null };
+  const out = { title: "", year: "", season: null, episode: null, tmdbId: 0 };
   // 兜底：标题被清空时用原始文件名（1917 / 2012 这类片名会被年份规则吃掉）
   const rawBase = String(input || "").replace(/\.[A-Za-z0-9]{2,5}$/, "").trim();
 
@@ -22,6 +28,10 @@ export function parseName(input, opts = {}) {
   // 【1】全角转半角：必须最先做。否则 【字幕组】【片名】… 这种命名
   // 走不到下面的 SplitTitle，整段回退成原始文件名。
   s = toHalfWidth(s);
+
+  // 文件名直接带 TMDB ID（`{tmdbid-123}`）时记下来并删掉标记，后面可以按 ID 直查
+  const tmdbHit = extractTmdbId(s);
+  if (tmdbHit) { out.tmdbId = tmdbHit.id; s = s.replace(tmdbHit.raw, ' '); }
 
   // QMS RemovePreExlucde（helpers/extract.go:36）的特殊正则：站点/公众号标签、CCTV6-HD、
   // 音频编码、帧率、结尾国家、「- 组名」。必须放在「标题 (年份)」规范名判定之前，

@@ -195,7 +195,9 @@ CREATE TABLE IF NOT EXISTS scrape_items (
   poster TEXT DEFAULT '', fanart TEXT DEFAULT '', tmdb_id TEXT DEFAULT '',
   source TEXT DEFAULT '', meta_json TEXT DEFAULT '',
   folder_name TEXT DEFAULT '', file_name TEXT DEFAULT '',
-  status TEXT DEFAULT 'scraped', created_at INTEGER DEFAULT 0, updated_at INTEGER DEFAULT 0
+  -- 逐条状态机（对齐 QMS）：scraped / moved / failed / no_match；失败原因与重试次数入库
+  status TEXT DEFAULT 'scraped', failed_reason TEXT DEFAULT '', attempts INTEGER DEFAULT 0,
+  created_at INTEGER DEFAULT 0, updated_at INTEGER DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_scrape_items_path ON scrape_items (path_id, status);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_scrape_items_src ON scrape_items (driver, src_id);

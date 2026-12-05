@@ -4,7 +4,7 @@
  * 覆盖：parseName（方括号堆叠/全角/季集识别）+ buildNames（QMS 模板口径 / 回退）。
  * 改了 title.mjs 或 naming.mjs 必须跑，退出码非 0 表示有用例失败。
  */
-import { parseName, seasonFromName, hasExplicitSeason } from './title.mjs';
+import { parseName, seasonFromName, hasExplicitSeason, extractTmdbId } from './title.mjs';
 import { buildNames, episodeCompanions, parseCategoryRules, pickCategory } from './naming.mjs';
 
 let pass = 0;
@@ -72,6 +72,13 @@ const tvCases = [
 for (const [input, want] of tvCases) {
   eq(`parseName tv ${input}`, pick(parseName(input, { kind: 'tv' }), ['title', 'season', 'episode']), want);
 }
+
+/* ---------- 1c. 文件名里的 TMDB ID ---------- */
+eq('tmdbid 花括号', extractTmdbId('[FRDS][寒战][tmdbid-98357].mkv')?.id, 98357);
+eq('tmdbid 方括号等号', extractTmdbId('寒战 [tmdbid=98357].mkv')?.id, 98357);
+eq('tmdbid 全角括号', extractTmdbId('【tmdb-1399】龙族.mkv')?.id, 1399);
+eq('tmdbid 无标记', extractTmdbId('寒战 (2012).mkv'), null);
+eq('tmdbid 不影响标题', parseName('寒战 {tmdbid=98357} (2012).mkv', { kind: 'movie' }).title, '寒战');
 
 /* ---------- 1b. 季号来源 ---------- */
 const seasonCases = [

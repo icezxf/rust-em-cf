@@ -49,6 +49,7 @@ const KIND = argEq('kind', arg('kind', ''));
 const DRY_RUN = !flag('no-dry-run');           // 默认预演（安全默认）
 const FORCE = flag('force');                   // 忽略库内缓存 / 已完成状态，强制重刮
 const CACHE_DAYS = Number(arg('cache-days', '30')) || 0;  // 元数据复用的保鲜期（0 = 不复用）
+const MAX_ATTEMPTS = Number(arg('max-attempts', '3')) || 3;  // 单条失败重试上限（--force 忽略）
 const CONCURRENCY = Number(argEq('concurrency', arg('concurrency', '1')) || 1);
 const PATH_IDS = String(argEq('path-ids', arg('path-ids', '')) || '').split(',').map((s) => s.trim()).filter(Boolean);
 
@@ -588,6 +589,7 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
     // 源目录可能是嵌套的（剧名/Season 1/xxx.mkv），递归找视频，最多 3 层
     const vids = [];
     const seen = [];
+    const filtered = [];
     const findVideos = async (handle, depth) => {
       if (depth > 3 || vids.length > 20) return;
       let subs = [];
@@ -595,7 +597,11 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
       if (depth === 1) seen.push(...subs.slice(0, 8).map((x) => `${x.name}${x.isDir ? '/' : ''}`));
       for (const x of subs) {
         if (!x.isDir) {
-          if (VIDEO_EXT.has(path.extname(x.name).toLowerCase())) vids.push(x);
+          if (!VIDEO_EXT.has(path.extname(x.name).toLowerCase())) continue;
+          // 片目录里的视频同样过体积/扩展名/关键词过滤
+          const pass = passFilters(x.name, x.size, pathCfg);
+          if (!pass.ok) { filtered.push(`${x.name}（${pass.why}）`); continue; }
+          vids.push(x);
           continue;
         }
         if (x.handle) await findVideos(x.handle, depth + 1);
@@ -605,7 +611,8 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
     if (!vids.length) {
       // 排查用：把源目录里实际看到的东西打出来（以前这里只有一句「没有视频文件」）
       const inside = seen.length ? seen.join('、') : '（列目录为空或失败）';
-      return { ok: false, destPath: plannedDest, message: `文件夹里没有视频文件；源目录内容：${inside}` };
+      const why = filtered.length ? `；被过滤掉 ${filtered.length} 个：${filtered.slice(0, 3).join('、')}` : '';
+      return { ok: false, destPath: plannedDest, message: `文件夹里没有可用视频文件；源目录内容：${inside}${why}` };
     }
     moveIds = vids.map((x) => x.id);
     firstVideoName = vids[0].name;
@@ -761,12 +768,16 @@ function upsertItems(driver, pathId, kind, rows) {
   const qLong = (v) => String(v == null ? '' : v).replace(/'/g, "''").slice(0, 100000);
   const sql = rows.map((r) => {
     const m = r.meta || {};
-    return `INSERT INTO scrape_items (path_id,driver,kind,src_id,src_name,src_path,code,title,original_title,year,plot,date,runtime,rating,studio,label,director,genres,tags,actors,poster,fanart,tmdb_id,source,meta_json,folder_name,status,created_at,updated_at) VALUES (` +
+    return `INSERT INTO scrape_items (path_id,driver,kind,src_id,src_name,src_path,code,title,original_title,year,plot,date,runtime,rating,studio,label,director,genres,tags,actors,poster,fanart,tmdb_id,source,meta_json,folder_name,status,failed_reason,attempts,created_at,updated_at) VALUES (` +
       `'${q(pathId)}','${q(driver)}','${q(kind)}','${q(r.srcId)}','${q(r.name)}','${q(r.srcPath)}','${q(m.code)}','${q(m.title)}','${q(m.originalTitle)}','${q((m.date || '').slice(0, 4))}',` +
       `'${q(m.plot)}','${q(m.date)}',${Number(m.runtime) || 0},${Number(m.rating) || 0},'${q(m.studio)}','${q(m.label)}','${q(m.director)}',` +
       `'${q((m.genres || []).join('/'))}','${q((m.tags || []).join('/'))}','${q((m.actors || []).join('/'))}','${q(m.poster)}','${q(m.fanart)}','${q(m.tmdbId)}','${q(m.source)}',` +
-      `'${qLong(JSON.stringify(m))}','${q(r.folderName)}','scraped',${now},${now}) ` +
-      `ON CONFLICT(driver,src_id) DO UPDATE SET title=excluded.title, meta_json=excluded.meta_json, folder_name=excluded.folder_name, updated_at=excluded.updated_at`;
+      `'${qLong(JSON.stringify(m))}','${q(r.folderName)}','${q(r.status || 'scraped')}','${q(r.error || '')}',1,${now},${now}) ` +
+      // 失败累计 attempts，成功后清零；状态与原因一起更新（QMS 的 failed_reason / 重入语义）
+      `ON CONFLICT(driver,src_id) DO UPDATE SET title=excluded.title, meta_json=excluded.meta_json, ` +
+      `folder_name=excluded.folder_name, status=excluded.status, failed_reason=excluded.failed_reason, ` +
+      `attempts=CASE WHEN excluded.status IN ('failed','no_match') THEN scrape_items.attempts + 1 ELSE 0 END, ` +
+      `updated_at=excluded.updated_at`;
   }).join('; ');
   try { d1Query(sql); } catch (e) { console.log(`  元数据入库失败：${e.message}`); }
 }
@@ -776,7 +787,10 @@ async function organizeOnly(drive, pathCfg, limit) {
   const pathId = String(pathCfg.id || '');
   let rows = [];
   try {
-    rows = d1Query(`SELECT * FROM scrape_items WHERE path_id='${pathId.replace(/'/g, "''")}' AND status IN ('scraped','failed') ORDER BY id DESC LIMIT ${limit}`);
+    // 失败/无匹配的条目会重试，但不超过 MAX_ATTEMPTS 次（--force 时忽略上限）
+    const cap = FORCE ? 0 : MAX_ATTEMPTS;
+    rows = d1Query(`SELECT * FROM scrape_items WHERE path_id='${pathId.replace(/'/g, "''")}' ` +
+      `AND status IN ('scraped','failed','no_match') AND (${cap} = 0 OR attempts < ${cap}) ORDER BY id DESC LIMIT ${limit}`);
   } catch (e) { console.log(`  [organize] 读元数据失败：${e.message}`); return; }
 
   console.log(`  [organize] 待整理 ${rows.length} 条`);
@@ -789,7 +803,10 @@ async function organizeOnly(drive, pathCfg, limit) {
       const posterBuf = meta.poster ? Buffer.from(await (await fetch(meta.poster, { signal: AbortSignal.timeout(20000) })).arrayBuffer()) : null;
       const org = await organizeOne(drive, pathCfg, { kind: r.kind || KIND, name: r.src_name, id: r.src_id, isDir: false }, meta, xml, posterBuf);
       const st = org.ok ? 'moved' : 'failed';
-      d1Query(`UPDATE scrape_items SET status='${st}', updated_at=${Math.floor(Date.now() / 1000)} WHERE id=${Number(r.id)}`);
+      const reason = String(org.message || '').replace(/'/g, "''").slice(0, 300);
+      d1Query(`UPDATE scrape_items SET status='${st}', failed_reason='${reason}', ` +
+        `attempts=CASE WHEN '${st}'='moved' THEN 0 ELSE attempts + 1 END, ` +
+        `updated_at=${Math.floor(Date.now() / 1000)} WHERE id=${Number(r.id)}`);
       d1Query(`INSERT INTO scrape_records (path_id,kind,driver,src_name,src_id,code,title,year,folder_preview,status,message,batch_id,created_at,updated_at) VALUES ('${pathId}','${q2(r.kind)}','${q2(pathCfg.driver)}','${q2(r.src_name)}','${q2(r.src_id)}','${q2(r.code)}','${q2(r.title)}','${q2(r.year)}','${q2(org.destPath)}','${st}','${q2(org.message)}','b${Date.now()}',${Math.floor(Date.now() / 1000)},${Math.floor(Date.now() / 1000)})`);
       console.log(`   ${org.ok ? '✓' : '✗'} ${r.title || r.src_name} → ${org.destPath || org.message}`);
     } catch (e) { console.log(`   ✗ ${r.title || r.src_name}：${e.message}`); }
@@ -849,7 +866,7 @@ function previewFolder(cfg, meta) {
  * 剧集源目录 → 逐集视频：递归找视频文件，按文件名解析季集号。
  * 一部剧/一季一个目录时，必须按集拆分，否则会全部塞进同一季、只按剧名改名。
  */
-async function collectEpisodeVideos(drive, handle, depth = 1, out = [], diag = null, dirName = '') {
+async function collectEpisodeVideos(drive, handle, pathCfg = {}, depth = 1, out = [], diag = null, dirName = '') {
   const d = diag || { seen: [], listErrors: 0 };
   if (depth > 4 || out.length >= 30) return { eps: out, diag: d };
   let list = [];
@@ -868,10 +885,17 @@ async function collectEpisodeVideos(drive, handle, depth = 1, out = [], diag = n
   for (const e of list) {
     if (out.length >= 30) break;
     if (e.isDir) {
-      if (e.handle) await collectEpisodeVideos(drive, e.handle, depth + 1, out, d, e.name);
+      if (e.handle) await collectEpisodeVideos(drive, e.handle, pathCfg, depth + 1, out, d, e.name);
       continue;
     }
     if (!VIDEO_EXT.has(path.extname(e.name).toLowerCase())) continue;
+    // 目录型候选也要过体积/扩展名/删除关键词过滤（以前只过滤散落视频）
+    const pass = passFilters(e.name, e.size, pathCfg);
+    if (!pass.ok) {
+      d.skipped = (d.skipped || 0) + 1;
+      if (d.skipped <= 3) console.log(`     · 跳过 ${e.name}：${pass.why}`);
+      continue;
+    }
     const pn = parseName(e.name, { kind: 'tv' });
     // QMS 优先级：文件名 → 季文件夹 → 兜底 1；文件名自带季号时不被目录覆盖
     const folderSeason = seasonFromName(dirName);
@@ -884,7 +908,7 @@ async function collectEpisodeVideos(drive, handle, depth = 1, out = [], diag = n
 async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCands = null) {
   const { parseName } = await import('./lib/title.mjs');
   const { buildNfo } = await import('./lib/nfo.mjs');
-  const { findTitle } = await import('./lib/tmdb.mjs');
+  const { findTitle, findTitleById } = await import('./lib/tmdb.mjs');
   const apiKey = ((cfg.sources || {}).tmdb || {}).key || process.env.TMDB_API_KEY || '';
   if (!apiKey) { console.log(`[${KIND}] 缺少 TMDB 密钥（在刮削页「数据源密钥」里填）`); return; }
 
@@ -927,8 +951,15 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCands = nul
     const row = { kind: KIND, name: c.name, fid: c.id, code: '', title: c.title, date: c.year, matched: false };
     try {
       const cached = FORCE ? null : loadCachedMeta(pathCfg.driver || '115', c.id);
-      const meta = cached || await findTitle({ apiKey, kind: KIND, title: c.title, year: c.year });
-      if (cached) console.log(`     · 复用库内元数据（${CACHE_DAYS} 天内，--force 可强制重查）`);
+      // 文件名里带 {tmdbid-123} 时按 ID 直查（QMS ExtractTmdbId 的做法，省一次搜索且不会错配）
+      const wantId = Number(c.tmdbId) || 0;
+      let meta = cached;
+      if (meta) console.log(`     · 复用库内元数据（${CACHE_DAYS} 天内，--force 可强制重查）`);
+      if (!meta && wantId) {
+        meta = await findTitleById({ apiKey, kind: KIND, id: wantId });
+        if (meta) console.log(`     · 按文件名里的 TMDB ID ${wantId} 直查`);
+      }
+      if (!meta) meta = await findTitle({ apiKey, kind: KIND, title: c.title, year: c.year });
       if (meta) {
         const label = KIND === 'tv'
           ? `${c.title}${c.season ? ` S${String(c.season).padStart(2, '0')}${c.episode ? 'E' + String(c.episode).padStart(2, '0') : ''}` : ''}`
@@ -953,14 +984,18 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCands = nul
           namedSeasons: KIND === 'tv' ? [{ number: Number(meta.season) || 1, name: `Season ${Number(meta.season) || 1}` }] : [] });
         fs.writeFileSync(path.join(previewDir, `${String(meta.tmdbId)}.nfo`), xml);
 
-        dbRows.push({ srcId: c.id, name: c.name, srcPath: pathCfg.source, meta, folderName: row.folderPreview });
+        // 逐条状态机：scraped / moved / failed / no_match（+ 原因 + 重试次数）
+        const dbRow = { srcId: c.id, name: c.name, srcPath: pathCfg.source, meta, folderName: row.folderPreview, status: 'scraped', error: '' };
+        dbRows.push(dbRow);
         const mode = String(pathCfg.mode || MODE || 'all').toLowerCase();
         if (mode === 'scrape') {
           try {
             const art = await downloadArtwork(meta, { stillsMax: pathCfg.stillsMax || 0 });
             const ip = await scrapeInPlace(drive, c.parentId, c.id, c.name, xml, art);
-            row.status = 'scraped';
+            row.status = ip.ok ? 'scraped' : 'failed';
             row.message = ip.message;
+            dbRow.status = row.status;
+            if (!ip.ok) dbRow.error = ip.message;
             console.log(`     → 就地刮削：${ip.ok ? '✓ ' : '✗ '}${ip.message}`);
           } catch (e) { row.status = 'scraped'; row.message = '就地写入失败: ' + e.message; }
         }
@@ -981,7 +1016,7 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCands = nul
 
             // 剧集源目录通常是「整部剧 / 整季」，按集展开：逐集算季集号 → 逐集移动+改名
             if (KIND === 'tv' && c.isDir && c.handle) {
-              const { eps, diag } = await collectEpisodeVideos(drive, c.handle);
+              const { eps, diag } = await collectEpisodeVideos(drive, c.handle, pathCfg);
               if (!eps.length) {
                 row.status = 'failed';
                 // 排查用：把目录里看到了什么、列目录有没有失败都打出来
@@ -1018,9 +1053,10 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCands = nul
                   const tag = en ? `S${String(sn).padStart(2, '0')}E${String(en).padStart(2, '0')}` : '未知集号';
                   console.log(`     → 第 ${tag} 集：${org.ok ? '✓ ' + org.destPath + (org.message ? '（' + org.message + '）' : '') : '✗ ' + org.message}`);
                 }
-                row.status = 'moved';
+                row.status = DRY_RUN ? 'scraped' : 'moved';
                 row.destPath = donePaths.join(' | ');
                 row.message = `按集整理 ${eps.length} 集`;
+                dbRow.status = row.status;
               }
             } else {
               // 电影 / 单集文件：一次整理
@@ -1043,15 +1079,17 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCands = nul
               }
               const org = await organizeOne(drive, pathCfg, { ...c, kind: KIND },
                 { ...meta, season: c.season, episode: c.episode, episodeName: art.episodeName }, xml, art.poster, art);
-              row.status = org.ok ? 'moved' : 'failed';
+              row.status = org.ok ? (org.dry ? 'scraped' : 'moved') : 'failed';
               row.destPath = org.destPath;
               row.message = org.message;
+              dbRow.status = row.status;
+              if (!org.ok) dbRow.error = org.message;
               console.log(`     → 整理：${org.ok ? '✓ ' + org.destPath + (org.message ? '（' + org.message + '）' : '') : '✗ ' + org.message}`);
             }
           } catch (e) { row.status = 'failed'; row.message = '整理失败: ' + e.message; }
         }
       }
-    } catch (e) { row.error = e.message; }
+    } catch (e) { row.error = e.message; row.status = 'failed'; }
     report.push(row);
     console.log(`   ${row.matched ? '✓' : '✗'} ${String(row.displayName || c.name).slice(0, 46)}` +
       (row.matched ? ` | ${row.date} | ★${(row.rating || 0).toFixed(1)} | ${row.actors} 演员` : ''));
@@ -1183,7 +1221,7 @@ async function scrapeAv(drive, _dirs, _direct, limit, pathCfg = {}, preCands = n
           } catch (e) { row.status = 'scraped'; row.message = '就地写入失败: ' + e.message; }
         } else row.status = 'scraped';
       }
-    } catch (e) { row.error = e.message; }
+    } catch (e) { row.error = e.message; row.status = 'failed'; }
     report.push(row);
     console.log(`   ${row.matched ? '✓' : '✗'} ${row.code.padEnd(12)} ${row.name.slice(0, 34)}${row.matched ? ` | ${String(row.title).slice(0, 24)} | ${row.date} | ${row.actors} 演员` : ''}`);
   }

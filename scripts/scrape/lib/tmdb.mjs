@@ -27,6 +27,18 @@ async function get(path, params, apiKey, { retries = 2 } = {}) {
 }
 
 /** 搜片：kind = movie | tv。返回选中条目 + 详情 */
+/** 按 TMDB ID 直查详情（文件名里带 {tmdbid-123} 时用，省一次搜索且不会错配） */
+export async function findTitleById({ apiKey, kind, id }) {
+  const type = kind === "tv" ? "tv" : "movie";
+  const tmdbId = Number(id);
+  if (!tmdbId) return null;
+  try {
+    const detail = await get(`/${type}/${tmdbId}`, { append_to_response: "credits,images,external_ids", include_image_language: "null,en,zh,ja" }, apiKey);
+    if (!detail || detail.success === false) return null;
+    return toMeta(type, detail, detail);
+  } catch { return null; }
+}
+
 export async function findTitle({ apiKey, kind, title, year }) {
   const type = kind === "tv" ? "tv" : "movie";
   // QMS SearchMovie 传 includeAdult=true；TMDB 默认 false 会漏掉部分条目
