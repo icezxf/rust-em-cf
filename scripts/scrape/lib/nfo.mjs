@@ -83,7 +83,7 @@ export function buildNfo(m, opt = {}) {
   });
   // aired：首播日期（QMS 的 tvshow.nfo 里也有，补齐对齐）
   if (root === 'tvshow') {
-    const air = String(opt.aired || meta.date || meta.premiered || '').slice(0, 10);
+    const air = String(opt.aired || m.date || m.premiered || '').slice(0, 10);
     if (air) L.push(`  <aired>${esc(air)}</aired>`);
   }
   // dateadded：加入媒体库时间（QMS 有）
