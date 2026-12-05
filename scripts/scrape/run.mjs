@@ -320,7 +320,14 @@ async function downloadArtwork(meta, { stillsMax = 0, maxStills = 20 } = {}) {
   out.fanart = backs.length ? await fetchImage(sized(backs[0], 1280)) : null;
   if (backs.length && !out.fanart) console.log('     ! fanart 下载失败: ' + backs[0].slice(0, 70));
   const logoUrl = (meta.logos && meta.logos[0]) || "";
-  if (logoUrl) out.logo = await fetchImage(sized(logoUrl, 500));
+  if (logoUrl) {
+    // TMDB logo 不是所有尺寸都支持；先试 w500，失败退回原图，仍失败要打日志（之前是静默的）
+    out.logo = await fetchImage(sized(logoUrl, 500));
+    if (!out.logo) out.logo = await fetchImage(logoUrl);
+    if (!out.logo) console.log('     ! logo 下载失败: ' + logoUrl.slice(0, 70));
+  } else {
+    console.log('     · 无 logo 资源（TMDB images.logos 为空）');
+  }
   const n = Math.max(0, Math.min(Number(stillsMax) || 0, maxStills));
   if (n > 0) {
     const pool = backs.slice(1);
