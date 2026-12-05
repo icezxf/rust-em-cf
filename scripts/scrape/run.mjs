@@ -154,6 +154,14 @@ async function withDrive(fn, driverCfg = {}) {
   }
 }
 
+function errText(e) {
+  if (!e) return String(e);
+  if (typeof e === 'string') return e;
+  const parts = [e.name, e.message].filter(Boolean);
+  if (parts.length) return parts.join(': ');
+  try { return JSON.stringify(e).slice(0, 200); } catch { return String(e); }
+}
+
 function countVideo(list) {
   let files = 0;
   let dirs = 0;
@@ -217,7 +225,7 @@ async function cmdPlan() {
         } catch { /* 收集失败不影响 plan */ }
       }, p);
     } catch (e) {
-      Object.assign(row, { ok: false, error: e.message });
+      Object.assign(row, { ok: false, error: errText(e) });
     }
     plan.push(row);
     console.log(`[${row.kind}](${row.driver}) ${row.source} → ${row.ok ? `${row.videoFiles} 个视频 / ${row.subDirs} 个子目录` : `失败: ${row.error}`}`);
