@@ -30,7 +30,7 @@
           "RefFrames": 1,
           "AspectRatio": "12:5",
           "IsHDR": false,
-          "DisplayTitle": "800p 10 HEVC"
+          "DisplayTitle": "1080p HEVC"
         },
         {
           "Type": "Audio",
@@ -41,12 +41,13 @@
           "IsForced": false,
           "IsExternal": false,
           "Language": "chi",
-          "DisplayLanguage": "Chinese",
+          "DisplayLanguage": "Chinese Simplified",
           "Channels": 2,
           "SampleRate": 48000,
           "BitRate": 384000,
           "ChannelLayout": "stereo",
-          "DisplayTitle": "Chinese AC3 stereo"
+          "Title": "Mandarin",
+          "DisplayTitle": "Chinese Simplified AC3 stereo"
         },
         {
           "Type": "Audio",
@@ -57,13 +58,14 @@
           "IsForced": false,
           "IsExternal": false,
           "Language": "chi",
-          "DisplayLanguage": "Chinese",
+          "DisplayLanguage": "Chinese Simplified",
           "Channels": 6,
           "SampleRate": 48000,
           "BitRate": 1536000,
           "ChannelLayout": "5.1(side)",
           "Profile": "DTS",
-          "DisplayTitle": "Chinese DTS 5.1(side)"
+          "Title": "Cantonese",
+          "DisplayTitle": "Chinese Simplified DTS 5.1(side)"
         },
         {
           "Type": "Subtitle",
@@ -74,11 +76,11 @@
           "IsForced": false,
           "IsExternal": false,
           "Language": "chi",
-          "DisplayLanguage": "Chinese",
+          "DisplayLanguage": "Chinese Simplified",
           "Title": "chs",
           "IsTextSubtitleStream": false,
           "SupportsExternalStream": false,
-          "DisplayTitle": "chs (HDMV_PGS_SUBTITLE)"
+          "DisplayTitle": "Chinese Simplified PGSSUB"
         },
         {
           "Type": "Subtitle",
@@ -89,11 +91,11 @@
           "IsForced": false,
           "IsExternal": false,
           "Language": "chi",
-          "DisplayLanguage": "Chinese",
+          "DisplayLanguage": "Chinese Traditional",
           "Title": "cht",
           "IsTextSubtitleStream": false,
           "SupportsExternalStream": false,
-          "DisplayTitle": "cht (HDMV_PGS_SUBTITLE)"
+          "DisplayTitle": "Chinese Traditional PGSSUB"
         },
         {
           "Type": "Subtitle",
@@ -108,7 +110,7 @@
           "Title": "eng",
           "IsTextSubtitleStream": false,
           "SupportsExternalStream": false,
-          "DisplayTitle": "eng (HDMV_PGS_SUBTITLE)"
+          "DisplayTitle": "English PGSSUB"
         },
         {
           "Type": "Video",
@@ -133,7 +135,7 @@
           "RefFrames": 1,
           "AspectRatio": "16:9",
           "IsHDR": false,
-          "DisplayTitle": "360p 8 MJPEG"
+          "DisplayTitle": "SD MJPEG"
         }
       ]
     }

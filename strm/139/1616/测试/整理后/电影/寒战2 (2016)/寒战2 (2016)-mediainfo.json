@@ -33,7 +33,7 @@
           "RefFrames": 1,
           "AspectRatio": "160:67",
           "IsHDR": false,
-          "DisplayTitle": "804p 8 H264"
+          "DisplayTitle": "1080p H264"
         },
         {
           "Type": "Audio",
@@ -44,13 +44,13 @@
           "IsForced": false,
           "IsExternal": false,
           "Language": "chi",
-          "DisplayLanguage": "Chinese",
+          "DisplayLanguage": "Chinese Simplified",
           "Channels": 2,
           "SampleRate": 48000,
           "BitRate": 224441,
           "ChannelLayout": "stereo",
           "Profile": "LC",
-          "DisplayTitle": "Chinese AAC stereo"
+          "DisplayTitle": "Chinese Simplified AAC stereo"
         },
         {
           "Type": "Audio",
@@ -61,13 +61,13 @@
           "IsForced": false,
           "IsExternal": false,
           "Language": "chi",
-          "DisplayLanguage": "Chinese",
+          "DisplayLanguage": "Chinese Simplified",
           "Channels": 2,
           "SampleRate": 48000,
           "BitRate": 224641,
           "ChannelLayout": "stereo",
           "Profile": "LC",
-          "DisplayTitle": "Chinese AAC stereo"
+          "DisplayTitle": "Chinese Simplified AAC stereo"
         }
       ]
     }

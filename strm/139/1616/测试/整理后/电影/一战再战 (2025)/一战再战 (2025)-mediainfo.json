@@ -53,12 +53,13 @@
           "IsForced": false,
           "IsExternal": false,
           "Language": "ger",
-          "DisplayLanguage": "ger",
+          "DisplayLanguage": "German",
           "Channels": 6,
           "SampleRate": 48000,
           "BitRate": 640000,
           "ChannelLayout": "5.1(side)",
-          "DisplayTitle": "ger EAC3 5.1(side)"
+          "Title": "German",
+          "DisplayTitle": "German EAC3 5.1(side)"
         },
         {
           "Type": "Audio",
@@ -74,6 +75,7 @@
           "SampleRate": 48000,
           "BitRate": 640000,
           "ChannelLayout": "5.1(side)",
+          "Title": "English",
           "DisplayTitle": "English EAC3 5.1(side)"
         },
         {
@@ -85,10 +87,10 @@
           "IsForced": false,
           "IsExternal": false,
           "Language": "chi",
-          "DisplayLanguage": "Chinese",
+          "DisplayLanguage": "Chinese Simplified",
           "IsTextSubtitleStream": true,
           "SupportsExternalStream": true,
-          "DisplayTitle": "Chinese (SUBRIP)"
+          "DisplayTitle": "Chinese Simplified (SUBRIP)"
         }
       ]
     }
