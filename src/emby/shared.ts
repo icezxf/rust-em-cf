@@ -344,7 +344,7 @@ export function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolea
     : row.title;
   const aspectRatio = type === "Episode" ? 1.7777777777777777 : 0.6666666666666666;
 
-  return {
+  const dto: Record<string, unknown> = {
     Name: displayName,
     Id: String(row.id),
     ServerId: "rust-em-server",
@@ -485,6 +485,27 @@ export function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolea
     PlayedPercentage: ticks > 0 ? Math.floor(((ud?.positionTicks ?? 0) / ticks) * 100) : 0,
     UnplayedItemCount: (ud?.playCount ?? 0) > 0 ? 0 : 1,
   };
+  // 严格按 Emby 类型裁剪字段：Series/Season 本身不可播放，
+  // 带上 MediaSources/Container/RunTimeTicks/EpisodeTitle 等会被严格客户端当成单集，
+  // 于是渲染出「S?E3」这种季当成集的显示（Yamby 就是这样，Hills 不读这些字段所以正常）。
+  if (!isPlayable) {
+    // MediaType="Video" 是客户端判定「这是可播放单集」的主要依据，
+    // 季/剧带上它就会被渲染成 S?E3（Emby 本身不给季/剧写这个字段）
+    delete dto.MediaType;
+    for (const k of ["MediaSources", "MediaSourceCount", "Container", "VideoType", "Size",
+      "Bitrate", "RunTimeTicks", "IsHD", "HasTrailer", "LocalTrailerCount",
+      "ProbeEngine", "Status", "ReleaseDate", "EndDate", "PlayAccess", "Chapters"]) {
+      delete dto[k];
+    }
+  }
+  if (!isEpisode) {
+    // 这些只有单集才有（季的输出被客户端误判成集的主要原因）
+    delete dto.EpisodeTitle;
+    delete dto.SeasonId;
+    delete dto.ParentIndexNumber;
+    delete dto.SeasonName;
+  }
+  return dto;
 }
 
 /** 稳定短 hash（用于 ImageTag，海报变了 tag 就变，客户端才会刷新缓存） */

@@ -707,8 +707,10 @@ export async function embyItemDetail(env: Env, id: string, token: string, origin
     dto.MediaSourceCount = pc;
     dto.Container = containerFromUrl(row.strm_url);
   } else {
-    dto.MediaSources = [];
-    dto.MediaSourceCount = 0;
+    // Series/Season 不可播放：不写这两个键（Emby 也不写）。
+    // 带空数组会让严格客户端误判成单集。
+    delete dto.MediaSources;
+    delete dto.MediaSourceCount;
   }
   // 统一收尾：确保每条流都有 IsForced/IsExternal 等必需字段
   return json(finalizeDtoStreams(dto));
