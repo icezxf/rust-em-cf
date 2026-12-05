@@ -170,7 +170,8 @@ export function toEmbyMediaInfo(raw, { name = '' } = {}) {
       else if (hdr10plus) extType = 'Hdr10Plus';
       else if (hdr10) extType = 'Hdr10';
       else if (hlg) extType = 'HyperLogGamma';
-      o.IsHDR = extType !== 'None';
+      // QMS 只在 HDR 时写 IsHDR，SDR 直接省略
+      if (extType !== 'None') o.IsHDR = true;
       // QMS 对 SDR 也写这三个字段（SDR / None），不是省略
       o.VideoRange = extType === 'None' ? 'SDR' : 'HDR';
       o.VideoRangeType = extType === 'None' ? 'SDR'
