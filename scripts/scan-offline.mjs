@@ -193,8 +193,11 @@ function parseNfo(xml) {
 const resolveAsset = (dir, v) => {
   if (!v) return '';
   if (/^https?:\/\//i.test(v)) return v;
-  if (v.startsWith('/')) return webPath(path.join(MEDIA_ROOT, v.replace(/^\/+/, '')));
-  return webPath(join(dir, v));
+  const abs = v.startsWith('/') ? path.join(MEDIA_ROOT, v.replace(/^\/+/, '')) : join(dir, v);
+  // 必须校验文件真实存在：NFO 里常写 <poster>poster.jpg</poster>，
+  // 但实际文件是「<名>-poster.jpg」，不校验就会返回 404 路径且挡住后面的兜底匹配。
+  try { if (!fs.existsSync(abs)) return ''; } catch { return ''; }
+  return webPath(abs);
 };
 function hashStr(s) { let h = 0; for (let i = 0; i < s.length; i++) h = ((h << 5) - h + s.charCodeAt(i)) | 0; return h; }
 const stableId = (key) => -Math.abs(hashStr(key)) || -1;
