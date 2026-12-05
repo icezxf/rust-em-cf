@@ -43,12 +43,12 @@
           "IsForced": false,
           "IsExternal": false,
           "Language": "chi",
-          "DisplayLanguage": "Chinese Simplified",
+          "DisplayLanguage": "Chinese",
           "Channels": 2,
           "SampleRate": 48000,
           "BitRate": 224441,
           "ChannelLayout": "stereo",
-          "DisplayTitle": "Chinese Simplified AAC stereo"
+          "DisplayTitle": "Chinese AAC stereo"
         },
         {
           "Type": "Audio",
@@ -59,12 +59,12 @@
           "IsForced": false,
           "IsExternal": false,
           "Language": "chi",
-          "DisplayLanguage": "Chinese Simplified",
+          "DisplayLanguage": "Chinese",
           "Channels": 2,
           "SampleRate": 48000,
           "BitRate": 224641,
           "ChannelLayout": "stereo",
-          "DisplayTitle": "Chinese Simplified AAC stereo"
+          "DisplayTitle": "Chinese AAC stereo"
         }
       ]
     }

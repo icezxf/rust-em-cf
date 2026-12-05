@@ -87,10 +87,10 @@
           "IsForced": false,
           "IsExternal": false,
           "Language": "chi",
-          "DisplayLanguage": "Chinese Simplified",
+          "DisplayLanguage": "Chinese",
           "IsTextSubtitleStream": true,
           "SupportsExternalStream": true,
-          "DisplayTitle": "Chinese Simplified (SUBRIP)"
+          "DisplayTitle": "Chinese (SUBRIP)"
         }
       ]
     }
