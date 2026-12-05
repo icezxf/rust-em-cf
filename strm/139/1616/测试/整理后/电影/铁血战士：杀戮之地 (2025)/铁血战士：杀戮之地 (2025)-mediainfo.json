@@ -1,0 +1,98 @@
+[
+  {
+    "MediaSourceInfo": {
+      "Protocol": "File",
+      "Type": "Default",
+      "Name": "铁血战士：杀戮之地 (2025).mkv",
+      "Container": "matroska",
+      "Size": 16267735085,
+      "RunTimeTicks": 64807680000,
+      "Bitrate": 20081243,
+      "MediaStreams": [
+        {
+          "Type": "Video",
+          "Index": 0,
+          "Codec": "hevc",
+          "Protocol": "File",
+          "IsDefault": true,
+          "IsForced": false,
+          "IsExternal": false,
+          "CodecTag": "[0][0][0][0]",
+          "Width": 3840,
+          "Height": 1600,
+          "BitRate": 0,
+          "Profile": "Main 10",
+          "PixelFormat": "yuv420p10le",
+          "BitDepth": 0,
+          "ColorSpace": "bt2020nc",
+          "ColorTransfer": "smpte2084",
+          "ColorPrimaries": "bt2020",
+          "ColorRange": "tv",
+          "Level": 150,
+          "RefFrames": 1,
+          "AspectRatio": "3840:1600",
+          "IsHDR": true,
+          "VideoRange": "HDR",
+          "VideoRangeType": "HDR10",
+          "ExtendedVideoType": "Hdr10"
+        },
+        {
+          "Type": "Audio",
+          "Index": 1,
+          "Codec": "eac3",
+          "Protocol": "File",
+          "IsDefault": true,
+          "IsForced": false,
+          "IsExternal": false,
+          "CodecTag": "[0][0][0][0]",
+          "Language": "eng",
+          "DisplayLanguage": "English",
+          "Channels": 6,
+          "SampleRate": 48000,
+          "BitRate": 640000,
+          "ChannelLayout": "5.1(side)",
+          "Profile": ""
+        },
+        {
+          "Type": "Subtitle",
+          "Index": 2,
+          "Codec": "subrip",
+          "Protocol": "File",
+          "IsDefault": true,
+          "IsForced": false,
+          "IsExternal": false,
+          "CodecTag": "[0][0][0][0]",
+          "Language": "chi",
+          "DisplayLanguage": "Chinese",
+          "Title": "简体"
+        },
+        {
+          "Type": "Subtitle",
+          "Index": 3,
+          "Codec": "subrip",
+          "Protocol": "File",
+          "IsDefault": false,
+          "IsForced": false,
+          "IsExternal": false,
+          "CodecTag": "[0][0][0][0]",
+          "Language": "eng",
+          "DisplayLanguage": "English",
+          "Title": "English Forced"
+        },
+        {
+          "Type": "Subtitle",
+          "Index": 4,
+          "Codec": "subrip",
+          "Protocol": "File",
+          "IsDefault": false,
+          "IsForced": false,
+          "IsExternal": false,
+          "CodecTag": "[0][0][0][0]",
+          "Language": "eng",
+          "DisplayLanguage": "English",
+          "Title": "English (United States)"
+        }
+      ]
+    }
+  }
+]

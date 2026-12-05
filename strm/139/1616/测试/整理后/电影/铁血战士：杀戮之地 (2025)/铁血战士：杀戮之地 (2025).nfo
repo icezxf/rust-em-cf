@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<movie>
+  <title>铁血战士：杀戮之地</title>
+  <originaltitle>Predator: Badlands</originaltitle>
+  <sorttitle>铁血战士：杀戮之地</sorttitle>
+  <ratings>
+    <rating name="douban" max="10">
+      <value>7.3</value>
+    </rating>
+  </ratings>
+  <userrating>7.3</userrating>
+  <outline><![CDATA[一名外星猎手被所属部族驱逐后，意外与一台受损的机器人结为盟友，随后踏上险象环生的旅程，寻找自己的终极宿敌。]]></outline>
+  <plot><![CDATA[一名外星猎手被所属部族驱逐后，意外与一台受损的机器人结为盟友，随后踏上险象环生的旅程，寻找自己的终极宿敌。]]></plot>
+  <thumb aspect="poster">https://image.tmdb.org/t/p/original/xexWbMMgTf3YJ4Qw2yTusmcA8V.jpg</thumb>
+  <thumb aspect="backdrop">https://image.tmdb.org/t/p/original/82lM4GJ9uuNvNDOEpxFy77uv4Ak.jpg</thumb>
+  <fanart>
+    <thumb aspect="fanart">https://image.tmdb.org/t/p/original/82lM4GJ9uuNvNDOEpxFy77uv4Ak.jpg</thumb>
+  </fanart>
+  <id>tt31227572</id>
+  <tmdbid>1242898</tmdbid>
+  <imdbid>tt31227572</imdbid>
+  <uniqueid type="imdb" default="true">tt31227572</uniqueid>
+  <uniqueid type="tmdb">1242898</uniqueid>
+  <genre>动作</genre>
+  <genre>科幻</genre>
+  <genre>冒险</genre>
+  <set><name>铁血战士（系列）</name></set>
+  <director>丹·特拉亨伯格</director>
+  <premiered>2025-11-05</premiered>
+  <year>2025</year>
+  <actor>
+    <name>艾丽·范宁</name>
+    <role>Thia / Tessa</role>
+    <thumb>https://image.tmdb.org/t/p/original/ucC5faqfEYVhoC25M6Hi3znZmab.jpg</thumb>
+    <profile></profile>
+    <order>0</order>
+  </actor>
+  <actor>
+    <name>迪米特里乌斯·科罗马坦基</name>
+    <role>Dek / Father</role>
+    <thumb>https://image.tmdb.org/t/p/original/rmIZTT1AZK3C9fYhEOtGKtSrF8E.jpg</thumb>
+    <profile></profile>
+    <order>1</order>
+  </actor>
+  <actor>
+    <name>拉维·纳亚兰</name>
+    <role>Bud</role>
+    <thumb>https://image.tmdb.org/t/p/original/iM9dr3AjXTt7IGpRzZlQVG7hINa.jpg</thumb>
+    <profile></profile>
+    <order>2</order>
+  </actor>
+  <actor>
+    <name>迈克尔·霍米克</name>
+    <role>Kwei (Suit)</role>
+    <thumb>https://image.tmdb.org/t/p/original/a7IFYVtmNvBMJ7c20BVMc0LX6PT.jpg</thumb>
+    <profile></profile>
+    <order>3</order>
+  </actor>
+  <actor>
+    <name>斯特凡·格鲁比</name>
+    <role>Kwei (voice)</role>
+    <thumb>https://image.tmdb.org/t/p/original/7SJ13Np7xL20YJjPiUbM7PshdYA.jpg</thumb>
+    <profile></profile>
+    <order>4</order>
+  </actor>
+  <actor>
+    <name>鲁本·德容</name>
+    <role>Father (Suit)</role>
+    <thumb>https://image.tmdb.org/t/p/original/opjLobu1AKKspKfYzY6AXrjUglt.jpg</thumb>
+    <profile></profile>
+    <order>5</order>
+  </actor>
+  <actor>
+    <name>卡梅伦·布朗</name>
+    <role>Drone Synth</role>
+    <thumb>https://image.tmdb.org/t/p/original/jLEKQbppMDHeiFX23bxrcmT5dmh.jpg</thumb>
+    <profile></profile>
+    <order>6</order>
+  </actor>
+  <actor>
+    <name>艾莉森·莱特</name>
+    <role>MU/TH/UR (voice)</role>
+    <thumb>https://image.tmdb.org/t/p/original/yVdCk5eWk5syRrBdxjrnJ1O2Rpg.jpg</thumb>
+    <profile></profile>
+    <order>7</order>
+  </actor>
+  <actor>
+    <name>马特·达菲</name>
+    <role>Kwei&apos;s Ship Computer (voice)</role>
+    <thumb>https://image.tmdb.org/t/p/original/xaBSTbWWVmKcZN5RoIzPiF5RzZj.jpg</thumb>
+    <profile></profile>
+    <order>8</order>
+  </actor>
+  <actor>
+    <name>罗斯·达菲</name>
+    <role>Kwei&apos;s Ship Computer (voice)</role>
+    <thumb>https://image.tmdb.org/t/p/original/AnZhpHzHKy0IWwn9KxkukXXWNte.jpg</thumb>
+    <profile></profile>
+    <order>9</order>
+  </actor>
+  <actor>
+    <name>Agung Bagus</name>
+    <role>Gero (uncredited)</role>
+    <thumb>https://image.tmdb.org/t/p/original/iVD3sXOTrpvH8EbajI3gPTtEAJt.jpg</thumb>
+    <profile></profile>
+    <order>10</order>
+  </actor>
+  <poster>poster.jpg</poster>
+</movie>
