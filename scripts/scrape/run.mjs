@@ -1023,6 +1023,8 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCands = nul
                 const why = diag.seen.length ? `目录内容：${diag.seen.join('、')}` : '（列目录为空）';
                 row.message = `剧集文件夹里没有视频文件；${why}`
                   + (diag.listErrors ? `；列目录失败 ${diag.listErrors} 次${diag.err ? '：' + diag.err : ''}` : '');
+                dbRow.status = 'failed';
+                dbRow.error = row.message;
                 console.log(`     ✗ ${row.message}`);
               } else {
                 const donePaths = [];
