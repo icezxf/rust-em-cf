@@ -267,7 +267,19 @@ function upsertItem(libId, v) {
     `OR IFNULL(items.size,0) != IFNULL(excluded.size,0) ` +
     `OR IFNULL(items.runtime,0) != IFNULL(excluded.runtime,0) ` +
     `OR IFNULL(items.episode_number,'') IS NOT IFNULL(excluded.episode_number,'') ` +
-    `OR IFNULL(items.season_number,'') IS NOT IFNULL(excluded.season_number,'')`,
+    `OR IFNULL(items.season_number,'') IS NOT IFNULL(excluded.season_number,'') ` +
+    // 元数据字段也必须进门控：NFO 后补了 year/genres/plot 时，
+    // 即使 mtime 没变也要重写，否则首页年份/详情页类型/剧情永远空（旧记录不会被修复）
+    `OR IFNULL(items.year,'') != IFNULL(excluded.year,'') ` +
+    `OR IFNULL(items.genres,'') != IFNULL(excluded.genres,'') ` +
+    `OR IFNULL(items.tags,'') != IFNULL(excluded.tags,'') ` +
+    `OR IFNULL(items.plot,'') != IFNULL(excluded.plot,'') ` +
+    `OR IFNULL(items.title,'') != IFNULL(excluded.title,'') ` +
+    `OR IFNULL(items.original_title,'') != IFNULL(excluded.original_title,'') ` +
+    `OR IFNULL(items.sort_title,'') != IFNULL(excluded.sort_title,'') ` +
+    `OR IFNULL(items.actors,'') != IFNULL(excluded.actors,'') ` +
+    `OR IFNULL(items.tmdb_id,'') != IFNULL(excluded.tmdb_id,'') ` +
+    `OR IFNULL(items.premiered,'') != IFNULL(excluded.premiered,'')`,
   );
 }
 
