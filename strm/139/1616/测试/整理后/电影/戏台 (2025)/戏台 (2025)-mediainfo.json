@@ -42,7 +42,7 @@
           "RpuPresentFlag": 0,
           "BlPresentFlag": 0,
           "ElPresentFlag": 0,
-          "DisplayTitle": "4K DV 10 HEVC",
+          "DisplayTitle": "4K HEVC",
           "IsAVC": false,
           "IsAnamorphic": false,
           "TimeBase": "1/90000"
