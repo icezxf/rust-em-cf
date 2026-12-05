@@ -4,7 +4,7 @@
  */
 const QUALITY = /(4k|8k|2160p|1440p|1080p|720p|480p|uhd|hdr|hd|fhd|sd|高清|超清|蓝光|国粤双语|国语|粤语|中字|中英字幕|dolby|dv|bluray|blu-ray|web-?dl|webrip|hdtv|remux|x264|x265|h265|h264|hevc|avc|aac|ac3|dts|truehd|atmos|10bit|hdr10|repack|proper|extended|remastered|remux|web|dl|hc|tc|scr|r5|v2|v3|60fps|hq)/gi;
 
-export function parseName(input) {
+export function parseName(input, opts = {}) {
   let s = String(input || "").replace(/\.[a-z0-9]{2,4}$/i, "");
   var bookTitle = '';
   // 去掉开头的 [站点/组名]、(组名)、【标签】
@@ -12,6 +12,8 @@ export function parseName(input) {
   // 去掉结尾的 -站点名 / @站点名
   s = s.replace(/\s*[-@]\s*(电影天堂|人人影视|飘花|高清mp4吧|迅雷下载|磁力|BT之家)\s*$/i, "");
   const out = { title: "", year: "", season: null, episode: null };
+  // 兜底：标题被清空时用原始文件名（1917 / 2012 这类片名会被年份规则吃掉）
+  const rawBase = String(input || "").replace(/\.[A-Za-z0-9]{2,5}$/, "").trim();
 
   // QMS 的优先级：先认「标题 (年份)」这种规范结构，命中就直接用，避免过度清洗
   const strict = /^([^\[\]【】()（）]{1,80}?)\s*[\(（](\d{4})[\)）]/.exec(s);
@@ -31,6 +33,10 @@ export function parseName(input) {
     var bookTitle = bm[1].trim();
   }
 
+  // 电影不做季集识别（QMS: isMovie 时 Season/Episode 恒为 -1）。
+  // 否则 1917 / 2012 / 沙丘2 这类片名里的数字会被当成集号吃掉。
+  const isMovie = opts.kind === 'movie';
+  if (!isMovie) {
   // 季集识别：完整复刻 QMS helpers/extract.go:307-322 的 12 条规则（按顺序，命中即停）
   const QMS_PATTERNS = [
     /S(\d{1,4})E[P]?(\d{1,4})/i,          // S01E01 / S01EP01 / S100E01
@@ -64,6 +70,7 @@ export function parseName(input) {
   const cn = /第\s*([0-9一二三四五六七八九十]+)\s*季/.exec(s);
   if (cn && out.season === null) out.season = cnNum(cn[1]);
   if (cn) s = s.replace(cn[0], " ");
+  }
 
   // ===== 剧名清洗：移植 QMS helpers/extract.go 的清理顺序 =====
   // 1) 结尾的 [xxx]（如 [1080p]、[字幕组]）
@@ -95,7 +102,7 @@ export function parseName(input) {
     .trim();
   // 只知道集、不知道季时，默认第 1 季（QMS 默认 SeasonNumber=1）
   if (out.episode !== null && out.season === null) out.season = 1;
-  out.title = bookTitle || s;
+  out.title = bookTitle || s || rawBase;
   return out;
 }
 
