@@ -54,11 +54,15 @@
   - 自检：`node scripts/scrape/lib/selftest.mjs`（识别 28 条 + 命名 13 条，共 41 条，退出码非 0 即失败）
 
 ## 待办（按优先级）
-1. 剧集目录结构在真实产出中验证（`Season 3` / `season.nfo` / 剧根 season03-poster）
-   —— 需要一个非空的 `/测试/整理前/电视剧` 跑一次**非预演**的 tv 刮削
-2. QMS `RemovePreExlucde` 4 条特殊正则、`《》` 标题提取未验证
-3. 刮削真实产出抽查：跑 scrape.yml（kind=movie / kind=tv，先 dry_run 看计划路径）
-4. `/测试/整理前/电影` 目前是空目录，电影侧真实产出待放样
+1. **真实视频验一遍洗版**：往 `/测试/整理前/电视剧`（和/或 `电影`）放 2-3 个片子/集，
+   跑 `scrape.yml kind=tv|movie dry_run=true` 看计划路径，再 `dry_run=false` 落盘核对：
+   预期 `剧名 (年份)/Season N/剧名 - S01E01 - 第 1 集.mkv`
+2. 剧集目录结构验收（`Season 3` / `season.nfo` / 剧根 `season03-poster.jpg` / `tvshow.nfo`）
+3. 与 QMS 剩余差异（子代理调研结论，未做）：
+   - TMDB 结果没做库内复用，每集都重查；QMS 用 `scrape_items` 里的元数据
+   - 二级分类规则：QMS 用「类型 ID → 分类名」配置表，我们取 `genres[0]`，目录层级可能不同
+   - `clearlogo` 我们统一 `.png`（QMS 剧级写 `.jpg`，字节其实也是 png；Emby 两者都认）
+4. QMS `RemovePreExlucde` 4 条特殊正则、`《》` 标题提取未验证
 
 ## 关键约定
 - 用户要求：**不要本机测试，直接改代码部署**；云端一律用 GitHub Actions 跑
@@ -74,13 +78,15 @@
 - 云端触发：scrape.yml（inputs: kind=movie|tv, dry_run=false, limit）
              scan.yml（inputs: full=true）
 
-## 预演验证（2026-12-05 晚，改完 title.mjs 后）
-- `kind=tv dry_run` → `//测试/整理前/电视剧` 2 个子目录，2/2 命中 TMDB（识别链路正常）
-- `kind=movie dry_run` → `//测试/整理前/电影` **目录为空**（0 视频 / 0 子目录），
-  电影侧暂时无法用真实文件验证方括号修复，需要往 `/测试/整理前/电影` 放样再跑
-- 顺手修：空源目录原来被打印成「失败: undefined」（ok=false 但 error 字段没设），
-  现在打「目录为空（0 视频 / 0 子目录，已跳过）」，真实报错也会打出 name+message
-- 注意：`--source` 调试参数不带 `--driver` 时默认按 115 解析，139 目录要直接用面板里配好的源
+## 预演验证（2026-12-05 晚）
+- `kind=tv dry_run` → `//测试/整理前/电视剧` 的 2 个剧目**目录里已经没有视频文件**：
+  `权力的游戏前传：龙族/` = `Season 01/`(空) + `Season 3/`(7 项 nfo/jpg/mediainfo) + 剧根图；
+  `扫毒风暴/` = `Season 1/`(94 项 nfo/jpg/mediainfo)。都是 QMS 整理后剩下的刮削残留。
+  → 方括号识别、逐集整理、模板命名都**还没在真实视频上跑过**，需要往源目录放样片
+- `kind=movie dry_run` → `//测试/整理前/电影` 目录为空（0 视频 / 0 子目录）
+- 预演确认 dry_run 是纯只读：日志只有「预演（dry_run 不动网盘）：<目标路径>」
+- 排查增强：剧集目录找不到视频时逐层打印「层名: N 项（前 6 个名字）」，一眼看出哪层空
+- 部署：面板/Worker 走 `scan.yml`（push 不会自动触发，`workflow_dispatch` full=false 即可）
 
 ## 识别 + 命名回归用例（改 title.mjs / naming.mjs 后必须跑）
 
