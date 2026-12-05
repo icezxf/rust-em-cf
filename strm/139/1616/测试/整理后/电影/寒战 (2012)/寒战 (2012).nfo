@@ -24,8 +24,8 @@
   <genre>动作</genre>
   <genre>惊悚</genre>
   <set><name>寒战（系列）</name></set>
-  <director>梁乐民</director>
   <director>陆剑青</director>
+  <director>梁乐民</director>
   <premiered>2012-11-08</premiered>
   <year>2012</year>
   <actor>
@@ -108,7 +108,7 @@
   <actor>
     <name>王敏德</name>
     <role>York Tsang Sheung-wing</role>
-    <thumb>https://image.tmdb.org/t/p/original/cfJmRsSNE1oe5xgCFG6UOXmkAVC.jpg</thumb>
+    <thumb>https://image.tmdb.org/t/p/original/k3iH4zPZ8faWEF5uJeiq7fTtg7p.jpg</thumb>
     <profile></profile>
     <order>11</order>
   </actor>
@@ -133,4 +133,5 @@
     <profile></profile>
     <order>14</order>
   </actor>
+  <dateadded>2026-12-05 17:12:07</dateadded>
 </movie>

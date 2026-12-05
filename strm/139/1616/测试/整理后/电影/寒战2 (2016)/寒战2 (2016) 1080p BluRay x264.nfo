@@ -1,0 +1,138 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<movie>
+  <title>寒战2</title>
+  <originaltitle>寒戰 II</originaltitle>
+  <sorttitle>寒战2</sorttitle>
+  <ratings>
+    <rating name="douban" max="10">
+      <value>7.2</value>
+    </rating>
+  </ratings>
+  <userrating>7.2</userrating>
+  <outline><![CDATA[“寒战”行动之后，刘杰辉升任香港警务处处长，但危机并未真正结束。他的妻儿突然遭到绑架，匪徒提出以在押的李家俊作为交换条件。营救行动最终让李家俊逃脱，而刘杰辉也因未经正常程序擅自行动，受到司法机关的质询。与此同时，已经离开警队的李文彬重新被卷入事件，并在关键时刻与刘杰辉产生新的对立。资深大律师、立法会议员简奥伟也察觉其中疑点，开始追查事件背后的关系。随着调查不断深入，第一场“寒战”留下的谜团重新浮现，而警队内部、司法体系乃至更高层的权力角力也逐渐显露出来……]]></outline>
+  <plot><![CDATA[“寒战”行动之后，刘杰辉升任香港警务处处长，但危机并未真正结束。他的妻儿突然遭到绑架，匪徒提出以在押的李家俊作为交换条件。营救行动最终让李家俊逃脱，而刘杰辉也因未经正常程序擅自行动，受到司法机关的质询。与此同时，已经离开警队的李文彬重新被卷入事件，并在关键时刻与刘杰辉产生新的对立。资深大律师、立法会议员简奥伟也察觉其中疑点，开始追查事件背后的关系。随着调查不断深入，第一场“寒战”留下的谜团重新浮现，而警队内部、司法体系乃至更高层的权力角力也逐渐显露出来……]]></plot>
+  <thumb aspect="poster">https://image.tmdb.org/t/p/original/iGbufLTaGrvhF7UnBU1ww2GW0z3.jpg</thumb>
+  <thumb aspect="backdrop">https://image.tmdb.org/t/p/original/6567t0QyyqLenFbIA6eawpPOGpX.jpg</thumb>
+  <fanart>
+    <thumb aspect="fanart">https://image.tmdb.org/t/p/original/6567t0QyyqLenFbIA6eawpPOGpX.jpg</thumb>
+  </fanart>
+  <id>tt5112622</id>
+  <tmdbid>416249</tmdbid>
+  <imdbid>tt5112622</imdbid>
+  <uniqueid type="imdb" default="true">tt5112622</uniqueid>
+  <uniqueid type="tmdb">416249</uniqueid>
+  <genre>动作</genre>
+  <genre>惊悚</genre>
+  <genre>犯罪</genre>
+  <set><name>寒战（系列）</name></set>
+  <director>梁乐民</director>
+  <director>陆剑青</director>
+  <premiered>2016-07-08</premiered>
+  <year>2016</year>
+  <actor>
+    <name>郭富城</name>
+    <role>Sean Lau</role>
+    <thumb>https://image.tmdb.org/t/p/original/j75L4x5TaI3fIUG8qHgn2W4CM0l.jpg</thumb>
+    <profile></profile>
+    <order>0</order>
+  </actor>
+  <actor>
+    <name>梁家辉</name>
+    <role>M.B. Lee</role>
+    <thumb>https://image.tmdb.org/t/p/original/sPDShFDtDx1pMNwHEx14o4WHrEH.jpg</thumb>
+    <profile></profile>
+    <order>1</order>
+  </actor>
+  <actor>
+    <name>周润发</name>
+    <role>Oswald S.C. Kan</role>
+    <thumb>https://image.tmdb.org/t/p/original/2Jybmz4PSuilsSnmQ4tYWXykPjC.jpg</thumb>
+    <profile></profile>
+    <order>2</order>
+  </actor>
+  <actor>
+    <name>杨采妮</name>
+    <role>Phoenix Leung</role>
+    <thumb>https://image.tmdb.org/t/p/original/d92fK8l957FzXMyikZH0drEjUa5.jpg</thumb>
+    <profile></profile>
+    <order>3</order>
+  </actor>
+  <actor>
+    <name>文咏珊</name>
+    <role>Isabel Au</role>
+    <thumb>https://image.tmdb.org/t/p/original/8Tdvd4j6WDZFXoFPGyydwClznfR.jpg</thumb>
+    <profile></profile>
+    <order>4</order>
+  </actor>
+  <actor>
+    <name>彭于晏</name>
+    <role>Joe Lee Ka-cheun</role>
+    <thumb>https://image.tmdb.org/t/p/original/4ZTpN3lXCyHsC02fgJdO9RqgYwt.jpg</thumb>
+    <profile></profile>
+    <order>5</order>
+  </actor>
+  <actor>
+    <name>李治廷</name>
+    <role>Billy Cheung Kwok-piu</role>
+    <thumb>https://image.tmdb.org/t/p/original/xIhutO65mdNEWKHusfvHZYTDITE.jpg</thumb>
+    <profile></profile>
+    <order>6</order>
+  </actor>
+  <actor>
+    <name>杨祐宁</name>
+    <role>Roy Ho</role>
+    <thumb>https://image.tmdb.org/t/p/original/Ac8Y7ECcHNAcTKiwhVsAxTaXr3.jpg</thumb>
+    <profile></profile>
+    <order>7</order>
+  </actor>
+  <actor>
+    <name>张国柱</name>
+    <role>Peter Choi</role>
+    <thumb>https://image.tmdb.org/t/p/original/6hGLo2VE970oi3LMPr9QcmiaDSG.jpg</thumb>
+    <profile></profile>
+    <order>8</order>
+  </actor>
+  <actor>
+    <name>吴樾</name>
+    <role>Wu Tin-Man</role>
+    <thumb>https://image.tmdb.org/t/p/original/hRePA3mh9mfAqX7SJ4rGxrNrxT7.jpg</thumb>
+    <profile></profile>
+    <order>9</order>
+  </actor>
+  <actor>
+    <name>林文龙</name>
+    <role>Alan Au</role>
+    <thumb>https://image.tmdb.org/t/p/original/xlVW82bcSIfRX75ADAZZq5YXpCW.jpg</thumb>
+    <profile></profile>
+    <order>10</order>
+  </actor>
+  <actor>
+    <name>周笔畅</name>
+    <role>Alice Poon</role>
+    <thumb>https://image.tmdb.org/t/p/original/jf5Pv0xaXFKBq2qDHpdSQAo57p3.jpg</thumb>
+    <profile></profile>
+    <order>11</order>
+  </actor>
+  <actor>
+    <name>陈滢</name>
+    <role>Nicole</role>
+    <thumb>https://image.tmdb.org/t/p/original/ualtP0ijERgAcWXb2fqWqCnZ6g2.jpg</thumb>
+    <profile></profile>
+    <order>12</order>
+  </actor>
+  <actor>
+    <name>黄德斌</name>
+    <role>Stephen Han</role>
+    <thumb>https://image.tmdb.org/t/p/original/fSSna59ChOc0OA8ju2xRf8jxOvT.jpg</thumb>
+    <profile></profile>
+    <order>13</order>
+  </actor>
+  <actor>
+    <name>蒋志光</name>
+    <role>David Mok</role>
+    <thumb>https://image.tmdb.org/t/p/original/7ikYgSecvhDXc8tQgqFucBitfG0.jpg</thumb>
+    <profile></profile>
+    <order>14</order>
+  </actor>
+  <dateadded>2026-12-05 17:10:41</dateadded>
+</movie>
