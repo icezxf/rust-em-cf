@@ -318,7 +318,7 @@ export async function fullMediaSource(row: ItemRow, env: Env, clientUa: string, 
     Path: directLink || streamUrl,
     DirectStreamUrl: directLink || streamUrl,
     Protocol: "Http",
-    Container: containerFromUrl(row.strm_url),
+    Container: String((savedSource as Record<string, unknown>).Container || containerFromUrl(row.strm_url) || ""),
     Name: partLabel || row.title,
     Type: "Default",
     VideoType: "VideoFile",
@@ -351,12 +351,14 @@ export async function fullMediaSource(row: ItemRow, env: Env, clientUa: string, 
     IgnoreDts: false,
     IgnoreIndex: false,
     GenPtsInput: false,
-    // Formats 必须是数组：强类型客户端（Gson）声明为 List<String>，
-    // 传字符串会抛 "Expected BEGIN_ARRAY but was STRING"。去重后保留数组形态。
-    Formats: [...new Set(
-      [String(mediaStreams.find((x) => x.Type === "Video")?.Codec || ""), containerFromUrl(row.strm_url)]
-        .filter(Boolean).map((x) => String(x)),
-    )],
+    // Formats 必须是数组（Gson 声明 List<String>，字符串会抛 BEGIN_ARRAY 错误）。
+    // 优先用扫描时 ffprobe 存的真实值（含容器 mkv 和全部编码），没有再现算。
+    Formats: Array.isArray(savedSource.Formats) && (savedSource.Formats as unknown[]).length
+      ? savedSource.Formats as string[]
+      : [...new Set(
+        [String(mediaStreams.find((x) => x.Type === "Video")?.Codec || ""), containerFromUrl(row.strm_url)]
+          .filter(Boolean).map((x) => String(x)),
+      )],
     // 恢复流信息：真正的 source error 根因是 DirectStreamUrl 缺 api_key（已修复），
     // 流信息本身符合标准，能让客户端跳过 probing 加快起播。
     MediaStreams: mediaStreams,
@@ -390,11 +392,11 @@ export async function embyPlaybackInfo(env: Env, id: string, token: string, orig
     logPlay(env, ctx, id, String(clientUa || "").slice(0, 14) || "unknown", tag, 0);
   } catch { /* ignore */ }
   // Yamby 严格对齐 rust-em：删掉 rust-em 不返回的 4 个字段
-  // （AddApiKeyToDirectStreamUrl / Formats / ItemId / ProbeEngine）。
+  // （AddApiKeyToDirectStreamUrl / ItemId / ProbeEngine）。
+  // Formats 保留：标准 Emby MediaSourceInfo 有该字段，扫描时已存真实容器+编码。
   // 实测我们的 PlaybackInfo 与 rust-em 逐字段 diff 后，唯一差异就是这几个多出的字段。
   for (const src of sources as Record<string, unknown>[]) {
     delete src.AddApiKeyToDirectStreamUrl;
-    delete src.Formats;
     delete src.ItemId;
     delete src.ProbeEngine;
   }
