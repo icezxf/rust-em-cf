@@ -1,0 +1,111 @@
+/**
+ * 识别 + 命名 自检（无网络、无依赖）。
+ *   node scripts/scrape/lib/selftest.mjs
+ * 覆盖：parseName（方括号堆叠/全角/季集识别）+ buildNames（QMS 模板口径 / 回退）。
+ * 改了 title.mjs 或 naming.mjs 必须跑，退出码非 0 表示有用例失败。
+ */
+import { parseName } from './title.mjs';
+import { buildNames, episodeCompanions } from './naming.mjs';
+
+let pass = 0;
+const fails = [];
+const eq = (label, got, want) => {
+  // want 是普通对象时只比较它列出的键（便于只断言关心的字段）
+  const plain = (o) => o && typeof o === 'object' && !Array.isArray(o);
+  const target = plain(want) ? Object.fromEntries(Object.keys(want).map((k) => [k, got ? got[k] : undefined])) : got;
+  const g = JSON.stringify(target);
+  const w = JSON.stringify(want);
+  if (g === w) { pass++; return; }
+  fails.push(`${label}\n     期望 ${w}\n     实际 ${g}`);
+};
+const pick = (o, keys) => keys.reduce((a, k) => ({ ...a, [k]: o[k] }), {});
+
+/* ---------- 1. 识别 parseName ---------- */
+const movieCases = [
+  ['1917.mkv', { title: '1917', year: '1917' }],
+  ['2012.mkv', { title: '2012', year: '2012' }],
+  ['沙丘2.mkv', { title: '沙丘2', year: '' }],
+  ['流浪地球2.mkv', { title: '流浪地球2', year: '' }],
+  ['10 Cloverfield Lane.mkv', { title: '10 Cloverfield Lane', year: '' }],
+  ['寒战 (2012).mkv', { title: '寒战', year: '2012' }],
+  ['寒战 (2012) 1080p BluRay x264 DTS-HD MA 5.1.mkv', { title: '寒战', year: '2012' }],
+  ['沙丘2 2024 2160p UHD HDR10 DDP5.1.mkv', { title: '沙丘2', year: '2024' }],
+  ['第二十条 2024 4K HDR10 国语中字.mkv', { title: '第二十条', year: '2024' }],
+  ['[FRDS][寒战][2012][1080p][BluRay].mkv', { title: '寒战', year: '2012' }],
+  ['【字幕组】【沙丘2】【2024】【2160p】.mkv', { title: '沙丘2', year: '2024' }],
+  ['[FRDS] 寒战 (2012).mkv', { title: '寒战', year: '2012' }],
+  ['[HDSky][流浪地球2][2023][2160p][HDR].mkv', { title: '流浪地球2', year: '2023' }],
+  ['【人人影视】沙丘2.2024.4K.HDR.mp4', { title: '沙丘2', year: '2024' }],
+  ['[Group][Coco][2017][1080p][BluRay].mkv', { title: 'Coco', year: '2017' }],
+  ['寒战(2012)(1080p)(BluRay)(x264).mkv', { title: '寒战', year: '2012' }],
+  ['（飘花）（寒战）（2012）（1080p）.mkv', { title: '寒战', year: '2012' }],
+];
+for (const [input, want] of movieCases) {
+  eq(`parseName movie ${input}`, pick(parseName(input, { kind: 'movie' }), ['title', 'year']), want);
+}
+
+const tvCases = [
+  ['龙族_S03E03_4K_HDR.mkv', { title: '龙族', season: 3, episode: 3 }],
+  ['[字幕组] 龙族 - 03 [1080p].mkv', { title: '龙族', season: 1, episode: 3 }],
+  ['龙族 第3季 第3集.mkv', { title: '龙族', season: 3, episode: 3 }],
+  ['龙族 Season 3 Episode 3.mkv', { title: '龙族', season: 3, episode: 3 }],
+  ['龙族 3x03.mkv', { title: '龙族', season: 3, episode: 3 }],
+  ['龙族 03.mkv', { title: '龙族', season: 1, episode: 3 }],
+  ['House.of.the.Dragon.S03E03.mkv', { title: 'House of the Dragon', season: 3, episode: 3 }],
+  ['[字幕组][龙族][03][1080p].mkv', { title: '龙族', season: 1, episode: 3 }],
+  ['【字幕组】【龙族】【S03E03】【2160p】.mkv', { title: '龙族', season: 3, episode: 3 }],
+  ['[FRDS][龙族][2019][S03E03][1080p][BluRay].mkv', { title: '龙族', season: 3, episode: 3 }],
+  ['【人人影视】【龙族】【第3季】【第3集】【2160p】.mkv', { title: '龙族', season: 3, episode: 3 }],
+];
+for (const [input, want] of tvCases) {
+  eq(`parseName tv ${input}`, pick(parseName(input, { kind: 'tv' }), ['title', 'season', 'episode']), want);
+}
+
+/* ---------- 2. 命名 buildNames ---------- */
+const names = (kind, meta, pathCfg = {}, sourceName = '', isDir = false) =>
+  buildNames({ kind, meta, pathCfg, sourceName, isDir });
+
+// 电影：片名 (年份)/片名 (年份).mkv
+eq('naming movie 有年份', names('movie', { title: '寒战', date: '2012-11-08' }, {}, '[FRDS][寒战][2012][1080p].mkv'),
+  { folderName: '寒战 (2012)', fileBase: '寒战 (2012)' });
+eq('naming movie 无年份不留空括号', names('movie', { title: '沙丘2' }, {}, '沙丘2.mkv'),
+  { folderName: '沙丘2', fileBase: '沙丘2' });
+eq('naming movie 全角冒号保留', names('movie', { title: '寒战：冷战', date: '2012-11-08' }, {}, '寒战 (2012).mkv'),
+  { folderName: '寒战：冷战 (2012)', fileBase: '寒战：冷战 (2012)' });
+eq('naming movie 标题里的斜杠压成下划线', names('movie', { title: 'What/If', date: '2019-05-24' }, {}, 'x.mkv'),
+  { folderName: 'What_If (2019)', fileBase: 'What_If (2019)' });
+eq('naming movie 无标题回退源目录名', names('movie', { date: '2012' }, {}, '无标题 (2012).mkv'),
+  { folderName: '无标题 (2012)', fileBase: '无标题 (2012)' });
+
+// 剧集：剧名 (年份)/Season N/剧名 - S01E02 - 第 2 集.mkv
+eq('naming tv 集文件名（QMS 默认模板）',
+  names('tv', { title: '扫毒风暴', date: '2025-07-12', season: 1, episode: 2 }, {}, '[FRDS][扫毒风暴][S01E02][1080p].mkv'),
+  { folderName: '扫毒风暴 (2025)', fileBase: '扫毒风暴 - S01E02 - 第 2 集', seasonDir: 'Season 1' });
+eq('naming tv 多季',
+  names('tv', { title: '龙族', date: '2022-08-19', season: 3, episode: 2 }, {}, '龙族_S03E02_4K.mkv'),
+  { folderName: '龙族 (2022)', fileBase: '龙族 - S03E02 - 第 2 集', seasonDir: 'Season 3' });
+eq('naming tv 缺集号时不留「第 集」',
+  names('tv', { title: '龙族', date: '2022-08-19', season: 3 }, {}, '龙族 第3季.mkv'),
+  { folderName: '龙族 (2022)', fileBase: '龙族', seasonDir: 'Season 3' });
+eq('naming 集旁挂文件跟基名', episodeCompanions('龙族 - S03E02 - 第 2 集'),
+  { nfo: '龙族 - S03E02 - 第 2 集.nfo', still: '龙族 - S03E02 - 第 2 集.jpg', mediainfo: '龙族 - S03E02 - 第 2 集-mediainfo.json' });
+
+// 模板覆盖
+eq('naming 自定义模板', names('movie', { title: '寒战', date: '2012-11-08' }, { folderTemplate: '{original_title}', fileTemplate: '{title}.{year}' }, '寒战.mkv'),
+  { folderName: '寒战', fileBase: '寒战.2012' });
+eq('naming 电影用季集变量=空值回退', names('movie', { title: '寒战', date: '2012-11-08' }, { fileTemplate: '{season_episode}' }, '寒战.mkv'),
+  { fileBase: '寒战' });
+
+// AV/欧美：旧行为不变（{code} 默认、文件名跟目录、/ 压成 _）
+eq('naming av 默认 {code}', names('av', { code: 'ABC-123' }, {}, 'ABC-123.mp4'),
+  { folderName: 'ABC-123', fileBase: 'ABC-123' });
+eq('naming av 多层模板压平', names('av', { code: 'ABC-123', actors: ['某演员'] }, { folderTemplate: '{actor}/{code}' }, 'ABC-123.mp4'),
+  { folderName: '某演员_ABC-123', fileBase: '某演员_ABC-123' });
+
+/* ---------- 结果 ---------- */
+if (fails.length) {
+  console.log(`✗ ${fails.length} 个用例失败 / 共 ${pass + fails.length} 个\n`);
+  for (const f of fails) console.log('  ✗ ' + f + '\n');
+  process.exit(1);
+}
+console.log(`✓ 全部通过：${pass} 个用例`);

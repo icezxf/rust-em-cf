@@ -31,12 +31,30 @@
   - 已知残留：`[Group][Coco][2017]` 这种单段英文片名靠「丢掉首段后兜底」才拿到 Coco，
     两段纯英文（组名+片名，如 `[Group][The Batman]` 之外的多词也 OK）仍可能只留片名或回退原名
 
+- **洗版命名对齐（本次做完）**：新增 `scripts/scrape/lib/naming.mjs`，整理时统一按模板改名
+  - 默认模板（QMS 文档/frontend 口径，产物与 QMS 一致）：
+    电影目录+文件 `{title} ({year})`；剧集目录 `{title} ({year})`、季 `Season N`、
+    集文件 `{title} - {season_episode} - 第 {episode_number} 集`
+  - 变量：title/year/original_title/code/num/studio/actors/tmdb_id/resolution/
+    season_number/episode_number/season_episode/episode_name…
+  - 回退（QMS 语义）：模板留空=默认模板；渲染为空→保留源名（目录：源目录名→视频名；文件：视频名）
+  - 清理：空括号、`第 集` 残留、多余连字符都去掉；变量值里的 `/` 压成 `_`（不建多级目录）；
+    全角`：`保留（与 QMS 产物同名）；`*?"<>|` 换 `_`
+  - 旁挂文件跟集基名：`<集基名>.nfo` / `.jpg` / `-mediainfo.json`（Emby 认这套）；
+    剧根 `tvshow.nfo`+`poster.jpg`/`fanart.jpg`/`clearlogo.png`+`seasonNN-poster.jpg`；
+    电影 `<片名 (年份)>.nfo/-poster.jpg/-fanart.jpg/-mediainfo.json`+`clearlogo.png`
+  - 面板：影视路径新增「目录命名模板 / 文件命名模板」两项（留空=上面的默认值）
+  - **顺手修的两个安全问题**：`dry_run` 之前根本没拦住整理——预演会真移动/改名/上传/删空源目录；
+    现在 `organizeOne`/`scrapeInPlace`/`cleanupEmptySource` 全部按 `DRY_RUN` 短路，只打印计划路径
+  - 排查增强：源目录里找不到视频时，日志会带上目录实际内容（以前只有一句「文件夹里没有视频文件」）
+  - 自检：`node scripts/scrape/lib/selftest.mjs`（识别 28 条 + 命名 13 条，共 41 条，退出码非 0 即失败）
+
 ## 待办（按优先级）
 1. 剧集目录结构在真实产出中验证（`Season 3` / `season.nfo` / 剧根 season03-poster）
-2. 洗版（重命名/移动）未对齐：QMS 用命名模板，我们沿用源名
-3. QMS `RemovePreExlucde` 4 条特殊正则、`《》` 标题提取未验证
-4. 刮削真实产出抽查：方括号命名跑一遍 scrape.yml（kind=movie / kind=tv），
-   确认落库 title/year 与「识别回归用例」一致
+   —— 需要一个非空的 `/测试/整理前/电视剧` 跑一次**非预演**的 tv 刮削
+2. QMS `RemovePreExlucde` 4 条特殊正则、`《》` 标题提取未验证
+3. 刮削真实产出抽查：跑 scrape.yml（kind=movie / kind=tv，先 dry_run 看计划路径）
+4. `/测试/整理前/电影` 目前是空目录，电影侧真实产出待放样
 
 ## 关键约定
 - 用户要求：**不要本机测试，直接改代码部署**；云端一律用 GitHub Actions 跑
@@ -44,6 +62,7 @@
 - 部署命令（普通 wrangler 会 fetch failed）：
   `node --no-network-family-autoselection --dns-result-order=ipv4first node_modules/wrangler/bin/wrangler.js deploy`
 - 仓库推送用 Git Data API（Contents API 不稳定）
+- 改了识别/命名必须跑自检：`node scripts/scrape/lib/selftest.mjs`（41 条，纯本地无网络）
 
 ## 测试环境
 - 139 测试目录：`/测试/整理前|整理后/电影`、`/测试/整理前|整理后/电视剧`
@@ -59,7 +78,10 @@
   现在打「目录为空（0 视频 / 0 子目录，已跳过）」，真实报错也会打出 name+message
 - 注意：`--source` 调试参数不带 `--driver` 时默认按 115 解析，139 目录要直接用面板里配好的源
 
-## 识别回归用例（改 title.mjs 后必须跑）
+## 识别 + 命名回归用例（改 title.mjs / naming.mjs 后必须跑）
+
+首选：`node scripts/scrape/lib/selftest.mjs`（下面这段是等价的手工版，内容已并入脚本）
+
 ```js
 const { parseName } = await import('./scripts/scrape/lib/title.mjs');
 // 电影：不做季集识别，片名数字不能被吃

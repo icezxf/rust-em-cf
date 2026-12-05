@@ -18,6 +18,7 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { buildNames, episodeCompanions } from './lib/naming.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '../..');
 const argv = process.argv.slice(2);
@@ -255,9 +256,20 @@ async function cmdPlan() {
  * NFO 用「视频主名.nfo」，这样 scan-offline 的 nfoMap 能按 basename 命中。
  */
 async function scrapeInPlace(drive, parentId, itemId, itemName, xml, artwork) {
+  const base0 = path.basename(String(itemName || ''), path.extname(String(itemName || '')));
+  // 预演：只报将写哪些旁挂文件，不往网盘写任何东西
+  if (DRY_RUN) {
+    const art0 = artwork || {};
+    const will = [`${base0}.nfo`];
+    if (art0.poster) will.push(`${base0}-poster.jpg`);
+    if (art0.fanart) will.push(`${base0}-fanart.jpg`);
+    if (art0.logo) will.push('clearlogo.png');
+    if (art0.stills && art0.stills.length) will.push(`extrafanart x${art0.stills.length}`);
+    return { ok: true, dry: true, message: `预演（dry_run 不写网盘）：将写 ${will.join('/')}` };
+  }
   const caps = drive.capabilities || {};
   if (!caps.upload) return { ok: false, message: `${drive.kind} 不支持上传，跳过写 NFO` };
-  const base = path.basename(String(itemName || ''), path.extname(String(itemName || '')));
+  const base = base0;
   const wrote = [];
   if (xml) { try { await drive.upload(parentId, `${base}.nfo`, Buffer.from(xml, 'utf8')); wrote.push('nfo'); } catch (e) { /* ignore */ } }
   const art = artwork || {};
@@ -477,13 +489,16 @@ function passFilters(name, size, pathCfg) {
   return { ok: true };
 }
 
-/** 清理名字：去关键词、去非法字符 */
-function cleanName(v, pathCfg) {
-  let s = String(v || '');
-  for (const w of String(pathCfg.removeWords || '').split(/[,，]+/).map((x) => x.trim()).filter(Boolean)) {
-    if (w) s = s.split(w).join(' ');
-  }
-  return s.replace(/[\\/:*?"<>|]/g, '_').replace(/\s+/g, ' ').trim();
+/** 季 NFO（QMS：有独立季目录时文件名是 season.nfo） */
+function buildSeasonNfo(meta, sn) {
+  const year = String(meta.date || '').slice(0, 4);
+  return `<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<season>
+  <seasonnumber>${sn}</seasonnumber>
+  <title>Season ${sn}</title>
+  <seasonname>Season ${sn}</seasonname>${meta.date ? `\n  <premiered>${String(meta.date).slice(0, 10)}</premiered>` : ''}${year ? `\n  <year>${year}</year>` : ''}
+</season>
+`;
 }
 
 /** 二级分类：影视取第一个类型，AV/欧美取第一个演员 */
@@ -494,78 +509,67 @@ function secondaryDir(cfg, meta, kind) {
   return clean((meta.actors || [])[0] || '未知演员');
 }
 
-/** 生成目标目录名与文件名（不含扩展名） */
-function targetNames(pathCfg, meta, kind, fallbackName) {
-  const base = path.extname(String(fallbackName || ''));
-  const tpl = String(pathCfg.naming || pathCfg.folderTemplate || '').trim()
-    || (kind === 'tv' ? '{title}' : '{title} ({year})');
-  const fill = (t) => t
-    .replace(/\{code\}/g, meta.code || '')
-    .replace(/\{title\}/g, meta.title || '')
-    .replace(/\{year\}/g, meta.date ? String(meta.date).slice(0, 4) : '')
-    .replace(/\{studio\}/g, meta.studio || '')
-    .replace(/\{actor\}/g, (meta.actors && meta.actors[0]) || '')
-    .replace(/\{season\}/g, meta.season != null ? String(meta.season).padStart(2, '0') : '')
-    .replace(/\{episode\}/g, meta.episode != null ? String(meta.episode).padStart(2, '0') : '');
-  // 识别不出名字时保留原始名（QMS 的 GenerateNameByTemplateOrKeep 语义），绝不改成空串
-  const original = path.basename(String(fallbackName || ''), path.extname(String(fallbackName || '')));
-  const dirName = cleanName(fill(tpl), pathCfg) || cleanName(meta.title || meta.code || original || 'unnamed', pathCfg);
-  const fileName = String(pathCfg.fileTemplate || '').trim()
-    ? cleanName(fill(String(pathCfg.fileTemplate)), pathCfg)
-    : '';
-  return { dirName, fileName: fileName ? fileName + base : '' };
-}
-
 /**
  * 整理一条：建二级目录 → 建/复用目标文件夹 → 移动或改名 → 上传 NFO/海报
+ * 命名全部走 lib/naming.mjs（QMS 模板口径 + Emby 识别习惯）：
+ *   电影  <根>/片名 (年份)/片名 (年份).mkv
+ *   剧集  <根>/剧名 (年份)/Season N/剧名 - S01E02 - 第 2 集.mkv
+ * dry_run 时只算目标路径并打印，不建目录、不移动、不改名、不上传。
  * 返回 { ok, destPath, message }
  */
 async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraArt) {
   const caps = drive.capabilities || {};
   const kind = item.kind;
-  const { dirName } = targetNames(pathCfg, meta, kind, item.name);
+  const names = buildNames({ kind, meta, pathCfg, sourceName: item.name, isDir: item.isDir });
   const sub = secondaryDir(pathCfg, meta, kind);
 
   // 目标根：dest 配了就用它，否则原地（源目录）
   // VR 专用目录：命中 VR 片时改投该目录（QMS 的 VR 专用目录）
   const isVr = /vr|VR/.test(String(item.name || ''));
   const destRootPath = (isVr && pathCfg.vr) ? pathCfg.vr : (pathCfg.dest || pathCfg.source);
-  let rootId = await drive.resolveDir(destRootPath);
-  const destParts = [];
 
-  if (sub) {
-    const subId = await ensureDir(drive, rootId, sub);
-    rootId = subId; destParts.push(sub);
+  // 目标相对路径（不碰网盘就能算出来，预演用同一份结果）
+  const destParts = [];
+  if (sub) destParts.push(sub);
+  if (kind === 'tv') destParts.push(names.folderName, names.seasonDir);
+  else destParts.push(names.folderName);
+  const plannedDest = destParts.join('/');
+
+  // 预演：只报计划，不建目录、不移动、不改名、不上传（dry_run 必须是纯只读）
+  if (DRY_RUN) {
+    const srcExt = item.isDir ? path.extname(String(meta.sourceVideoName || '')) : path.extname(String(item.name || ''));
+    console.log(`     → 预演（dry_run 不动网盘）：${plannedDest}/${names.fileBase}${srcExt || ''}`);
+    return { ok: true, dry: true, destPath: plannedDest, message: '预演（dry_run）未改动网盘' };
   }
-  // 剧集用「剧名 (年份)/Season NN/」结构，并在剧根写 tvshow.nfo 与图
+
+  let rootId = await drive.resolveDir(destRootPath);
+  if (sub) rootId = await ensureDir(drive, rootId, sub);
+
+  // 剧集用「剧名 (年份)/Season N/」结构，并在剧根写 tvshow.nfo 与图
   let finalId;
   let showRootId = null;
   if (kind === 'tv') {
-    const year = (meta.date || '').slice(0, 4);
-    const showName = `${cleanName(meta.title || dirName, pathCfg)}${year ? ` (${year})` : ''}`;
-    showRootId = await ensureDir(drive, rootId, showName);
-    // QMS: fmt.Sprintf("Season %d", seasonNumber) —— 不补零，Season 3 / Season 1
-    const seasonName = `Season ${Number(meta.season) || 1}`;
-    finalId = await ensureDir(drive, showRootId, seasonName);
-    destParts.push(showName, seasonName);
+    showRootId = await ensureDir(drive, rootId, names.folderName);
+    finalId = await ensureDir(drive, showRootId, names.seasonDir);
   } else {
-    finalId = await ensureDir(drive, rootId, dirName);
-    destParts.push(dirName);
+    finalId = await ensureDir(drive, rootId, names.folderName);
   }
 
   // 移动：只搬媒体文件（QMS 也是搬文件，源文件夹腾空后由清理开关删除）
   if (!caps.move) {
-    return { ok: false, destPath: destParts.join('/'), message: `${drive.kind} 不支持移动` };
+    return { ok: false, destPath: plannedDest, message: `${drive.kind} 不支持移动` };
   }
   let moveIds = [item.id];
   let firstVideoName = item.name || '';
   if (item.isDir && item.handle) {
     // 源目录可能是嵌套的（剧名/Season 1/xxx.mkv），递归找视频，最多 3 层
     const vids = [];
+    const seen = [];
     const findVideos = async (handle, depth) => {
       if (depth > 3 || vids.length > 20) return;
       let subs = [];
       try { subs = await drive.listDir(handle); } catch { return; }
+      if (depth === 1) seen.push(...subs.slice(0, 8).map((x) => `${x.name}${x.isDir ? '/' : ''}`));
       for (const x of subs) {
         if (!x.isDir) {
           if (VIDEO_EXT.has(path.extname(x.name).toLowerCase())) vids.push(x);
@@ -575,9 +579,14 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
       }
     };
     await findVideos(item.handle, 1);
-    if (!vids.length) return { ok: false, destPath: destParts.join('/'), message: '文件夹里没有视频文件' };
+    if (!vids.length) {
+      // 排查用：把源目录里实际看到的东西打出来（以前这里只有一句「没有视频文件」）
+      const inside = seen.length ? seen.join('、') : '（列目录为空或失败）';
+      return { ok: false, destPath: plannedDest, message: `文件夹里没有视频文件；源目录内容：${inside}` };
+    }
     moveIds = vids.map((x) => x.id);
     firstVideoName = vids[0].name;
+    meta.sourceVideoName = firstVideoName;
   }
   // mediainfo：必须探测真实的视频文件（列表候选可能是文件夹）
   if (!extraArt) extraArt = {};
@@ -602,10 +611,9 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
   } else {
     await drive.move(moveIds, finalId);
   }
-  // 视频改名：默认与文件夹同名（QMS 行为），配了 fileTemplate 则用模板
+  // 视频改名：电影 = 片名 (年份)；剧集 = 剧名 - S01E02 - 第 2 集（QMS 默认模板口径）
   const ext = path.extname(firstVideoName) || '';
-  const tplName = (targetNames(pathCfg, meta, kind, firstVideoName).fileName) || '';
-  const wantBase = tplName ? tplName.replace(/\.[^.]+$/, '') : dirName;
+  const wantBase = names.fileBase;
   let wantName = wantBase ? `${wantBase}${ext}` : '';
   if (wantName && wantName !== firstVideoName && caps.rename) {
     // 重名处理：目标目录已有同名文件时加 (2)(3)…（QMS 也会避免覆盖）
@@ -613,56 +621,46 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
       const existing = new Set((await drive.listDir(finalId)).map((x) => x.name.toLowerCase()));
       if (existing.has(wantName.toLowerCase())) {
         let n = 2;
-        const stem = wantBase;
-        while (existing.has(`${stem} (${n})${ext}`.toLowerCase())) n++;
-        wantName = `${stem} (${n})${ext}`;
+        while (existing.has(`${wantBase} (${n})${ext}`.toLowerCase())) n++;
+        wantName = `${wantBase} (${n})${ext}`;
       }
       await drive.rename(moveIds[0], wantName);
       console.log(`     → 视频改名：${firstVideoName} → ${wantName}`);
     } catch (e) { console.log(`     ! 视频改名失败：${e.message}`); }
   }
 
-  // 上传元数据（能上传的驱动）
+  // 上传元数据（能上传的驱动）。命名与 QMS 产物一致：
+  //   电影  <片名 (年份)>.nfo/-poster/-fanart/-mediainfo + clearlogo.png
+  //   剧根  tvshow.nfo + poster.jpg/fanart.jpg/clearlogo.png + seasonNN-poster.jpg
+  //   季目录 season.nfo；每集 <集基名>.nfo/.jpg/-mediainfo.json
   let uploaded = [];
   if (caps.upload) {
-    const base = path.basename(String(item.name || ''), path.extname(String(item.name || '')));
-    const nfoDir = kind === 'tv' ? showRootId : finalId;
-    const nfoName = kind === 'tv' ? 'tvshow.nfo' : `${base}.nfo`;
-    // 媒体信息只写 mediainfo.json，NFO 不再嵌 fileinfo（与 QMS 的取舍相反，按你的要求）
-    if (nfoXml && nfoDir) { try { await drive.upload(nfoDir, nfoName, Buffer.from(nfoXml, 'utf8')); uploaded.push(nfoName); } catch (e) { /* ignore */ } }
-    // 图与 mediainfo：电影直接放片目录，剧集此前已在剧根处理
     const art = extraArt || {};
-    if (art.poster && nfoDir) { try { await drive.upload(nfoDir, `${base}-poster.jpg`, art.poster); uploaded.push('poster'); } catch (e) { /* ignore */ } }
-    if (art.fanart && nfoDir) { try { await drive.upload(nfoDir, `${base}-fanart.jpg`, art.fanart); uploaded.push('fanart'); } catch (e) { /* ignore */ } }
-    if (art.logo && nfoDir) { try { await drive.upload(nfoDir, kind === 'tv' ? 'clearlogo.png' : `${base}-clearlogo.png`, art.logo); uploaded.push('logo'); } catch (e) { /* ignore */ } }
-    if (art.mediainfo && nfoDir) { try { await drive.upload(nfoDir, `${base}-mediainfo.json`, Buffer.from(art.mediainfo, 'utf8')); uploaded.push('mediainfo'); } catch (e) { /* ignore */ } }
-    if (kind === 'tv' && finalId) {
-      const se = `S${String(Number(meta.season) || 1).padStart(2, '0')}E${String(Number(meta.episode) || 1).padStart(2, '0')}`;
-      // 集 mediainfo（探测在移动前已完成，结果放在 extraArt.episodeMediainfo）
-      if (extraArt && extraArt.episodeMediainfo) {
-        try { await drive.upload(finalId, `${se}-mediainfo.json`, Buffer.from(extraArt.episodeMediainfo, 'utf8')); uploaded.push(`${se}-mediainfo`); } catch { /* ignore */ }
-      }
-      // 集文件改名 SxxEyy（QMS 的 GenerateNewEpisodeName 行为）
-      if (caps.rename && extraArt && extraArt.episodeExt) {
-        try { await drive.rename(String(moveIds[0]), se + extraArt.episodeExt); } catch { /* ignore */ }
-      }
-      // 每集 NFO
-      if (extraArt && extraArt.episodeNfo) {
-        try { await drive.upload(finalId, `${se}.nfo`, Buffer.from(extraArt.episodeNfo, 'utf8')); uploaded.push(`${se}.nfo`); } catch { /* ignore */ }
-      }
-      // 每集海报
-      if (extraArt && extraArt.episodeStill) {
-        try { await drive.upload(finalId, `${se}-poster.jpg`, extraArt.episodeStill); uploaded.push(`${se}-poster`); } catch { /* ignore */ }
-      }
-    }
+    const sn = names.seasonNumber;
     if (kind === 'tv' && showRootId) {
-      const sp = extraArt && extraArt.seasonPoster;
-      const spName = `season${String(Number(meta.season) || 1).padStart(2, '0')}-poster.jpg`;
-      if (sp) { try { await drive.upload(showRootId, spName, sp); uploaded.push('season-poster'); } catch (e) { /* ignore */ } }
-      const lg = extraArt && extraArt.logo;
-      if (lg) { try { await drive.upload(showRootId, 'clearlogo.png', lg); uploaded.push('logo'); } catch (e) { /* ignore */ } }
-      const fa = extraArt && (extraArt.fanart || null);
-      if (fa) { try { await drive.upload(showRootId, 'fanart.jpg', fa); uploaded.push('fanart'); } catch (e) { /* ignore */ } }
+      const put = async (name, buf) => { try { await drive.upload(showRootId, name, buf); uploaded.push(name); } catch { /* ignore */ } };
+      if (nfoXml) await put('tvshow.nfo', Buffer.from(nfoXml, 'utf8'));
+      if (art.poster) await put('poster.jpg', art.poster);
+      if (art.fanart) await put('fanart.jpg', art.fanart);
+      if (art.logo) await put('clearlogo.png', art.logo);
+      if (art.seasonPoster) await put(`season${String(sn).padStart(2, '0')}-poster.jpg`, art.seasonPoster);
+    } else if (finalId) {
+      const put = async (name, buf) => { try { await drive.upload(finalId, name, buf); uploaded.push(name); } catch { /* ignore */ } };
+      if (nfoXml) await put(`${names.fileBase}.nfo`, Buffer.from(nfoXml, 'utf8'));
+      if (art.poster) await put(`${names.fileBase}-poster.jpg`, art.poster);
+      if (art.fanart) await put(`${names.fileBase}-fanart.jpg`, art.fanart);
+      if (art.logo) await put('clearlogo.png', art.logo);
+      if (art.mediainfo) await put(`${names.fileBase}-mediainfo.json`, Buffer.from(art.mediainfo, 'utf8'));
+    }
+    if (kind === 'tv' && finalId) {
+      // 季 NFO（QMS：有独立季目录时叫 season.nfo）
+      const seasonNfo = buildSeasonNfo(meta, sn);
+      try { await drive.upload(finalId, 'season.nfo', Buffer.from(seasonNfo, 'utf8')); uploaded.push('season.nfo'); } catch { /* ignore */ }
+      // 每集旁挂：基名与集文件同名，Emby 才认
+      const epi = episodeCompanions(names.fileBase);
+      if (art.episodeNfo) { try { await drive.upload(finalId, epi.nfo, Buffer.from(art.episodeNfo, 'utf8')); uploaded.push(epi.nfo); } catch { /* ignore */ } }
+      if (art.episodeStill) { try { await drive.upload(finalId, epi.still, art.episodeStill); uploaded.push(epi.still); } catch { /* ignore */ } }
+      if (art.episodeMediainfo) { try { await drive.upload(finalId, epi.mediainfo, Buffer.from(art.episodeMediainfo, 'utf8')); uploaded.push(epi.mediainfo); } catch { /* ignore */ } }
     }
   }
   // 同步生成 strm（勾选后才做）：把播放地址直接写进仓库，省掉整库 strm 同步
@@ -678,11 +676,9 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
         const url = buildPlayUrl(drive.kind, { fileId: moved.id, pickcode: moved.pickcode, relPath: rel });
         // 与网盘同名同规则写旁挂文件，扫描器靠它们出元数据/封面/流信息
         const artBuf = extraArt || {};
-        const sn = Number(meta.season) || 1;
+        const sn = names.seasonNumber;
         // 季 NFO：QMS 在有独立季目录时命名 season.nfo（models/scrapemedia.go:1205）
-        const seasonNfoXml = kind === 'tv'
-          ? `<?xml version="1.0" encoding="utf-8" standalone="yes"?>\n<season>\n  <seasonnumber>${sn}</seasonnumber>\n  <title>Season ${sn}</title>\n  <seasonname>Season ${sn}</seasonname>${meta.date ? `\n  <premiered>${String(meta.date).slice(0, 10)}</premiered>` : ''}${String(meta.date || '').slice(0, 4) ? `\n  <year>${String(meta.date).slice(0, 4)}</year>` : ''}\n</season>\n`
-          : null;
+        const seasonNfoXml = kind === 'tv' ? buildSeasonNfo(meta, sn) : null;
         const sidecars = {
           '.nfo': nfoXml ? Buffer.from(nfoXml, 'utf8') : null,
           'season.nfo': seasonNfoXml ? Buffer.from(seasonNfoXml, 'utf8') : null,
@@ -858,7 +854,7 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCands = nul
           matched: true, title: meta.title, date: meta.date, runtime: meta.runtime,
           rating: meta.rating, actors: meta.actors.length, tags: meta.genres.length,
           poster: !!meta.poster, tmdbId: meta.tmdbId,
-          folderPreview: previewFolder({ ...pathCfg, folderTemplate: pathCfg.folderTemplate || (KIND === 'tv' ? '{title}' : '{title} ({year})') }, { ...meta, title: meta.title }),
+          folderPreview: buildNames({ kind: KIND, meta: { ...meta, season: c.season, episode: c.episode }, pathCfg, sourceName: c.name, isDir: c.isDir }).folderName,
           displayName: label,
         });
         // 豆瓣评分（影视类）：失败回退 TMDB
@@ -925,7 +921,7 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCands = nul
 
   const ok = report.filter((r) => r.matched).length;
   upsertItems((pathCfg && pathCfg.driver) || '115', (pathCfg && pathCfg.id) || '', KIND, dbRows);
-  if (pathCfg && pathCfg.cleanupSource) await cleanupEmptySource(drive, pathCfg.source);
+  if (pathCfg && pathCfg.cleanupSource && !DRY_RUN) await cleanupEmptySource(drive, pathCfg.source);
   console.log(`\n[${KIND}] 抓取结果：${ok}/${report.length} 命中（TMDB）`);
   fs.writeFileSync(path.join(ROOT, `scrape-report-${KIND}.json`), JSON.stringify({ at: Date.now(), kind: KIND, dryRun: DRY_RUN, report }, null, 2));
   writeRecords(KIND, (pathCfg && pathCfg.driver) || '115', report, (pathCfg && pathCfg.id) || '', 'b' + Date.now());
@@ -1056,7 +1052,7 @@ async function scrapeAv(drive, _dirs, _direct, limit, pathCfg = {}, preCands = n
 
   const ok = report.filter((r) => r.matched).length;
   upsertItems((pathCfg && pathCfg.driver) || '115', (pathCfg && pathCfg.id) || '', KIND, dbRowsAv);
-  if (pathCfg && pathCfg.cleanupSource) await cleanupEmptySource(drive, pathCfg.source);
+  if (pathCfg && pathCfg.cleanupSource && !DRY_RUN) await cleanupEmptySource(drive, pathCfg.source);
   console.log(`\n[av] 抓取结果：${ok}/${report.length} 命中（dryRun=${DRY_RUN}，不移动；NFO 已写 meta/scrape/preview/）`);
   fs.writeFileSync(path.join(ROOT, `scrape-report-${KIND}.json`), JSON.stringify({ at: Date.now(), kind: KIND, dryRun: DRY_RUN, report }, null, 2));
   writeRecords(KIND, (pathCfg && pathCfg.driver) || '115', report, (pathCfg && pathCfg.id) || '', 'b' + Date.now());
