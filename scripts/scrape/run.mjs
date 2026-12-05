@@ -711,7 +711,7 @@ async function organizeOnly(drive, pathCfg, limit) {
     let meta = {};
     try { meta = JSON.parse(r.meta_json || '{}'); } catch { meta = { title: r.title, code: r.code, date: r.date, actors: String(r.actors || '').split('/') }; }
     try {
-      const xml = (await import('./lib/nfo.mjs')).buildNfo(meta, { posterFile: 'poster.jpg', fanartFile: 'fanart.jpg' });
+      const xml = (await import('./lib/nfo.mjs')).buildNfo(meta, {})   // QMS 不写 <poster>/<fanart>，靠文件名匹配;
       const posterBuf = meta.poster ? Buffer.from(await (await fetch(meta.poster, { signal: AbortSignal.timeout(20000) })).arrayBuffer()) : null;
       const org = await organizeOne(drive, pathCfg, { kind: r.kind || KIND, name: r.src_name, id: r.src_id, isDir: false }, meta, xml, posterBuf);
       const st = org.ok ? 'moved' : 'failed';
@@ -836,7 +836,7 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCands = nul
             if (db && db.rating > 0) meta.doubanRating = db.rating;
           } catch { /* ignore */ }
         }
-        const xml = buildNfo(meta, { posterFile: 'poster.jpg', root: KIND === 'tv' ? 'tvshow' : 'movie' });
+        const xml = buildNfo(meta, { root: KIND === 'tv' ? 'tvshow' : 'movie' });
         fs.writeFileSync(path.join(previewDir, `${String(meta.tmdbId)}.nfo`), xml);
 
         dbRows.push({ srcId: c.id, name: c.name, srcPath: pathCfg.source, meta, folderName: row.folderPreview });
@@ -975,7 +975,7 @@ async function scrapeAv(drive, _dirs, _direct, limit, pathCfg = {}, preCands = n
             if (db && db.rating > 0) meta.doubanRating = db.rating;
           } catch { /* ignore */ }
         }
-        const xml = buildNfo(meta, { posterFile: 'poster.jpg', root: KIND === 'tv' ? 'tvshow' : 'movie' });
+        const xml = buildNfo(meta, { root: KIND === 'tv' ? 'tvshow' : 'movie' });
         const file = path.join(previewDir, `${meta.code}.nfo`);
         fs.writeFileSync(file, xml);
         row.nfoPreview = path.relative(ROOT, file);
@@ -993,7 +993,7 @@ async function scrapeAv(drive, _dirs, _direct, limit, pathCfg = {}, preCands = n
         const mode = String(pathCfg.mode || MODE || 'all').toLowerCase();
         if (mode === 'all') {
           try {
-            const xml2 = buildNfo(meta, { posterFile: 'poster.jpg' });
+            const xml2 = buildNfo(meta, {});
             const art2 = await downloadArtwork(meta, { stillsMax: pathCfg.stillsMax || 0 });
             const org = await organizeOne(drive, pathCfg, { ...c, kind: KIND }, meta, xml2, art2.poster, art2);
             row.status = org.ok ? 'moved' : 'failed';
@@ -1003,7 +1003,7 @@ async function scrapeAv(drive, _dirs, _direct, limit, pathCfg = {}, preCands = n
           } catch (e) { row.status = 'failed'; row.error = '整理失败: ' + e.message; }
         } else if (mode === 'scrape') {
           try {
-            const xml3 = buildNfo(meta, { posterFile: 'poster.jpg' });
+            const xml3 = buildNfo(meta, {});
             const art3 = await downloadArtwork(meta, { stillsMax: pathCfg.stillsMax || 0 });
             const ip = await scrapeInPlace(drive, c.parentId, c.fid || c.id, c.name, xml3, art3);
             row.status = 'scraped';
