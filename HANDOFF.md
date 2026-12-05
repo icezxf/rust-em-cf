@@ -97,7 +97,9 @@
 - `kind=movie dry_run` → `//测试/整理前/电影` 目录为空（0 视频 / 0 子目录）
 - 预演确认 dry_run 是纯只读：日志只有「预演（dry_run 不动网盘）：<目标路径>」
 - 排查增强：剧集目录找不到视频时逐层打印「层名: N 项（前 6 个名字）」，一眼看出哪层空
-- 部署：面板/Worker 走 `scan.yml`（push 不会自动触发，`workflow_dispatch` full=false 即可）
+- 元数据复用已验证：第二次预演日志出现「复用库内元数据（30 天内，--force 可强制重查）」
+- 部署：面板/Worker 走 `scan.yml`（push 不会自动触发，`workflow_dispatch` full=false 即可）；
+  线上 `scrape.js` 已含 `folderTemplate`/`fileTemplate`/`secondary`/`categoryRules` 四项
 
 ## 识别 + 命名回归用例（改 title.mjs / naming.mjs 后必须跑）
 
