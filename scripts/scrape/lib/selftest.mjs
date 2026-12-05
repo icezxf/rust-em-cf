@@ -4,7 +4,7 @@
  * 覆盖：parseName（方括号堆叠/全角/季集识别）+ buildNames（QMS 模板口径 / 回退）。
  * 改了 title.mjs 或 naming.mjs 必须跑，退出码非 0 表示有用例失败。
  */
-import { parseName } from './title.mjs';
+import { parseName, seasonFromName, hasExplicitSeason } from './title.mjs';
 import { buildNames, episodeCompanions } from './naming.mjs';
 
 let pass = 0;
@@ -60,6 +60,16 @@ const tvCases = [
 for (const [input, want] of tvCases) {
   eq(`parseName tv ${input}`, pick(parseName(input, { kind: 'tv' }), ['title', 'season', 'episode']), want);
 }
+
+/* ---------- 1b. 季号来源 ---------- */
+const seasonCases = [
+  ['Season 3', 3], ['Season 03', 3], ['season1', 1], ['第3季', 3], ['S03', 3],
+  ['权力的游戏前传：龙族', null], ['2022', null],
+];
+for (const [input, want] of seasonCases) eq(`seasonFromName ${input}`, seasonFromName(input), want);
+eq('hasExplicitSeason S03E03', hasExplicitSeason('龙族_S03E03_4K.mkv'), true);
+eq('hasExplicitSeason 第3季第3集', hasExplicitSeason('龙族 第3季 第3集.mkv'), true);
+eq('hasExplicitSeason 裸集号', hasExplicitSeason('03.mkv'), false);
 
 /* ---------- 2. 命名 buildNames ---------- */
 const names = (kind, meta, pathCfg = {}, sourceName = '', isDir = false) =>

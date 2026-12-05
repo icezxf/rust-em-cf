@@ -195,6 +195,20 @@ function splitTitle(str, opts = {}) {
   return res;
 }
 
+/** 从季目录名取季号：Season 3 / Season 03 / 第3季 / S03（QMS：文件名取不到季号时的第二优先级） */
+export function seasonFromName(name) {
+  const str = String(name || '');
+  const m = /Season\s*0*(\d{1,2})(?!\d)/i.exec(str)
+    || /第\s*(\d+)\s*季/.exec(str)
+    || /(?:^|[^A-Za-z0-9])S0*(\d{1,2})(?!\d)/.exec(str);
+  return m ? Number(m[1]) : null;
+}
+
+/** 文件名里是否自带季号（自带就以文件名为准，别被目录名覆盖） */
+export function hasExplicitSeason(name) {
+  return /S\d{1,4}[.\s_-]*E[P]?\d{1,4}|Season\s*\d+|第\s*\d+\s*季|(\d{1,2})x\d{1,3}/i.test(String(name || ''));
+}
+
 function cnNum(str) {
   const map = { 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9, 十: 10 };
   if (/^\d+$/.test(str)) return Number(str);

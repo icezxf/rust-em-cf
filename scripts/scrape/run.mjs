@@ -19,7 +19,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { buildNames, episodeCompanions } from './lib/naming.mjs';
-import { parseName } from './lib/title.mjs';
+import { parseName, seasonFromName, hasExplicitSeason } from './lib/title.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '../..');
 // 本次运行已写过剧根/季级文件的目录（逐集循环时避免每集都重传 tvshow.nfo/海报）
@@ -600,9 +600,25 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
     } catch { /* ignore */ }
   }
 
+  // 目标已存在同名文件 → 跳过移动/改名，复用已有文件（QMS rename_115.go:47-82 同款，
+  // 不加 (2)/(3) 后缀：多余的同名文件 Emby 会识别成重复集）
+  const plannedName = names.fileBase + (path.extname(firstVideoName) || '');
+  let reused = false;
+  if (caps.list) {
+    try {
+      const exists = (await drive.listDir(finalId)).find((x) => !x.isDir && x.name.toLowerCase() === plannedName.toLowerCase());
+      if (exists) {
+        reused = true;
+        console.log(`     · 目标已存在 ${plannedName}，跳过移动/改名（复用已有文件）`);
+      }
+    } catch { /* 列目录失败就按常规流程走 */ }
+  }
+
   // 整理方式：move（默认）或 copy
   const method = String(pathCfg.organizeMethod || 'move').toLowerCase();
-  if (method === 'copy' && caps.copy) {
+  if (reused) {
+    // 已存在同名文件：不动源文件，只补元数据
+  } else if (method === 'copy' && caps.copy) {
     const paths = moveIds;
     if (drive.kind === 'openlist') {
       const set = [];
@@ -618,17 +634,16 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
   const ext = path.extname(firstVideoName) || '';
   const wantBase = names.fileBase;
   let wantName = wantBase ? `${wantBase}${ext}` : '';
-  if (wantName && wantName !== firstVideoName && caps.rename) {
-    // 重名处理：目标目录已有同名文件时加 (2)(3)…（QMS 也会避免覆盖）
+  if (!reused && wantName && wantName !== firstVideoName && caps.rename) {
+    // 重名：跳过改名（QMS 同款，不加 (2)/(3) 后缀）
     try {
       const existing = new Set((await drive.listDir(finalId)).map((x) => x.name.toLowerCase()));
       if (existing.has(wantName.toLowerCase())) {
-        let n = 2;
-        while (existing.has(`${wantBase} (${n})${ext}`.toLowerCase())) n++;
-        wantName = `${wantBase} (${n})${ext}`;
+        console.log(`     · 目标已存在 ${wantName}，跳过改名`);
+      } else {
+        await drive.rename(moveIds[0], wantName);
+        console.log(`     → 视频改名：${firstVideoName} → ${wantName}`);
       }
-      await drive.rename(moveIds[0], wantName);
-      console.log(`     → 视频改名：${firstVideoName} → ${wantName}`);
     } catch (e) { console.log(`     ! 视频改名失败：${e.message}`); }
   }
 
@@ -812,7 +827,7 @@ function previewFolder(cfg, meta) {
  * 剧集源目录 → 逐集视频：递归找视频文件，按文件名解析季集号。
  * 一部剧/一季一个目录时，必须按集拆分，否则会全部塞进同一季、只按剧名改名。
  */
-async function collectEpisodeVideos(drive, handle, depth = 1, out = [], diag = null) {
+async function collectEpisodeVideos(drive, handle, depth = 1, out = [], diag = null, dirName = '') {
   const d = diag || { seen: [], listErrors: 0 };
   if (depth > 4 || out.length >= 30) return { eps: out, diag: d };
   let list = [];
@@ -823,16 +838,23 @@ async function collectEpisodeVideos(drive, handle, depth = 1, out = [], diag = n
     if (depth === 1) d.err = e.message;
     return { eps: out, diag: d };
   }
+  // 诊断：每层目录打出「几项 + 前 6 个名字」，找视频找不到时能一眼看出是哪一层空的
+  if (d.seen.length < 12) {
+    const head = list.slice(0, 6).map((x) => `${x.name}${x.isDir ? '/' : ''}`).join('、');
+    d.seen.push(`${dirName || '源目录'}: ${list.length} 项${head ? `（${head}）` : ''}`);
+  }
   for (const e of list) {
     if (out.length >= 30) break;
-    if (depth === 1 && d.seen.length < 10) d.seen.push(`${e.name}${e.isDir ? '/' : ''}`);
     if (e.isDir) {
-      if (e.handle) await collectEpisodeVideos(drive, e.handle, depth + 1, out, d);
+      if (e.handle) await collectEpisodeVideos(drive, e.handle, depth + 1, out, d, e.name);
       continue;
     }
     if (!VIDEO_EXT.has(path.extname(e.name).toLowerCase())) continue;
     const pn = parseName(e.name, { kind: 'tv' });
-    out.push({ ...e, parentId: handle, season: pn.season, episode: pn.episode });
+    // QMS 优先级：文件名 → 季文件夹 → 兜底 1；文件名自带季号时不被目录覆盖
+    const folderSeason = seasonFromName(dirName);
+    const season = hasExplicitSeason(e.name) ? pn.season : (folderSeason ?? pn.season);
+    out.push({ ...e, parentId: handle, season, episode: pn.episode, dirName });
   }
   return { eps: out, diag: d };
 }
@@ -946,7 +968,7 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCands = nul
               } else {
                 const donePaths = [];
                 for (const ep of eps) {
-                  const sn = Number(ep.season) || Number(c.season) || 1;
+                  const sn = Number(ep.season) || seasonFromName(c.name) || Number(c.season) || 1;
                   const en = Number(ep.episode) || null;
                   const epArt = { ...art, seasonPoster: await seasonPosterOf(sn), episodeExt: path.extname(ep.name) || '.mkv' };
                   if (en) {
