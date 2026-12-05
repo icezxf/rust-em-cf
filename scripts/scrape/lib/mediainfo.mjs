@@ -94,6 +94,22 @@ export function toEmbyMediaInfo(raw, { name = '' } = {}) {
     if (c === 'und' || c === '') return '';   // 未知语言不写前缀（标准不显示 und）
     return code || '';
   };
+  // 音轨品牌名：杜比 / DTS 用中文品牌，其余保留通用短名
+  const audioBrand = (codec, spatial) => {
+    if (spatial === 'DolbyAtmos') return '杜比全景声';
+    if (spatial === 'DTSX') return 'DTS:X';
+    const c = String(codec || '').toLowerCase();
+    if (c === 'ac3') return '杜比数字';
+    if (c === 'eac3') return '杜比数字+';
+    if (c === 'truehd') return '杜比TrueHD';
+    if (c === 'dts') return 'DTS';
+    if (c === 'aac') return 'AAC';
+    if (c === 'flac') return 'FLAC';
+    if (c === 'opus') return 'Opus';
+    if (c === 'mp3') return 'MP3';
+    if (c === 'vorbis') return 'Vorbis';
+    return c.toUpperCase();
+  };
   // 字幕编解码显示名（QMS 用 PGSSUB/SUBRIP 这类短名）
   const subCodecName = (codec) => {
     const c = String(codec || '').toLowerCase();
@@ -264,7 +280,7 @@ export function toEmbyMediaInfo(raw, { name = '' } = {}) {
       else if (cnA === 'dts' && /\bx\b|dts.?x/i.test(prA)) o.AudioSpatialFormat = 'DTSX';
       const langA = String(tags.language || '');
       const chA = String(st.channel_layout || '') || (num(st.channels) === 6 ? '5.1' : num(st.channels) === 8 ? '7.1' : num(st.channels) === 2 ? 'stereo' : '');
-      o.DisplayTitle = [langA ? langName(langA, tags.title) : '', String(st.codec_name || '').toUpperCase(), chA].filter(Boolean).join(' ');
+      o.DisplayTitle = [langA ? langName(langA, tags.title) : '', audioBrand(cnA, o.AudioSpatialFormat), chA].filter(Boolean).join(' ');
     }
     if (type === 'Subtitle') {
       if (tags.title) o.Title = String(tags.title);
