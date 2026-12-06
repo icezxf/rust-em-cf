@@ -17,11 +17,16 @@
  */
 import { execFileSync } from 'node:child_process';
 import { LAYOUT, strmAbs, scrapeAbs } from '../lib/paths.mjs';
-import { openTree } from '../lib/tree.mjs';
+import { openTreeAsync } from '../lib/tree.mjs';
 
 // 媒体库树（仓库 / OneDrive）：整次运行只打开一次，写入侧全部走它
 let MEDIA_TREE = null;
-function mediaTree() { if (!MEDIA_TREE) MEDIA_TREE = openTree(); return MEDIA_TREE; }
+let MEDIA_TREE_P = null;
+// 统一入口：repo/onedrive 直接返回；139 会先建索引（meta/tree/139-<账号>.json）
+async function mediaTree() {
+  if (!MEDIA_TREE) { MEDIA_TREE_P = MEDIA_TREE_P || openTreeAsync(); MEDIA_TREE = await MEDIA_TREE_P; }
+  return MEDIA_TREE;
+}
 import fs from 'node:fs';
 import path from 'node:path';
 import { buildNames, episodeCompanions, parseCategoryRules, pickCategory } from './lib/naming.mjs';
@@ -424,7 +429,7 @@ function buildPlayUrl(kind, { fileId, pickcode, relPath }) {
 /** 写 strm/<driver>/<account>/<相对路径>.strm，并把 NFO/mediainfo 一起写进仓库供扫描器读 */
 async function writeStrmFile(driver, account, relPath, url, sidecars = {}) {
   const safeDriver = driver === 'openlist' ? 'openlist' : driver;
-  const tree = mediaTree();
+  const tree = await mediaTree();
   const base = relPath.replace(/\.[a-z0-9]+$/i, '');
   const rel = [safeDriver, account || 'default', base + '.strm'].join('/');
   await tree.write(rel, url + '\n');
@@ -439,7 +444,7 @@ async function writeStrmFile(driver, account, relPath, url, sidecars = {}) {
 /** 写剧根的封面/背景/logo（与 QMS 同名：poster.jpg / fanart.jpg / clearlogo.png） */
 async function writeShowArt(driver, account, showRel, art = {}, nfoXml = '') {
   const safeDriver = driver === 'openlist' ? 'openlist' : driver;
-  const tree = mediaTree();
+  const tree = await mediaTree();
   const dirRel = [safeDriver, account || 'default', showRel].filter(Boolean).join('/');
   const pairs = [['poster.jpg', art.poster], ['fanart.jpg', art.fanart], ['clearlogo.png', art.logo]];
   for (const [name, buf] of pairs) {
