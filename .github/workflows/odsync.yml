@@ -10,8 +10,12 @@ on:
       mode:
         description: '动作'
         type: choice
-        options: [push_creds, seed_image, clean, usage, wipe, probe, probe_clean, clean_test]
+        options: [push_creds, seed_image, clean, usage, wipe, probe, probe_clean, clean_test, purge_bin]
         default: push_creds
+      confirm:
+        description: 'purge_bin 时真正删除（不勾只列出）'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -44,6 +48,11 @@ jobs:
       - name: Wipe OneDrive root dirs
         if: ${{ inputs.mode == 'wipe' }}
         run: node scripts/lib/od-wipe.mjs
+      - name: Purge recycle bin
+        if: ${{ inputs.mode == 'purge_bin' }}
+        env:
+          CONFIRM: ${{ inputs.confirm && '1' || '0' }}
+        run: node scripts/lib/od-purge-bin.mjs
       - name: Clean test artifacts
         if: ${{ inputs.mode == 'clean_test' }}
         run: node scripts/lib/od-clean-test.mjs
