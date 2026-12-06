@@ -365,7 +365,11 @@ const { parseName } = await import('./scripts/scrape/lib/title.mjs');
     → 200 `text/plain` 2B；同目录缺文件 → null/404）
   - `139` → `drive139.pathToId → directById` 后 fetch
   - 取不到就落回全局媒体库根的老逻辑（保证继承全局的库行为不变）
+- **线上端到端验证**：临时插入一条 `openlist` 库（root=`github/meta/covers`），请求
+  `/api/media?p=strm/openlist/CF-openlist/github/meta/covers/boxset_….jpg` → **200 image/jpeg 66140B**；
+  验证后已删除（`libraries` 回到 0 行）
 - 仍没做：115 当媒体树（列表/取文件都要 pickcode，最后再接）；库里没有绑定驱动的行仍走全局
+  （onedrive / 139 两个分支只做了代码路径检查，没有端到端造数据）
 - 已部署：`694ba42`（面板 `app.js?v=20261206r`）
 
 ## 同步目录不再写死驱动（2026-12-06 晚，第六轮）
