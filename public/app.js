@@ -1463,7 +1463,10 @@ function askAddSyncAccount() {
   }
   return new Promise((resolve) => {
     if (!pairs.length) {
-      toast("没有可添加的网盘账号：先去「网盘驱动」授权，或这些账号都已在列表里", "err");
+      const total = syncDrivers.reduce((n, d) => n + ((syncAccounts[d.key] || []).length), 0);
+      toast(total
+        ? "已授权的账号都已在列表里；要加别的驱动，先去「网盘驱动」授权"
+        : "还没有已授权的网盘账号：先去「网盘驱动」里添加", "err");
       resolve(null);
       return;
     }
