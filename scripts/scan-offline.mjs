@@ -20,9 +20,49 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { generateCovers } from './covers.mjs';
 import { generateThumbs } from './thumbs.mjs';
+import { openTree } from './lib/tree.mjs';
 
 const ROOT = LAYOUT.root;
 const STRM_ROOT = strmAbs();            // 布局来自 scripts/lib/paths.mjs
+// 媒体树：repo（本地 fs）或 onedrive（Graph）。远端没有 sync API，所以先建一份索引：
+//   目录表 dirs: Map<相对路径, 条目[]>；小文本文件内容 texts: Map<相对路径, 字符串>
+// 下面的扫描逻辑仍按「绝对路径」当货币，只是读取改走 readTextSync()/listDirSync()。
+const TREE = openTree();
+const IS_REMOTE = TREE.kind !== 'repo';
+let REMOTE = null;
+const relOf = (abs) => path.relative(STRM_ROOT, abs).split(path.sep).join('/');
+async function buildRemoteIndex() {
+  if (!IS_REMOTE) return null;
+  const dirs = new Map(); const texts = new Map();
+  const walk = async (rel) => {
+    const ents = await TREE.list(rel);
+    dirs.set(rel, ents);
+    for (const e of ents) {
+      if (e.dir) await walk(e.rel);
+      else if (/\.(strm|nfo|json|srt|ass|ssa|vtt)$/i.test(e.name)) {
+        const b = await TREE.read(e.rel);
+        if (b) texts.set(e.rel, b.toString('utf8'));
+      }
+    }
+  };
+  const t0 = Date.now();
+  await walk('');
+  REMOTE = { dirs, texts };
+  console.log(`[tree] ${TREE.kind} 索引完成：${dirs.size} 个目录 / ${texts.size} 个文本文件（${((Date.now() - t0) / 1000).toFixed(1)}s）`);
+  return REMOTE;
+}
+const readTextSync = (abs) => {
+  if (!IS_REMOTE) { try { return fs.readFileSync(abs, 'utf8'); } catch { return ''; } }
+  return REMOTE?.texts.get(relOf(abs)) || '';
+};
+const dirEntriesSync = (abs) => {
+  if (!IS_REMOTE) { try { return fs.readdirSync(abs, { withFileTypes: true }).map((e) => ({ name: e.name, dir: e.isDirectory() })); } catch { return []; } }
+  return (REMOTE?.dirs.get(relOf(abs)) || []).map((e) => ({ name: e.name, dir: e.dir }));
+};
+const dirExistsSync = (abs) => {
+  if (!IS_REMOTE) { try { return fs.existsSync(abs); } catch { return false; } }
+  return REMOTE?.dirs.has(relOf(abs)) || false;
+};
 const MEDIA_ROOT = STRM_ROOT;            // 媒体根：仓库 strm/
 const COVERS_DIR = coversAbs();
 const FULL = process.argv.includes('--full');
@@ -198,7 +238,7 @@ const resolveAsset = (dir, v) => {
   const abs = v.startsWith('/') ? path.join(MEDIA_ROOT, v.replace(/^\/+/, '')) : join(dir, v);
   // 必须校验文件真实存在：NFO 里常写 <poster>poster.jpg</poster>，
   // 但实际文件是「<名>-poster.jpg」，不校验就会返回 404 路径且挡住后面的兜底匹配。
-  try { if (!fs.existsSync(abs)) return ''; } catch { return ''; }
+  if (!dirExistsSync(abs)) return '';
   return webPath(abs);
 };
 function hashStr(s) { let h = 0; for (let i = 0; i < s.length; i++) h = ((h << 5) - h + s.charCodeAt(i)) | 0; return h; }
@@ -326,31 +366,28 @@ function insertPersons(actors) {
 /* ---------- 扫描 ---------- */
 function walk(absDir) {
   const out = [];
-  if (!fs.existsSync(absDir)) return out;
-  for (const e of fs.readdirSync(absDir, { withFileTypes: true })) {
+  for (const e of dirEntriesSync(absDir)) {
     const p = join(absDir, e.name);
-    if (e.isDirectory()) out.push(...walk(p));
+    if (e.dir) out.push(...walk(p));
     else out.push(p);
   }
   return out;
 }
 
 function readStrmUrl(abs) {
-  try {
-    const content = fs.readFileSync(abs, 'utf8');
-    return content.split(/\r?\n/).map((s) => s.trim()).find((s) => /^https?:\/\//i.test(s)) || '';
-  } catch { return ''; }
+  const content = readTextSync(abs);
+  return content.split(/\r?\n/).map((s) => s.trim()).find((s) => /^https?:\/\//i.test(s)) || '';
 }
 /** 读 strm 文件完整内容（客户端媒体信息里显示的源链接） */
 function readStrmContent(abs) {
-  try { return fs.readFileSync(abs, 'utf8').trim(); } catch { return ''; }
+  return readTextSync(abs).trim();
 }
 
 async function scanLibrary(lib, existing) {
   console.log(`\n开始扫描: ${lib.name} (${lib.type}) id=${lib.id}`);
   let scanned = 0; let skipped = 0;
   const roots = (lib.paths || []).map((x) => path.join(MEDIA_ROOT, String(x).trim())).filter((p) => {
-    if (!fs.existsSync(p)) { console.warn(`  目录不存在，跳过: ${p}`); return false; }
+    if (!dirExistsSync(p)) { console.warn(`  目录不存在，跳过: ${p}`); return false; }
     return true;
   });
   // 按目录分组（与原实现一致）
@@ -371,7 +408,7 @@ async function scanLibrary(lib, existing) {
       const parentRel = extraParentOf(f) || (isTrailerFile(f) ? path.relative(STRM_ROOT, dir).split(path.sep).join('/') : null);
       if (parentRel !== null) {
         try {
-          const txt = fs.readFileSync(f, 'utf8');
+          const txt = readTextSync(f);
           const u = txt.split(/\r?\n/).map((l) => l.trim()).find((l) => /^https?:\/\//i.test(l));
           if (u) trailerAttach.push({ parentRel, url: u });
         } catch { /* 读不到就跳过 */ }
@@ -382,8 +419,8 @@ async function scanLibrary(lib, existing) {
     if (!strms.length) continue;
     const nfoMap = new Map();
     const extraDir = path.join(dir, 'extrafanart');
-    const extraImages = fs.existsSync(extraDir)
-      ? fs.readdirSync(extraDir).filter((n) => /\.(jpg|jpeg|png|webp)$/i.test(n)).map((n) => path.join(extraDir, n))
+    const extraImages = dirExistsSync(extraDir)
+      ? dirEntriesSync(extraDir).filter((e) => !e.dir && /\.(jpg|jpeg|png|webp)$/i.test(e.name)).map((e) => path.join(extraDir, e.name))
       : [];
     const images = [...files.filter((f) => /\.(jpg|jpeg|png|webp)$/i.test(f)), ...extraImages];
     const subtitles = files.filter((f) => /\.(srt|ass|ssa|vtt)$/i.test(f));
@@ -415,7 +452,7 @@ async function scanLibrary(lib, existing) {
       const f = mediainfoMap.get(baseName.toLowerCase());
       if (!f) return null;
       try {
-        const raw = JSON.parse(fs.readFileSync(f, 'utf8'));
+        const raw = JSON.parse(readTextSync(f) || 'null');
         const src = (Array.isArray(raw) ? raw[0] : raw) || {};
         const ms = src.MediaSourceInfo || src;
         const ticks = Number(ms.RunTimeTicks) || 0;
@@ -475,14 +512,14 @@ async function scanLibrary(lib, existing) {
       const idx = rel.findIndex((p) => /^(?:Season|S)\s*\d+$/i.test(p));
       return idx > 0 ? path.join(MEDIA_ROOT, ...rel.slice(0, idx)) : dir;
     })();
-    const readNfo = (p) => { try { return parseNfo(fs.readFileSync(p, 'utf8')); } catch { return {}; } };
+    const readNfo = (p) => { try { return parseNfo(readTextSync(p)); } catch { return {}; } };
     const seriesMeta = lib.type === 'tvshows'
       ? readNfo(nfoMap.get('tvshow.nfo') || join(tvShowDir, 'tvshow.nfo')) : {};
     const seasonMeta = lib.type === 'tvshows' ? readNfo(nfoMap.get('season.nfo') || '') : {};
     let seriesPoster = defaultPoster; let seriesFanart = defaultFanart;
     if (lib.type === 'tvshows' && tvShowDir !== dir) {
-      const rootFiles = fs.existsSync(tvShowDir) ? fs.readdirSync(tvShowDir, { withFileTypes: true })
-        .filter((e) => e.isFile()).map((e) => join(tvShowDir, e.name)) : [];
+      const rootFiles = dirExistsSync(tvShowDir)
+        ? dirEntriesSync(tvShowDir).filter((e) => !e.dir).map((e) => join(tvShowDir, e.name)) : [];
       const rp = rootFiles.find((f) => /^poster\.(jpg|jpeg|png|webp)$/i.test(path.basename(f)));
       const rf = rootFiles.find((f) => /^(fanart|backdrop)\.(jpg|jpeg|png|webp)$/i.test(path.basename(f)));
       if (rp) seriesPoster = webPath(rp);
@@ -631,7 +668,7 @@ async function scanLibrary(lib, existing) {
           for (const ext of ['png', 'jpg', 'jpeg', 'webp']) {
             for (const base of ['clearlogo', 'logo']) {
               const f = join(tvShowDir, `${base}.${ext}`);
-              if (fs.existsSync(f)) return webPath(f);
+              if (dirExistsSync(f)) return webPath(f);
             }
           }
           return resolveAsset(tvShowDir, seriesMeta.logo) || '';
@@ -646,8 +683,8 @@ async function scanLibrary(lib, existing) {
         // 季海报：与 rust-em 完全一致的优先级
         const sPad = String(season).padStart(2, '0');
         const seasonPoster =
-          (() => { const f = join(s.seriesDir, `season${sPad}-poster.jpg`); return fs.existsSync(f) ? webPath(f) : ''; })()
-          || (() => { const f = join(s.seriesDir, `season${season}-poster.jpg`); return fs.existsSync(f) ? webPath(f) : ''; })()
+          (() => { const f = join(s.seriesDir, `season${sPad}-poster.jpg`); return dirExistsSync(f) ? webPath(f) : ''; })()
+          || (() => { const f = join(s.seriesDir, `season${season}-poster.jpg`); return dirExistsSync(f) ? webPath(f) : ''; })()
           || images.find((f) => /^poster\.(jpg|jpeg|png|webp)$/i.test(path.basename(f)))
           || poster;
         upsertItem(lib.id, { id: seasonId, title: seasonMeta.title || `Season ${season}`, type: 'Season',
@@ -710,6 +747,7 @@ async function scanLibrary(lib, existing) {
     console.warn(`读取 D1 媒体库失败（本次跳过媒体库扫描）: ${e.message}`);
   }
 
+  await buildRemoteIndex();
   console.log(`本地目录扫描开始（${FULL ? '全量' : '增量'}，配置 ${libraries.length} 个库）`);
   for (const lib of libraries) {
     if (!lib.id || !lib.type || !lib.paths?.length) throw new Error(`媒体库配置不完整: ${JSON.stringify(lib)}`);

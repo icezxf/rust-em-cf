@@ -258,11 +258,18 @@
   - `node scripts/lib/tree-selftest.mjs`（repo 后端，本地 8 项通过）
   - `.github/workflows/odtest.yml` + `scripts/lib/tree-odtest.mjs`：**真实 OneDrive 往返 8 项全过**
     （写/读/stat/list 两层/覆盖写/删除/exists），跑完自动清理 `_odtest/probe_*`
+- **扫描已改到媒体树上（2026-12-06 下午）**：`scan-offline.mjs` 不再直接 fs 遍历
+  - 远端（onedrive）先建一份索引：`dirs: Map<相对路径, 条目[]>` + `texts: Map<相对路径, strm/nfo/json/字幕 内容>`
+  - 原逻辑只换 I/O：`readTextSync()` / `dirEntriesSync()` / `dirExistsSync()`，repo 后端仍走 fs
+  - 回归：本地造 `strm/__scan_test__/电影/寒战 (2012)/{strm,nfo,poster}` + 临时库，
+    `--dry` 改造前后都是「1 个条目 / 3 条语句」，一致；验完已删临时库和样例
 - **还没接**（下一步）：
-  1. `scan-offline.mjs` 仍是 fs 实现（约 40 处 `fs.*` / `path.*`），要改成先 `walk` 媒体树再读；
-     OneDrive 根下扫描是「OneDrive 作为媒体库根」能否成立的关键
-  2. `sync-openlist/115/139.mjs` 的写入仍是 `fs.writeFileSync`，同步目标也要走媒体树
-  3. 封面/缩略图（`meta/covers`、`meta/thumbs`）仍留仓库：它们是 Worker 的静态资产，不属于媒体树
+  1. `sync-openlist/115/139.mjs` 的写入仍是 `fs.writeFileSync`，同步目标也要走媒体树
+  2. **OneDrive 根的图片地址**：`webPath()` 现在返回 `strm/...`（仓库相对路径），OneDrive 根下
+     仓库里没有这些文件 → 封面/海报会 404。需要 Worker 加一个图片代理
+     （`/api/od/img?p=<媒体根内相对路径>`，用 Graph 流式返回），`webPath()` 在生产 OneDrive 路径时
+     改输出该代理地址
+  3. OneDrive 根的扫描还没在真实网盘上跑过（本地没凭据）；可用 `odtest.yml` 那套凭据在 Actions 里验
 
 ## 云盘镜像已下线（2026-12-06）
 - 删除 `gdrive-mirror.yml`（Google Drive）与 `onedrive-mirror.yml`（OneDrive）两个工作流，
