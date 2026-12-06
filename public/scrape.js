@@ -29,7 +29,7 @@
       { v: "onedrive", t: "OneDrive" },
       { v: "139", t: "139" },
     ] },
-    libRootPath:    { label: "媒体库根路径", type: "text", ph: "该盘内的目录，如 strmcf（留空=该盘默认根）" },
+    libRootPath:    { label: "媒体库根路径", type: "dirpick", ph: "该盘内的目录，如 strmcf（留空=该盘默认根）" },
     categoryRules:  { label: "二级分类规则（影视）", type: "area", ph: "每行一条，例如\n动画: 16\n日本动画: 16 | ja\n其他: *" },
     vr:            { label: "VR 专用目录", type: "dir", ph: "留空表示不区分" },
     removeWords:   { label: "要删除的关键词", type: "text", ph: "中文字幕,无码,4K" },
@@ -158,6 +158,10 @@
         html += '<div class="field"><label class="flabel">' + spec.label + '</label>' +
           '<div class="row-inline"><input id="pf-' + f + '" value="' + esc(p[f] || "") + '" placeholder="' + spec.ph + '">' +
           '<button class="btn-ghost small" data-pick="' + f + '" type="button">浏览</button></div></div>';
+      } else if (spec.type === "dirpick") {
+        html += '<div class="field"><label class="flabel">' + spec.label + '</label>' +
+          '<div class="row-inline"><input id="pf-' + f + '" value="' + esc(p[f] || "") + '" placeholder="' + spec.ph + '">' +
+          '<button class="btn-ghost small" data-dirpick="' + f + '" type="button">选择…</button></div></div>';
       } else if (spec.type === "select") {
         const cur = f === "kindPick" ? (p.kind || kinds[0]) : (p[f] || spec.options[0].v);
         html += '<div class="field"><label class="flabel">' + spec.label + '</label><select id="pf-' + f + '">' +
@@ -192,6 +196,34 @@
     loadAccounts();
     M.body.querySelector("#pf-driver").onchange = loadAccounts;
 
+    M.body.querySelectorAll("[data-dirpick]").forEach((b) => {
+      b.onclick = () => {
+        const drv = (M.body.querySelector("#pf-libRootDriver") || {}).value || "";
+        const target = drv === "onedrive" ? "onedrive" : "repo";
+        const inp = M.body.querySelector("#pf-" + b.dataset.dirpick);
+        let cur = (inp.value || "").trim();
+        const box = document.createElement("div");
+        box.className = "modal-inner";
+        const render = async () => {
+          let d = {};
+          try { d = await api("/api/library-root/browse?target=" + target + "&path=" + encodeURIComponent(cur)).then((r) => r.json()); }
+          catch (e) { d = { error: e.message }; }
+          box.innerHTML = '<div class="hint">' + (target === "onedrive" ? "OneDrive" : "仓库") + "：" + esc(cur || "/") + "</div>" +
+            (d.entries || []).map((e) => '<button class="acc-row" data-go="' + esc(e.path) + '" type="button">📁 ' + esc(e.name) + "</button>").join("") +
+            (d.entries && !d.entries.length ? '<p class="hint">（没有子目录）</p>' : "") +
+            '<div class="btn-row"><button class="btn-ghost small" data-up type="button">上一级</button>' +
+            '<button class="btn-primary small" data-ok type="button">选当前目录</button></div>' +
+            (d.error ? '<p class="error">' + esc(d.error) + "</p>" : "");
+          box.querySelectorAll("[data-go]").forEach((el) => { el.onclick = () => { cur = el.dataset.go; render(); }; });
+          const up = box.querySelector("[data-up]"); if (up) up.onclick = () => { const a = cur.split("/").filter(Boolean); a.pop(); cur = a.join("/"); render(); };
+          const ok = box.querySelector("[data-ok]"); if (ok) ok.onclick = () => { if (inp) inp.value = cur; mm.close(); };
+        };
+        const mm = makeModal ? makeModal("选择目录", "") : null;
+        if (!mm) { alert("无法打开选择器"); return; }
+        mm.body.appendChild(box);
+        render();
+      };
+    });
     M.body.querySelectorAll("[data-pick]").forEach((b) => {
       b.onclick = () => openDirPicker(M.body.querySelector("#pf-driver").value,
         M.body.querySelector("#pf-" + b.dataset.pick).value || "/",
