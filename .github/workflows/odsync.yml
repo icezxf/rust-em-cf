@@ -10,7 +10,7 @@ on:
       mode:
         description: '动作'
         type: choice
-        options: [push_creds, seed_image, clean, usage, wipe]
+        options: [push_creds, seed_image, clean, usage, wipe, probe, probe_clean]
         default: push_creds
 
 permissions:
@@ -28,8 +28,6 @@ jobs:
       ONEDRIVE_CLIENT_ID: ${{ secrets.ONEDRIVE_CLIENT_ID }}
       ONEDRIVE_CLIENT_SECRET: ${{ secrets.ONEDRIVE_CLIENT_SECRET }}
       ONEDRIVE_USER: ${{ secrets.ONEDRIVE_USER }}
-      ONEDRIVE_DEST: _odtest
-      LIBRARY_TARGET: onedrive
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -46,6 +44,12 @@ jobs:
       - name: Wipe OneDrive root dirs
         if: ${{ inputs.mode == 'wipe' }}
         run: node scripts/lib/od-wipe.mjs
+      - name: Probe (write into the panel-configured OneDrive root)
+        if: ${{ inputs.mode == 'probe' }}
+        run: node scripts/lib/od-probe.mjs seed
+      - name: Probe clean
+        if: ${{ inputs.mode == 'probe_clean' }}
+        run: node scripts/lib/od-probe.mjs clean
       - name: Seed image to OneDrive
         if: ${{ inputs.mode == 'seed_image' }}
         run: node scripts/lib/odtest-seed.mjs seed
