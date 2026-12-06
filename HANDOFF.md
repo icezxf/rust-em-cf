@@ -323,3 +323,19 @@ const { parseName } = await import('./scripts/scrape/lib/title.mjs');
 （2026-12-05 全 28 条通过：电影 `[FRDS][寒战][2012][1080p][BluRay]`→寒战/2012、
 `【字幕组】【沙丘2】【2024】【2160p】`→沙丘2/2024；剧集 `[FRDS][龙族][2019][S03E03][1080p][BluRay]`
 →龙族/2019/S3E3、`【人人影视】【龙族】【第3季】【第3集】【2160p】`→龙族/第3季第3集。）
+
+## 待办（2026-12-06 晚更新，按顺序）
+1. **`/api/library-root/browse` 加 `driver` 参数**：现在只支持 `repo/onedrive`；
+   传真要支持 `driver=139/115/openlist`（脚本侧 `openTreeAsync` 已能开，Worker 侧还没接）
+2. **面板「媒体库根路径」接「选择…」按钮**：刮削路径编辑里的 `libRootPath` 目前只能手填
+3. **sync-115/139/openlist 切异步入口**：三处 `writeMedia*` 还是同步 `openTree()`，
+   要改 `openTreeAsync()` + 调用链（有丢数据风险，需跑一次真实同步验证）
+4. `probe_clean` 模式变量：`odsync.yml` 里删掉全局 `ONEDRIVE_DEST` 后它拿不到根（可用 `clean_test` 代替）
+
+已做：`purge_bin`（默认只列，`confirm=true` 才 permanentDelete 清回收站）
+
+## 已知边界（不是 bug，是取舍）
+- **139 只当媒体源，不当媒体库根**（用户决定）：139 QPS=1，取图每张一次 API，海报墙不可用；
+  OneDrive/Google Drive 这类不怕扫描的盘才做媒体库根
+- Worker 取图按 `library_root.backend` 路由；`onedrive` 走 Graph，其它后端暂落回仓库
+- 每条刮削路径可覆盖媒体库根：`scrape_config.paths[].libraryRoot = {driver, account, root}`（空=继承全局）
