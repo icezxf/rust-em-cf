@@ -178,14 +178,11 @@
           <div id="debug-output" class="diag-output hint"></div>
         </details>
 
-        <details class="card admin-panel">
-          <summary><svg class="ico"><use href="#i-sync"/></svg><span class="sum-title">同步</span></summary>
-          <div class="sync-toolbar">
-            <button class="btn-primary small" data-action="sync-incremental" type="button">增量同步</button>
-            <button class="btn-ghost small" data-action="sync-full" type="button">全量同步</button>
-            <button class="btn-ghost small" data-action="sync-force" type="button">强制重下</button>
-          </div>
-          <p id="sync-state" class="hint"></p>
+        <details class="card admin-panel" id="set-drives">
+          <summary><svg class="ico"><use href="#i-sync"/></svg><span class="sum-title">网盘</span>
+            <span class="hint">媒体库根 / 账号授权 / 同步</span>
+          </summary>
+
           <div class="sec-row">
             <h2>媒体库根目录</h2>
             <div class="btn-row">
@@ -198,9 +195,9 @@
             <label class="flabel">位置</label>
             <select id="root-target">
               <option value="onedrive">OneDrive</option>
+              <option value="openlist">OpenList（AList）</option>
               <option value="gdrive" disabled>Google Drive（未接入）</option>
               <option value="dropbox" disabled>Dropbox（未接入）</option>
-              <option value="openlist">OpenList（AList）</option>
             </select>
           </div>
           <div class="field">
@@ -226,6 +223,31 @@
             </div>
           </div>
           <p id="root-state" class="hint"></p>
+
+          <div class="sec-row">
+            <h2>115 授权</h2>
+            <button id="v115-add" class="btn-ghost small" type="button">+ 添加</button>
+          </div>
+          <div id="v115-accounts" class="entity-list"></div>
+          <select id="v115-app" class="hidden" aria-label="115 应用"></select>
+          <div id="v115-qr" class="hint"></div>
+          <div id="v115-poll" class="hint"></div>
+
+          <div class="sec-row">
+            <h2>移动云盘（139）</h2>
+            <button id="d139-add" class="btn-ghost small" type="button">+ 添加</button>
+          </div>
+          <div id="d139-accounts" class="entity-list"></div>
+          <div id="d139-qr" class="hint"></div>
+          <div id="d139-poll" class="hint"></div>
+
+          <div class="sec-row">
+            <h2>OpenList 实例</h2>
+            <button id="ol-add" class="btn-ghost small" type="button">+ 添加</button>
+          </div>
+          <div id="ol-accounts" class="entity-list"></div>
+          <div id="ol-state" class="hint"></div>
+
           <div class="sec-row">
             <h2>同步目录</h2>
             <div class="btn-row">
@@ -235,7 +257,13 @@
           </div>
           <div id="sync-accounts" class="acc-list"></div>
           <p id="sync-dirs-state" class="hint"></p>
-        </details>
+          <div class="sync-toolbar">
+            <button class="btn-primary small" data-action="sync-incremental" type="button">增量同步</button>
+            <button class="btn-ghost small" data-action="sync-full" type="button">全量同步</button>
+            <button class="btn-ghost small" data-action="sync-force" type="button">强制重下</button>
+          </div>
+          <p id="sync-state" class="hint"></p>
+        </details>>
 
         <details class="card admin-panel">
           <summary><svg class="ico"><use href="#i-library"/></svg><span class="sum-title">媒体库管理</span>
@@ -268,34 +296,7 @@
           <div class="sec-row"><h2>最近播放</h2></div>
           <div id="history-recent" class="entity-list"></div>
           <p id="history-state" class="hint"></p>
-        </details>
-
-        <details class="card admin-panel" id="set-v115">
-          <summary><svg class="ico"><use href="#i-key"/></svg><span class="sum-title">115 授权</span>
-            <button id="v115-add" class="btn-ghost small summary-act" type="button">+ 添加</button>
-          </summary>
-          <div id="v115-accounts" class="entity-list"></div>
-          <select id="v115-app" class="hidden" aria-label="115 应用"></select>
-          <div id="v115-qr" class="hint"></div>
-          <div id="v115-poll" class="hint"></div>
-        </details>
-
-        <details class="card admin-panel" id="set-d139">
-          <summary><svg class="ico"><use href="#i-phone"/></svg><span class="sum-title">移动云盘（139）</span>
-            <button id="d139-add" class="btn-ghost small summary-act" type="button">+ 添加</button>
-          </summary>
-          <div id="d139-accounts" class="entity-list"></div>
-          <div id="d139-qr" class="hint"></div>
-          <div id="d139-poll" class="hint"></div>
-        </details>
-
-        <details class="card admin-panel" id="set-ol">
-          <summary><svg class="ico"><use href="#i-globe"/></svg><span class="sum-title">OpenList 实例</span>
-            <button id="ol-add" class="btn-ghost small summary-act" type="button">+ 添加</button>
-          </summary>
-          <div id="ol-accounts" class="entity-list"></div>
-          <div id="ol-state" class="hint"></div>
-        </details>
+        </details>>>>
       </section>
     </main>
 
@@ -316,7 +317,7 @@
   </div>
 
   <script src="/qrcode.min.js"></script>
-  <script src="/app.js?v=20261206m"></script>
-<script src="/scrape.js?v=20261206m"></script>
+  <script src="/app.js?v=20261206n"></script>
+<script src="/scrape.js?v=20261206n"></script>
 </body>
 </html>

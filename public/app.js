@@ -2083,8 +2083,8 @@ function bindEvents() {
   const syncReload = $("sync-dirs-reload");
   if (syncReload) syncReload.onclick = () => loadSyncDirs().catch((e) => toast(e.message, "err"));
 
-  bindAddAccount("v115-add", "set-v115", startV115, "v115-poll", true);
-  bindAddAccount("d139-add", "set-d139", startD139Qr, "d139-poll", false);
+  bindAddAccount("v115-add", "set-drives", startV115, "v115-poll", true);
+  bindAddAccount("d139-add", "set-drives", startD139Qr, "d139-poll", false);
   const oladd = $("ol-add");
   if (oladd) oladd.onclick = async (ev) => {
     ev.preventDefault(); ev.stopPropagation();
