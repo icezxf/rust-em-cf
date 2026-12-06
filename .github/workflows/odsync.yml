@@ -10,7 +10,7 @@ on:
       mode:
         description: '动作'
         type: choice
-        options: [push_creds, seed_image, clean, usage]
+        options: [push_creds, seed_image, clean, usage, wipe]
         default: push_creds
 
 permissions:
@@ -43,6 +43,9 @@ jobs:
       - name: OneDrive usage
         if: ${{ inputs.mode == 'usage' }}
         run: node scripts/lib/od-usage.mjs
+      - name: Wipe OneDrive root dirs
+        if: ${{ inputs.mode == 'wipe' }}
+        run: node scripts/lib/od-wipe.mjs
       - name: Seed image to OneDrive
         if: ${{ inputs.mode == 'seed_image' }}
         run: node scripts/lib/odtest-seed.mjs seed
