@@ -12,7 +12,7 @@ async function requireUser(request: Request, env: Env): Promise<UserRow | null> 
   return await userByToken(env, token);
 }
 
-async function requireAdmin(request: Request, env: Env): Promise<UserRow | null> {
+export async function requireAdmin(request: Request, env: Env): Promise<UserRow | null> {
   const token = tokenFromRequest(request);
   if (!token) return null;
   const user = await userByToken(env, token);

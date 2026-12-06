@@ -48,6 +48,7 @@ import {
   emptyResult,
   requireUser,
 } from "./emby";
+import { libraryRootGet, libraryRootSave, libraryRootBrowse, onedriveCredentials, onedriveTest } from "./syncroot";
 import type { Env } from "./types";
 import { intParam, json, normalizeEmbyRequest, redactQuery, redactSecret, tokenFromRequest } from "./util";
 import { allowedLibs, canAccessLib, itemLibraryId } from "./perms";
@@ -690,6 +691,12 @@ async function handleWeb(request: Request, env: Env, segments: string[]): Promis
     return webDeleteUser(request, env, Number(segments[2]));
   }
   if (path === "/api/repo/list") return webRepoList(request, env);
+  // 媒体库根目录（仓库根 / OneDrive）+ 目录浏览
+  if (path === "/api/library-root" && method === "GET") return libraryRootGet(request, env);
+  if (path === "/api/library-root" && method === "POST") return libraryRootSave(request, env);
+  if (path === "/api/library-root/browse" && method === "GET") return libraryRootBrowse(request, env);
+  if (path === "/api/onedrive/credentials" && method === "POST") return onedriveCredentials(request, env);
+  if (path === "/api/onedrive/test" && method === "POST") return onedriveTest(request, env);
   if (path === "/api/history" && method === "GET") return webHistory(request, env);
   // ---- 刮削模块（独立子模块，与主功能零耦合）----
   if (path === "/api/scrape/config" && method === "GET") return scrapeGetConfig(request, env);

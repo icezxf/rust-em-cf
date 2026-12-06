@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0f1115">
   <meta name="color-scheme" content="dark">
   <title>Rust-Em CF · 管理端</title>
-  <link rel="stylesheet" href="/style.css?v=202612042231">
+  <link rel="stylesheet" href="/style.css?v=96abad73">
 </head>
 <body>
 
@@ -187,6 +187,43 @@
           </div>
           <p id="sync-state" class="hint"></p>
           <div class="sec-row">
+            <h2>媒体库根目录</h2>
+            <div class="btn-row">
+              <button id="root-save" class="btn-primary small" type="button">保存</button>
+              <button id="root-reload" class="btn-ghost small" type="button">重读</button>
+            </div>
+          </div>
+          <div class="field">
+            <label class="flabel">位置</label>
+            <select id="root-target">
+              <option value="repo">默认仓库根目录</option>
+              <option value="onedrive">OneDrive</option>
+            </select>
+          </div>
+          <div class="field">
+            <label class="flabel">路径</label>
+            <div class="row-inline">
+              <input id="root-path" placeholder="点右侧「选择」逐层挑目录" readonly>
+              <button id="root-pick" class="btn-ghost small" type="button">选择…</button>
+            </div>
+          </div>
+          <div id="root-od" class="hidden">
+            <p class="hint">OneDrive 走 Graph 应用权限，需要租户/应用凭据；密钥只写不读，留空表示不修改。</p>
+            <div class="row-inline">
+              <div class="field"><label class="flabel">租户</label><input id="od-tenant" placeholder="租户ID 或 xxx.onmicrosoft.com"></div>
+              <div class="field"><label class="flabel">应用 Client ID</label><input id="od-client" placeholder="Client ID"></div>
+            </div>
+            <div class="row-inline">
+              <div class="field"><label class="flabel">Client Secret</label><input id="od-secret" type="password" placeholder="留空=不改"></div>
+              <div class="field"><label class="flabel">账号邮箱</label><input id="od-user" placeholder="someone@example.com"></div>
+            </div>
+            <div class="btn-row">
+              <button id="od-save" class="btn-ghost small" type="button">保存凭据</button>
+              <button id="od-test" class="btn-ghost small" type="button">测试连接</button>
+            </div>
+          </div>
+          <p id="root-state" class="hint"></p>
+          <div class="sec-row">
             <h2>同步目录</h2>
             <div class="btn-row">
               <button id="sync-dirs-save" class="btn-primary small" type="button">保存</button>
@@ -276,7 +313,7 @@
   </div>
 
   <script src="/qrcode.min.js"></script>
-  <script src="/app.js?v=202612042231"></script>
+  <script src="/app.js?v=96abad73"></script>
 <script src="/scrape.js"></script>
 </body>
 </html>
