@@ -787,15 +787,8 @@ async function dispatch(request: Request, env: Env, segments: string[], ctx?: Ex
   ].includes(segments[0])) {
     return handleEmby(request, env, segments, ctx);
   }
-  // 面板脚本/样式/首页每次都校验：Cloudflare 边缘按 URL 缓存过旧 app.js，
-  // 出现过「新 index.html + 旧 app.js」→ 下拉空、按钮点了没反应。静态文件统一 no-store。
-  const pathname = new URL(request.url).pathname;
-  if (pathname === "/" || pathname === "/index.html" || /\.(js|css|html|ico|svg|png)$/i.test(pathname)) {
-    const r = await env.ASSETS.fetch(request);
-    const h = new Headers(r.headers);
-    h.set("Cache-Control", "no-store, must-revalidate");
-    return new Response(r.body, { status: r.status, statusText: r.statusText, headers: h });
-  }
+  // 静态资源不再走 Worker：不缓存靠 public/_headers（assets 原生支持），
+  // 这里保持默认，避免把每个图片请求都拉进 Worker。
   return env.ASSETS.fetch(request);
 }
 

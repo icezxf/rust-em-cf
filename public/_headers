@@ -1,0 +1,3 @@
+# 面板脚本一律不缓存：边缘曾按 URL 缓存旧 app.js，导致「新页面 + 旧脚本」
+/*
+  Cache-Control: no-store, must-revalidate
