@@ -127,7 +127,7 @@ jobs:
           name: scrape-plan
           path: scrape-plan.json
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 3
 
 
   # ---------- 2. 刮削：每类一个 job ----------
@@ -169,18 +169,27 @@ jobs:
             --limit="${{ inputs.limit }}" \
             ${{ inputs.dry_run && '--dry-run' || '--no-dry-run' }} \
             ${{ inputs.force && '--force' || '' }}
-      - name: Upload ledger (placeholder)
+      # 只打包本次真正改动的文件：以前把整个 strm/**（4000+ 文件 / 600MB+）当 artifact 上传，
+      # 几次跑下来顶爆了 GitHub 的 artifact 配额（2026-12-06 实录：Artifact storage quota has been hit）
+      - name: Collect changed files
+        if: always()
+        run: |
+          mkdir -p /tmp/out
+          git status --porcelain -uall -- strm meta/scrape | awk '{print $2}' | while read -r f; do
+            [ -f "$f" ] || continue
+            mkdir -p "/tmp/out/$(dirname "$f")"
+            cp "$f" "/tmp/out/$f"
+          done
+          cp scrape-report-*.json /tmp/out/ 2>/dev/null || true
+          echo "本次变更文件数：$(find /tmp/out -type f | wc -l)"
+      - name: Upload ledger
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: scrape-${{ matrix.kind }}
-          path: |
-            meta/scrape/moves/*.jsonl
-            meta/scrape/report.json
-            scrape-report-*.json
-            strm/**
+          path: /tmp/out
           if-no-files-found: ignore
-          retention-days: 30
+          retention-days: 3
 
   # ---------- 3. 发布：只有这一个 job 写仓库 ----------
   publish:
