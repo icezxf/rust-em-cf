@@ -17,6 +17,16 @@
  *   node scripts/sync-115.mjs --full       # 全量重扫
  */
 import fs from 'node:fs';
+
+// 媒体树：媒体库根可能在仓库（fs）或 OneDrive（Graph），同步產物统一走它
+const TREE115 = openTree();
+const MEDIA_ABS115 = strmAbs();
+const rel115 = (abs) => path.relative(MEDIA_ABS115, abs).split(path.sep).join('/');
+async function writeMedia115(abs, buf) {
+  if (TREE115.kind === 'repo') { fs.mkdirSync(path.dirname(abs), { recursive: true }); fs.writeFileSync(abs, buf); return; }
+  await TREE115.write(rel115(abs), buf);
+}
+import { openTree } from './lib/tree.mjs';
 import { strmAbs } from './lib/paths.mjs';
 import path from 'node:path';
 
@@ -220,8 +230,7 @@ async function walk(fid, relDir, depth = 0) {
       const localFile2 = path.join(OUT_ROOT, localRel2);
       if (!FULL && fs.existsSync(localFile2) && fs.statSync(localFile2).size > 0) { skipped++; }
       else {
-        fs.mkdirSync(path.dirname(localFile2), { recursive: true });
-        fs.writeFileSync(localFile2, playUrl);
+        await writeMedia115(localFile2, playUrl);
         seen.set(localRel2, { remoteDir: fid, pickcode: e.pickcode || '' });
         downloaded++;
       }
@@ -240,7 +249,7 @@ async function walk(fid, relDir, depth = 0) {
     if (ext === '.strm') {
       fs.mkdirSync(path.dirname(localFile), { recursive: true });
       const buf = await downloadFile(e.pickcode);
-      if (buf) { fs.writeFileSync(localFile, buf); downloaded++; }
+      if (buf) { await writeMedia115(localFile, buf); downloaded++; }
       else { failed++; }
       await sleep(FILE_DELAY);
       continue;
@@ -250,8 +259,7 @@ async function walk(fid, relDir, depth = 0) {
     try {
       const buf = await downloadFile(e.pickcode);
       if (!buf) { failed++; continue; }
-      fs.mkdirSync(path.dirname(localFile), { recursive: true });
-      fs.writeFileSync(localFile, buf);
+      await writeMedia115(localFile, buf);
       downloaded++;
     } catch (err) { console.warn(`  下载失败 ${localRel}: ${err.message}`); failed++; }
     await sleep(FILE_DELAY);   // 限速：1 QPS

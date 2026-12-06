@@ -20,6 +20,16 @@
  *   node scripts/sync-139.mjs --check-url  # 逐个视频校验直链（额外 API 调用）
  */
 import fs from 'node:fs';
+
+// 媒体树：媒体库根可能在仓库（fs）或 OneDrive（Graph），同步產物统一走它
+const TREE139 = openTree();
+const MEDIA_ABS139 = strmAbs();
+const rel139 = (abs) => path.relative(MEDIA_ABS139, abs).split(path.sep).join('/');
+async function writeMedia139(abs, buf) {
+  if (TREE139.kind === 'repo') { fs.mkdirSync(path.dirname(abs), { recursive: true }); fs.writeFileSync(abs, buf); return; }
+  await TREE139.write(rel139(abs), buf);
+}
+import { openTree } from './lib/tree.mjs';
 import { strmAbs } from './lib/paths.mjs';
 import path from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
@@ -276,8 +286,7 @@ async function walk(fileId, relDir, depth = 0) {
       try {
         const buf = await downloadFile(e.id);
         if (!buf) { failed++; continue; }
-        fs.mkdirSync(path.dirname(localFileS), { recursive: true });
-        fs.writeFileSync(localFileS, buf);
+        await writeMedia139(localFileS, buf);
         copied++;
       } catch (err) { console.warn(`  复制失败 ${localRelS}: ${err.message}`); failed++; }
       await new Promise((r) => setTimeout(r, 150));
@@ -304,8 +313,7 @@ async function walk(fileId, relDir, depth = 0) {
 
     const playUrl = `${PLAY_ORIGIN}/139/url/video?fileId=${encodeURIComponent(e.id)}&path=${encodeURIComponent(videoPath)}&acct=${encodeURIComponent(ACCOUNT)}`;
     try {
-      fs.mkdirSync(path.dirname(localFile), { recursive: true });
-      fs.writeFileSync(localFile, playUrl);
+      await writeMedia139(localFile, playUrl);
     } catch (err) { console.warn(`  写入失败 ${localRel}: ${err.message}`); failed++; continue; }
     if (prevRel && prevRel !== localRel) safeUnlink(prevRel);
     stateNext[e.id] = localRel;
