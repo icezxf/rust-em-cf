@@ -13,6 +13,10 @@ on:
         description: 'clean 时连测试产出的目标目录一起删'
         type: boolean
         default: false
+      extra:
+        description: 'seed 时只补一条新集（测追更）'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -31,4 +35,4 @@ jobs:
         with:
           node-version: '22'
       - name: Devtest ${{ inputs.action }}
-        run: node scripts/scrape/devtest.mjs ${{ inputs.action }} ${{ inputs.with_dest && '--dest' || '' }}
+        run: node scripts/scrape/devtest.mjs ${{ inputs.action }} ${{ inputs.with_dest && '--dest' || '' }} ${{ inputs.extra && '--extra' || '' }}

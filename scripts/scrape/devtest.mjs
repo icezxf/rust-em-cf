@@ -17,6 +17,7 @@ const ROOT = path.resolve(import.meta.dirname, '../..');
 const argv = process.argv.slice(2);
 const ACTION = argv.find((a) => !a.startsWith('--')) || 'status';
 const WITH_DEST = argv.includes('--dest');
+const EXTRA_EP = argv.includes('--extra');   // 只补一集，用来测「新增集是否追加、旧集与剧根是否被动」
 
 const MOVIE_SRC = '//测试/整理前/电影';
 const TV_SRC = '//测试/整理前/电视剧';
@@ -96,9 +97,14 @@ async function seed(drive) {
   const tRoot = await drive.resolveDir(TV_SRC);
   const showId = await ensureDir(drive, tRoot, TV_SHOW);
   const s3 = await ensureDir(drive, showId, 'season3');
-  for (const f of TV_FILES) {
-    if (f.rel.startsWith('season3/')) await putFile(drive, s3, path.basename(f.rel));
-    else await putFile(drive, showId, f.rel);
+  if (EXTRA_EP) {
+    // 只补一条新集（模拟「追更」）
+    await putFile(drive, showId, '龙族 S01E04.mkv');
+  } else {
+    for (const f of TV_FILES) {
+      if (f.rel.startsWith('season3/')) await putFile(drive, s3, path.basename(f.rel));
+      else await putFile(drive, showId, f.rel);
+    }
   }
   console.log('\n造样例完成。');
 }

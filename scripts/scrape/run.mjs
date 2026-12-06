@@ -22,8 +22,6 @@ import { buildNames, episodeCompanions, parseCategoryRules, pickCategory } from 
 import { parseName, seasonFromName, hasExplicitSeason } from './lib/title.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '../..');
-// 本次运行已写过剧根/季级文件的目录（逐集循环时避免每集都重传 tvshow.nfo/海报）
-const showArtWritten = new Set();
 const argv = process.argv.slice(2);
 const arg = (name, def = '') => {
   // 支持两种写法：--name value 和 --name=value（workflow 里用的是后者）
@@ -685,48 +683,56 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
   //   剧根  tvshow.nfo + poster.jpg/fanart.jpg/clearlogo.png + seasonNN-poster.jpg
   //   季目录 season.nfo；每集 <集基名>.nfo/.jpg/-mediainfo.json
   let uploaded = [];
-  // 剧根文件（tvshow.nfo/poster/fanart/clearlogo）整部剧只写一次；
-  // 季级文件（seasonNN-poster/season.nfo）每季一次。实测同一季第二次会上传失败（同名冲突），
-  // 之前把两者共用一个 key，导致换季后剧根图重传失败、还掉进电影分支
-  const showKey = kind === 'tv' && showRootId ? String(showRootId) : '';
-  const seasonKey = kind === 'tv' && showRootId ? `${showRootId}|${names.seasonNumber}` : '';
-  const showDone = showKey && showArtWritten.has(showKey);
-  const seasonDone = seasonKey && showArtWritten.has(seasonKey);
+  // 「已存在即跳过」：剧根/季级/集级旁挂文件写过就不再重写（139 同名上传会失败，之前是静默吞掉）。
+  // 每个目录只列一次，结果缓存在本次运行内；--force 也不重写（否则要靠删文件，风险大）。
+  const knownDirs = new Map();
+  const knownNames = async (dirId) => {
+    const key = String(dirId);
+    if (!knownDirs.has(key)) {
+      let list = [];
+      try { list = await drive.listDir(dirId); } catch { /* 列失败就当空 */ }
+      knownDirs.set(key, new Set(list.map((x) => x.name.toLowerCase())));
+    }
+    return knownDirs.get(key);
+  };
+  const putIfMissing = async (dirId, name, buf, label) => {
+    if (!dirId || !buf) return false;
+    const set = await knownNames(dirId);
+    if (set.has(name.toLowerCase())) { console.log(`     · 已存在，跳过：${name}`); return false; }
+    try {
+      await drive.upload(dirId, name, buf);
+      set.add(name.toLowerCase());
+      uploaded.push(label || name);
+      return true;
+    } catch (e) { console.log(`     ! 上传失败 ${name}：${e.message}`); return false; }
+  };
+
   if (caps.upload) {
     const art = extraArt || {};
     const sn = names.seasonNumber;
     if (kind === 'tv' && showRootId) {
-      const putShow = async (name, buf) => { try { await drive.upload(showRootId, name, buf); uploaded.push(name); } catch { /* ignore */ } };
-      if (!showDone) {
-        if (nfoXml) await putShow('tvshow.nfo', Buffer.from(nfoXml, 'utf8'));
-        if (art.poster) await putShow('poster.jpg', art.poster);
-        if (art.fanart) await putShow('fanart.jpg', art.fanart);
-        if (art.logo) await putShow('clearlogo.png', art.logo);
-        showArtWritten.add(showKey);
-      }
-      if (!seasonDone && finalId) {
-        if (art.seasonPoster) {
-          try { await drive.upload(showRootId, `season${String(sn).padStart(2, '0')}-poster.jpg`, art.seasonPoster); uploaded.push('season-poster'); } catch { /* ignore */ }
-        }
-        const seasonNfo = buildSeasonNfo(meta, sn);
-        try { await drive.upload(finalId, 'season.nfo', Buffer.from(seasonNfo, 'utf8')); uploaded.push('season.nfo'); } catch { /* ignore */ }
-        showArtWritten.add(seasonKey);
-      }
-      // 每集旁挂：基名与集文件同名，Emby 才认
+      // 剧根：tvshow.nfo/海报/背景/logo —— 同一部剧永远不该被覆盖
+      await putIfMissing(showRootId, 'tvshow.nfo', nfoXml ? Buffer.from(nfoXml, 'utf8') : null);
+      await putIfMissing(showRootId, 'poster.jpg', art.poster);
+      await putIfMissing(showRootId, 'fanart.jpg', art.fanart);
+      await putIfMissing(showRootId, 'clearlogo.png', art.logo);
+      // 季级：新季才写（seasonNN-poster + season.nfo），已有就跳过
+      await putIfMissing(showRootId, `season${String(sn).padStart(2, '0')}-poster.jpg`, art.seasonPoster);
+      if (finalId) await putIfMissing(finalId, 'season.nfo', finalId ? Buffer.from(buildSeasonNfo(meta, sn), 'utf8') : null);
+      // 集级：新集才写；同名集已存在就跳过（旧集不动）
       if (finalId) {
         const epi = episodeCompanions(names.fileBase);
-        if (art.episodeNfo) { try { await drive.upload(finalId, epi.nfo, Buffer.from(art.episodeNfo, 'utf8')); uploaded.push(epi.nfo); } catch { /* ignore */ } }
-        if (art.episodeStill) { try { await drive.upload(finalId, epi.still, art.episodeStill); uploaded.push(epi.still); } catch { /* ignore */ } }
-        if (art.episodeMediainfo) { try { await drive.upload(finalId, epi.mediainfo, Buffer.from(art.episodeMediainfo, 'utf8')); uploaded.push(epi.mediainfo); } catch { /* ignore */ } }
+        await putIfMissing(finalId, epi.nfo, art.episodeNfo ? Buffer.from(art.episodeNfo, 'utf8') : null);
+        await putIfMissing(finalId, epi.still, art.episodeStill);
+        await putIfMissing(finalId, epi.mediainfo, art.episodeMediainfo ? Buffer.from(art.episodeMediainfo, 'utf8') : null);
       }
     } else if (finalId) {
       // 电影：全部以「片名 (年份)」为基名
-      const put = async (name, buf) => { try { await drive.upload(finalId, name, buf); uploaded.push(name); } catch { /* ignore */ } };
-      if (nfoXml) await put(`${names.fileBase}.nfo`, Buffer.from(nfoXml, 'utf8'));
-      if (art.poster) await put(`${names.fileBase}-poster.jpg`, art.poster);
-      if (art.fanart) await put(`${names.fileBase}-fanart.jpg`, art.fanart);
-      if (art.logo) await put('clearlogo.png', art.logo);
-      if (art.mediainfo) await put(`${names.fileBase}-mediainfo.json`, Buffer.from(art.mediainfo, 'utf8'));
+      await putIfMissing(finalId, `${names.fileBase}.nfo`, nfoXml ? Buffer.from(nfoXml, 'utf8') : null);
+      await putIfMissing(finalId, `${names.fileBase}-poster.jpg`, art.poster);
+      await putIfMissing(finalId, `${names.fileBase}-fanart.jpg`, art.fanart);
+      await putIfMissing(finalId, 'clearlogo.png', art.logo);
+      await putIfMissing(finalId, `${names.fileBase}-mediainfo.json`, art.mediainfo ? Buffer.from(art.mediainfo, 'utf8') : null);
     }
   }
   // 同步生成 strm（勾选后才做）：把播放地址直接写进仓库，省掉整库 strm 同步
