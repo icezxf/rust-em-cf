@@ -19,6 +19,7 @@ const argv = process.argv.slice(2);
 const ACTION = argv.find((a) => !a.startsWith('--')) || 'status';
 const WITH_DEST = argv.includes('--dest');
 const EXTRA_EP = argv.includes('--extra');   // 只补一集，用来测「新增集是否追加、旧集与剧根是否被动」
+const LEGACY = argv.includes('--legacy');   // 在目标里预造旧库形态（龙族/Season 01），验证「语义复用」
 
 const MOVIE_SRC = '//测试/整理前/电影';
 const TV_SRC = '//测试/整理前/电视剧';
@@ -44,7 +45,7 @@ const TV_FILES = [
 ];
 const TEST_DEST_DIRS = {
   movie: ['寒战 (2012)', '寒战2 (2016)', '沙丘2 (2024)'],
-  tv: ['龙族 (2022)'],
+  tv: ['龙族 (2022)', '龙族'],   // '龙族' 是 --legacy 造的旧库形态目标
 };
 
 /* ---------- D1（直接打 HTTP，不依赖 wrangler） ---------- */
@@ -109,6 +110,14 @@ async function seed(drive) {
       if (f.rel.startsWith('season3/')) await putFile(drive, s3, path.basename(f.rel));
       else await putFile(drive, showId, f.rel);
     }
+  }
+  if (LEGACY) {
+    // 旧库形态：剧目录不带年份、季目录补零 —— 用来验证我们会复用而不是新建变体
+    const destRoot = await drive.resolveDir(TV_DEST);
+    const legacyShow = await ensureDir(drive, destRoot, '龙族');
+    const legacySeason = await ensureDir(drive, legacyShow, 'Season 01');
+    await putFile(drive, legacySeason, '占位.txt');
+    console.log('  已造旧库形态目标：龙族/Season 01');
   }
   console.log('\n造样例完成。');
 }

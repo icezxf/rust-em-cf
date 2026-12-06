@@ -558,12 +558,12 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
   const isVr = /vr|VR/.test(String(item.name || ''));
   const destRootPath = (isVr && pathCfg.vr) ? pathCfg.vr : (pathCfg.dest || pathCfg.source);
 
-  // 目标相对路径（不碰网盘就能算出来，预演用同一份结果）
-  const destParts = [];
-  if (sub) destParts.push(sub);
-  if (kind === 'tv') destParts.push(names.folderName, names.seasonDir);
-  else destParts.push(names.folderName);
-  const plannedDest = destParts.join('/');
+  // 预演用的「计划路径」：只按模板拼（不碰网盘，纯只读）
+  const plannedParts = [];
+  if (sub) plannedParts.push(sub);
+  if (kind === 'tv') plannedParts.push(names.folderName, names.seasonDir);
+  else plannedParts.push(names.folderName);
+  const plannedDest = plannedParts.join('/');
 
   // 预演：只报计划，不建目录、不移动、不改名、不上传（dry_run 必须是纯只读）
   if (DRY_RUN) {
@@ -572,17 +572,30 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
     return { ok: true, dry: true, destPath: plannedDest, message: '预演（dry_run）未改动网盘' };
   }
 
+  // 实际目录名（可能复用了旧库的 `龙族` / `Season 01`）：strm 路径必须用实际名，不能用模板名
+  const destParts = [];
+  if (sub) destParts.push(sub);
+
   let rootId = await drive.resolveDir(destRootPath);
   if (sub) rootId = await ensureDir(drive, rootId, sub);
 
-  // 剧集用「剧名 (年份)/Season N/」结构，并在剧根写 tvshow.nfo 与图
+  // 剧集用「剧名 (年份)/Season N/」结构，并在剧根写 tvshow.nfo 与图。
+  // 目录用「语义复用」：旧库的 `龙族` / `Season 01` 会被认出来直接沿用，不再新建变体目录
   let finalId;
   let showRootId = null;
   if (kind === 'tv') {
-    showRootId = await ensureDir(drive, rootId, names.folderName);
-    finalId = await ensureDir(drive, showRootId, names.seasonDir);
+    const show = await ensureDirSmart(drive, rootId, names.folderName, { kind: 'tv', meta });
+    if (show.reused) console.log(`     · 复用已有剧目录：${show.name}（模板名 ${names.folderName}）`);
+    showRootId = show.id;
+    const season = await ensureDirSmart(drive, showRootId, names.seasonDir, { kind: 'season', season: names.seasonNumber });
+    if (season.reused) console.log(`     · 复用已有季目录：${season.name}（模板名 ${names.seasonDir}）`);
+    finalId = season.id;
+    destParts.push(show.name, season.name);
   } else {
-    finalId = await ensureDir(drive, rootId, names.folderName);
+    const dir = await ensureDirSmart(drive, rootId, names.folderName, { kind, meta });
+    if (dir.reused) console.log(`     · 复用已有目录：${dir.name}（模板名 ${names.folderName}）`);
+    finalId = dir.id;
+    destParts.push(dir.name);
   }
 
   // 移动：只搬媒体文件（QMS 也是搬文件，源文件夹腾空后由清理开关删除）
@@ -814,6 +827,46 @@ async function moveSubtitles(drive, caps, videoName, parentId, finalId, newBase)
     out.push(want);
   }
   return out;
+}
+
+/**
+ * 找/建目标目录，兼容「同一个目录的不同写法」：
+ *   - 完全同名 → 直接用
+ *   - 季目录：按季号比（`Season 3` / `Season 03` / `season 3` 等价）→ 复用旧库已有的写法
+ *   - 影视目录：标题一致且年份相容（对方没年份也算）→ 复用（`龙族` 与 `龙族 (2022)` 视为同一部）
+ * 返回 { id, name, reused }；name 是**实际**目录名，拼 strm 路径要用它。
+ */
+async function ensureDirSmart(drive, parentId, wantName, opts = {}) {
+  const { kind = 'movie', season = null, meta = {} } = opts;
+  const lower = (x) => String(x || '').toLowerCase().trim();
+  const list = (await drive.listDir(parentId)).filter((e) => e.isDir);
+
+  const exact = list.find((e) => lower(e.name) === lower(wantName));
+  if (exact) return { id: exact.id, name: exact.name, reused: false };
+
+  if (kind === 'season') {
+    const wantN = Number(season);
+    if (Number.isFinite(wantN)) {
+      const hit = list.find((e) => seasonFromName(e.name) === wantN && /season|第\s*\d+\s*季/i.test(e.name));
+      if (hit) return { id: hit.id, name: hit.name, reused: true };
+    }
+    return { id: await drive.mkdir(parentId, wantName), name: wantName, reused: false };
+  }
+
+  const parseKind = kind === 'tv' ? 'tv' : 'movie';
+  const wantParsed = parseName(wantName, { kind: parseKind });
+  const wantTitle = String(meta.title || wantParsed.title || '').trim();
+  const wantYear = String((String(meta.date || '').slice(0, 4)) || wantParsed.year || '');
+  if (wantTitle) {
+    const hit = list.find((e) => {
+      const p = parseName(e.name, { kind: parseKind });
+      if (!p.title || String(p.title).trim() !== wantTitle) return false;
+      if (!wantYear) return true;
+      return !p.year || p.year === wantYear;
+    });
+    if (hit) return { id: hit.id, name: hit.name, reused: true };
+  }
+  return { id: await drive.mkdir(parentId, wantName), name: wantName, reused: false };
 }
 
 async function ensureDir(drive, parentId, name) {

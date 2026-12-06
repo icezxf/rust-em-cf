@@ -17,6 +17,10 @@ on:
         description: 'seed 时只补一条新集（测追更）'
         type: boolean
         default: false
+      legacy:
+        description: 'seed 时在目标预造旧库形态（龙族/Season 01）'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -35,4 +39,4 @@ jobs:
         with:
           node-version: '22'
       - name: Devtest ${{ inputs.action }}
-        run: node scripts/scrape/devtest.mjs ${{ inputs.action }} ${{ inputs.with_dest && '--dest' || '' }} ${{ inputs.extra && '--extra' || '' }}
+        run: node scripts/scrape/devtest.mjs ${{ inputs.action }} ${{ inputs.with_dest && '--dest' || '' }} ${{ inputs.extra && '--extra' || '' }} ${{ inputs.legacy && '--legacy' || '' }}
