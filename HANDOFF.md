@@ -347,6 +347,15 @@ const { parseName } = await import('./scripts/scrape/lib/title.mjs');
 - 本机 `wrangler deploy` 两次都报 `The request to Cloudflare's API timed out`（这台机器到 CF 的链路不稳），
   以后统一走 scan.yml 的 `workflow_dispatch`（full=false，约 1 分钟，末尾自带 wrangler deploy）
 
+## 同步目录与「网盘驱动」对齐（2026-12-06 晚，第九轮）
+- 之前注册表只有 v115/v139/openlist，用户看到"还是那三个" 是对的
+- 现在 `SYNC_DRIVERS` 与「网盘驱动」模块一致：
+  `onedrive / v115 / v139 / openlist / gdrive / dropbox`
+- 没有同步器的驱动（onedrive、gdrive、dropbox）在面板里显示「未接入同步器」，
+  不会出现账号选择；有同步器的三家照旧按账号选目录
+- 新增一个能同步的盘 = 注册表把 `syncer` 打开 + 写同步脚本/工作流 job
+- 已部署：`1bc72ff`，面板 `app.js?v=20261206t`
+
 ## 媒体库添加改成「直接从盘根选」（2026-12-06 晚，第八轮）
 - 弹窗只剩：名称 / 类型 / **驱动** / **账号** / **目录多选**；删掉了「根目录」和「相对根的目录」两个字段
 - 存的是**盘内完整路径**（`libraries.root` 固定空字符串），目录浏览从盘根开始逐层展开
