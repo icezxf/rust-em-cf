@@ -1,0 +1,29 @@
+/**
+ * 媒体库树自检（repo 后端，本地可跑）：
+ *   node scripts/lib/tree-selftest.mjs
+ * OneDrive 后端要真实凭据，见 .github/workflows/odtest.yml
+ */
+import { openTree } from './tree.mjs';
+
+const tree = openTree({ target: 'repo' });
+const dir = `_tree_selftest_${Date.now()}`;
+let pass = 0;
+const ok = (cond, label) => { if (cond) pass++; else { console.error(`✗ ${label}`); process.exitCode = 1; } };
+
+await tree.write(`${dir}/a/b/c.strm`, 'https://example.com/x.m3u8\n');
+ok(await tree.exists(`${dir}/a/b/c.strm`), '写入后 exists');
+ok((await tree.read(`${dir}/a/b/c.strm`)).toString().startsWith('https://'), '读回内容一致');
+ok((await tree.stat(`${dir}/a/b/c.strm`)).size > 0, 'stat 有大小');
+const rootList = await tree.list(dir);
+ok(rootList.length === 1 && rootList[0].dir && rootList[0].name === 'a', 'list 顶层目录');
+const deep = await tree.list(`${dir}/a/b`);
+ok(deep.length === 1 && !deep[0].dir && deep[0].name === 'c.strm', 'list 深层文件');
+ok((await tree.list('__不存在__')).length === 0, 'list 不存在返回空');
+ok(await tree.remove(`${dir}/a/b/c.strm`), 'remove');
+ok(!(await tree.exists(`${dir}/a/b/c.strm`)), '删除后 exists=false');
+
+// 清理（repo 后端直接递归删测试目录）
+import fs from 'node:fs';
+import path from 'node:path';
+try { fs.rmSync(path.join(tree.root, dir), { recursive: true, force: true }); } catch { /* ignore */ }
+console.log(pass >= 8 ? `✓ 媒体库树（repo）自检通过：${pass} 项` : '自检未全部通过');

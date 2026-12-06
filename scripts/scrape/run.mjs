@@ -17,6 +17,11 @@
  */
 import { execFileSync } from 'node:child_process';
 import { LAYOUT, strmAbs, scrapeAbs } from '../lib/paths.mjs';
+import { openTree } from '../lib/tree.mjs';
+
+// 媒体库树（仓库 / OneDrive）：整次运行只打开一次，写入侧全部走它
+let MEDIA_TREE = null;
+function mediaTree() { if (!MEDIA_TREE) MEDIA_TREE = openTree(); return MEDIA_TREE; }
 import fs from 'node:fs';
 import path from 'node:path';
 import { buildNames, episodeCompanions, parseCategoryRules, pickCategory } from './lib/naming.mjs';
@@ -417,37 +422,36 @@ function buildPlayUrl(kind, { fileId, pickcode, relPath }) {
 }
 
 /** 写 strm/<driver>/<account>/<相对路径>.strm，并把 NFO/mediainfo 一起写进仓库供扫描器读 */
-function writeStrmFile(driver, account, relPath, url, sidecars = {}) {
+async function writeStrmFile(driver, account, relPath, url, sidecars = {}) {
   const safeDriver = driver === 'openlist' ? 'openlist' : driver;
-  const root = strmAbs(safeDriver, account || 'default');
+  const tree = mediaTree();
   const base = relPath.replace(/\.[a-z0-9]+$/i, '');
-  const file = path.join(root, base + '.strm');
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, url + '\n');
+  const rel = [safeDriver, account || 'default', base + '.strm'].join('/');
+  await tree.write(rel, url + '\n');
   // 元数据旁挂文件：扫描器 scan-offline 依赖它们读 year/genres/plot/流信息
   for (const [suffix, content] of Object.entries(sidecars)) {
     if (!content) continue;
-    try { fs.writeFileSync(path.join(root, base + suffix), content); } catch { /* ignore */ }
+    try { await tree.write([safeDriver, account || 'default', base + suffix].join('/'), content); } catch { /* ignore */ }
   }
-  return path.relative(ROOT, file);
+  return `${tree.kind === 'onedrive' ? 'onedrive:' : ''}${tree.root}/${rel}`;
 }
 
 /** 写剧根的封面/背景/logo（与 QMS 同名：poster.jpg / fanart.jpg / clearlogo.png） */
-function writeShowArt(driver, account, showRel, art = {}, nfoXml = '') {
+async function writeShowArt(driver, account, showRel, art = {}, nfoXml = '') {
   const safeDriver = driver === 'openlist' ? 'openlist' : driver;
-  const dir = strmAbs(safeDriver, account || 'default', showRel);
-  fs.mkdirSync(dir, { recursive: true });
+  const tree = mediaTree();
+  const dirRel = [safeDriver, account || 'default', showRel].filter(Boolean).join('/');
   const pairs = [['poster.jpg', art.poster], ['fanart.jpg', art.fanart], ['clearlogo.png', art.logo]];
   for (const [name, buf] of pairs) {
-    if (buf) { try { fs.writeFileSync(path.join(dir, name), buf); } catch { /* ignore */ } }
+    if (buf) { try { await tree.write(`${dirRel}/${name}`, buf); } catch { /* ignore */ } }
   }
   // 季海报放剧根（QMS 命名 seasonNN-poster.jpg，NN 补零）
   if (art.seasonPoster) {
     const nn = String(Number(art.seasonNumber) || 1).padStart(2, '0');
-    try { fs.writeFileSync(path.join(dir, `season${nn}-poster.jpg`), art.seasonPoster); } catch { /* ignore */ }
+    try { await tree.write(`${dirRel}/season${nn}-poster.jpg`, art.seasonPoster); } catch { /* ignore */ }
   }
-  // 剧级 NFO 也要进仓库，否则扫描器读不到剧的 year/genres/plot
-  if (nfoXml) { try { fs.writeFileSync(path.join(dir, 'tvshow.nfo'), String(nfoXml)); } catch { /* ignore */ } }
+  // 剧级 NFO 也要写进媒体树，否则扫描器读不到剧的 year/genres/plot
+  if (nfoXml) { try { await tree.write(`${dirRel}/tvshow.nfo`, String(nfoXml)); } catch { /* ignore */ } }
 }
 
 /* ---------- 统一删除 + 清理空源目录 ---------- */
@@ -784,12 +788,12 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
           // QMS 集目录只放 strm/nfo/mediainfo/集截图，封面类只在剧根写一次
           '.jpg': artBuf.episodeStill || null,
         };
-        strmNote = ' + strm(' + writeStrmFile(drive.kind, pathCfg.account || '', rel, url, sidecars) + ')';
+        strmNote = ' + strm(' + (await writeStrmFile(drive.kind, pathCfg.account || '', rel, url, sidecars)) + ')';
         // 剧集：海报/背景/logo 属于剧根，不能放在集目录里
         if (kind === 'tv' && destParts.length >= 2) {
           try {
             const showRel = [destRoot, destParts[0]].filter(Boolean).join('/');
-            writeShowArt(drive.kind, pathCfg.account || '', showRel, { ...artBuf, seasonPoster: artBuf.seasonPoster, seasonNumber: meta.season }, nfoXml);
+            await writeShowArt(drive.kind, pathCfg.account || '', showRel, { ...artBuf, seasonPoster: artBuf.seasonPoster, seasonNumber: meta.season }, nfoXml);
           } catch { /* ignore */ }
         }
       }

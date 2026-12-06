@@ -1,0 +1,34 @@
+name: odtest
+
+# 临时/诊断用：验证 OneDrive 后端（写入 / 读回 / 列目录 / stat / 删除）能正常往返。
+# 只在显式触发时跑，落在 _odtest/ 下，跑完就删。
+on:
+  workflow_dispatch:
+    inputs:
+      keep:
+        description: '跑完保留测试文件（默认删掉）'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  roundtrip:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: OneDrive round-trip
+        env:
+          ONEDRIVE_TENANT_ID: ${{ secrets.ONEDRIVE_TENANT_ID }}
+          ONEDRIVE_CLIENT_ID: ${{ secrets.ONEDRIVE_CLIENT_ID }}
+          ONEDRIVE_CLIENT_SECRET: ${{ secrets.ONEDRIVE_CLIENT_SECRET }}
+          ONEDRIVE_USER: ${{ secrets.ONEDRIVE_USER }}
+          ONEDRIVE_DEST: _odtest
+          LIBRARY_TARGET: onedrive
+          KEEP: ${{ inputs.keep }}
+        run: node scripts/lib/tree-odtest.mjs

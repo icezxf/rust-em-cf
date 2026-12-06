@@ -1,0 +1,175 @@
+/**
+ * 媒体库目录树抽象：同一套读写接口，后端可以是仓库（fs）或 OneDrive（Graph）。
+ *
+ * 目的：让「媒体库根 = 仓库」和「媒体库根 = OneDrive」用同一份调用代码，
+ * 换根只换 `openTree()` 的后端，刮削写 strm / 同步写元数据 / 扫描读文件都不用改逻辑。
+ *
+ * 约定：
+ *   - 所有路径都是**媒体根内的相对路径**（不带前缀），例如 `openlist/CF-openlist/电影/寒战 (2012)/寒战 (2012).strm`
+ *   - repo 后端：根目录取 `LAYOUT.strm`（可被 STRM_DIR 覆盖）
+ *   - onedrive 后端：根目录取 `ONEDRIVE_DEST`（面板里配的路径），账号凭据取 ONEDRIVE_* 环境变量
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { LAYOUT } from './paths.mjs';
+
+const norm = (rel) => String(rel || '').replace(/^\/+|\/+$/g, '').replace(/\\/g, '/');
+
+/* ---------------- 仓库后端（fs） ---------------- */
+
+function repoTree(rootAbs) {
+  const at = (rel) => path.join(rootAbs, ...norm(rel).split('/').filter(Boolean));
+  return {
+    kind: 'repo',
+    root: rootAbs,
+    async list(rel) {
+      const dir = at(rel);
+      let ents = [];
+      try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch { return []; }
+      return ents
+        .filter((e) => !e.name.startsWith('.'))
+        .map((e) => ({ name: e.name, dir: e.isDirectory(), rel: norm(`${norm(rel)}/${e.name}`) }));
+    },
+    async read(rel) {
+      try { return fs.readFileSync(at(rel)); } catch { return null; }
+    },
+    async write(rel, buf) {
+      const file = at(rel);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, buf);
+      return true;
+    },
+    async exists(rel) {
+      try { return fs.existsSync(at(rel)); } catch { return false; }
+    },
+    async remove(rel) {
+      try { fs.rmSync(at(rel), { force: true, recursive: false }); return true; } catch { return false; }
+    },
+    async mkdir(rel) {
+      try { fs.mkdirSync(at(rel), { recursive: true }); return true; } catch { return false; }
+    },
+    async stat(rel) {
+      try { const s = fs.statSync(at(rel)); return { size: s.size, mtimeMs: s.mtimeMs }; } catch { return null; }
+    },
+  };
+}
+
+/* ---------------- OneDrive 后端（Graph 应用权限） ---------------- */
+
+const trim = (s) => String(s || '').replace(/^\/+|\/+$/g, '');
+const enc = (p) => trim(p).split('/').filter(Boolean).map(encodeURIComponent).join('/');
+
+function makeGraph(env) {
+  const tenant = env.ONEDRIVE_TENANT_ID || '';
+  const clientId = env.ONEDRIVE_CLIENT_ID || '';
+  const clientSecret = env.ONEDRIVE_CLIENT_SECRET || '';
+  const user = env.ONEDRIVE_USER || '';
+  if (!tenant || !clientId || !clientSecret || !user) {
+    throw new Error('OneDrive 后端缺少 ONEDRIVE_TENANT_ID / CLIENT_ID / CLIENT_SECRET / USER');
+  }
+  let cached = null;
+  const token = async () => {
+    if (cached && cached.exp > Date.now() + 60_000) return cached.token;
+    const body = new URLSearchParams({
+      client_id: clientId, client_secret: clientSecret,
+      scope: 'https://graph.microsoft.com/.default', grant_type: 'client_credentials',
+    });
+    const r = await fetch(`https://login.microsoftonline.com/${encodeURIComponent(tenant)}/oauth2/v2.0/token`, {
+      method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body,
+      signal: AbortSignal.timeout(20000),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.access_token) throw new Error(`取 OneDrive token 失败：${j.error_description || 'HTTP ' + r.status}`);
+    cached = { token: j.access_token, exp: Date.now() + (Number(j.expires_in) || 3600) * 1000 };
+    return cached.token;
+  };
+  const base = `https://graph.microsoft.com/v1.0/users/${encodeURIComponent(user)}/drive`;
+  const call = async (url, init = {}) => {
+    const t = await token();
+    const r = await fetch(url, { ...init, headers: { ...(init.headers || {}), Authorization: `Bearer ${t}` }, signal: AbortSignal.timeout(60000) });
+    return r;
+  };
+  /** 逐级建目录（Graph 不会自动建父级） */
+  const ensureDir = async (relPath) => {
+    const parts = trim(relPath).split('/').filter(Boolean);
+    let cur = '';
+    for (const p of parts) {
+      const parentUrl = cur ? `${base}/root:/${enc(cur)}:/children` : `${base}/root/children`;
+      cur = cur ? `${cur}/${p}` : p;
+      const check = await call(`${base}/root:/${enc(cur)}`);
+      if (check.ok) continue;
+      if (check.status !== 404) { const t = await check.text(); throw new Error(`OneDrive 查目录失败 ${check.status}: ${t.slice(0, 120)}`); }
+      const mk = await call(parentUrl, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: p, folder: {}, '@microsoft.graph.conflictBehavior': 'fail' }),
+      });
+      if (!mk.ok && mk.status !== 409) { const t = await mk.text(); throw new Error(`OneDrive 建目录失败 ${mk.status}: ${t.slice(0, 120)}`); }
+    }
+    return cur;
+  };
+  return { ensureDir, call, base };
+}
+
+function oneDriveTree(rootRel, env) {
+  const g = makeGraph(env);
+  const full = (rel) => [trim(rootRel), norm(rel)].filter(Boolean).join('/');
+  return {
+    kind: 'onedrive',
+    root: trim(rootRel),
+    async list(rel) {
+      const target = full(rel);
+      const url = target ? `${g.base}/root:/${enc(target)}:/children?$select=name,folder,size,lastModifiedDateTime&$top=200` : `${g.base}/root/children?$select=name,folder,size,lastModifiedDateTime&$top=200`;
+      const r = await g.call(url);
+      if (r.status === 404) return [];
+      if (!r.ok) throw new Error(`OneDrive 列目录失败 ${r.status}`);
+      const j = await r.json();
+      return (j.value || [])
+        .filter((e) => !String(e.name).startsWith('.'))
+        .map((e) => ({ name: e.name, dir: Boolean(e.folder), size: Number(e.size) || 0, mtimeMs: Date.parse(e.lastModifiedDateTime) || 0, rel: norm(`${norm(rel)}/${e.name}`) }));
+    },
+    async read(rel) {
+      const r = await g.call(`${g.base}/root:/${enc(full(rel))}:/content`);
+      if (!r.ok) return null;
+      return Buffer.from(await r.arrayBuffer());
+    },
+    async write(rel, buf) {
+      const fullRel = full(rel);
+      const dir = fullRel.split('/').slice(0, -1).join('/');
+      if (dir) await g.ensureDir(dir);
+      const r = await g.call(`${g.base}/root:/${enc(fullRel)}:/content`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/octet-stream' }, body: buf,
+      });
+      if (!r.ok) { const t = await r.text(); throw new Error(`OneDrive 上传失败 ${r.status}: ${t.slice(0, 120)}`); }
+      return true;
+    },
+    async exists(rel) {
+      const r = await g.call(`${g.base}/root:/${enc(full(rel))}`);
+      return r.ok;
+    },
+    async remove(rel) {
+      const r = await g.call(`${g.base}/root:/${enc(full(rel))}`, { method: 'DELETE' });
+      return r.ok || r.status === 404;
+    },
+    async mkdir(rel) { await g.ensureDir(full(rel)); return true; },
+    async stat(rel) {
+      const r = await g.call(`${g.base}/root:/${enc(full(rel))}?$select=size,lastModifiedDateTime`);
+      if (!r.ok) return null;
+      const j = await r.json();
+      return { size: Number(j.size) || 0, mtimeMs: Date.parse(j.lastModifiedDateTime) || 0 };
+    },
+  };
+}
+
+/**
+ * 打开媒体库树。
+ * target 省略时按 LIBRARY_TARGET 环境变量（Actions 里由 apply-layout-env 注入）。
+ */
+export function openTree({ target, env = process.env } = {}) {
+  const t = target || env.LIBRARY_TARGET || 'repo';
+  if (t === 'onedrive') {
+    const root = trim(env.ONEDRIVE_DEST);
+    if (!root) throw new Error('选了 OneDrive 根目录但 ONEDRIVE_DEST 为空（面板里选一次目录）');
+    return oneDriveTree(root, env);
+  }
+  return repoTree(path.join(LAYOUT.root, LAYOUT.strm));
+}
