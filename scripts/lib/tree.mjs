@@ -207,13 +207,17 @@ export function openTree({ backend, env = process.env } = {}) {
   return spec.open(env);
 }
 
-/** 异步构建后端（139 需要先建索引，所以单独一个入口） */
-export async function openTreeAsync({ backend, env = process.env, forceIndex = false } = {}) {
+/**
+ * 异步构建后端（139 需要先建索引，所以单独一个入口）。
+ * index=false 时跳过全量建索引：139 的 dirId 是懒解析的，只写不读的场景（同步/刮削写入）
+ * 不该先花几分钟把整棵树 BFS 一遍。
+ */
+export async function openTreeAsync({ backend, env = process.env, forceIndex = false, index = true } = {}) {
   const b = backend || resolveMedia(env).backend;
   if (b === '139') {
     const { make139Tree } = await import('./tree-139.mjs');
     const t = await make139Tree({ account: env.MEDIA_ACCOUNT || 'default', root: env.MEDIA_ROOT || '/', force: forceIndex });
-    await t.index({ depth: Number(env.MEDIA_INDEX_DEPTH || 6) });
+    if (index) await t.index({ depth: Number(env.MEDIA_INDEX_DEPTH || 6) });
     return t;
   }
   return openTree({ backend: b, env });

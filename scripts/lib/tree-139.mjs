@@ -14,9 +14,39 @@ const trim = (s) => String(s || '').replace(/^\/+|\/+$/g, '');
 const normRel = (rel) => trim(String(rel || '').replace(/\\/g, '/'));
 const idxDir = () => path.join(LAYOUT.root, LAYOUT.meta, 'tree');
 
+/**
+ * 139 凭据：Actions 里没有 V139_AUTHORIZATION 这个 secret（凭据都存 D1 drive_accounts），
+ * 所以从 D1 兜底读一次，和 scripts/scrape/run.mjs 的取法一致。
+ */
+async function d1Auth139(account) {
+  const A = process.env.CLOUDFLARE_ACCOUNT_ID || '';
+  const T = process.env.CLOUDFLARE_API_TOKEN || '';
+  const D = process.env.CF_D1_DATABASE_ID || '';
+  if (!A || !T || !D) return '';
+  const who = String(account || '').replace(/'/g, "''");
+  const sql = who && who !== 'default'
+    ? `SELECT credentials FROM drive_accounts WHERE driver='139' AND name='${who}' LIMIT 1`
+    : "SELECT credentials FROM drive_accounts WHERE driver='139' ORDER BY (name='default') DESC, name LIMIT 1";
+  try {
+    const r = await fetch(`https://api.cloudflare.com/client/v4/accounts/${A}/d1/database/${D}/query`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${T}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sql }),
+      signal: AbortSignal.timeout(20000),
+    });
+    const j = await r.json();
+    const row = j.result?.[0]?.results?.[0];
+    if (!row || !row.credentials) return '';
+    const cred = JSON.parse(row.credentials || '{}');
+    return String(cred.authorization || '').replace(/^Basic\s+/i, '').trim();
+  } catch { return ''; }
+}
+
 export async function make139Tree({ account = '', root = '/', maxAgeMs = 6 * 3600 * 1000, force = false } = {}) {
   const { make139Driver } = await import('../scrape/lib/drive/d139.mjs');
-  const drive = await make139Driver({ authorization: process.env.V139_AUTHORIZATION || '', logger: { log() {} } });
+  const auth = String(process.env.V139_AUTHORIZATION || '').replace(/^Basic\s+/i, '').trim() || await d1Auth139(account);
+  if (!auth) throw new Error('139 后端缺少凭据：D1 drive_accounts 里没有 driver=139 的账号，也没设 V139_AUTHORIZATION');
+  const drive = await make139Driver({ authorization: auth, logger: { log() {} } });
   const rootRel = trim(root);
   const file = path.join(idxDir(), `139-${account || 'default'}.json`);
 

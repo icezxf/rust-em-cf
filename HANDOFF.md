@@ -324,13 +324,32 @@ const { parseName } = await import('./scripts/scrape/lib/title.mjs');
 `【字幕组】【沙丘2】【2024】【2160p】`→沙丘2/2024；剧集 `[FRDS][龙族][2019][S03E03][1080p][BluRay]`
 →龙族/2019/S3E3、`【人人影视】【龙族】【第3季】【第3集】【2160p】`→龙族/第3季第3集。）
 
-## 待办（2026-12-06 晚更新，按顺序）
-1. **`/api/library-root/browse` 加 `driver` 参数**：现在只支持 `repo/onedrive`；
-   传真要支持 `driver=139/115/openlist`（脚本侧 `openTreeAsync` 已能开，Worker 侧还没接）
-2. **面板「媒体库根路径」接「选择…」按钮**：刮削路径编辑里的 `libRootPath` 目前只能手填
-3. **sync-115/139/openlist 切异步入口**：三处 `writeMedia*` 还是同步 `openTree()`，
-   要改 `openTreeAsync()` + 调用链（有丢数据风险，需跑一次真实同步验证）
-4. `probe_clean` 模式变量：`odsync.yml` 里删掉全局 `ONEDRIVE_DEST` 后它拿不到根（可用 `clean_test` 代替）
+## 媒体库根 / 目录浏览（2026-12-06 晚，第二轮）
+- **`/api/library-root/browse` 支持 `driver`**（旧参数 `target` 仍兼容）：
+  `repo` / `onedrive` / `139`（盘内相对路径，和 `tree-139.mjs` 的 rel 口径一致，列目录约 1 秒/次）；
+  `115` / `OpenList` 直接返回「还不能当媒体库根」——媒体树只有三个后端，**不要静默回落到仓库**，
+  否则面板会拿仓库路径去填网盘根
+- 面板两处选择器都按 `driver` 走：设置→同步的「媒体库根目录」、刮削路径里的「媒体库根路径」；
+  `139` 能逐层选，下拉里没有的后端会动态补一项，不会再出现「配置是 139、界面显示仓库」
+- `libraryRootMkdir` 认 `driver`：139 没有建目录接口（Worker 侧没接 `mkdir`），明说去 139 客户端建
+- **`tree-139.mjs` 凭据改成 D1 兜底**：原来只认 `V139_AUTHORIZATION`，而 Actions 里根本没这个
+  secret（139 凭据都在 D1 `drive_accounts`）→ 现在先读环境变量，没有就按 `account` 查 D1，
+  两个都没有才报错
+- **`openTreeAsync({ index: false })`**：139 的 `dirId` 是懒解析的，只写的场景（同步/刮削落盘）
+  不必先 BFS 建整棵索引；`sync-115/139/openlist` 三处 `writeMedia*` 已从同步 `openTree()` 切到
+  `openTreeAsync({index:false})`，139 当根时不会因为 `openTree()` 直接抛错
+- **`probe` / `probe_clean` 修好**：`od-probe.mjs`、`od-clean-test.mjs` 之前读旧字段 `target/odPath`，
+  而配置现在是 `{backend:'onedrive',root:'strmcf'}` → 改读 `backend/root`（保留旧字段兼容），
+  并显式设 `MEDIA_BACKEND/MEDIA_ROOT`，不再靠全局 `ONEDRIVE_DEST`
+- 前端版本号 `app.js?v=20261206i` / `scrape.js?v=20261206i`（scrape.js 以前不带版本，改了会被缓存）
+
+## 待办（下一步）
+1. **115 当媒体库根**：需要 `tree.mjs` 加 115 后端（upload/list/read），面板下拉才可选；
+   现在 115 只能当同步源
+2. **OpenList 当媒体库根**：同上（OpenList 有 `fs/put`），浏览侧还是 cid/路径两套语义
+3. **139 作根的真机验证**：写一部电影（strm + nfo + poster）看耗时（QPS=1，每张图一次上传），
+   再确认 Emby 取图走 `/api/media` 的兜底
+4. `--force` 目前不重写已存在的旁挂文件（要重写得先删目标），需要给 force 加「覆盖」语义
 
 已做：`purge_bin`（默认只列，`confirm=true` 才 permanentDelete 清回收站）
 

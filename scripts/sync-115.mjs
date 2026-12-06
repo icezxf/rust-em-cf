@@ -19,14 +19,14 @@
 import fs from 'node:fs';
 
 // 媒体树：媒体库根可能在仓库（fs）或 OneDrive（Graph），同步產物统一走它
-const TREE115 = openTree();
+const TREE115 = await openTreeAsync({ index: false });
 const MEDIA_ABS115 = strmAbs();
 const rel115 = (abs) => path.relative(MEDIA_ABS115, abs).split(path.sep).join('/');
 async function writeMedia115(abs, buf) {
   if (TREE115.kind === 'repo') { fs.mkdirSync(path.dirname(abs), { recursive: true }); fs.writeFileSync(abs, buf); return; }
   await TREE115.write(rel115(abs), buf);
 }
-import { openTree } from './lib/tree.mjs';
+import { openTreeAsync } from './lib/tree.mjs';
 import { strmAbs } from './lib/paths.mjs';
 import path from 'node:path';
 

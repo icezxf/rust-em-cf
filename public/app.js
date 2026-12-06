@@ -1444,14 +1444,24 @@ async function loadLibraryRoot() {
     const d = await japi("/api/library-root");
     libraryRoot = d;
     const sel = $("root-target");
-    if (sel) sel.value = d.backend || "repo";
-    const isOd = (d.backend || "repo") === "onedrive";
+    const backend = d.backend || "repo";
+    if (sel) {
+      // 配置里出现的后端（例如 139）不在下拉里时补一项，否则会误显示成「仓库」
+      if (!Array.from(sel.options).some((o) => o.value === backend)) {
+        const o = document.createElement("option");
+        o.value = backend;
+        o.textContent = backend;
+        sel.appendChild(o);
+      }
+      sel.value = backend;
+    }
+    const isOd = backend === "onedrive";
     const path = $("root-path");
     if (path) path.value = d.root || (isOd ? "" : "strm");
     hidden($("root-od"), !isOd);
     const curEl = $("root-current");
     if (curEl) {
-      const label = { repo: "仓库目录", onedrive: "OneDrive", gdrive: "Google Drive", dropbox: "Dropbox", openlist: "OpenList" }[(d.backend || "repo")] || (d.backend || "repo");
+      const label = { repo: "仓库目录", onedrive: "OneDrive", "139": "139 云盘", gdrive: "Google Drive", dropbox: "Dropbox", openlist: "OpenList" }[backend] || backend;
       curEl.textContent = "当前： " + label + " / " + (d.root || "(未选目录)");
     }
     const u = $("od-user");
@@ -1462,25 +1472,30 @@ async function loadLibraryRoot() {
         ? '已配置：<b>' + esc(d.onedriveUser || "") + '</b>（凭据存在 D1，不回显）。下面四项<b>留空=不修改</b>，只有填了才覆盖。'
         : 'OneDrive 走 Graph 应用权限。四项都填才会启用。';
     }
-    if (st) st.textContent = isOd
-      ? (d.onedriveConfigured
-          ? "OneDrive 已配置（" + (d.onedriveUser || "") + "）：刮削/同步写入、扫描读取、Emby 取图都直接走这个网盘目录"
-          : "OneDrive 未配置凭据，先在下面填 4 项")
-      : "媒体库树放在仓库里（默认 strm/），Worker 走 GitHub raw 读取";
+    if (st) {
+      if (isOd) st.textContent = d.onedriveConfigured
+        ? "OneDrive 已配置（" + (d.onedriveUser || "") + "）：刮削/同步写入、扫描读取、Emby 取图都直接走这个网盘目录"
+        : "OneDrive 未配置凭据，先在下面填 4 项";
+      else if (backend === "139") st.textContent = "媒体库树在 139 云盘：写入按路径解析 fileId，QPS=1 会比仓库/OneDrive 慢很多";
+      else st.textContent = "媒体库树放在仓库里（默认 strm/），Worker 走 GitHub raw 读取";
+    }
   } catch (e) {
     if (st) st.textContent = "读取根目录配置失败：" + e.message;
   }
 }
 
-/** 逐层选目录：仓库按仓库相对路径，OneDrive 按网盘相对路径 */
+/** 逐层选目录：仓库按仓库相对路径，OneDrive / 139 按盘内相对路径 */
+const ROOT_LABEL = { repo: "仓库根目录", onedrive: "OneDrive", "139": "139 云盘" };
 function openRootPicker() {
-  const target = $("root-target").value;
-  const isOd = target === "onedrive";
+  const driver = $("root-target").value || "repo";
+  const isOd = driver === "onedrive";
   if (isOd && !libraryRoot.onedriveConfigured) { toast("先保存 OneDrive 凭据", "err"); return; }
-  let cur = isOd ? (libraryRoot.odPath || "") : (libraryRoot.repoDir || "strm");
+  const label = ROOT_LABEL[driver] || driver;
+  const sameBackend = (libraryRoot.backend || "repo") === driver;
+  let cur = sameBackend ? (libraryRoot.root || "") : (driver === "repo" ? "strm" : "");
 
   const m = openModal(
-    "选择目录 · " + (isOd ? "OneDrive" : "仓库根目录"),
+    "选择目录 · " + label,
     '<div id="rp-crumb" class="hint"></div>' +
       '<div class="row-inline" style="margin:6px 0"><input id="rp-new" placeholder="新建文件夹名（在当前目录）"><button class="btn-ghost small" type="button" data-rp-mk>新建</button></div>' +
       '<div id="rp-list" class="acc-list"></div><p id="rp-note" class="hint"></p>',
@@ -1491,10 +1506,10 @@ function openRootPicker() {
   const render = async () => {
     const crumb = m.q("#rp-crumb");
     const list = m.q("#rp-list");
-    if (crumb) crumb.textContent = (isOd ? "OneDrive: /" : "仓库: ") + (cur || (isOd ? "" : "strm"));
+    if (crumb) crumb.textContent = label + ": /" + (cur || (driver === "repo" ? "strm" : ""));
     if (list) list.innerHTML = '<p class="hint">加载中…</p>';
     try {
-      const d = await japi("/api/library-root/browse?target=" + (isOd ? "onedrive" : "repo") + "&path=" + encodeURIComponent(cur));
+      const d = await japi("/api/library-root/browse?driver=" + encodeURIComponent(driver) + "&path=" + encodeURIComponent(cur));
       const entries = d.entries || [];
       if (!list) return;
       list.innerHTML = entries.length
@@ -1514,13 +1529,13 @@ function openRootPicker() {
     if (!cur) return;
     const parts = cur.split("/").filter(Boolean);
     parts.pop();
-    cur = parts.join("/") || (isOd ? "" : "strm");
+    cur = parts.join("/") || (driver === "repo" ? "strm" : "");
     render();
   };
 
   const ok = async () => {
     try {
-      const body = { backend: isOd ? "onedrive" : "repo", root: cur || (isOd ? "" : "strm") };
+      const body = { backend: driver, root: cur || (driver === "repo" ? "strm" : "") };
       const d = await japi("/api/library-root", { method: "POST", body: JSON.stringify(body) });
       libraryRoot = Object.assign({}, libraryRoot, d);
       const path = $("root-path");
@@ -1535,7 +1550,7 @@ function openRootPicker() {
     const nm = ($("rp-new").value || "").trim();
     if (!nm) { toast("先填目录名", "err"); return; }
     try {
-      await japi("/api/library-root/mkdir", { method: "POST", body: JSON.stringify({ target: isOd ? "onedrive" : "repo", path: cur, name: nm }) });
+      await japi("/api/library-root/mkdir", { method: "POST", body: JSON.stringify({ driver, path: cur, name: nm }) });
       $("rp-new").value = "";
       await render();
       toast("已新建：" + nm, "ok");
@@ -1551,23 +1566,24 @@ function openRootPicker() {
 function bindLibraryRoot() {
   const sel = $("root-target");
   if (sel) sel.onchange = () => {
-    const isOd = sel.value === "onedrive";
+    const driver = sel.value || "repo";
+    const isOd = driver === "onedrive";
     hidden($("root-od"), !isOd);
     const path = $("root-path");
-    if (path) path.value = isOd ? (libraryRoot.odPath || "") : (libraryRoot.repoDir || "strm");
+    if (path) path.value = (libraryRoot.backend || "repo") === driver ? (libraryRoot.root || "") : (driver === "repo" ? "strm" : "");
     const st = $("root-state");
-    if (st) st.textContent = isOd
-      ? (libraryRoot.onedriveConfigured ? "OneDrive 已配置" : "OneDrive 未配置凭据，先填下面 4 项")
-      : "媒体库树放在仓库里（默认 strm/）";
+    if (st) {
+      if (isOd) st.textContent = libraryRoot.onedriveConfigured ? "OneDrive 已配置" : "OneDrive 未配置凭据，先填下面 4 项";
+      else if (driver === "139") st.textContent = "139 云盘：QPS=1，写入/列目录都比较慢";
+      else st.textContent = "媒体库树放在仓库里（默认 strm/）";
+    }
   };
   const pick = $("root-pick");
   if (pick) pick.onclick = openRootPicker;
   const save = $("root-save");
   if (save) save.onclick = async () => {
-    const isOd = $("root-target").value === "onedrive";
-    const body = isOd
-      ? { backend: "onedrive", root: $("root-path").value.trim() }
-      : { backend: "repo", root: $("root-path").value.trim() || "strm" };
+    const driver = $("root-target").value || "repo";
+    const body = { backend: driver, root: $("root-path").value.trim() || (driver === "repo" ? "strm" : "") };
     try {
       const d = await japi("/api/library-root", { method: "POST", body: JSON.stringify(body) });
       libraryRoot = Object.assign({}, libraryRoot, d);

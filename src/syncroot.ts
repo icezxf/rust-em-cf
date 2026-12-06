@@ -107,21 +107,51 @@ export async function libraryRootSave(request: Request, env: Env): Promise<Respo
   return json({ status: 'ok', ...cfg });
 }
 
-/** GET /api/library-root/browse?target=repo|onedrive&path=... */
+/**
+ * 139 目录浏览（盘内相对路径，与 scripts/lib/tree-139.mjs 的 rel 口径一致）。
+ * 139 QPS=1，列一次目录要等 1 秒左右，比仓库/OneDrive 慢。
+ */
+async function browse139(env: Env, path: string): Promise<Response> {
+  const p = trim(path);
+  try {
+    const { listDir } = await import('./drive139');
+    const items = await listDir(env, p ? `/${p}` : '/');
+    return json({
+      driver: '139',
+      path: p,
+      entries: items.filter((e) => e.isDir).map((e) => ({ name: e.name, path: p ? `${p}/${e.name}` : e.name })),
+    });
+  } catch (e) {
+    return json({ error: e instanceof Error ? e.message : String(e) }, 502);
+  }
+}
+
+/**
+ * GET /api/library-root/browse?driver=repo|onedrive|139&path=...
+ * driver 省略时：旧的 target 参数 → 全局配置的 backend → repo。
+ * 115 / OpenList 只能当同步源，没有对应的媒体树后端，这里明确拒绝（不要静默回落到仓库）。
+ */
 export async function libraryRootBrowse(request: Request, env: Env): Promise<Response> {
   const admin = await requireAdmin(request, env);
   if (!admin) return json({ error: 'forbidden' }, 403);
   const url = new URL(request.url);
-  const target = url.searchParams.get('target') === 'onedrive' ? 'onedrive' : 'repo';
+  const cfg = await getRoot(env);
+  const raw = (url.searchParams.get('driver') || url.searchParams.get('target') || cfg.backend || 'repo').toLowerCase();
+  const driver = raw === 'alist' ? 'openlist' : raw === 'mcloud' ? '139' : raw;
   const path = url.searchParams.get('path') || '';
-  if (target === 'repo') return browseRepo(env, path);
-  try {
-    const cfg = await getRoot(env);
-    const entries = await graphList(env, '', trim(path) || cfg.root);
-    return json({ path: trim(path) || cfg.root, entries: entries.map((e) => ({ name: e.name, path: e.rel })) });
-  } catch (e) {
-    return json({ error: e instanceof Error ? e.message : String(e) }, 502);
+  if (driver === 'repo') return browseRepo(env, path);
+  if (driver === '139') return browse139(env, path);
+  if (driver === 'onedrive') {
+    try {
+      const entries = await graphList(env, '', trim(path) || cfg.root);
+      return json({ driver, path: trim(path) || cfg.root, entries: entries.map((e) => ({ name: e.name, path: e.rel })) });
+    } catch (e) {
+      return json({ error: e instanceof Error ? e.message : String(e) }, 502);
+    }
   }
+  return json({
+    error: `${driver} 还不能当媒体库根：媒体树只实现了 仓库 / OneDrive / 139（115、OpenList 只做同步源）`,
+  }, 400);
 }
 
 /** POST /api/onedrive/credentials { tenant, clientId, clientSecret, user } */
@@ -142,18 +172,23 @@ export async function onedriveTest(request: Request, env: Env): Promise<Response
   return json(await graphDriveInfo(env));
 }
 
-/** POST /api/library-root/mkdir { target, path, name } */
+/** POST /api/library-root/mkdir { driver|target, path, name } */
 export async function libraryRootMkdir(request: Request, env: Env): Promise<Response> {
   const admin = await requireAdmin(request, env);
   if (!admin) return json({ error: 'forbidden' }, 403);
-  const b = (await request.json().catch(() => ({}))) as { target?: string; path?: string; name?: string };
+  const b = (await request.json().catch(() => ({}))) as { driver?: string; target?: string; path?: string; name?: string };
+  const driver = String(b.driver || b.target || 'repo').toLowerCase();
   const name = String(b.name || '').trim();
   if (!name || /[\\/:*?"<>|]/.test(name) || name.startsWith('.')) return json({ error: '目录名不合法' }, 400);
-  if (b.target === 'onedrive') {
+  if (driver === '139' || driver === 'mcloud') {
+    return json({ error: '139 还没接建目录接口，先在 139 客户端建好再回来选' }, 400);
+  }
+  if (driver === 'onedrive') {
     const cfg = await getRoot(env);
     const r = await graphMkdir(env, '', trim(b.path) || cfg.root, name);
     return r.ok ? json({ status: 'ok', path: [trim(b.path) || cfg.root, name].filter(Boolean).join('/') }) : json({ error: r.error }, 400);
   }
+  if (driver !== 'repo') return json({ error: `${driver} 还不能当媒体库根` }, 400);
   // 仓库：建 .gitkeep 占位（否则空目录不会进 git）
   const repo = env.MEDIA_REPO || 'icezxf/rust-em-cf';
   const token = env.GH_TOKEN;

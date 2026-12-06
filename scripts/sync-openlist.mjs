@@ -14,7 +14,7 @@
  */
 import fs from 'node:fs';
 import { strmAbs, LAYOUT } from './lib/paths.mjs';
-import { openTree } from './lib/tree.mjs';
+import { openTreeAsync } from './lib/tree.mjs';
 import path from 'node:path';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -22,7 +22,7 @@ const ROOT = path.resolve(import.meta.dirname, '..');
 const ACCOUNT = (process.env.SYNC_ACCOUNT || 'default').trim() || 'default';
 const OUT_ROOT = strmAbs('openlist', ACCOUNT);   // 仓库目标目录
 // 媒体树：媒体库根可能在仓库（fs）或 OneDrive（Graph）。同步出来的 nfo/图/strm 都写进它。
-const TREE = openTree();
+const TREE = await openTreeAsync({ index: false });
 const MEDIA_ROOT_ABS = strmAbs();
 const relInMedia = (abs) => path.relative(MEDIA_ROOT_ABS, abs).split(path.sep).join('/');
 async function writeMedia(abs, buf) {

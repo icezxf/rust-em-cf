@@ -198,17 +198,19 @@
 
     M.body.querySelectorAll("[data-dirpick]").forEach((b) => {
       b.onclick = () => {
-        const drv = (M.body.querySelector("#pf-libRootDriver") || {}).value || "";
-        const target = drv === "onedrive" ? "onedrive" : "repo";
+        // 按这条路径选的媒体库根驱动浏览（继承全局时跟全局后端）
+        let driver = (M.body.querySelector("#pf-libRootDriver") || {}).value || "";
+        if (!driver) driver = (typeof libraryRoot !== "undefined" && libraryRoot.backend) || "repo";
+        const LABEL = { repo: "仓库", onedrive: "OneDrive", "139": "139 云盘", "115": "115", openlist: "OpenList" };
         const inp = M.body.querySelector("#pf-" + b.dataset.dirpick);
         let cur = (inp.value || "").trim();
         const box = document.createElement("div");
         box.className = "modal-inner";
         const render = async () => {
           let d = {};
-          try { d = await api("/api/library-root/browse?target=" + target + "&path=" + encodeURIComponent(cur)).then((r) => r.json()); }
+          try { d = await api("/api/library-root/browse?driver=" + encodeURIComponent(driver) + "&path=" + encodeURIComponent(cur)).then((r) => r.json()); }
           catch (e) { d = { error: e.message }; }
-          box.innerHTML = '<div class="hint">' + (target === "onedrive" ? "OneDrive" : "仓库") + "：" + esc(cur || "/") + "</div>" +
+          box.innerHTML = '<div class="hint">' + esc(LABEL[driver] || driver) + "：" + esc(cur || "/") + "</div>" +
             (d.entries || []).map((e) => '<button class="acc-row" data-go="' + esc(e.path) + '" type="button">📁 ' + esc(e.name) + "</button>").join("") +
             (d.entries && !d.entries.length ? '<p class="hint">（没有子目录）</p>' : "") +
             '<div class="btn-row"><button class="btn-ghost small" data-up type="button">上一级</button>' +
