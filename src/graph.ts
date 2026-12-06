@@ -105,6 +105,28 @@ export async function graphList(env: Env, rootRel: string, rel = ''): Promise<{ 
     .map((e) => ({ name: e.name, dir: true, rel: trim([trim(rel), e.name].filter(Boolean).join('/')) }));
 }
 
+/** 在 rootRel/<rel> 下建一个文件夹 */
+export async function graphMkdir(env: Env, rootRel: string, rel: string, name: string): Promise<{ ok: boolean; error?: string }> {
+  const creds = await getOdCreds(env);
+  if (!creds) return { ok: false, error: 'OneDrive 未配置凭据' };
+  const { token, error } = await graphToken(env);
+  if (!token) return { ok: false, error: error || 'token 失败' };
+  const base = driveBase(creds.user);
+  const parent = [trim(rootRel), trim(rel)].filter(Boolean).join('/');
+  const url = parent ? `${itemUrl(base, parent)}:/children` : `${base}/root/children`;
+  try {
+    const r = await fetch(url, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: String(name).trim(), folder: {}, '@microsoft.graph.conflictBehavior': 'fail' }),
+      signal: AbortSignal.timeout(20000),
+    });
+    if (r.status === 409) return { ok: false, error: '同名目录已存在' };
+    if (!r.ok) return { ok: false, error: `Graph HTTP ${r.status}` };
+    return { ok: true };
+  } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
+}
+
 /** 取文件字节（图片代理 / githubRaw 兜底） */
 export async function graphBytes(env: Env, rootRel: string, rel: string): Promise<Response | null> {
   const creds = await getOdCreds(env);

@@ -48,7 +48,7 @@ import {
   emptyResult,
   requireUser,
 } from "./emby";
-import { libraryRootGet, libraryRootSave, libraryRootBrowse, onedriveCredentials, onedriveTest } from "./syncroot";
+import { libraryRootGet, libraryRootSave, libraryRootBrowse, libraryRootMkdir, onedriveCredentials, onedriveTest } from "./syncroot";
 import type { Env } from "./types";
 import { intParam, json, normalizeEmbyRequest, redactQuery, redactSecret, tokenFromRequest } from "./util";
 import { allowedLibs, canAccessLib, itemLibraryId } from "./perms";
@@ -697,6 +697,7 @@ async function handleWeb(request: Request, env: Env, segments: string[]): Promis
   if (path === "/api/library-root" && method === "GET") return libraryRootGet(request, env);
   if (path === "/api/library-root" && method === "POST") return libraryRootSave(request, env);
   if (path === "/api/library-root/browse" && method === "GET") return libraryRootBrowse(request, env);
+  if (path === "/api/library-root/mkdir" && method === "POST") return libraryRootMkdir(request, env);
   if (path === "/api/onedrive/credentials" && method === "POST") return onedriveCredentials(request, env);
   if (path === "/api/onedrive/test" && method === "POST") return onedriveTest(request, env);
   if (path === "/api/history" && method === "GET") return webHistory(request, env);

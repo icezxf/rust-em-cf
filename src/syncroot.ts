@@ -12,7 +12,7 @@
 import type { Env } from './types';
 import { json } from './util';
 import { requireAdmin } from './web';
-import { getOdCreds, graphList, graphDriveInfo } from './graph';
+import { getOdCreds, graphList, graphDriveInfo, graphMkdir } from './graph';
 
 export interface RootConfig {
   target: 'repo' | 'onedrive';
@@ -138,4 +138,32 @@ export async function onedriveTest(request: Request, env: Env): Promise<Response
   const admin = await requireAdmin(request, env);
   if (!admin) return json({ error: 'forbidden' }, 403);
   return json(await graphDriveInfo(env));
+}
+
+/** POST /api/library-root/mkdir { target, path, name } */
+export async function libraryRootMkdir(request: Request, env: Env): Promise<Response> {
+  const admin = await requireAdmin(request, env);
+  if (!admin) return json({ error: 'forbidden' }, 403);
+  const b = (await request.json().catch(() => ({}))) as { target?: string; path?: string; name?: string };
+  const name = String(b.name || '').trim();
+  if (!name || /[\\/:*?"<>|]/.test(name) || name.startsWith('.')) return json({ error: '目录名不合法' }, 400);
+  if (b.target === 'onedrive') {
+    const cfg = await getRoot(env);
+    const r = await graphMkdir(env, '', trim(b.path) || cfg.odPath, name);
+    return r.ok ? json({ status: 'ok', path: [trim(b.path) || cfg.odPath, name].filter(Boolean).join('/') }) : json({ error: r.error }, 400);
+  }
+  // 仓库：建 .gitkeep 占位（否则空目录不会进 git）
+  const repo = env.MEDIA_REPO || 'icezxf/rust-em-cf';
+  const token = env.GH_TOKEN;
+  if (!token) return json({ error: 'GH_TOKEN 未配置' }, 400);
+  const base = trim(b.path) || (await getRoot(env)).repoDir;
+  const path = `${base}/${name}/.gitkeep`;
+  const r = await fetch(`https://api.github.com/repos/${repo}/contents/${path.split('/').map(encodeURIComponent).join('/')}`, {
+    method: 'PUT',
+    headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json', 'User-Agent': 'rust-em-cf' },
+    body: JSON.stringify({ message: `chore(strm): 新建目录 ${base}/${name}`, content: btoa('') }),
+    signal: AbortSignal.timeout(20000),
+  });
+  if (!r.ok) return json({ error: `GitHub API HTTP ${r.status}` }, 502);
+  return json({ status: 'ok', path: `${base}/${name}` });
 }

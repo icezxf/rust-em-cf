@@ -1471,7 +1471,9 @@ function openRootPicker() {
 
   const m = openModal(
     "选择目录 · " + (isOd ? "OneDrive" : "仓库根目录"),
-    '<div id="rp-crumb" class="hint"></div><div id="rp-list" class="acc-list"></div><p id="rp-note" class="hint"></p>',
+    '<div id="rp-crumb" class="hint"></div>' +
+      '<div class="row-inline" style="margin:6px 0"><input id="rp-new" placeholder="新建文件夹名（在当前目录）"><button class="btn-ghost small" type="button" data-rp-mk>新建</button></div>' +
+      '<div id="rp-list" class="acc-list"></div><p id="rp-note" class="hint"></p>',
     '<button class="btn-ghost small" type="button" data-rp-up>上一级</button>' +
       '<button class="btn-primary small" type="button" data-rp-ok>选定这个目录</button>',
   );
@@ -1518,6 +1520,17 @@ function openRootPicker() {
     } catch (e) { toast("保存失败：" + e.message, "err"); }
   };
 
+  const mkBtn = document.querySelector("[data-rp-mk]");
+  if (mkBtn) mkBtn.onclick = async () => {
+    const nm = ($("rp-new").value || "").trim();
+    if (!nm) { toast("先填目录名", "err"); return; }
+    try {
+      await japi("/api/library-root/mkdir", { method: "POST", body: JSON.stringify({ target: isOd ? "onedrive" : "repo", path: cur, name: nm }) });
+      $("rp-new").value = "";
+      await render();
+      toast("已新建：" + nm, "ok");
+    } catch (e) { toast("新建失败：" + e.message, "err"); }
+  };
   const upBtn = document.querySelector("[data-rp-up]");
   if (upBtn) upBtn.onclick = up;
   const okBtn = document.querySelector("[data-rp-ok]");
