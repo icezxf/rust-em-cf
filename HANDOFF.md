@@ -347,6 +347,15 @@ const { parseName } = await import('./scripts/scrape/lib/title.mjs');
 - 本机 `wrangler deploy` 两次都报 `The request to Cloudflare's API timed out`（这台机器到 CF 的链路不稳），
   以后统一走 scan.yml 的 `workflow_dispatch`（full=false，约 1 分钟，末尾自带 wrangler deploy）
 
+## 同步目录改成「+ 添加 / 删除」列表（2026-12-06 晚，第十轮）
+- 不再把注册表里所有驱动铺出来：列表只显示**已添加**的「驱动 + 账号」，空态提示去「+ 添加」
+- 「+ 添加」弹窗只列**有同步器、且还没加过**的账号（来源是「网盘驱动」里的授权账号）；
+  每行操作为「选目录 / 删除」
+- 顺带修掉一个隐患：保存同步目录时原来会按**位置**检测账号改名并自动搬仓库目录 ——
+  现在列表里账号固定，删一行会被误判成改名（把 A 的目录搬到 B）。已移除这段自动迁移；
+  改名请去「网盘驱动」里操作（那套走 renameAccount + migrateRepoAccount）
+- 已部署：见下条提交
+
 ## 同步目录与「网盘驱动」对齐（2026-12-06 晚，第九轮）
 - 之前注册表只有 v115/v139/openlist，用户看到"还是那三个" 是对的
 - 现在 `SYNC_DRIVERS` 与「网盘驱动」模块一致：

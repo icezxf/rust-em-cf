@@ -1286,28 +1286,9 @@ export async function webSyncDirsSave(request: Request, env: Env): Promise<Respo
         : []),
     })).filter((a: SyncAccount) => a.name);
   }
-  // 账号改名：按位置对应（第 i 个旧账号 → 第 i 个新账号）检测名字变化，
-  // 自动把仓库目录 strm/驱动/旧名/ 搬到 strm/驱动/新名/，并更新媒体库路径。
+  // 改名/迁移不再在保存同步目录时做：列表里账号是固定的，删一行再删错会被「按位置」误判成改名。
+  // 需要改名请到「网盘驱动」里操作（那套走 renameAccount + migrateRepoAccount）。
   const migrations: { driver: string; from: string; to: string; moved: number; libs: number; error?: string }[] = [];
-  for (const d of Object.keys(out)) {
-    const before = prev[d] || [];
-    const after = out[d] || [];
-    const n = Math.min(before.length, after.length);
-    for (let i = 0; i < n; i++) {
-      const o = before[i].name;
-      const w = after[i].name;
-      if (!o || !w || o === w) continue;
-      const r = await migrateRepoAccount(env, d, o, w);
-      let libs = 0;
-      if (r.ok) {
-        libs = await renameLibraryPaths(env, d, o, w);
-      } else {
-        // 迁移失败：保留旧账号名，避免「配置指向新名但文件还在旧名」的错位
-        after[i].name = o;
-      }
-      migrations.push({ driver: d, from: o, to: w, moved: r.moved || 0, libs, error: r.error });
-    }
-  }
   await env.DB.prepare("INSERT INTO settings(key,value) VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=?2")
     .bind(SYNC_CONFIG_KEY, JSON.stringify(out)).run();
   const failed = migrations.filter((m) => m.error);
