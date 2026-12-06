@@ -1153,34 +1153,6 @@ async function showDebug() {
   }
 }
 
-/** 通用：在某个驱动里逐层选一个目录，回调返回盘内相对路径 */
-function pickRootDir(driver, startPath, cb) {
-  return new Promise((resolve, reject) => {
-    const m = openModal("选择目录 · " + (ROOT_LABEL[driver] || driver),
-      '<div id="pr-crumb" class="hint"></div><div id="pr-list" class="acc-list"></div>',
-      '<button class="btn-primary small" id="pr-ok" type="button">选这个目录</button>');
-    let cur = String(startPath || "").replace(/^\/+|\/+$/g, "");
-    const render = async () => {
-      const crumb = m.q("#pr-crumb");
-      const list = m.q("#pr-list");
-      if (crumb) crumb.textContent = (ROOT_LABEL[driver] || driver) + ": /" + cur;
-      if (list) list.innerHTML = '<p class="hint">加载中…</p>';
-      try {
-        const d = await japi("/api/library-root/browse?driver=" + encodeURIComponent(driver) + "&path=" + encodeURIComponent(cur));
-        if (!list) return;
-        list.innerHTML = (d.entries || []).length
-          ? d.entries.map((e) => '<button class="acc-row" data-path="' + esc(e.path) + '" type="button">📁 ' + esc(e.name) + '</button>').join("")
-          : '<p class="hint">（没有子目录）</p>';
-        list.querySelectorAll("[data-path]").forEach((b) => {
-          b.onclick = () => { cur = b.dataset.path; render().catch((e) => reject(e)); };
-        });
-      } catch (e) { if (list) list.innerHTML = '<p class="hint">读取失败：' + esc(e.message) + '</p>'; }
-    };
-    m.q("#pr-ok").onclick = () => { if (typeof cb === "function") cb(cur); resolve(cur); m.close(); };
-    render().catch(reject);
-  });
-}
-
 /** 媒体库弹窗：名称 + 类型同一行 + 内置仓库目录浏览（多选） */
 function askLibraryDialog(item = null) {
   return new Promise((resolve) => {
@@ -1224,10 +1196,7 @@ function askLibraryDialog(item = null) {
         '<option value="">默认 / 不适用</option>' +
         accounts.map((a) => '<option value="' + esc(a.name) + '"' + (a.name === draft.account ? " selected" : "") + '>' + esc(a.name) + '</option>').join("") +
         '</select></div></div>' +
-        '<div class="field"><label class="flabel">根目录（该盘内的目录）</label>' +
-        '<div class="row-inline"><input id="lb-root" value="' + esc(draft.root) + '" placeholder="留空=该盘根目录">' +
-        '<button class="btn-ghost small" id="lb-root-pick" type="button">选择…</button></div></div>' +
-        '<label class="flabel">目录（相对上面这个根）</label><div class="chips" id="lb-paths">' + pathChips + '</div>' +
+        '<label class="flabel">目录（直接在该盘里逐层选，可多选）</label><div class="chips" id="lb-paths">' + pathChips + '</div>' +
         '<div class="btn-row"><button class="btn-ghost small" id="lb-browse" type="button">' + (browsing ? "收起浏览" : "+ 添加目录") + '</button></div>' +
         '<div id="lb-browser"' + (browsing ? "" : ' class="hidden"') + '></div>' +
         '<p class="error" id="lb-err"></p>' +
@@ -1241,26 +1210,19 @@ function askLibraryDialog(item = null) {
       q("#lb-driver").onchange = async () => {
         draft.driver = q("#lb-driver").value;
         draft.paths = [];
+        draft.root = "";
         if (draft.driver !== "139" && draft.driver !== "openlist" && draft.driver !== "115") draft.account = "";
         await loadAccounts();
         render();
       };
       q("#lb-account").onchange = () => { draft.account = q("#lb-account").value; };
-      q("#lb-root").oninput = () => { draft.root = q("#lb-root").value.trim(); };
-      q("#lb-root-pick").onclick = () => {
-        const drv = draft.driver || (libraryRoot && libraryRoot.backend) || "onedrive";
-        pickRootDir(drv, draft.root, (v) => { draft.root = v; draft.paths = []; render(); }).catch((e) => toast(e.message, "err"));
-      };
+
       q("#lb-browse").onclick = () => { browsing = !browsing; render(); if (browsing) renderBrowser(); };
       if (browsing) renderBrowser();
       const okBtn = q("#lb-ok");
       if (okBtn) okBtn.onclick = () => {
         const name = String(q("#lb-name").value || "").trim();
         if (!name) { q("#lb-err").textContent = "请填写名称"; return; }
-        if (draft.driver === "onedrive" && !String(draft.root || "").trim()) {
-          q("#lb-err").textContent = "OneDrive 必须选一个根目录（应用权限是按目录读的）";
-          return;
-        }
         if (!draft.paths.length) { q("#lb-err").textContent = "请至少选一个目录"; return; }
         const result = {
           name,
@@ -1268,7 +1230,7 @@ function askLibraryDialog(item = null) {
           repoPaths: draft.paths.slice(),
           driver: draft.driver || "",
           account: draft.driver ? (draft.account || "") : "",
-          root: draft.driver ? (String(draft.root || "").replace(/^\/+|\/+$/g, "")) : "",
+          root: "",
         };
         m.settle(result);
         m.close();
@@ -1280,19 +1242,17 @@ function askLibraryDialog(item = null) {
       if (!box) return;
       // 在「这条媒体库选的驱动 + 根目录」里翻，存下来的是相对根目录的路径
       const driver = draft.driver || (libraryRoot && libraryRoot.backend) || "onedrive";
-      const rootPrefix = String(draft.root || "").replace(/^\/+|\/+$/g, "");
-      const full = [rootPrefix, cur].filter(Boolean).join("/");
-      const listUrl = "/api/library-root/browse?driver=" + encodeURIComponent(driver) + "&path=" + encodeURIComponent(full);
+      const isAbs = Boolean(draft.driver);
+      const listUrl = "/api/library-root/browse?driver=" + encodeURIComponent(driver) + "&path=" + encodeURIComponent(cur) + (isAbs ? "&abs=1" : "");
       let d = {};
       try { d = await japi(listUrl); } catch (e) { d = { error: e.message }; }
       const parts = cur ? cur.split("/") : [];
-      const strip = (p) => (rootPrefix && String(p).startsWith(rootPrefix + "/") ? String(p).slice(rootPrefix.length + 1) : String(p));
       const rows = (d.entries || []).map((x) =>
-        '<div class="dir-item" data-enter="' + esc(strip(x.path)) + '"><span class="dir-ico"><svg class="ico"><use href="#i-folder"/></svg></span>' +
+        '<div class="dir-item" data-enter="' + esc(x.path) + '"><span class="dir-ico"><svg class="ico"><use href="#i-folder"/></svg></span>' +
         '<span class="dir-name">' + esc(x.name) + '</span>' +
-        '<button class="btn-ghost small" data-pickdir="' + esc(strip(x.path)) + '" type="button">选这个</button></div>').join("") || '<p class="hint">（空目录）</p>';
+        '<button class="btn-ghost small" data-pickdir="' + esc(x.path) + '" type="button">选这个</button></div>').join("") || '<p class="hint">（空目录）</p>';
       box.innerHTML =
-        '<div class="dir-crumb">' + esc(ROOT_LABEL[driver] || driver) + " / " + esc(rootPrefix || "") + (cur ? (rootPrefix ? " / " : " / ") + parts.map(esc).join(" / ") : "") + '</div>' +
+        '<div class="dir-crumb">' + esc(ROOT_LABEL[driver] || driver) + ": /" + (cur ? parts.map(esc).join(" / ") : "") + '</div>' +
         '<div class="dir-list">' + rows + '</div>' +
         '<div class="btn-row">' + (cur ? '<button class="btn-ghost small" id="lb-up" type="button">上一级</button>' : "") +
         '<button class="btn-ghost small" id="lb-pickcur" type="button"' + (cur ? "" : " disabled") + '>选当前目录</button></div>' +

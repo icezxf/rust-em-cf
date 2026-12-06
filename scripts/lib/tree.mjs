@@ -178,8 +178,8 @@ export const BACKENDS = {
     label: 'OneDrive',
     rootFrom: (env) => env.MEDIA_ROOT || env.ONEDRIVE_DEST || '',
     open: (env) => {
-      const root = trim(env.MEDIA_ROOT || env.ONEDRIVE_DEST);
-      if (!root) throw new Error('OneDrive 后端缺少根目录（面板里选一次，或设 ONEDRIVE_DEST）');
+      // 根为空 = 盘根（媒体库直接绑到 OneDrive 顶层时用）
+      const root = trim(env.MEDIA_ROOT ?? env.ONEDRIVE_DEST);
       return oneDriveTree(root, env);
     },
   },

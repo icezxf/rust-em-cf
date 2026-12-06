@@ -51,7 +51,7 @@ async function activateLibrary(lib) {
     const env = { ...process.env };
     if (driver) {
       env.MEDIA_BACKEND = driver;
-      env.MEDIA_ROOT = root;
+      env.MEDIA_ROOT = root;          // 空 = 盘根
       if (account) env.MEDIA_ACCOUNT = account;
     }
     const tree = await openTreeAsync({ env });
