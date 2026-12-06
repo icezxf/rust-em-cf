@@ -347,15 +347,23 @@ const { parseName } = await import('./scripts/scrape/lib/title.mjs');
 - 本机 `wrangler deploy` 两次都报 `The request to Cloudflare's API timed out`（这台机器到 CF 的链路不稳），
   以后统一走 scan.yml 的 `workflow_dispatch`（full=false，约 1 分钟，末尾自带 wrangler deploy）
 
-## 设置页：网盘收口（2026-12-06 晚，第五轮）
-- 原来分散的四张卡片「同步」「115 授权」「移动云盘（139）」「OpenList 实例」合并成一张**「网盘」**：
-  媒体库根（含 OneDrive 凭据）→ 115 / 139 / OpenList 授权 → 同步目录 + 同步按钮
-- 所有子块 id 原样保留（`root-*` / `v115-*` / `d139-*` / `ol-*` / `sync-*`），app.js 的读写逻辑没动；
-  只把 `bindAddAccount` 的卡片 id 指到 `set-drives`（点「+ 添加」时展开这张卡）
-- 设置页现在：系统诊断 / 网盘 / 媒体库管理 / 用户与账号 / 播放历史
-- 已部署：`2362026`，面板 `app.js?v=20261206n`
+## 设置页：网盘驱动 / 同步 并列（2026-12-06 晚，第五轮，已按用户口径修正）
+- **先做错了一版**：把「同步 / 115 / 139 / OpenList」四张卡合并成一张「网盘」——
+  用户纠正：**网盘驱动是独立模块，和同步是并列关系**，且 OneDrive 必须和 115/139/OpenList 并列
+  （未来 Google Drive / Dropbox 也进这里），后续的同步目录、媒体源、媒体库根都该从「网盘驱动」里取
+- 现在结构：
+  - **网盘驱动**（`#set-drives`）：OneDrive（租户/Client ID/Secret/邮箱 + 测试连接）、115 云盘、
+    移动云盘（139）、OpenList 实例、Google Drive（未接入）、Dropbox（未接入）——同一条目形态
+  - **同步**（`#set-sync`）：媒体库根目录（位置 + 路径 + 选择）、同步目录、增量/全量/强制重下
+  - 设置页顺序：系统诊断 / 网盘驱动 / 同步 / 媒体库管理 / 用户与账号 / 播放历史
+- 媒体库根下拉**不再是写死列表**：`loadLibraryRoot` 调 `/api/drive/accounts?driver=139|openlist`
+  + `/api/library-root` 的 onedriveConfigured，按「已配置的盘」动态生成（带账号/实例数量），
+  旧配置的后端补一项「旧配置」并提示改选
+- 同步目录本来就来自 `drive_accounts`（`/api/sync-dirs` 里 `accounts` 由 `listDriveAccounts` 生成），
+  只是现在更直观：账号在「网盘驱动」里授权，同步页按驱动列出账号 → 选目录
+- 已部署：`08e6385`，面板 `app.js?v=20261206o`
 
-## 仓库目录下线（2026-12-06 晚，第四轮）
+## 仓库目录下线（2026-12-06 晚，第四轮）## 仓库目录下线（2026-12-06 晚，第四轮）
 - 面板「媒体库根目录」下拉、刮削路径的「媒体库根」下拉都不再有「仓库」；
   `POST /api/library-root` 拒绝 `backend=repo`（**旧配置仍能读**：`getRoot` 保留兼容），
   另外只接受 `onedrive / 139 / openlist`
