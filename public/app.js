@@ -1199,7 +1199,7 @@ function askLibraryDialog(item = null) {
       const box = m.q("#lb-browser");
       if (!box) return;
       // 媒体库根在 OneDrive 时，目录浏览也换成网盘（返回的 path 已经是根目录内的相对路径）
-      const useOd = libraryRoot && libraryRoot.target === "onedrive";
+      const useOd = libraryRoot && libraryRoot.backend === "onedrive";
       const listUrl = useOd
         ? "/api/library-root/browse?target=onedrive&path=" + encodeURIComponent(cur)
         : "/api/repo/list?path=" + encodeURIComponent(cur);
@@ -1211,7 +1211,7 @@ function askLibraryDialog(item = null) {
         '<span class="dir-name">' + esc(x.name) + '</span>' +
         '<button class="btn-ghost small" data-pickdir="' + esc(x.path) + '" type="button">选这个</button></div>').join("") || '<p class="hint">（空目录）</p>';
       box.innerHTML =
-        '<div class="dir-crumb">' + (useOd ? esc(libraryRoot.odPath || "OneDrive") : "strm") + (cur ? " / " + parts.map(esc).join(" / ") : "") + '</div>' +
+        '<div class="dir-crumb">' + (useOd ? esc(libraryRoot.root || "OneDrive") : "strm") + (cur ? " / " + parts.map(esc).join(" / ") : "") + '</div>' +
         '<div class="dir-list">' + rows + '</div>' +
         '<div class="btn-row">' + (cur ? '<button class="btn-ghost small" id="lb-up" type="button">上一级</button>' : "") +
         '<button class="btn-ghost small" id="lb-pickcur" type="button"' + (cur ? "" : " disabled") + '>选当前目录</button></div>' +

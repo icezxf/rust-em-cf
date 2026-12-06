@@ -68,16 +68,17 @@ async function d1(sql) {
   if (!rows || !rows.length) { log('D1 里没有 library_root，按默认布局跑'); return; }
   let cfg = {};
   try { cfg = JSON.parse(rows[0].value || '{}'); } catch { cfg = {}; }
-  const strm = String(cfg.repoDir || '').replace(/^\/+|\/+$/g, '');
-  const od = String(cfg.odPath || '').replace(/^\/+|\/+$/g, '');
+  const backend = cfg.backend || (cfg.target === 'onedrive' ? 'onedrive' : 'repo');
+  // 新结构 {backend,root}：repo 的根就是 STRM_DIR；旧结构兼容 repoDir / odPath
+  const strm = String((backend === 'repo' ? cfg.root : '') || cfg.repoDir || '').replace(/^\/+|\/+$/g, '');
+  const od = String((backend === 'onedrive' ? cfg.root : '') || cfg.odPath || '').replace(/^\/+|\/+$/g, '');
   const out = [];
   if (strm) out.push(`STRM_DIR=${strm}`);
-  const backend = cfg.backend || (cfg.target === 'onedrive' ? 'onedrive' : 'repo');
   out.push(`MEDIA_BACKEND=${backend}`);
   const root = cfg.root || (backend === 'repo' ? strm : od);
   if (root) out.push(`MEDIA_ROOT=${root}`);
   if (od) out.push(`ONEDRIVE_DEST=${od}`);
-  out.push(`LIBRARY_TARGET=${cfg.target === 'onedrive' ? 'onedrive' : 'repo'}`);
+  out.push(`LIBRARY_TARGET=${backend === 'onedrive' ? 'onedrive' : 'repo'}`);
   process.stdout.write(out.join('\n') + '\n');
-  log(`布局：STRM_DIR=${strm || '(默认 strm)'} target=${cfg.target || 'repo'} onedrive=${od || '(未设)'}`);
+  log(`布局：backend=${backend} root=${root || '(未设)'} STRM_DIR=${strm || '(默认 strm)'} onedrive=${od || '(未设)'}`);
 })();
