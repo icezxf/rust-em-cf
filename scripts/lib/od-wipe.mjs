@@ -12,9 +12,12 @@ const kids=await (await fetch(`${base}/root/children?$select=id,name,folder,size
 const dirs=(kids.value||[]).filter(e=>e.folder);
 if(!dirs.length) console.log('根下没有目录');
 for(const d of dirs){
-  const r=await fetch(`${base}/items/${d.id}`,{method:'DELETE',headers:H});
-  console.log(`  删除 📁 ${d.name}（${(Number(d.size||0)/1024**3).toFixed(2)}GB）→ HTTP ${r.status}`);
+  // permanentDelete：跳过回收站直接删（Graph 动作，业务版支持）
+  let r=await fetch(`${base}/items/${d.id}/permanentDelete`,{method:'POST',headers:H});
+  let how='permanentDelete';
+  if(!r.ok){ r=await fetch(`${base}/items/${d.id}`,{method:'DELETE',headers:H}); how='DELETE(进回收站)'; }
+  console.log(`  删除 📁 ${d.name}（${(Number(d.size||0)/1024**3).toFixed(2)}GB）→ ${how} HTTP ${r.status}`);
 }
 const after=await quota();
 console.log(`清空后：已用 ${after.used.toFixed(2)}GB / 总 ${after.total.toFixed(1)}GB（释放 ${(before.used-after.used).toFixed(2)}GB）`);
-console.log('注意：删除先进回收站，要在网页版「回收站」清空（business 还有二级回收站）才真正释放；版本历史也随清空一并释放。');
+console.log('注意：permanentDelete 直接释放；若是 DELETE(进回收站)，要在网页版「回收站」清空（business 还有二级回收站）才真正释放；版本历史也随清空一并释放。');
