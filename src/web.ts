@@ -984,10 +984,13 @@ export interface SyncDriverInfo {
   syncer: boolean;  // 有没有同步器（Actions 里有对应 job + 脚本）
 }
 const SYNC_DRIVERS: SyncDriverInfo[] = [
+  { key: "onedrive", label: "OneDrive", driver: "onedrive", browse: "path", syncer: false },
   { key: "v115", label: "115", driver: "115", browse: "cid", syncer: true },
   { key: "v139", label: "移动云盘（139）", driver: "139", browse: "path", syncer: true },
   { key: "openlist", label: "OpenList", driver: "openlist", browse: "path", syncer: true },
-  // 例：{ key: "gdrive", label: "Google Drive", driver: "gdrive", browse: "path", syncer: false }
+  // 还没实现的驱动也列出来（和「网盘驱动」模块对齐），面板标「未接入同步器」
+  { key: "gdrive", label: "Google Drive", driver: "gdrive", browse: "path", syncer: false },
+  { key: "dropbox", label: "Dropbox", driver: "dropbox", browse: "path", syncer: false },
 ];
 const SYNC_KEYS = SYNC_DRIVERS.map((d) => d.key);
 const KEY_OF_DRIVER: Record<string, string> = Object.fromEntries(SYNC_DRIVERS.map((d) => [d.driver, d.key]));
