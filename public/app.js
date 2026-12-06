@@ -1449,6 +1449,11 @@ async function loadLibraryRoot() {
     const path = $("root-path");
     if (path) path.value = d.root || (isOd ? "" : "strm");
     hidden($("root-od"), !isOd);
+    const curEl = $("root-current");
+    if (curEl) {
+      const label = { repo: "仓库目录", onedrive: "OneDrive", gdrive: "Google Drive", dropbox: "Dropbox", openlist: "OpenList" }[(d.backend || "repo")] || (d.backend || "repo");
+      curEl.textContent = "当前： " + label + " / " + (d.root || "(未选目录)");
+    }
     const u = $("od-user");
     if (u && d.onedriveUser) u.placeholder = d.onedriveUser;
     const ods = $("od-state");
