@@ -1451,49 +1451,59 @@ function renderSelectedDirs() {
   });
 }
 
-/** 选一个「驱动 + 账号」加入同步目录（只列有同步器、且还没加过的账号） */
+/**
+ * 「+ 添加」：从网盘驱动里选一个账号加入同步目录。
+ * 三种状态：有可用账号 → 下拉选择；都已在列表 → 只提示；一个账号都没授权 → 引导去授权。
+ */
 function askAddSyncAccount() {
-  const pairs = [];
-  for (const d of syncDrivers) {
-    if (d.syncer === false) continue;
-    for (const a of (syncAccounts[d.key] || [])) {
-      if ((selSync[d.key] || []).some((x) => x.name === a.name)) continue;
-      pairs.push({ key: d.key, label: d.label || d.key, name: a.name, meta: a.meta || "" });
-    }
-  }
   return new Promise((resolve) => {
-    if (!pairs.length) {
-      const total = syncDrivers.reduce((n, d) => n + ((syncAccounts[d.key] || []).length), 0);
-      toast(total
-        ? "已授权的账号都已在列表里；要加别的驱动，先去「网盘驱动」授权"
-        : "还没有已授权的网盘账号：先去「网盘驱动」里添加", "err");
-      resolve(null);
-      return;
+    const groups = syncDrivers
+      .filter((d) => d.syncer !== false)
+      .map((d) => {
+        const added = new Set((selSync[d.key] || []).map((x) => x.name));
+        return {
+          key: d.key,
+          label: d.label || d.key,
+          accounts: (syncAccounts[d.key] || []).map((a) => ({ name: a.name, meta: a.meta || "", added: added.has(a.name) })),
+        };
+      });
+    const all = groups.flatMap((g) => g.accounts.map((a) => ({ ...a, key: g.key, label: g.label })));
+    const avail = all.filter((a) => !a.added);
+
+    let body = "";
+    let footer = "";
+    if (!all.length) {
+      body = '<p class="hint">还没有已授权的网盘账号。先去「网盘驱动」里授权：</p>' +
+        groups.map((g) => '<div class="hint">· ' + esc(g.label) + '</div>').join("");
+      footer = '<button class="btn-ghost small" id="sa-close" type="button">知道了</button>';
+    } else if (!avail.length) {
+      body = '<p class="hint">所有已授权的账号都已经在同步目录里了。</p>' +
+        all.map((a) => '<div class="hint">· ' + esc(a.label) + ' · ' + esc(a.name) + '</div>').join("") +
+        '<p class="hint">要加新的盘/账号，先去「网盘驱动」授权。</p>';
+      footer = '<button class="btn-ghost small" id="sa-close" type="button">知道了</button>';
+    } else {
+      body = '<label class="flabel">驱动 · 账号</label><select id="sa-pick">' +
+        avail.map((a) => '<option value="' + esc(a.key + "|" + a.name) + '">' +
+          esc(a.label) + ' · ' + esc(a.name) + (a.meta ? '（' + esc(a.meta) + '）' : '') + '</option>').join("") +
+        '</select>';
+      footer = '<button class="btn-primary small" id="sa-ok" type="button">添加</button>';
     }
-    const byKey = {};
-    for (const p of pairs) (byKey[p.key] ||= []).push(p);
-    const keys = Object.keys(byKey);
-    const m = openModal("添加同步账号",
-      '<label class="flabel">驱动</label><select id="sa-driver">' +
-      keys.map((k) => '<option value="' + esc(k) + '">' + esc(byKey[k][0].label) + '</option>').join("") +
-      '</select>' +
-      '<label class="flabel">账号</label><select id="sa-account"></select>',
-      '<button class="btn-primary small" id="sa-ok" type="button">添加</button>');
-    const fillAcc = () => {
-      const k = m.q("#sa-driver").value;
-      m.q("#sa-account").innerHTML = (byKey[k] || []).map((p) =>
-        '<option value="' + esc(p.name) + '">' + esc(p.name) + (p.meta ? ' · ' + esc(p.meta) : '') + '</option>').join("");
-    };
-    m.q("#sa-driver").onchange = fillAcc;
-    fillAcc();
-    m.q("#sa-ok").onclick = () => {
-      const k = m.q("#sa-driver").value;
-      const name = m.q("#sa-account").value;
-      (selSync[k] ||= []).push({ name, dirs: [] });
-      renderSelectedDirs();
-      resolve({ key: k, name });
-      m.close();
-    };
+
+    const m = openModal("添加同步账号", body, footer);
+    if (avail.length) {
+      m.q("#sa-ok").onclick = () => {
+        const v = m.q("#sa-pick").value;
+        const i = v.indexOf("|");
+        const key = v.slice(0, i);
+        const name = v.slice(i + 1);
+        (selSync[key] ||= []).push({ name, dirs: [] });
+        renderSelectedDirs();
+        resolve({ key, name });
+        m.close();
+      };
+    } else {
+      m.q("#sa-close").onclick = () => { m.close(); resolve(null); };
+    }
   });
 }
 
