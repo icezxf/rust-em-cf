@@ -1446,9 +1446,15 @@ async function loadLibraryRoot() {
     hidden($("root-od"), !isOd);
     const u = $("od-user");
     if (u && d.onedriveUser) u.placeholder = d.onedriveUser;
+    const ods = $("od-state");
+    if (ods) {
+      ods.innerHTML = d.onedriveConfigured
+        ? '已配置：<b>' + esc(d.onedriveUser || "") + '</b>（凭据存在 D1，不回显）。下面四项<b>留空=不修改</b>，只有填了才覆盖。'
+        : 'OneDrive 走 Graph 应用权限。四项都填才会启用。';
+    }
     if (st) st.textContent = isOd
       ? (d.onedriveConfigured
-          ? "OneDrive 已配置（" + (d.onedriveUser || "") + "）；注意：云盘镜像工作流已下线，直连写入还没接通，这里目前只记录配置"
+          ? "OneDrive 已配置（" + (d.onedriveUser || "") + "）：刮削/同步写入、扫描读取、Emby 取图都直接走这个网盘目录"
           : "OneDrive 未配置凭据，先在下面填 4 项")
       : "媒体库树放在仓库里（默认 strm/），Worker 走 GitHub raw 读取";
   } catch (e) {

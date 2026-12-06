@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0f1115">
   <meta name="color-scheme" content="dark">
   <title>Rust-Em CF · 管理端</title>
-  <link rel="stylesheet" href="/style.css?v=20261206a">
+  <link rel="stylesheet" href="/style.css?v=20261206b">
 </head>
 <body>
 
@@ -197,7 +197,7 @@
             <label class="flabel">位置</label>
             <select id="root-target">
               <option value="repo">默认仓库根目录</option>
-              <option value="onedrive">OneDrive（直连写入未接通，仅记录配置）</option>
+              <option value="onedrive">OneDrive（媒体库直接读写网盘）</option>
             </select>
           </div>
           <div class="field">
@@ -208,7 +208,7 @@
             </div>
           </div>
           <div id="root-od" class="hidden">
-            <p class="hint">OneDrive 走 Graph 应用权限，需要租户/应用凭据；密钥只写不读，留空表示不修改。</p>
+            <p id="od-state" class="hint">OneDrive 走 Graph 应用权限。凭据已存在 D1 时这里不会回显；<b>留空=不修改</b>，只有填了才覆盖。</p>
             <div class="row-inline">
               <div class="field"><label class="flabel">租户</label><input id="od-tenant" placeholder="租户ID 或 xxx.onmicrosoft.com"></div>
               <div class="field"><label class="flabel">应用 Client ID</label><input id="od-client" placeholder="Client ID"></div>
@@ -313,7 +313,7 @@
   </div>
 
   <script src="/qrcode.min.js"></script>
-  <script src="/app.js?v=20261206a"></script>
+  <script src="/app.js?v=20261206b"></script>
 <script src="/scrape.js"></script>
 </body>
 </html>
