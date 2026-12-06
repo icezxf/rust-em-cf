@@ -1171,7 +1171,7 @@ function askLibraryDialog(item = null) {
         '<div><label class="flabel" for="lb-type">类型</label><select id="lb-type">' +
         '<option value="movies"' + (draft.type === "movies" ? " selected" : "") + '>电影</option>' +
         '<option value="tvshows"' + (draft.type === "tvshows" ? " selected" : "") + '>剧集</option></select></div></div>' +
-        '<label class="flabel">目录（仓库 strm/ 下）</label><div class="chips" id="lb-paths">' + pathChips + '</div>' +
+        '<label class="flabel">目录（媒体库根下）</label><div class="chips" id="lb-paths">' + pathChips + '</div>' +
         '<div class="btn-row"><button class="btn-ghost small" id="lb-browse" type="button">' + (browsing ? "收起浏览" : "+ 添加目录") + '</button></div>' +
         '<div id="lb-browser"' + (browsing ? "" : ' class="hidden"') + '></div>' +
         '<p class="error" id="lb-err"></p>' +
@@ -1198,11 +1198,9 @@ function askLibraryDialog(item = null) {
     const renderBrowser = async () => {
       const box = m.q("#lb-browser");
       if (!box) return;
-      // 媒体库根在 OneDrive 时，目录浏览也换成网盘（返回的 path 已经是根目录内的相对路径）
-      const useOd = libraryRoot && libraryRoot.backend === "onedrive";
-      const listUrl = useOd
-        ? "/api/library-root/browse?target=onedrive&path=" + encodeURIComponent(cur)
-        : "/api/repo/list?path=" + encodeURIComponent(cur);
+      // 目录一律在「媒体库根」里选（返回的 path 就是根内相对路径，等于 libraries.local_dir 口径）
+      const driver = (libraryRoot && libraryRoot.backend) || "onedrive";
+      const listUrl = "/api/library-root/browse?driver=" + encodeURIComponent(driver) + "&path=" + encodeURIComponent(cur);
       let d = {};
       try { d = await japi(listUrl); } catch (e) { d = { error: e.message }; }
       const parts = cur ? cur.split("/") : [];
@@ -1211,7 +1209,7 @@ function askLibraryDialog(item = null) {
         '<span class="dir-name">' + esc(x.name) + '</span>' +
         '<button class="btn-ghost small" data-pickdir="' + esc(x.path) + '" type="button">选这个</button></div>').join("") || '<p class="hint">（空目录）</p>';
       box.innerHTML =
-        '<div class="dir-crumb">' + (useOd ? esc(libraryRoot.root || "OneDrive") : "strm") + (cur ? " / " + parts.map(esc).join(" / ") : "") + '</div>' +
+        '<div class="dir-crumb">' + esc(ROOT_LABEL[driver] || driver) + ": /" + (cur ? parts.map(esc).join(" / ") : "") + '</div>' +
         '<div class="dir-list">' + rows + '</div>' +
         '<div class="btn-row">' + (cur ? '<button class="btn-ghost small" id="lb-up" type="button">上一级</button>' : "") +
         '<button class="btn-ghost small" id="lb-pickcur" type="button"' + (cur ? "" : " disabled") + '>选当前目录</button></div>' +
@@ -1450,7 +1448,7 @@ async function loadLibraryRoot() {
       if (!Array.from(sel.options).some((o) => o.value === backend)) {
         const o = document.createElement("option");
         o.value = backend;
-        o.textContent = backend;
+        o.textContent = backend === "repo" ? "仓库目录（已下线）" : backend + "（旧配置）";
         sel.appendChild(o);
       }
       sel.value = backend;
@@ -1478,7 +1476,8 @@ async function loadLibraryRoot() {
         : "OneDrive 未配置凭据，先在下面填 4 项";
       else if (backend === "139") st.textContent = "媒体库树在 139 云盘：写入按路径解析 fileId，QPS=1 会比仓库/OneDrive 慢很多";
       else if (backend === "openlist") st.textContent = "媒体库树在 OpenList：能读写取决于底下挂载的驱动（别选 /strm 这类虚拟挂载）";
-      else st.textContent = "媒体库树放在仓库里（默认 strm/），Worker 走 GitHub raw 读取";
+      else if (backend === "repo") st.textContent = "仓库目录已不再作为媒体库根：请改选 OneDrive / 139 / OpenList（旧配置仍能读，但保存会被拒绝）";
+      else st.textContent = "媒体库根：" + backend;
     }
   } catch (e) {
     if (st) st.textContent = "读取根目录配置失败：" + e.message;
@@ -1577,7 +1576,8 @@ function bindLibraryRoot() {
       if (isOd) st.textContent = libraryRoot.onedriveConfigured ? "OneDrive 已配置" : "OneDrive 未配置凭据，先填下面 4 项";
       else if (driver === "139") st.textContent = "139 云盘：QPS=1，写入/列目录都比较慢";
       else if (driver === "openlist") st.textContent = "OpenList：网盘读写由底下挂载的驱动决定，选之前先确认能下载";
-      else st.textContent = "媒体库树放在仓库里（默认 strm/）";
+      else if (driver === "repo") st.textContent = "仓库目录已下线，请改选 OneDrive / 139 / OpenList";
+      else st.textContent = "媒体库根：" + driver;
     }
   };
   const pick = $("root-pick");

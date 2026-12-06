@@ -25,7 +25,6 @@
     secondary:      { label: "按类型建二级目录（影视）", type: "bool" },
     libRootDriver:  { label: "媒体库根（这条路径）", type: "select", options: [
       { v: "", t: "继承全局" },
-      { v: "repo", t: "仓库" },
       { v: "onedrive", t: "OneDrive" },
       { v: "139", t: "139" },
       { v: "openlist", t: "OpenList" },

@@ -98,12 +98,24 @@ export async function libraryRootGet(request: Request, env: Env): Promise<Respon
   return json({ ...cfg, onedriveConfigured: Boolean(creds), onedriveUser: creds ? creds.user : '' });
 }
 
-/** POST /api/library-root  { target, repoDir, odPath } */
+/**
+ * POST /api/library-root  { backend, root }
+ * 仓库目录（repo）已下线：仍能读旧配置（getRoot 兼容），但不再允许保存成 repo。
+ */
 export async function libraryRootSave(request: Request, env: Env): Promise<Response> {
   const admin = await requireAdmin(request, env);
   if (!admin) return json({ error: 'forbidden' }, 403);
   const body = (await request.json().catch(() => ({}))) as Partial<RootConfig>;
-  const cfg = await setRoot(env, body);
+  const cur = await getRoot(env);
+  const wanted = String(body.backend || cur.backend || '').toLowerCase();
+  const ALLOWED = ['onedrive', '139', 'openlist'];
+  if (wanted === 'repo') {
+    return json({ error: '仓库目录不再是媒体库根选项（旧配置仍可读取），请选 OneDrive / 139 / OpenList' }, 400);
+  }
+  if (!ALLOWED.includes(wanted)) {
+    return json({ error: `不支持的媒体库根：${wanted || '(空)'}（支持 ${ALLOWED.join(' / ')}）` }, 400);
+  }
+  const cfg = await setRoot(env, { ...body, backend: wanted });
   return json({ status: 'ok', ...cfg });
 }
 
