@@ -20,12 +20,28 @@ import { LAYOUT, strmAbs, scrapeAbs } from '../lib/paths.mjs';
 import { openTreeAsync } from '../lib/tree.mjs';
 
 // 媒体库树（仓库 / OneDrive）：整次运行只打开一次，写入侧全部走它
-let MEDIA_TREE = null;
-let MEDIA_TREE_P = null;
-// 统一入口：repo/onedrive 直接返回；139 会先建索引（meta/tree/139-<账号>.json）
-async function mediaTree() {
-  if (!MEDIA_TREE) { MEDIA_TREE_P = MEDIA_TREE_P || openTreeAsync(); MEDIA_TREE = await MEDIA_TREE_P; }
-  return MEDIA_TREE;
+const MEDIA_TREES = new Map();
+/**
+ * 取媒体库树（按「每条刮削路径」可覆盖全局）：
+ *   pathCfg.libraryRoot = { driver, account, root }  → 用这条的
+ *   否则用全局 MEDIA_BACKEND / MEDIA_ROOT（Actions 从 D1 注入）
+ * 同一 driver|account|root 只打开一次（139 建索引很贵）。
+ */
+async function mediaTree(pathCfg = {}) {
+  const lr = pathCfg && pathCfg.libraryRoot;
+  const use = lr && lr.driver ? lr : null;
+  const key = use ? `${use.driver}|${use.account || ''}|${use.root || ''}` : 'global';
+  if (MEDIA_TREES.has(key)) return MEDIA_TREES.get(key);
+  const p = (async () => {
+    if (!use) return await openTreeAsync();
+    const env = { ...process.env };
+    if (use.driver) env.MEDIA_BACKEND = String(use.driver);
+    if (use.root) env.MEDIA_ROOT = String(use.root);
+    if (use.account) env.MEDIA_ACCOUNT = String(use.account);
+    return await openTreeAsync({ env });
+  })();
+  MEDIA_TREES.set(key, await p);
+  return MEDIA_TREES.get(key);
 }
 import fs from 'node:fs';
 import path from 'node:path';
@@ -427,9 +443,9 @@ function buildPlayUrl(kind, { fileId, pickcode, relPath }) {
 }
 
 /** 写 strm/<driver>/<account>/<相对路径>.strm，并把 NFO/mediainfo 一起写进仓库供扫描器读 */
-async function writeStrmFile(driver, account, relPath, url, sidecars = {}) {
+async function writeStrmFile(pathCfg, driver, account, relPath, url, sidecars = {}) {
   const safeDriver = driver === 'openlist' ? 'openlist' : driver;
-  const tree = await mediaTree();
+  const tree = await mediaTree(pathCfg);
   const base = relPath.replace(/\.[a-z0-9]+$/i, '');
   const rel = [safeDriver, account || 'default', base + '.strm'].join('/');
   await tree.write(rel, url + '\n');
@@ -442,9 +458,9 @@ async function writeStrmFile(driver, account, relPath, url, sidecars = {}) {
 }
 
 /** 写剧根的封面/背景/logo（与 QMS 同名：poster.jpg / fanart.jpg / clearlogo.png） */
-async function writeShowArt(driver, account, showRel, art = {}, nfoXml = '') {
+async function writeShowArt(pathCfg, driver, account, showRel, art = {}, nfoXml = '') {
   const safeDriver = driver === 'openlist' ? 'openlist' : driver;
-  const tree = await mediaTree();
+  const tree = await mediaTree(pathCfg);
   const dirRel = [safeDriver, account || 'default', showRel].filter(Boolean).join('/');
   const pairs = [['poster.jpg', art.poster], ['fanart.jpg', art.fanart], ['clearlogo.png', art.logo]];
   for (const [name, buf] of pairs) {
@@ -793,12 +809,12 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
           // QMS 集目录只放 strm/nfo/mediainfo/集截图，封面类只在剧根写一次
           '.jpg': artBuf.episodeStill || null,
         };
-        strmNote = ' + strm(' + (await writeStrmFile(drive.kind, pathCfg.account || '', rel, url, sidecars)) + ')';
+        strmNote = ' + strm(' + (await writeStrmFile(pathCfg, drive.kind, pathCfg.account || '', rel, url, sidecars)) + ')';
         // 剧集：海报/背景/logo 属于剧根，不能放在集目录里
         if (kind === 'tv' && destParts.length >= 2) {
           try {
             const showRel = [destRoot, destParts[0]].filter(Boolean).join('/');
-            await writeShowArt(drive.kind, pathCfg.account || '', showRel, { ...artBuf, seasonPoster: artBuf.seasonPoster, seasonNumber: meta.season }, nfoXml);
+            await writeShowArt(pathCfg, drive.kind, pathCfg.account || '', showRel, { ...artBuf, seasonPoster: artBuf.seasonPoster, seasonNumber: meta.season }, nfoXml);
           } catch { /* ignore */ }
         }
       }

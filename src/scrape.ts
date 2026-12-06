@@ -56,6 +56,7 @@ export interface ScrapePath {
   exts?: string;             // 视频扩展名，逗号分隔
   secondaryCategory?: boolean; // 二级分类
   categoryRules?: string;    // 二级分类规则（每行「名称: 流派ID | 语言/国家」）
+  libraryRoot?: { driver: string; account?: string; root?: string }; // 这条路径单独指定媒体库根（空=用全局）
   secondary?: boolean;       // 同上（面板字段名）
   generateStrm?: boolean;     // 整理后直接生成 strm（免去整库同步）
   stillsMax?: number;
@@ -158,6 +159,9 @@ export async function scrapeSaveConfig(request: Request, env: Env): Promise<Resp
       exts: p.exts || "",
       secondaryCategory: p.secondaryCategory === true || p.secondary === true,
       categoryRules: String(p.categoryRules || ""),
+      libraryRoot: p.libraryRoot && p.libraryRoot.driver ? {
+        driver: String(p.libraryRoot.driver), account: String(p.libraryRoot.account || ''), root: String(p.libraryRoot.root || ''),
+      } : undefined,
       generateStrm: p.generateStrm !== false,
       stillsMax: Number(p.stillsMax ?? p.stills ?? (p.kind === "movie" || p.kind === "tv" ? 0 : 20)),
       enabled: p.enabled !== false,
