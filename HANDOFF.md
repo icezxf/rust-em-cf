@@ -364,6 +364,8 @@ const { parseName } = await import('./scripts/scrape/lib/title.mjs');
   图片兜底：`githubRaw` 在 `backend=openlist` 时用 `driveopenlist.fileBytes` 取 `root/rel`
 - 面板：「媒体库根目录」下拉启用 OpenList；刮削路径的媒体库根也多了 OpenList
 - 已知边界：OpenList 是代理层，能不能读写取决于底下挂载的驱动；选根前先确认那个挂载能下载
+- 性能：`fs/list` 实测 0.6–4.5 秒/目录（实例缓存命中时快）；库大了扫描会明显变慢，
+  Actions 单次 30 分钟上限要留意
 
 ## 待办（下一步）
 1. **115 当媒体库根**：需要 `tree.mjs` 加 115 后端（upload/list/read），面板下拉才可选；
