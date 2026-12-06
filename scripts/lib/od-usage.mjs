@@ -21,6 +21,16 @@ console.log('根目录（按大小）:');
 for (const r of rows.slice(0, 15)) console.log(`  ${r.dir ? '📁' : '📄'} ${r.name}  ${gb(r.size)}`);
 const total = rows.reduce((s, r) => s + r.size, 0);
 console.log(`根下一层合计：${gb(total)}（已用 ${((d.quota.total - d.quota.remaining) / 1024 ** 3).toFixed(2)}GB，差额多为回收站/版本历史）`);
+// 该账号下的所有驱动器（business 账号可能还有 SharePoint 库，配额分别算）
+try {
+  const dv = await g(`https://graph.microsoft.com/v1.0/users/${encodeURIComponent(U)}/drives?$select=id,name,driveType,quota`);
+  console.log('驱动器列表:');
+  for (const x of (dv.value || [])) {
+    const used = x.quota ? ((x.quota.total - x.quota.remaining) / 1024 ** 3).toFixed(2) : '?';
+    console.log(`  ${x.driveType} | ${x.name} | 已用 ${used}GB / 总 ${x.quota ? (x.quota.total / 1024 ** 3).toFixed(1) : '?'}GB | ${x.id.slice(0, 20)}…`);
+  }
+} catch (e) { console.log('驱动器列表：读不到（' + e.message + '）'); }
+
 // 回收站
 try {
   const rb = await g(`${base}/special/recycleBin/children?$select=name,size&$top=200`);
