@@ -10,7 +10,7 @@ on:
       mode:
         description: '动作'
         type: choice
-        options: [push_creds, seed_image, clean, usage, wipe, probe, probe_clean]
+        options: [push_creds, seed_image, clean, usage, wipe, probe, probe_clean, clean_test]
         default: push_creds
 
 permissions:
@@ -44,6 +44,9 @@ jobs:
       - name: Wipe OneDrive root dirs
         if: ${{ inputs.mode == 'wipe' }}
         run: node scripts/lib/od-wipe.mjs
+      - name: Clean test artifacts
+        if: ${{ inputs.mode == 'clean_test' }}
+        run: node scripts/lib/od-clean-test.mjs
       - name: Probe (write into the panel-configured OneDrive root)
         if: ${{ inputs.mode == 'probe' }}
         run: node scripts/lib/od-probe.mjs seed
