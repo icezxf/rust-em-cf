@@ -347,6 +347,15 @@ const { parseName } = await import('./scripts/scrape/lib/title.mjs');
 - 本机 `wrangler deploy` 两次都报 `The request to Cloudflare's API timed out`（这台机器到 CF 的链路不稳），
   以后统一走 scan.yml 的 `workflow_dispatch`（full=false，约 1 分钟，末尾自带 wrangler deploy）
 
+## 同步工作流修错（2026-12-06 深夜，第十一轮）
+- 用户手动跑 `Sync openlist strm`（run 47668723620）在 **prepare** 就挂了：
+  `Load layout from D1` 这一步排在 `actions/checkout` **前面**，仓库还没拉下来 →
+  `node scripts/lib/apply-layout-env.mjs` 报 `MODULE_NOT_FOUND`
+- 已把所有工作流里 checkout 调到 layout 之前（sync-openlist 的 4 个 job 都核对过，
+  odsync / scan / scrape 本来顺序就是对的）
+- 注意：`Sync openlist strm` 只有 `workflow_dispatch`，push 不会触发；改完要手动再跑一次
+- 已部署：`4f...`（只改 workflow，不需要 wrangler 部署；下次跑 sync 生效）
+
 ## 同步目录改成「+ 添加 / 删除」列表（2026-12-06 晚，第十轮）
 - 不再把注册表里所有驱动铺出来：列表只显示**已添加**的「驱动 + 账号」，空态提示去「+ 添加」
 - 「+ 添加」弹窗只列**有同步器、且还没加过**的账号（来源是「网盘驱动」里的授权账号）；
