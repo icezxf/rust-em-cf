@@ -347,6 +347,21 @@ const { parseName } = await import('./scripts/scrape/lib/title.mjs');
 - 本机 `wrangler deploy` 两次都报 `The request to Cloudflare's API timed out`（这台机器到 CF 的链路不稳），
   以后统一走 scan.yml 的 `workflow_dispatch`（full=false，约 1 分钟，末尾自带 wrangler deploy）
 
+## 媒体库按驱动绑定（阶段一：选驱动 + 存储 + 按库扫描）
+- `libraries` 加三列：`driver / account / root`（空 = 继承全局媒体库根）；线上已 `ALTER`，表原本是空的
+- `POST /api/libraries` / `PUT /api/libraries/:id` 接受并保存这三个字段（`LIB_DRIVERS = onedrive/139/openlist`，
+  115 的媒体树还没实现，暂不放进来）；`GET /api/libraries` 一并返回，编辑弹窗能回填
+- 面板「添加/编辑媒体库」：驱动下拉（继承全局 / OneDrive / 139 / OpenList）+ 账号下拉（按驱动取
+  `/api/drive/accounts`）+ 「根目录」（逐层选，`/api/library-root/browse?driver=`）+ 目录多选（相对该根）；
+  OneDrive 必须选根
+- 路径口径：`libraries.paths` 存**相对库根**的目录；`libraries.path` 带 `<驱动>/<账号>/<根>` 前缀
+- 扫描：`scan-offline.mjs` 每条库先 `activateLibrary(lib)` —— 按库的 driver/account/root 用
+  `openTreeAsync({env})` 开对应媒体树（同一组合缓存，索引只建一次），并把绝对命名空间加成
+  前缀，`items.strm_path` 自然变成 `strm/<驱动>/<账号>/<根>/<相对路径>`
+- **取图还没按库路由**（阶段二）：`/api/media` 仍按全局媒体库根取，库绑到别的盘时海报会 404；
+  139/OpenList 有现成取文件接口，115 要 pickcode，下一步补
+- 已部署：见下条提交
+
 ## 同步目录不再写死驱动（2026-12-06 晚，第六轮）
 - `src/web.ts` 新增 `SYNC_DRIVERS` 注册表（`key/label/driver/browse/syncer`）：
   面板分组、账号归属、目录保存都按它来；`sync_config` 从固定三键改成 `Record<string, SyncAccount[]>`

@@ -36,7 +36,11 @@ CREATE TABLE IF NOT EXISTS libraries (
   path TEXT NOT NULL,
   created_at INTEGER NOT NULL,
   local_dir TEXT,
-  sort_order INTEGER DEFAULT 0
+  sort_order INTEGER DEFAULT 0,
+  -- 这个库落在哪个网盘驱动上（空=继承全局媒体库根）
+  driver TEXT,
+  account TEXT,
+  root TEXT
 );
 
 CREATE TABLE IF NOT EXISTS items (

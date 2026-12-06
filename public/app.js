@@ -1153,10 +1153,53 @@ async function showDebug() {
   }
 }
 
+/** 通用：在某个驱动里逐层选一个目录，回调返回盘内相对路径 */
+function pickRootDir(driver, startPath, cb) {
+  return new Promise((resolve, reject) => {
+    const m = openModal("选择目录 · " + (ROOT_LABEL[driver] || driver),
+      '<div id="pr-crumb" class="hint"></div><div id="pr-list" class="acc-list"></div>',
+      '<button class="btn-primary small" id="pr-ok" type="button">选这个目录</button>');
+    let cur = String(startPath || "").replace(/^\/+|\/+$/g, "");
+    const render = async () => {
+      const crumb = m.q("#pr-crumb");
+      const list = m.q("#pr-list");
+      if (crumb) crumb.textContent = (ROOT_LABEL[driver] || driver) + ": /" + cur;
+      if (list) list.innerHTML = '<p class="hint">加载中…</p>';
+      try {
+        const d = await japi("/api/library-root/browse?driver=" + encodeURIComponent(driver) + "&path=" + encodeURIComponent(cur));
+        if (!list) return;
+        list.innerHTML = (d.entries || []).length
+          ? d.entries.map((e) => '<button class="acc-row" data-path="' + esc(e.path) + '" type="button">📁 ' + esc(e.name) + '</button>').join("")
+          : '<p class="hint">（没有子目录）</p>';
+        list.querySelectorAll("[data-path]").forEach((b) => {
+          b.onclick = () => { cur = b.dataset.path; render().catch((e) => reject(e)); };
+        });
+      } catch (e) { if (list) list.innerHTML = '<p class="hint">读取失败：' + esc(e.message) + '</p>'; }
+    };
+    m.q("#pr-ok").onclick = () => { if (typeof cb === "function") cb(cur); resolve(cur); m.close(); };
+    render().catch(reject);
+  });
+}
+
 /** 媒体库弹窗：名称 + 类型同一行 + 内置仓库目录浏览（多选） */
 function askLibraryDialog(item = null) {
   return new Promise((resolve) => {
-    const draft = { name: item ? item.name : "", type: item ? item.type : "movies", paths: item && item.repoPaths ? item.repoPaths.slice() : [] };
+    const draft = {
+      name: item ? item.name : "",
+      type: item ? item.type : "movies",
+      paths: item && item.repoPaths ? item.repoPaths.slice() : [],
+      driver: item && item.driver ? item.driver : "",
+      account: item && item.account ? item.account : "",
+      root: item && item.root ? item.root : "",
+    };
+    let accounts = [];
+    const loadAccounts = async () => {
+      accounts = [];
+      if (draft.driver === "139" || draft.driver === "openlist" || draft.driver === "115") {
+        try { accounts = (await japi("/api/drive/accounts?driver=" + (draft.driver === "115" ? "115" : draft.driver))).Items || []; } catch { accounts = []; }
+      }
+      return accounts;
+    };
     let cur = "", browsing = false;
     const m = openModal(item ? "编辑媒体库" : "添加媒体库", "", "", (v) => resolve(v || null));
 
@@ -1171,7 +1214,20 @@ function askLibraryDialog(item = null) {
         '<div><label class="flabel" for="lb-type">类型</label><select id="lb-type">' +
         '<option value="movies"' + (draft.type === "movies" ? " selected" : "") + '>电影</option>' +
         '<option value="tvshows"' + (draft.type === "tvshows" ? " selected" : "") + '>剧集</option></select></div></div>' +
-        '<label class="flabel">目录（媒体库根下）</label><div class="chips" id="lb-paths">' + pathChips + '</div>' +
+        '<div class="pair"><div><label class="flabel">驱动（来自「网盘驱动」）</label><select id="lb-driver">' +
+        '<option value=""' + (draft.driver === "" ? " selected" : "") + '>继承全局媒体库根</option>' +
+        '<option value="onedrive"' + (draft.driver === "onedrive" ? " selected" : "") + '>OneDrive</option>' +
+        '<option value="139"' + (draft.driver === "139" ? " selected" : "") + '>139 云盘</option>' +
+        '<option value="openlist"' + (draft.driver === "openlist" ? " selected" : "") + '>OpenList</option>' +
+        '</select></div>' +
+        '<div><label class="flabel">账号</label><select id="lb-account">' +
+        '<option value="">默认 / 不适用</option>' +
+        accounts.map((a) => '<option value="' + esc(a.name) + '"' + (a.name === draft.account ? " selected" : "") + '>' + esc(a.name) + '</option>').join("") +
+        '</select></div></div>' +
+        '<div class="field"><label class="flabel">根目录（该盘内的目录）</label>' +
+        '<div class="row-inline"><input id="lb-root" value="' + esc(draft.root) + '" placeholder="留空=该盘根目录">' +
+        '<button class="btn-ghost small" id="lb-root-pick" type="button">选择…</button></div></div>' +
+        '<label class="flabel">目录（相对上面这个根）</label><div class="chips" id="lb-paths">' + pathChips + '</div>' +
         '<div class="btn-row"><button class="btn-ghost small" id="lb-browse" type="button">' + (browsing ? "收起浏览" : "+ 添加目录") + '</button></div>' +
         '<div id="lb-browser"' + (browsing ? "" : ' class="hidden"') + '></div>' +
         '<p class="error" id="lb-err"></p>' +
@@ -1182,14 +1238,38 @@ function askLibraryDialog(item = null) {
       });
       q("#lb-name").oninput = () => { draft.name = q("#lb-name").value; };
       q("#lb-type").onchange = () => { draft.type = q("#lb-type").value; };
+      q("#lb-driver").onchange = async () => {
+        draft.driver = q("#lb-driver").value;
+        draft.paths = [];
+        if (draft.driver !== "139" && draft.driver !== "openlist" && draft.driver !== "115") draft.account = "";
+        await loadAccounts();
+        render();
+      };
+      q("#lb-account").onchange = () => { draft.account = q("#lb-account").value; };
+      q("#lb-root").oninput = () => { draft.root = q("#lb-root").value.trim(); };
+      q("#lb-root-pick").onclick = () => {
+        const drv = draft.driver || (libraryRoot && libraryRoot.backend) || "onedrive";
+        pickRootDir(drv, draft.root, (v) => { draft.root = v; draft.paths = []; render(); }).catch((e) => toast(e.message, "err"));
+      };
       q("#lb-browse").onclick = () => { browsing = !browsing; render(); if (browsing) renderBrowser(); };
       if (browsing) renderBrowser();
       const okBtn = q("#lb-ok");
       if (okBtn) okBtn.onclick = () => {
         const name = String(q("#lb-name").value || "").trim();
         if (!name) { q("#lb-err").textContent = "请填写名称"; return; }
+        if (draft.driver === "onedrive" && !String(draft.root || "").trim()) {
+          q("#lb-err").textContent = "OneDrive 必须选一个根目录（应用权限是按目录读的）";
+          return;
+        }
         if (!draft.paths.length) { q("#lb-err").textContent = "请至少选一个目录"; return; }
-        const result = { name, type: q("#lb-type").value, repoPaths: draft.paths.slice() };
+        const result = {
+          name,
+          type: q("#lb-type").value,
+          repoPaths: draft.paths.slice(),
+          driver: draft.driver || "",
+          account: draft.driver ? (draft.account || "") : "",
+          root: draft.driver ? (String(draft.root || "").replace(/^\/+|\/+$/g, "")) : "",
+        };
         m.settle(result);
         m.close();
       };
@@ -1198,18 +1278,21 @@ function askLibraryDialog(item = null) {
     const renderBrowser = async () => {
       const box = m.q("#lb-browser");
       if (!box) return;
-      // 目录一律在「媒体库根」里选（返回的 path 就是根内相对路径，等于 libraries.local_dir 口径）
-      const driver = (libraryRoot && libraryRoot.backend) || "onedrive";
-      const listUrl = "/api/library-root/browse?driver=" + encodeURIComponent(driver) + "&path=" + encodeURIComponent(cur);
+      // 在「这条媒体库选的驱动 + 根目录」里翻，存下来的是相对根目录的路径
+      const driver = draft.driver || (libraryRoot && libraryRoot.backend) || "onedrive";
+      const rootPrefix = String(draft.root || "").replace(/^\/+|\/+$/g, "");
+      const full = [rootPrefix, cur].filter(Boolean).join("/");
+      const listUrl = "/api/library-root/browse?driver=" + encodeURIComponent(driver) + "&path=" + encodeURIComponent(full);
       let d = {};
       try { d = await japi(listUrl); } catch (e) { d = { error: e.message }; }
       const parts = cur ? cur.split("/") : [];
+      const strip = (p) => (rootPrefix && String(p).startsWith(rootPrefix + "/") ? String(p).slice(rootPrefix.length + 1) : String(p));
       const rows = (d.entries || []).map((x) =>
-        '<div class="dir-item" data-enter="' + esc(x.path) + '"><span class="dir-ico"><svg class="ico"><use href="#i-folder"/></svg></span>' +
+        '<div class="dir-item" data-enter="' + esc(strip(x.path)) + '"><span class="dir-ico"><svg class="ico"><use href="#i-folder"/></svg></span>' +
         '<span class="dir-name">' + esc(x.name) + '</span>' +
-        '<button class="btn-ghost small" data-pickdir="' + esc(x.path) + '" type="button">选这个</button></div>').join("") || '<p class="hint">（空目录）</p>';
+        '<button class="btn-ghost small" data-pickdir="' + esc(strip(x.path)) + '" type="button">选这个</button></div>').join("") || '<p class="hint">（空目录）</p>';
       box.innerHTML =
-        '<div class="dir-crumb">' + esc(ROOT_LABEL[driver] || driver) + ": /" + (cur ? parts.map(esc).join(" / ") : "") + '</div>' +
+        '<div class="dir-crumb">' + esc(ROOT_LABEL[driver] || driver) + " / " + esc(rootPrefix || "") + (cur ? (rootPrefix ? " / " : " / ") + parts.map(esc).join(" / ") : "") + '</div>' +
         '<div class="dir-list">' + rows + '</div>' +
         '<div class="btn-row">' + (cur ? '<button class="btn-ghost small" id="lb-up" type="button">上一级</button>' : "") +
         '<button class="btn-ghost small" id="lb-pickcur" type="button"' + (cur ? "" : " disabled") + '>选当前目录</button></div>' +

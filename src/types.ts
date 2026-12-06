@@ -41,6 +41,10 @@ export interface LibraryRow {
   local_dir?: string | null;
   /** 多目录：JSON 字符串数组，如 ["strm/a","strm/b"]；为空时回落到 path */
   paths?: string | null;
+  /** 这个库绑定的网盘驱动（空=继承全局媒体库根） */
+  driver?: string | null;
+  account?: string | null;
+  root?: string | null;
 }
 
 export interface ItemRow {

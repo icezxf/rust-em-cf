@@ -245,6 +245,9 @@ export async function webLibraries(request: Request, env: Env): Promise<Response
       repoPath: l.local_dir || "", repoFullPath: l.path,
       repoPaths: paths.map((x: string) => x.replace(/^strm\//, "")),
       paths,
+      driver: l.driver || "",
+      account: l.account || "",
+      root: l.root || "",
       itemCount: (countMap.get(Number(l.id)) || { n: 0 }).n,
       episodeCount: (countMap.get(Number(l.id)) || { n: 0 }).episodes,
     };
@@ -683,7 +686,14 @@ export async function webCreateLibrary(request: Request, env: Env): Promise<Resp
   if (!admin) return json({ error: "forbidden" }, 403);
   const b = (await request.json().catch(() => ({}))) as {
     name?: string; type?: string; repoPath?: string; repoPaths?: string[];
+    driver?: string; account?: string; root?: string;
   };
+  const libDriver = String(b.driver || "").trim().toLowerCase();
+  const libAccount = String(b.account || "").trim();
+  const libRoot = String(b.root || "").replace(/^\/+|\/+$/g, "");
+  if (libDriver && !LIB_DRIVERS.includes(libDriver)) {
+    return json({ error: `不支持的驱动：${libDriver}（可选 ${LIB_DRIVERS.join(" / ")}）` }, 400);
+  }
   const name = (b.name || "").trim();
   const type = b.type === "tvshows" ? "tvshows" : "movies";
   // repoPath 是仓库 strm/ 下的相对目录，如 "电影" / "寒战 (2012)"
@@ -692,7 +702,10 @@ export async function webCreateLibrary(request: Request, env: Env): Promise<Resp
   const localDir = repoPaths[0] || "";
   if (!name) return json({ error: "请填写媒体库名称" }, 400);
   if (!repoPaths.length) return json({ error: "请选择仓库 strm 下的目录" }, 400);
-  const pathsJson = JSON.stringify(repoPaths.map((x) => strmPath(x)));
+  const prefix = libraryPrefix(libDriver, libAccount, libRoot);
+  // paths 存「相对库根」的目录；path 带 驱动/账号/根 前缀（Emby 文件夹视图按该前缀匹配）
+  const pathsJson = JSON.stringify(repoPaths);
+  const pathRel = [prefix, localDir].filter(Boolean).join("/");
   const sortOrder = (await env.DB.prepare("SELECT COALESCE(MAX(sort_order),0)+1 AS n FROM libraries")
     .first<{ n: number }>())?.n ?? 1;
   // 如果这个路径之前被删过，复用它的旧 ID —— 否则客户端缓存的 lib_X 会全部失效
@@ -709,14 +722,14 @@ export async function webCreateLibrary(request: Request, env: Env): Promise<Resp
   try {
     if (reuseId > 0) {
       await env.DB.prepare(
-        `INSERT INTO libraries (id, name, type, path, local_dir, created_at, sort_order, paths)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)`,
-      ).bind(reuseId, name, type, strmPath(localDir), localDir, nowSec(), sortOrder, pathsJson).run();
+        `INSERT INTO libraries (id, name, type, path, local_dir, created_at, sort_order, paths, driver, account, root)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)`,
+      ).bind(reuseId, name, type, strmPath(pathRel), localDir, nowSec(), sortOrder, pathsJson, libDriver, libAccount, libRoot).run();
     } else {
       await env.DB.prepare(
-        `INSERT INTO libraries (name, type, path, local_dir, created_at, sort_order, paths)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)`,
-      ).bind(name, type, strmPath(localDir), localDir, nowSec(), sortOrder, pathsJson).run();
+        `INSERT INTO libraries (name, type, path, local_dir, created_at, sort_order, paths, driver, account, root)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)`,
+      ).bind(name, type, strmPath(pathRel), localDir, nowSec(), sortOrder, pathsJson, libDriver, libAccount, libRoot).run();
     }
   } catch (e) {
     return json({ error: String(e) }, 400);
@@ -730,9 +743,10 @@ export async function webUpdateLibrary(request: Request, env: Env, id: number): 
   if (!admin) return json({ error: "forbidden" }, 403);
   const b = (await request.json().catch(() => ({}))) as {
     name?: string; type?: string; repoPath?: string; repoPaths?: string[];
+    driver?: string; account?: string; root?: string;
   };
-  const cur = await env.DB.prepare("SELECT name, type, path, local_dir, paths FROM libraries WHERE id = ?1").bind(id)
-    .first<{ name: string; type: string; path: string; local_dir: string | null; paths: string | null }>();
+  const cur = await env.DB.prepare("SELECT name, type, path, local_dir, paths, driver, account, root FROM libraries WHERE id = ?1").bind(id)
+    .first<{ name: string; type: string; path: string; local_dir: string | null; paths: string | null; driver: string | null; account: string | null; root: string | null }>();
   if (!cur) return json({ error: "媒体库不存在" }, 404);
   const name = (b.name || cur.name).trim();
   const type = b.type ? (b.type === "tvshows" ? "tvshows" : "movies") : cur.type;
@@ -743,11 +757,21 @@ export async function webUpdateLibrary(request: Request, env: Env, id: number): 
   const rawPaths = Array.isArray(b.repoPaths) && b.repoPaths.length ? b.repoPaths : curPaths;
   const repoPaths = [...new Set(rawPaths.map((x) => String(x ?? "").replace(/^\/+|\/+$/g, "")).filter(Boolean))];
   const repoPath = repoPaths[0] || "";
-  const path = strmPath(repoPath);
-  const pathsJson = JSON.stringify(repoPaths.map((x) => strmPath(x)));
-  await env.DB.prepare("UPDATE libraries SET name = ?1, type = ?2, path = ?3, local_dir = ?5, paths = ?6 WHERE id = ?4")
-    .bind(name, type, path, id, repoPath, pathsJson).run();
-  const needsRescan = type !== cur.type || JSON.stringify(repoPaths) !== JSON.stringify(curPaths);
+  const libDriver = b.driver !== undefined ? String(b.driver || "").trim().toLowerCase() : (cur.driver || "");
+  const libAccount = b.account !== undefined ? String(b.account || "").trim() : (cur.account || "");
+  const libRoot = b.root !== undefined ? String(b.root || "").replace(/^\/+|\/+$/g, "") : (cur.root || "");
+  if (libDriver && !LIB_DRIVERS.includes(libDriver)) {
+    return json({ error: `不支持的驱动：${libDriver}` }, 400);
+  }
+  const updPrefix = libraryPrefix(libDriver, libAccount, libRoot);
+  const updPath = strmPath([updPrefix, repoPath].filter(Boolean).join("/"));
+  const updPathsJson = JSON.stringify(repoPaths);
+  await env.DB.prepare(
+    "UPDATE libraries SET name = ?1, type = ?2, path = ?3, local_dir = ?5, paths = ?6, driver = ?7, account = ?8, root = ?9 WHERE id = ?4",
+  ).bind(name, type, updPath, id, repoPath, updPathsJson, libDriver, libAccount, libRoot).run();
+  const needsRescan = type !== cur.type
+    || JSON.stringify(repoPaths) !== JSON.stringify(curPaths)
+    || libDriver !== (cur.driver || "") || libAccount !== (cur.account || "") || libRoot !== (cur.root || "");
   if (needsRescan) {
     await env.DB.prepare("DELETE FROM items WHERE library_id = ?1").bind(id).run();
   }
@@ -970,6 +994,18 @@ const KEY_OF_DRIVER: Record<string, string> = Object.fromEntries(SYNC_DRIVERS.ma
 /** drive_accounts.driver → 同步配置键（未知驱动原样用） */
 const driverKey = (driver: string) => KEY_OF_DRIVER[String(driver || "").toLowerCase()] || String(driver || "").toLowerCase();
 const emptySyncConfig = (): SyncConfig => Object.fromEntries(SYNC_KEYS.map((k) => [k, []]));
+/** 库的路径前缀：<驱动>/<账号>/<根>（空串=继承全局媒体库根） */
+const libraryPrefix = (driver: string, account: string, root: string): string => {
+  const parts: string[] = [];
+  if (driver) {
+    parts.push(driver === "115" ? "115" : driver);
+    if (account) parts.push(account);
+    parts.push(...String(root || "").split("/").filter(Boolean));
+  }
+  return parts.join("/");
+};
+/** 媒体库可以绑定的媒体树驱动（空 = 继承全局媒体库根）；115 的树还没实现，先不放进来 */
+const LIB_DRIVERS = ["onedrive", "139", "openlist"];
 const safeName = (n: string) => String(n || "").trim().replace(/[^a-zA-Z0-9_-]/g, "") || "default";
 // 配置里的驱动键 ≠ 仓库目录名：v115→115、v139→139、openlist→openlist
 const DRIVER_DIR: Record<string, string> = { v115: "115", v139: "139", openlist: "openlist" };

@@ -23,14 +23,59 @@ import { generateThumbs } from './thumbs.mjs';
 import { openTreeAsync } from './lib/tree.mjs';
 
 const ROOT = LAYOUT.root;
-const STRM_ROOT = strmAbs();            // 布局来自 scripts/lib/paths.mjs
+const STRM_BASE = strmAbs();            // 布局来自 scripts/lib/paths.mjs
+let STRM_ROOT = STRM_BASE;              // 当前媒体库的绝对命名空间（含 驱动/账号/根 前缀）
 // 媒体树：repo（本地 fs）或 onedrive（Graph）。远端没有 sync API，所以先建一份索引：
 //   目录表 dirs: Map<相对路径, 条目[]>；小文本文件内容 texts: Map<相对路径, 字符串>
 // 下面的扫描逻辑仍按「绝对路径」当货币，只是读取改走 readTextSync()/listDirSync()。
 // 异步入口：repo/onedrive 直接返回；139 会先建索引（meta/tree/139-<账号>.json）
-const TREE = await openTreeAsync();
-const IS_REMOTE = TREE.kind !== 'repo';
+let TREE = await openTreeAsync();
+let IS_REMOTE = TREE.kind !== 'repo';
 let REMOTE = null;
+/** 同一 (驱动|账号|根) 只开一次树、建一次索引 */
+const TREE_CACHE = new Map();
+
+/**
+ * 切到某条媒体库自己的媒体树：
+ *  - driver 空 = 继承全局（用 MEDIA_BACKEND/MEDIA_ROOT）
+ *  - 否则按库的 driver/account/root 开树，并把绝对命名空间加上前缀，
+ *    这样 items.strm_path 自然是 strm/<驱动>/<账号>/<根>/<相对路径>
+ */
+async function activateLibrary(lib) {
+  const driver = String(lib.driver || '').trim().toLowerCase();
+  const account = String(lib.account || '').trim();
+  const root = String(lib.root || '').replace(/^\/+|\/+$/g, '');
+  const key = `${driver}|${account}|${root}`;
+  let hit = TREE_CACHE.get(key);
+  if (!hit) {
+    const env = { ...process.env };
+    if (driver) {
+      env.MEDIA_BACKEND = driver;
+      env.MEDIA_ROOT = root;
+      if (account) env.MEDIA_ACCOUNT = account;
+    }
+    const tree = await openTreeAsync({ env });
+    hit = { tree, isRemote: tree.kind !== 'repo', index: null };
+    TREE_CACHE.set(key, hit);
+  }
+  TREE = hit.tree;
+  IS_REMOTE = hit.isRemote;
+  const prefix = [];
+  if (driver) {
+    prefix.push(driver === '115' ? '115' : driver);
+    if (account) prefix.push(account);
+    prefix.push(...root.split('/').filter(Boolean));
+  }
+  STRM_ROOT = prefix.length ? path.join(STRM_BASE, ...prefix) : STRM_BASE;
+  MEDIA_ROOT = STRM_ROOT;
+  if (IS_REMOTE) {
+    if (!hit.index) hit.index = buildRemoteIndex();
+    REMOTE = await hit.index;
+  } else {
+    REMOTE = null;
+  }
+  console.log(`[tree] 库「${lib.name}」→ ${driver || '全局'}${account ? '/' + account : ''}${root ? '/' + root : ''}`);
+}
 const relOf = (abs) => path.relative(STRM_ROOT, abs).split(path.sep).join('/');
 async function buildRemoteIndex() {
   if (!IS_REMOTE) return null;
@@ -69,7 +114,7 @@ const dirExistsSync = (abs) => {
   if (!IS_REMOTE) { try { return fs.existsSync(abs); } catch { return false; } }
   return REMOTE?.dirs.has(relOf(abs)) || false;
 };
-const MEDIA_ROOT = STRM_ROOT;            // 媒体根：仓库 strm/
+let MEDIA_ROOT = STRM_ROOT;              // 媒体根：当前库的绝对根（仓库 strm/ 或 带前缀）
 const COVERS_DIR = coversAbs();
 const FULL = process.argv.includes('--full');
 const DRY = process.argv.includes('--dry');   // 只扫不写：核对路径/条目数用（换布局后自检）
@@ -391,6 +436,7 @@ function readStrmContent(abs) {
 
 async function scanLibrary(lib, existing) {
   console.log(`\n开始扫描: ${lib.name} (${lib.type}) id=${lib.id}`);
+  await activateLibrary(lib);
   let scanned = 0; let skipped = 0;
   const roots = (lib.paths || []).map((x) => path.join(MEDIA_ROOT, String(x).trim())).filter((p) => {
     if (!dirExistsSync(p)) { console.warn(`  目录不存在，跳过: ${p}`); return false; }
@@ -738,15 +784,23 @@ async function scanLibrary(lib, existing) {
   // 媒体库只来自 D1（网页端增删改）。没有任何库就是空状态，不再自动建占位库。
   let libraries = [];
   try {
-    const rows = d1Query("SELECT id, name, type, path, local_dir FROM libraries ORDER BY sort_order, id");
+    const rows = d1Query("SELECT id, name, type, path, local_dir, paths, driver, account, root FROM libraries ORDER BY sort_order, id");
     if (rows.length) {
-      libraries = rows.map((r) => ({
-        id: Number(r.id),
-        name: r.name,
-        type: r.type,
-        paths: [r.local_dir || r.name],
-        alistPath: r.path,
-      }));
+      libraries = rows.map((r) => {
+        let dirs = [];
+        try { const a = JSON.parse(String(r.paths || "[]")); if (Array.isArray(a)) dirs = a.map(String); } catch { /* ignore */ }
+        dirs = dirs.map((x) => x.replace(/^strm\//, "").replace(/^\/+|\/+$/g, "")).filter(Boolean);
+        return {
+          id: Number(r.id),
+          name: r.name,
+          type: r.type,
+          paths: dirs.length ? dirs : [String(r.local_dir || r.name || "")].filter(Boolean),
+          alistPath: r.path,
+          driver: String(r.driver || ""),
+          account: String(r.account || ""),
+          root: String(r.root || ""),
+        };
+      });
       console.log(`媒体库来源: D1（${libraries.length} 个）`);
     }
   } catch (e) {
