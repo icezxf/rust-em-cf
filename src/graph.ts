@@ -128,6 +128,17 @@ export async function graphMkdir(env: Env, rootRel: string, rel: string, name: s
   } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
 }
 
+/** 读「媒体库根」配置：{ backend, root }（兼容旧 {target,odPath}） */
+export async function getMediaBackend(env: Env): Promise<{ backend: string; root: string }> {
+  try {
+    const raw = await readSetting(env, 'library_root');
+    const cfg = raw ? (JSON.parse(raw) as { backend?: string; root?: string; target?: string; odPath?: string; repoDir?: string }) : {};
+    const backend = cfg.backend || (cfg.target === 'onedrive' ? 'onedrive' : 'repo');
+    const root = trim(cfg.root) || (backend === 'repo' ? (trim(cfg.repoDir) || 'strm') : trim(cfg.odPath));
+    return { backend, root };
+  } catch { return { backend: 'repo', root: 'strm' }; }
+}
+
 /** 取文件字节（图片代理 / githubRaw 兜底） */
 export async function graphBytes(env: Env, rootRel: string, rel: string): Promise<Response | null> {
   const creds = await getOdCreds(env);

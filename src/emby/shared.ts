@@ -70,20 +70,20 @@ export async function githubRaw(repoPath: string, env: Env, ctx?: ExecutionConte
     const clean = repoPath.replace(/^\/+/, "");
     if (clean === "strm" || clean.startsWith("strm/")) {
       try {
-        const { getOdRoot, graphBytes } = await import("../graph");
-        const odRoot = await getOdRoot(env);
-        if (odRoot) {
+        const { getMediaBackend } = await import("../graph");
+        const cfg = await getMediaBackend(env);   // { backend, root }
+        if (cfg.backend === "onedrive" && cfg.root) {
+          const { graphBytes } = await import("../graph");
           const rel = clean.replace(/^strm\//, "");
-          const od = await graphBytes(env, odRoot, rel);
-          if (od) {
-            const buf = await od.arrayBuffer();
-            const h = new Headers(od.headers);
-            h.set("Cache-Control", "public, max-age=86400");
-            return new Response(buf, { status: 200, headers: h });
-          }
-          return null;   // 后端是网盘：取不到就是没有，不回落到 GitHub
+          const od = await graphBytes(env, cfg.root, rel);
+          if (!od) return null;                   // 后端是网盘：取不到就是没有，不回落到 GitHub
+          const buf = await od.arrayBuffer();
+          const h = new Headers(od.headers);
+          h.set("Cache-Control", "public, max-age=86400");
+          return new Response(buf, { status: 200, headers: h });
         }
-      } catch { /* 网盘取失败再往下走仓库 */ }
+        // 其它后端（139 等）暂未在 Worker 侧实现取图，落到下面的仓库逻辑
+      } catch { /* 走仓库 */ }
     }
   }
   const token = env.GH_TOKEN;
