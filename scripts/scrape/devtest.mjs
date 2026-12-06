@@ -4,6 +4,7 @@
  *
  *   node scripts/scrape/devtest.mjs seed      # 造样例（只写 //测试/整理前/*）
  *   node scripts/scrape/devtest.mjs status    # 打印源/目标目录现状
+ *   node scripts/scrape/devtest.mjs prune     # 清老 bug 留在剧根的集级图片/mediainfo + 空季目录
  *   node scripts/scrape/devtest.mjs clean     # 删样例源文件（目标目录只打印）
  *   node scripts/scrape/devtest.mjs clean --dest   # 连测试产出的目标目录一起删
  *
@@ -27,6 +28,7 @@ const TV_DEST = '//测试/整理后/电视剧';
 // 电影样例：方括号堆叠 / 全角 / 普通命名各一条
 const MOVIE_FILES = [
   '[FRDS][寒战][2012][1080p][BluRay].mkv',
+  '[FRDS][寒战][2012][1080p][BluRay].chs.srt',   // 外挂字幕：应随片搬走并改名
   '【字幕组】【沙丘2】【2024】【2160p】.mkv',
   '寒战2 (2016) 1080p BluRay x264.mkv',
 ];
@@ -37,6 +39,8 @@ const TV_FILES = [
   { rel: '龙族 S01E02.mkv' },              // 第二集
   { rel: 'season3/03.mkv' },               // 裸集号 + 季目录 → 测季号推断
   { rel: '龙族 (2022) S01E01.mkv' },       // 目标同名 → 测「跳过并复用」
+  { rel: '龙族 S01E05.mkv' },              // 新集（追更）
+  { rel: '龙族 S01E05.chs.ass' },          // 新集的外挂字幕
 ];
 const TEST_DEST_DIRS = {
   movie: ['寒战 (2012)', '寒战2 (2016)', '沙丘2 (2024)'],
@@ -124,6 +128,33 @@ async function listTree(drive, rootPath, depth = 2) {
   await walk(rootId, 1);
 }
 
+/**
+ * 清理早期 bug 的残留（只动 //测试/整理后/电视剧）：
+ *   - 剧根出现「集级」文件（含 S01E02 这类标记，或 *-mediainfo.json）
+ *   - 空的季目录（Season 01/ 这种）
+ * 正常结构不动：tvshow.nfo / poster.jpg / fanart.jpg / clearlogo.* / seasonNN-poster.jpg
+ */
+async function prune(drive) {
+  const rootId = await drive.resolveDir(TV_DEST);
+  const shows = (await drive.listDir(rootId)).filter((e) => e.isDir && e.handle);
+  for (const show of shows) {
+    const inner = await drive.listDir(show.handle);
+    if (!inner.some((e) => !e.isDir && /^tvshow\.nfo$/i.test(e.name))) continue;
+
+    const junk = inner.filter((e) => !e.isDir && (
+      / - S\d{1,2}E\d{1,3}/i.test(e.name) || /-mediainfo\.json$/i.test(e.name)));
+    if (junk.length) {
+      await drive.remove(junk.map((x) => x.id));
+      console.log(`  ${show.name}：删除错放在剧根的 ${junk.length} 个文件（${junk.slice(0, 4).map((x) => x.name).join('、')}）`);
+    }
+    for (const e of inner.filter((x) => x.isDir && x.handle && /^season\s*\d+$/i.test(x.name))) {
+      const kids = await drive.listDir(e.handle);
+      if (!kids.length) { await drive.remove([e.id]); console.log(`  ${show.name}：删除空季目录 ${e.name}`); }
+      else console.log(`  ${show.name}/${e.name}：非空（${kids.length} 项），保留`);
+    }
+  }
+}
+
 async function status(drive) {
   for (const p of [MOVIE_SRC, MOVIE_DEST, TV_SRC, TV_DEST]) await listTree(drive, p, 2);
 }
@@ -165,6 +196,7 @@ async function clean(drive, withDest) {
     if (ACTION === 'seed') await seed(drive);
     else if (ACTION === 'clean') await clean(drive, WITH_DEST);
     else if (ACTION === 'status') await status(drive);
+    else if (ACTION === 'prune') await prune(drive);
     else { console.log(`未知动作：${ACTION}（支持 seed / status / clean [--dest]）`); process.exit(2); }
   } finally {
     await drive.close?.();

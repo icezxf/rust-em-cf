@@ -7,7 +7,7 @@ on:
       action:
         description: '动作'
         type: choice
-        options: [seed, status, clean]
+        options: [seed, status, clean, prune]
         default: status
       with_dest:
         description: 'clean 时连测试产出的目标目录一起删'

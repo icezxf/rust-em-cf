@@ -52,6 +52,8 @@ const CONCURRENCY = Number(argEq('concurrency', arg('concurrency', '1')) || 1);
 const PATH_IDS = String(argEq('path-ids', arg('path-ids', '')) || '').split(',').map((s) => s.trim()).filter(Boolean);
 
 const VIDEO_EXT = new Set(['.mp4', '.mkv', '.avi', '.wmv', '.mov', '.flv', '.ts', '.m2ts', '.iso', '.rmvb', '.strm']);
+// 外挂字幕（QMS scrapepath.go:60 SubtitleExtArr）——搬视频时一起带走并跟着改名
+const SUB_EXT = new Set(['.ass', '.srt', '.ssa', '.vtt', '.sup', '.idx', '.sub']);
 const KIND_LABEL = { movie: '电影', tv: '剧集', av: '日系AV', west: '欧美' };
 
 /* ---------- D1 ---------- */
@@ -589,6 +591,7 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
   }
   let moveIds = [item.id];
   let firstVideoName = item.name || '';
+  let firstVideoParentId = item.parentId || null;
   if (item.isDir && item.handle) {
     // 源目录可能是嵌套的（剧名/Season 1/xxx.mkv），递归找视频，最多 3 层
     const vids = [];
@@ -605,7 +608,7 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
           // 片目录里的视频同样过体积/扩展名/关键词过滤
           const pass = passFilters(x.name, x.size, pathCfg);
           if (!pass.ok) { filtered.push(`${x.name}（${pass.why}）`); continue; }
-          vids.push(x);
+          vids.push({ ...x, parentId: handle });
           continue;
         }
         if (x.handle) await findVideos(x.handle, depth + 1);
@@ -620,6 +623,7 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
     }
     moveIds = vids.map((x) => x.id);
     firstVideoName = vids[0].name;
+    firstVideoParentId = vids[0].parentId || null;
     meta.sourceVideoName = firstVideoName;
   }
   // mediainfo：必须探测真实的视频文件（列表候选可能是文件夹）
@@ -676,6 +680,12 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
         console.log(`     → 视频改名：${firstVideoName} → ${wantName}`);
       }
     } catch (e) { console.log(`     ! 视频改名失败：${e.message}`); }
+  }
+
+  // 外挂字幕跟着走（QMS rename_115.go:84-120）：不管有没有改名，只要视频搬了就跟着搬
+  if (!reused) {
+    const subs = await moveSubtitles(drive, caps, firstVideoName, firstVideoParentId, finalId, wantBase || names.fileBase);
+    if (subs.length) console.log(`     → 字幕随片：${subs.join('、')}`);
   }
 
   // 上传元数据（能上传的驱动）。命名与 QMS 产物一致：
@@ -775,6 +785,35 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
   if (uploaded.length) parts.push(`已上传 ${uploaded.join('/')}`);
   if (strmNote) parts.push(strmNote.replace(/^ \+ /, ''));
   return { ok: true, destPath: destParts.join('/'), message: parts.join(' + ') };
+}
+
+/**
+ * 外挂字幕跟着视频走（对齐 QMS rename_115.go:84-120）：
+ * 同一目录下、文件名以视频基名开头的字幕文件，搬到目标目录并把基名换成新名字。
+ * 返回搬走的字幕名（用于日志）。
+ */
+async function moveSubtitles(drive, caps, videoName, parentId, finalId, newBase) {
+  if (!finalId || !parentId || !caps.move) return [];
+  const videoBase = videoName.replace(/\.[A-Za-z0-9]{2,5}$/, '');
+  let list = [];
+  try { list = await drive.listDir(parentId); } catch { return []; }
+  const subs = list.filter((x) => !x.isDir
+    && SUB_EXT.has(path.extname(x.name).toLowerCase())
+    && x.name.toLowerCase().startsWith(videoBase.toLowerCase()));
+  if (!subs.length) return [];
+  const out = [];
+  try {
+    await drive.move(subs.map((x) => x.id), finalId);
+  } catch (e) { console.log(`     ! 字幕搬移失败：${e.message}`); return []; }
+  for (const sub of subs) {
+    const rest = sub.name.slice(videoBase.length);      // 例如 .chs.srt
+    const want = `${newBase}${rest}`;
+    if (want !== sub.name && caps.rename) {
+      try { await drive.rename(sub.id, want); } catch (e) { console.log(`     ! 字幕改名失败 ${sub.name}：${e.message}`); }
+    }
+    out.push(want);
+  }
+  return out;
 }
 
 async function ensureDir(drive, parentId, name) {
