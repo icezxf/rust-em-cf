@@ -183,6 +183,11 @@ export const BACKENDS = {
       return oneDriveTree(root, env);
     },
   },
+  '139': {
+    label: '139',
+    rootFrom: (env) => env.MEDIA_ROOT || '',
+    open: async (env) => { throw new Error('139 后端是异步构建的，请用 openTreeAsync()'); },
+  },
   // 以后加网盘：照着上面写一条即可，例如
   // gdrive: { label: 'Google Drive', rootFrom: (env) => env.MEDIA_ROOT || '', open: (env) => gdriveTree(...) },
 };
@@ -200,4 +205,16 @@ export function openTree({ backend, env = process.env } = {}) {
   const spec = BACKENDS[b];
   if (!spec) throw new Error(`未知媒体后端: ${b}（支持 ${Object.keys(BACKENDS).join(' / ')}）`);
   return spec.open(env);
+}
+
+/** 异步构建后端（139 需要先建索引，所以单独一个入口） */
+export async function openTreeAsync({ backend, env = process.env, forceIndex = false } = {}) {
+  const b = backend || resolveMedia(env).backend;
+  if (b === '139') {
+    const { make139Tree } = await import('./tree-139.mjs');
+    const t = await make139Tree({ account: env.MEDIA_ACCOUNT || 'default', root: env.MEDIA_ROOT || '/', force: forceIndex });
+    await t.index({ depth: Number(env.MEDIA_INDEX_DEPTH || 6) });
+    return t;
+  }
+  return openTree({ backend: b, env });
 }

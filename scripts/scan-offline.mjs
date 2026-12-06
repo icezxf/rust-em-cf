@@ -20,14 +20,15 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { generateCovers } from './covers.mjs';
 import { generateThumbs } from './thumbs.mjs';
-import { openTree } from './lib/tree.mjs';
+import { openTreeAsync } from './lib/tree.mjs';
 
 const ROOT = LAYOUT.root;
 const STRM_ROOT = strmAbs();            // 布局来自 scripts/lib/paths.mjs
 // 媒体树：repo（本地 fs）或 onedrive（Graph）。远端没有 sync API，所以先建一份索引：
 //   目录表 dirs: Map<相对路径, 条目[]>；小文本文件内容 texts: Map<相对路径, 字符串>
 // 下面的扫描逻辑仍按「绝对路径」当货币，只是读取改走 readTextSync()/listDirSync()。
-const TREE = openTree();
+// 异步入口：repo/onedrive 直接返回；139 会先建索引（meta/tree/139-<账号>.json）
+const TREE = await openTreeAsync();
 const IS_REMOTE = TREE.kind !== 'repo';
 let REMOTE = null;
 const relOf = (abs) => path.relative(STRM_ROOT, abs).split(path.sep).join('/');
