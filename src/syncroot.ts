@@ -15,12 +15,15 @@ import { requireAdmin } from './web';
 import { getOdCreds, graphList, graphDriveInfo, graphMkdir } from './graph';
 
 export interface RootConfig {
-  target: 'repo' | 'onedrive';
-  repoDir: string;
-  odPath: string;
+  backend: string;   // repo | onedrive | gdrive | dropbox | openlist …（脚本侧见 scripts/lib/tree.mjs BACKENDS）
+  root: string;      // 该后端内的根目录
+  // 兼容字段（旧配置）
+  target?: 'repo' | 'onedrive';
+  repoDir?: string;
+  odPath?: string;
 }
 
-export const DEFAULT_ROOT: RootConfig = { target: 'repo', repoDir: 'strm', odPath: '' };
+export const DEFAULT_ROOT: RootConfig = { backend: 'repo', root: 'strm' };
 
 const trim = (s: unknown) => String(s ?? '').replace(/^\/+|\/+$/g, '');
 
@@ -38,20 +41,19 @@ export async function getRoot(env: Env): Promise<RootConfig> {
   try {
     const raw = await readSetting(env, 'library_root');
     const cfg = raw ? (JSON.parse(raw) as Partial<RootConfig>) : {};
-    return {
-      target: cfg.target === 'onedrive' ? 'onedrive' : 'repo',
-      repoDir: trim(cfg.repoDir) || DEFAULT_ROOT.repoDir,
-      odPath: trim(cfg.odPath),
-    };
+    // 新结构优先；旧结构（target/repoDir/odPath）自动归一
+    const backend = cfg.backend
+      || (cfg.target === 'onedrive' ? 'onedrive' : 'repo');
+    const root = trim(cfg.root) || (backend === 'repo' ? (trim(cfg.repoDir) || 'strm') : trim(cfg.odPath));
+    return { backend, root };
   } catch { return { ...DEFAULT_ROOT }; }
 }
 
 export async function setRoot(env: Env, patch: Partial<RootConfig>): Promise<RootConfig> {
   const cur = await getRoot(env);
   const next: RootConfig = {
-    target: patch.target === 'onedrive' ? 'onedrive' : patch.target === 'repo' ? 'repo' : cur.target,
-    repoDir: patch.repoDir !== undefined ? (trim(patch.repoDir) || DEFAULT_ROOT.repoDir) : cur.repoDir,
-    odPath: patch.odPath !== undefined ? trim(patch.odPath) : cur.odPath,
+    backend: String(patch.backend || cur.backend || 'repo').toLowerCase(),
+    root: patch.root !== undefined ? trim(patch.root) : cur.root,
   };
   await writeSetting(env, 'library_root', JSON.stringify(next));
   return next;
@@ -60,7 +62,7 @@ export async function setRoot(env: Env, patch: Partial<RootConfig>): Promise<Roo
 /** 仓库目录浏览（path 是仓库内完整相对路径，如 `strm/电影`；为空从配置的根开始） */
 async function browseRepo(env: Env, path: string): Promise<Response> {
   const cfg = await getRoot(env);
-  const repoPath = trim(path) || cfg.repoDir;
+  const repoPath = trim(path) || (cfg.backend === 'repo' ? cfg.root : DEFAULT_ROOT.root);
   const repo = env.MEDIA_REPO || 'icezxf/rust-em-cf';
   const branch = env.MEDIA_BRANCH || 'main';
   const token = env.GH_TOKEN;
@@ -115,8 +117,8 @@ export async function libraryRootBrowse(request: Request, env: Env): Promise<Res
   if (target === 'repo') return browseRepo(env, path);
   try {
     const cfg = await getRoot(env);
-    const entries = await graphList(env, '', trim(path) || cfg.odPath);
-    return json({ path: trim(path) || cfg.odPath, entries: entries.map((e) => ({ name: e.name, path: e.rel })) });
+    const entries = await graphList(env, '', trim(path) || cfg.root);
+    return json({ path: trim(path) || cfg.root, entries: entries.map((e) => ({ name: e.name, path: e.rel })) });
   } catch (e) {
     return json({ error: e instanceof Error ? e.message : String(e) }, 502);
   }
@@ -149,14 +151,14 @@ export async function libraryRootMkdir(request: Request, env: Env): Promise<Resp
   if (!name || /[\\/:*?"<>|]/.test(name) || name.startsWith('.')) return json({ error: '目录名不合法' }, 400);
   if (b.target === 'onedrive') {
     const cfg = await getRoot(env);
-    const r = await graphMkdir(env, '', trim(b.path) || cfg.odPath, name);
-    return r.ok ? json({ status: 'ok', path: [trim(b.path) || cfg.odPath, name].filter(Boolean).join('/') }) : json({ error: r.error }, 400);
+    const r = await graphMkdir(env, '', trim(b.path) || cfg.root, name);
+    return r.ok ? json({ status: 'ok', path: [trim(b.path) || cfg.root, name].filter(Boolean).join('/') }) : json({ error: r.error }, 400);
   }
   // 仓库：建 .gitkeep 占位（否则空目录不会进 git）
   const repo = env.MEDIA_REPO || 'icezxf/rust-em-cf';
   const token = env.GH_TOKEN;
   if (!token) return json({ error: 'GH_TOKEN 未配置' }, 400);
-  const base = trim(b.path) || (await getRoot(env)).repoDir;
+  const base = trim(b.path) || (await getRoot(env)).root;
   const path = `${base}/${name}/.gitkeep`;
   const r = await fetch(`https://api.github.com/repos/${repo}/contents/${path.split('/').map(encodeURIComponent).join('/')}`, {
     method: 'PUT',

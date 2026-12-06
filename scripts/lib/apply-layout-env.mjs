@@ -72,9 +72,10 @@ async function d1(sql) {
   const od = String(cfg.odPath || '').replace(/^\/+|\/+$/g, '');
   const out = [];
   if (strm) out.push(`STRM_DIR=${strm}`);
-  const backend = cfg.target === 'onedrive' ? 'onedrive' : 'repo';
-  out.push(`MEDIA_BACKEND=${cfg.backend || backend}`);
-  if (cfg.root || od) out.push(`MEDIA_ROOT=${cfg.root || od}`);
+  const backend = cfg.backend || (cfg.target === 'onedrive' ? 'onedrive' : 'repo');
+  out.push(`MEDIA_BACKEND=${backend}`);
+  const root = cfg.root || (backend === 'repo' ? strm : od);
+  if (root) out.push(`MEDIA_ROOT=${root}`);
   if (od) out.push(`ONEDRIVE_DEST=${od}`);
   out.push(`LIBRARY_TARGET=${cfg.target === 'onedrive' ? 'onedrive' : 'repo'}`);
   process.stdout.write(out.join('\n') + '\n');
