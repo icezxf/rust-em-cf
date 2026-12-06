@@ -347,6 +347,25 @@ const { parseName } = await import('./scripts/scrape/lib/title.mjs');
 - 本机 `wrangler deploy` 两次都报 `The request to Cloudflare's API timed out`（这台机器到 CF 的链路不稳），
   以后统一走 scan.yml 的 `workflow_dispatch`（full=false，约 1 分钟，末尾自带 wrangler deploy）
 
+## 设置页：网盘收口（2026-12-06 晚，第五轮）
+- 原来分散的四张卡片「同步」「115 授权」「移动云盘（139）」「OpenList 实例」合并成一张**「网盘」**：
+  媒体库根（含 OneDrive 凭据）→ 115 / 139 / OpenList 授权 → 同步目录 + 同步按钮
+- 所有子块 id 原样保留（`root-*` / `v115-*` / `d139-*` / `ol-*` / `sync-*`），app.js 的读写逻辑没动；
+  只把 `bindAddAccount` 的卡片 id 指到 `set-drives`（点「+ 添加」时展开这张卡）
+- 设置页现在：系统诊断 / 网盘 / 媒体库管理 / 用户与账号 / 播放历史
+- 已部署：`2362026`，面板 `app.js?v=20261206n`
+
+## 仓库目录下线（2026-12-06 晚，第四轮）
+- 面板「媒体库根目录」下拉、刮削路径的「媒体库根」下拉都不再有「仓库」；
+  `POST /api/library-root` 拒绝 `backend=repo`（**旧配置仍能读**：`getRoot` 保留兼容），
+  另外只接受 `onedrive / 139 / openlist`
+- 新建媒体库弹窗的目录浏览改成**一律在媒体库根里选**（以前后端是 OneDrive 时浏览的却是仓库，
+  选出来的路径和 `libraries.local_dir` 口径对不上）
+- 面板遇到旧的 `repo` 配置会显示「仓库目录（已下线）」并提示改选；保存会被 400 拒绝
+- 脚本侧 repo 后端保留（本地调试/回退用），只是不再从 UI 选
+- 现状：线上 `library_root = {backend:"onedrive", root:"strmcf"}`；`libraries` / `items` 两张表都是 0 行，
+  没有任何媒体库与条目，扫描跑起来不会产出东西（要建库才能在 Emby 里看到）
+
 ## OpenList 当媒体库根（2026-12-06 晚，第三轮）
 - `scripts/lib/tree-openlist.mjs`：路径语义的媒体树，复用 `scripts/scrape/lib/drive/openlist.mjs`
   的 list/mkdir/upload/remove/readBytes；凭据优先环境变量 `OPENLIST_URL`（+ `OPENLIST_USER`/`OPENLIST_PASSWORD`，
