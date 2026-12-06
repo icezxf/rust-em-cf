@@ -247,6 +247,19 @@
 ### 顺带
 - `scan-offline.mjs` 新增 `--dry`：只扫描不写库（换布局后自检用，本地跑过：路径解析正常、条目数 2 条待写）
 
+## 媒体库根目录（设置 → 同步，2026-12-06）
+- 新增 `src/syncroot.ts`：
+  - `library_root` 配置 `{ target: 'repo'|'onedrive', repoDir: 'strm', odPath: '' }`
+  - OneDrive 走 Graph 应用权限（`onedrive_account` 存 D1：tenant/clientId/clientSecret/user，只写不回显），token 内存缓存
+  - 目录浏览：仓库走 GitHub contents API，OneDrive 走 `root:/path:/children`
+- 接口：`GET/POST /api/library-root`、`GET /api/library-root/browse?target=repo|onedrive&path=`、
+  `POST /api/onedrive/credentials`、`POST /api/onedrive/test`
+- 前端「同步」卡片：位置下拉（默认仓库根目录 / OneDrive）+ 路径框 + 「选择…」逐层选目录弹窗
+  （面包屑、进子目录、上一级、选定当前目录）+ OneDrive 四项凭据与测试连接
+- **注意**：这一轮只做了「配置 + 浏览 + 保存」；**脚本还没消费这个设置**（scan-offline/thumbs/
+  upload-onedrive 仍按环境变量和默认值跑）。要让「媒体库根 = OneDrive」真正生效，需要先定语义：
+  是「仓库仍是构建产物，OneDrive 只是发布目标」，还是「媒体库树直接放 OneDrive（扫描要改走 Graph）」
+
 ## 识别 + 命名回归用例（改 title.mjs / naming.mjs 后必须跑）
 
 首选：`node scripts/scrape/lib/selftest.mjs`（下面这段是等价的手工版，内容已并入脚本）
