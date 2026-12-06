@@ -53,14 +53,14 @@ async function d1(sql) {
       const out2 = [];
       for (const [k, v] of Object.entries(map)) {
         if (!v) continue;
-        // 只在 secrets 没提供时才用 D1 的值，避免覆盖已有配置
-        if (!process.env[k]) out2.push(`${k}=${v}`);
+        // 面板（D1）为准：总是覆盖掉 secrets 注入的同名变量
+        out2.push(`${k}=${v}`);
       }
       if (out2.length) {
         process.stdout.write(out2.join('\n') + '\n');
-        log('OneDrive 凭据：使用面板里填的（D1）');
+        log('OneDrive 凭据：以面板（D1）为准（覆盖 secrets）');
       } else {
-        log('OneDrive 凭据：环境里已有（secrets），不覆盖');
+        log('OneDrive 凭据：D1 里没填，沿用 secrets');
       }
     }
   } catch (e) { log('读 OneDrive 凭据失败：' + e.message); }
