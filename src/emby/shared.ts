@@ -64,6 +64,28 @@ export async function thumbRaw(repoPath: string, env: Env, ctx?: ExecutionContex
 }
 
 export async function githubRaw(repoPath: string, env: Env, ctx?: ExecutionContext): Promise<Response | null> {
+  // 媒体库根在网盘时，媒体文件（strm 前缀）直接走网盘，不再先试 GitHub 再兜底；
+  // 封面/缩略图（meta/*）永远在仓库，照旧走 GitHub。
+  {
+    const clean = repoPath.replace(/^\/+/, "");
+    if (clean === "strm" || clean.startsWith("strm/")) {
+      try {
+        const { getOdRoot, graphBytes } = await import("../graph");
+        const odRoot = await getOdRoot(env);
+        if (odRoot) {
+          const rel = clean.replace(/^strm\//, "");
+          const od = await graphBytes(env, odRoot, rel);
+          if (od) {
+            const buf = await od.arrayBuffer();
+            const h = new Headers(od.headers);
+            h.set("Cache-Control", "public, max-age=86400");
+            return new Response(buf, { status: 200, headers: h });
+          }
+          return null;   // 后端是网盘：取不到就是没有，不回落到 GitHub
+        }
+      } catch { /* 网盘取失败再往下走仓库 */ }
+    }
+  }
   const token = env.GH_TOKEN;
   const repo = env.MEDIA_REPO || "icezxf/rust-em-cf";
   const branch = env.MEDIA_BRANCH || "main";
@@ -90,26 +112,7 @@ export async function githubRaw(repoPath: string, env: Env, ctx?: ExecutionConte
       headers: { Authorization: `Bearer ${token}`, "User-Agent": "rust-em-cf" },
       cf: { cacheTtl: 86400, cacheEverything: true } as Record<string, unknown>,
     } as RequestInit);
-    if (!res.ok) {
-      // 媒体库根在 OneDrive 时，仓库里没有这些文件：按同一相对路径去 Graph 取
-      try {
-        const { getOdRoot, graphBytes } = await import('../graph');
-        const odRoot = await getOdRoot(env);
-        if (odRoot) {
-          const rel = cleanKey.replace(/^strm\//, '');
-          const od = await graphBytes(env, odRoot, rel);
-          if (od) {
-            const buf = await od.arrayBuffer();
-            const h = new Headers(od.headers);
-            h.set("Cache-Control", "public, max-age=86400");
-            const out = new Response(buf, { status: 200, headers: h });
-            if (cache && ctx) { try { ctx.waitUntil(cache.put(cacheKey, out.clone())); } catch { /* ignore */ } }
-            return out;
-          }
-        }
-      } catch { /* 兜底失败就当没有 */ }
-      return null;
-    }
+    if (!res.ok) return null;
 
     const body = await res.arrayBuffer();
     const type = res.headers.get("Content-Type") || "application/octet-stream";

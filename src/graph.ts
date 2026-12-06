@@ -82,8 +82,9 @@ export async function getOdRoot(env: Env): Promise<string> {
   try {
     const raw = await readSetting(env, 'library_root');
     if (!raw) return '';
-    const cfg = JSON.parse(raw) as { target?: string; odPath?: string };
-    return cfg.target === 'onedrive' ? trim(cfg.odPath) : '';
+    const cfg = JSON.parse(raw) as { backend?: string; root?: string; target?: string; odPath?: string };
+    const backend = cfg.backend || (cfg.target === 'onedrive' ? 'onedrive' : 'repo');
+    return backend === 'onedrive' ? (trim(cfg.root) || trim(cfg.odPath)) : '';
   } catch { return ''; }
 }
 
