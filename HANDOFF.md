@@ -369,6 +369,38 @@ const { parseName } = await import('./scripts/scrape/lib/title.mjs');
 - **已部署**：`ae8a787`（文档 `37e8239`），Actions run 47652011668 成功，面板 `app.js?v=20261206j`；
   线上根仍是 `{backend:'onedrive',root:'strmcf'}`，OpenList 只是**可选**，没切
 
+## 完整复核（2026-12-06 21:1x，用户要求「完整检查验证」）
+### 通过的
+- 静态：`tsc --noEmit` 0 错误；本轮改动的 9 个 JS/MJS `node --check` 全过
+- 自检：识别/命名 85 条全过；媒体树（repo）8 项全过
+- **OpenList 真机 10/10**：write → exists → stat(size+mtime) → read → list(顶层/深层) → 覆盖写 → remove → 清理；
+  探针目录已删干净
+- **139 真机**：D1 凭据兜底生效，索引 10 目录 / 4 文件；缺 `CF_D1_DATABASE_ID` 时报错准确
+- **Worker 侧真机**：`driveopenlist` 的 `listDir` / `fileBytes`（缺文件返回 null）/ `mkdir`（建完即删）全过
+- `od-probe clean`：自己从 D1 取 OneDrive 凭据后「已清理」
+- `apply-layout-env` 四种配置都正确：`{backend:repo,root:media}` → STRM_DIR=media；
+  `{backend:openlist,root:影片}` → MEDIA_BACKEND=openlist/MEDIA_ROOT=影片；
+  `{backend:onedrive,root:strmcf}` → +ONEDRIVE_DEST=strmcf/LIBRARY_TARGET=onedrive；
+  旧 `{target:onedrive,odPath}` 同样归一
+- 线上冒烟：面板 `app.js?v=20261206l`；`/api/library-root/browse?driver=openlist|139` → 403（鉴权前）；
+  `/api/media?p=…` 缺文件 404；`/emby/System/Info/Public` 200
+
+### 复核发现并修掉的问题
+1. OpenList `list` 没有 `mtimeMs` → `scan-offline` 视作「每次都变」，增量扫描退化成全量：
+   驱动 `listDir` 现在透传 `modified`，tree `list/stat` 都带 mtime
+2. 139 / OpenList 读 D1 凭据失败时报「没配实例」，把网络问题说成配置问题：现在区分「没设 CF 凭据 /
+   读 D1 失败 / D1 里没这个账号」
+3. `odsync.yml` 没跑 `apply-layout-env`，probe 在 Actions 里只能靠 `ONEDRIVE_*` secrets（面板才是真源）：
+   已加注入步骤；`od-probe` / `od-clean-test` 也自己读 D1 的 `onedrive_account`
+4. 面板「新建媒体库」弹窗的目录浏览仍按旧字段 `target/odPath` 判断 → 后端是 OneDrive 时浏览的却是仓库：
+   改成 `backend/root`
+5. `apply-layout-env` 的 `LIBRARY_TARGET` 恒为 repo（读旧 `cfg.target`）、日志 target 恒 repo：改成跟 backend
+
+### 没测到的（说清楚）
+- Worker 受保护接口（`browse` / `mkdir`）要管理员 token，没拿你的账号登录去测；
+  走的是同一份实现的 Node 真机测试 + 路由冒烟，不是端到端点选
+- 115 / 139 作根的完整刮削落盘没跑（139 QPS=1，成本高）；只验证了树与凭据
+
 ## 待办（下一步）
 1. **115 当媒体库根**：需要 `tree.mjs` 加 115 后端（upload/list/read），面板下拉才可选；
    现在 115 只能当同步源（上传还依赖 ali-oss + 未实测的秒传路径）
