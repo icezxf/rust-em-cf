@@ -338,7 +338,11 @@ async function loadHistory() {
   }
 }
 
+const PANEL_VERSION = "20261206w";
+
 async function loadSettings() {
+  const verEl = $("panel-ver");
+  if (verEl) verEl.textContent = "面板脚本 " + PANEL_VERSION;
   loadLibraryAdmin().catch(() => {});
   loadUsers().catch(() => {});
   loadSyncDirs().catch(() => {});
@@ -1507,6 +1511,8 @@ async function loadSyncDirs() {
   }
   syncAccounts = accs;
   renderSelectedDirs();
+  const st = $("sync-dirs-state");
+  if (st) st.textContent = "";
 }
 
 async function saveSyncDirs() {
