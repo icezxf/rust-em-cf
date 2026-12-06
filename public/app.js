@@ -1507,6 +1507,199 @@ function askAddSyncAccount() {
   });
 }
 
+async function loadLibraryRoot() {
+  const st = $("root-state");
+  try {
+    const d = await japi("/api/library-root");
+    libraryRoot = d;
+    const backend = d.backend || "repo";
+
+    // 可用驱动 = 网盘驱动模块里已配置的盘（OneDrive / 139 / OpenList），下拉动态生成
+    const counts = { "139": 0, openlist: 0 };
+    for (const drv of ["139", "openlist"]) {
+      try { counts[drv] = ((await japi("/api/drive/accounts?driver=" + drv)).Items || []).length; } catch { counts[drv] = 0; }
+    }
+    const sel = $("root-target");
+    if (sel) {
+      const opts = [
+        { v: "onedrive", t: d.onedriveConfigured ? "OneDrive（已配置" + (d.onedriveUser ? "：" + d.onedriveUser : "") + "）" : "OneDrive（未配置凭据）" },
+        { v: "139", t: counts["139"] ? "139 云盘（" + counts["139"] + " 个账号）" : "139 云盘（未授权）" },
+        { v: "openlist", t: counts.openlist ? "OpenList（" + counts.openlist + " 个实例）" : "OpenList（未配置）" },
+      ];
+      if (!opts.some((o) => o.v === backend)) {
+        opts.push({ v: backend, t: backend === "repo" ? "仓库目录（已下线）" : backend + "（旧配置）" });
+      }
+      sel.innerHTML = opts.map((o) => '<option value="' + o.v + '">' + esc(o.t) + '</option>').join("");
+      sel.value = backend;
+    }
+
+    const path = $("root-path");
+    if (path) path.value = d.root || (backend === "repo" ? "strm" : "");
+    const curEl = $("root-current");
+    if (curEl) {
+      const label = { repo: "仓库目录", onedrive: "OneDrive", "139": "139 云盘", openlist: "OpenList" }[backend] || backend;
+      curEl.textContent = "当前： " + label + " / " + (d.root || "(未选目录)");
+    }
+    const u = $("od-user");
+    if (u && d.onedriveUser) u.placeholder = d.onedriveUser;
+    const ods = $("od-state");
+    if (ods) {
+      ods.innerHTML = d.onedriveConfigured
+        ? '已配置：<b>' + esc(d.onedriveUser || "") + '</b>（凭据存 D1，不回显；留空=不修改）'
+        : 'Graph 应用权限，四项都填才会启用';
+    }
+    if (st) {
+      if (backend === "onedrive") st.textContent = d.onedriveConfigured
+        ? "留在 OneDrive/" + (d.root || "…") + "：同步/刮削写入、扫描、取图都走它"
+        : "OneDrive 还没配凭据，先去「网盘驱动」填 4 项";
+      else if (backend === "139") st.textContent = "媒体库树在 139：QPS=1，写入/列目录都比 OneDrive 慢很多";
+      else if (backend === "openlist") st.textContent = "媒体库树在 OpenList：能读写取决于底下挂载的驱动（别选 /strm 这类虚拟挂载）";
+      else if (backend === "repo") st.textContent = "仓库目录已不再作为媒体库根：请改选 OneDrive / 139 / OpenList（旧配置仍能读，但保存会被拒绝）";
+      else st.textContent = "媒体库根：" + backend;
+    }
+  } catch (e) {
+    if (st) st.textContent = "读取根目录配置失败：" + e.message;
+  }
+}
+
+/** 逐层选目录：仓库按仓库相对路径，OneDrive / 139 按盘内相对路径 */
+const ROOT_LABEL = { repo: "仓库根目录", onedrive: "OneDrive", "139": "139 云盘", openlist: "OpenList" };
+function openRootPicker() {
+  const driver = $("root-target").value || "repo";
+  const isOd = driver === "onedrive";
+  if (isOd && !libraryRoot.onedriveConfigured) { toast("先保存 OneDrive 凭据", "err"); return; }
+  const label = ROOT_LABEL[driver] || driver;
+  const sameBackend = (libraryRoot.backend || "repo") === driver;
+  let cur = sameBackend ? (libraryRoot.root || "") : (driver === "repo" ? "strm" : "");
+
+  const m = openModal(
+    "选择目录 · " + label,
+    '<div id="rp-crumb" class="hint"></div>' +
+      '<div class="row-inline" style="margin:6px 0"><input id="rp-new" placeholder="新建文件夹名（在当前目录）"><button class="btn-ghost small" type="button" data-rp-mk>新建</button></div>' +
+      '<div id="rp-list" class="acc-list"></div><p id="rp-note" class="hint"></p>',
+    '<button class="btn-ghost small" type="button" data-rp-up>上一级</button>' +
+      '<button class="btn-primary small" type="button" data-rp-ok>选定这个目录</button>',
+  );
+
+  const render = async () => {
+    const crumb = m.q("#rp-crumb");
+    const list = m.q("#rp-list");
+    if (crumb) crumb.textContent = label + ": /" + (cur || (driver === "repo" ? "strm" : ""));
+    if (list) list.innerHTML = '<p class="hint">加载中…</p>';
+    try {
+      const d = await japi("/api/library-root/browse?driver=" + encodeURIComponent(driver) + "&path=" + encodeURIComponent(cur));
+      const entries = d.entries || [];
+      if (!list) return;
+      list.innerHTML = entries.length
+        ? entries.map((e) => '<button class="acc-row" data-path="' + esc(e.path) + '" type="button">📁 ' + esc(e.name) + '</button>').join("")
+        : '<p class="hint">（没有子目录）</p>';
+      list.querySelectorAll("[data-path]").forEach((b) => {
+        b.onclick = () => { cur = b.dataset.path; render(); };
+      });
+      const note = m.q("#rp-note");
+      if (note) note.textContent = d.note || "";
+    } catch (e) {
+      if (list) list.innerHTML = '<p class="hint">读取失败：' + esc(e.message) + "</p>";
+    }
+  };
+
+  const up = () => {
+    if (!cur) return;
+    const parts = cur.split("/").filter(Boolean);
+    parts.pop();
+    cur = parts.join("/") || (driver === "repo" ? "strm" : "");
+    render();
+  };
+
+  const ok = async () => {
+    try {
+      const body = { backend: driver, root: cur || (driver === "repo" ? "strm" : "") };
+      const d = await japi("/api/library-root", { method: "POST", body: JSON.stringify(body) });
+      libraryRoot = Object.assign({}, libraryRoot, d);
+      const path = $("root-path");
+      if (path) path.value = d.root || (isOd ? "" : "strm");
+      toast("已保存根目录：" + (path ? path.value : cur), "ok");
+      m.close();
+    } catch (e) { toast("保存失败：" + e.message, "err"); }
+  };
+
+  const mkBtn = document.querySelector("[data-rp-mk]");
+  if (mkBtn) mkBtn.onclick = async () => {
+    const nm = ($("rp-new").value || "").trim();
+    if (!nm) { toast("先填目录名", "err"); return; }
+    try {
+      await japi("/api/library-root/mkdir", { method: "POST", body: JSON.stringify({ driver, path: cur, name: nm }) });
+      $("rp-new").value = "";
+      await render();
+      toast("已新建：" + nm, "ok");
+    } catch (e) { toast("新建失败：" + e.message, "err"); }
+  };
+  const upBtn = document.querySelector("[data-rp-up]");
+  if (upBtn) upBtn.onclick = up;
+  const okBtn = document.querySelector("[data-rp-ok]");
+  if (okBtn) okBtn.onclick = ok;
+  render().catch(() => {});
+}
+
+function bindLibraryRoot() {
+  const sel = $("root-target");
+  if (sel) sel.onchange = () => {
+    const driver = sel.value || "repo";
+    const isOd = driver === "onedrive";
+    const path = $("root-path");
+    if (path) path.value = (libraryRoot.backend || "repo") === driver ? (libraryRoot.root || "") : (driver === "repo" ? "strm" : "");
+    const st = $("root-state");
+    if (st) {
+      if (isOd) st.textContent = libraryRoot.onedriveConfigured ? "OneDrive 已配置" : "OneDrive 未配置凭据，先填下面 4 项";
+      else if (driver === "139") st.textContent = "139 云盘：QPS=1，写入/列目录都比较慢";
+      else if (driver === "openlist") st.textContent = "OpenList：网盘读写由底下挂载的驱动决定，选之前先确认能下载";
+      else if (driver === "repo") st.textContent = "仓库目录已下线，请改选 OneDrive / 139 / OpenList";
+      else st.textContent = "媒体库根：" + driver;
+    }
+  };
+  const pick = $("root-pick");
+  if (pick) pick.onclick = openRootPicker;
+  const save = $("root-save");
+  if (save) save.onclick = async () => {
+    const driver = $("root-target").value || "repo";
+    const body = { backend: driver, root: $("root-path").value.trim() || (driver === "repo" ? "strm" : "") };
+    try {
+      const d = await japi("/api/library-root", { method: "POST", body: JSON.stringify(body) });
+      libraryRoot = Object.assign({}, libraryRoot, d);
+      toast("已保存", "ok");
+      loadLibraryRoot().catch(() => {});
+    } catch (e) { toast("保存失败：" + e.message, "err"); }
+  };
+  const reload = $("root-reload");
+  if (reload) reload.onclick = () => loadLibraryRoot().catch(() => {});
+  const odSave = $("od-save");
+  if (odSave) odSave.onclick = async () => {
+    const body = {
+      tenant: $("od-tenant").value.trim(),
+      clientId: $("od-client").value.trim(),
+      clientSecret: $("od-secret").value.trim(),
+      user: $("od-user").value.trim(),
+    };
+    if (!body.tenant || !body.clientId || !body.user) { toast("租户 / Client ID / 邮箱 必填", "err"); return; }
+    try {
+      await japi("/api/onedrive/credentials", { method: "POST", body: JSON.stringify(body) });
+      $("od-secret").value = "";
+      libraryRoot.onedriveConfigured = true;
+      toast("凭据已保存", "ok");
+      loadLibraryRoot().catch(() => {});
+    } catch (e) { toast("保存失败：" + e.message, "err"); }
+  };
+  const odTest = $("od-test");
+  if (odTest) odTest.onclick = async () => {
+    odTest.disabled = true;
+    try {
+      const d = await japi("/api/onedrive/test", { method: "POST", body: "{}" });
+      toast(d.ok ? ("OneDrive 连接正常" + (d.totalGb ? `（${d.freeGb || 0}/${d.totalGb} GB 可用）` : "")) : ("连接失败：" + d.error), d.ok ? "ok" : "err");
+    } catch (e) { toast("测试失败：" + e.message, "err"); }
+    finally { odTest.disabled = false; }
+  };
+}
+
 async function loadSyncDirs() {
   const d = await japi("/api/sync-dirs");
   syncDrivers = Array.isArray(d.drivers) ? d.drivers : [];
