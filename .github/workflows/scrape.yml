@@ -122,6 +122,7 @@ jobs:
             --limit="${{ inputs.limit }}"
       - name: Upload plan
         if: always()
+        continue-on-error: true   # artifact 配额/抖动不该让刮削失败
         uses: actions/upload-artifact@v4
         with:
           name: scrape-plan
@@ -148,6 +149,7 @@ jobs:
       - name: Install dependencies
         run: npm ci
       - name: Download plan
+        continue-on-error: true   # 拿不到就用本地列目录（--from-plan 会退化成直接读盘）
         uses: actions/download-artifact@v4
         with:
           name: scrape-plan
@@ -184,6 +186,7 @@ jobs:
           echo "本次变更文件数：$(find /tmp/out -type f | wc -l)"
       - name: Upload ledger
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: scrape-${{ matrix.kind }}
@@ -208,6 +211,7 @@ jobs:
       - name: Install dependencies
         run: npm ci
       - name: Download ledgers
+        continue-on-error: true
         uses: actions/download-artifact@v4
         with:
           pattern: scrape-*
