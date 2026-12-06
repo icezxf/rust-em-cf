@@ -4,12 +4,11 @@
   <originaltitle>龙族</originaltitle>
   <sorttitle>龙族</sorttitle>
   <ratings>
-    <rating name="tmdb" max="10">
-      <value>7.3</value>
-      <votes>35</votes>
+    <rating name="douban" max="10">
+      <value>6.4</value>
     </rating>
   </ratings>
-  <userrating>7.3</userrating>
+  <userrating>6.4</userrating>
   <outline><![CDATA[欢迎来到真实的世界！这一段拥有龙的历史，这里记载了一代代人的努力和牺牲。少年踏上属于他的成王之路，友情、爱情、成长……]]></outline>
   <plot><![CDATA[欢迎来到真实的世界！这一段拥有龙的历史，这里记载了一代代人的努力和牺牲。少年踏上属于他的成王之路，友情、爱情、成长……]]></plot>
   <thumb aspect="poster">https://image.tmdb.org/t/p/original/4VLHu3LGgKJ6wcOtcbsYZJtWZr6.jpg</thumb>
@@ -106,6 +105,6 @@
     <order>10</order>
   </actor>
   <aired>2022-08-19</aired>
-  <dateadded>2026-12-05 17:48:56</dateadded>
+  <dateadded>2026-12-06 00:53:39</dateadded>
   <namedseason number="1">Season 1</namedseason>
 </tvshow>
