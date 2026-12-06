@@ -28,6 +28,7 @@
       { v: "repo", t: "仓库" },
       { v: "onedrive", t: "OneDrive" },
       { v: "139", t: "139" },
+      { v: "openlist", t: "OpenList" },
     ] },
     libRootPath:    { label: "媒体库根路径", type: "dirpick", ph: "该盘内的目录，如 strmcf（留空=该盘默认根）" },
     categoryRules:  { label: "二级分类规则（影视）", type: "area", ph: "每行一条，例如\n动画: 16\n日本动画: 16 | ja\n其他: *" },

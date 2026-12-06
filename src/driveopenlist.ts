@@ -194,6 +194,62 @@ export async function listDir(env: Env, accountId: number, path: string): Promis
   } catch { return []; }
 }
 
+/** 取某个文件的字节（媒体库根 = OpenList 时给 /api/media 兜底用） */
+export async function fileBytes(env: Env, path: string): Promise<{ body: ArrayBuffer; type: string } | null> {
+  const accounts = await listAccounts(env);
+  const acc = accounts[0];
+  if (!acc) return null;
+  const base = safeHttpUrl(acc.address);
+  if (!base) return null;
+  const token = await tokenFor(env, acc);
+  if (!token) return null;
+  const clean = String(path || "").replace(/^\/+|\/+$/g, "");
+  if (!clean) return null;
+  const root = base.toString().replace(/\/+$/, "");
+  try {
+    const r = await fetch(`${root}/api/fs/get`, {
+      method: "POST",
+      headers: { Authorization: token, "Content-Type": "application/json", "User-Agent": PLAY_UA },
+      body: JSON.stringify({ path: `/${clean}`, password: "" }),
+      signal: AbortSignal.timeout(25000),
+    });
+    const j = await r.json() as { code: number; data?: { raw_url?: string } };
+    if (j.code !== 200) return null;
+    const candidate = j.data?.raw_url || "";
+    const target = candidate.startsWith("/") ? safeHttpUrl(`${root}${candidate}`) : safeHttpUrl(candidate);
+    if (!target) return null;
+    const res = await fetch(target.toString(), {
+      headers: { Authorization: token, "User-Agent": PLAY_UA },
+      signal: AbortSignal.timeout(45000),
+    });
+    if (!res.ok) return null;
+    return { body: await res.arrayBuffer(), type: res.headers.get("content-type") || "image/jpeg" };
+  } catch { return null; }
+}
+
+/** 建目录（面板目录选择器用） */
+export async function mkdir(env: Env, accountId: number, path: string): Promise<boolean> {
+  const all = await listAccounts(env);
+  const acc = all.find((a) => a.id === accountId) || all[0];
+  if (!acc) return false;
+  const base = safeHttpUrl(acc.address);
+  if (!base) return false;
+  const token = await tokenFor(env, acc);
+  if (!token) return false;
+  const clean = String(path || "").replace(/^\/+|\/+$/g, "");
+  if (!clean) return false;
+  try {
+    const res = await fetch(`${base.toString().replace(/\/+$/, "")}/api/fs/mkdir`, {
+      method: "POST",
+      headers: { Authorization: token, "Content-Type": "application/json", "User-Agent": PLAY_UA },
+      body: JSON.stringify({ path: `/${clean}` }),
+      signal: AbortSignal.timeout(25000),
+    });
+    const j = await res.json() as { code: number };
+    return j.code === 200;
+  } catch { return false; }
+}
+
 /** 取第一个实例（诊断/下拉选项用） */
 export async function firstAccount(env: Env): Promise<OpenListAccount | null> {
   const all = await listAccounts(env);

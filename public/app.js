@@ -1457,7 +1457,7 @@ async function loadLibraryRoot() {
     }
     const isOd = backend === "onedrive";
     const path = $("root-path");
-    if (path) path.value = d.root || (isOd ? "" : "strm");
+    if (path) path.value = d.root || (backend === "repo" ? "strm" : "");
     hidden($("root-od"), !isOd);
     const curEl = $("root-current");
     if (curEl) {
@@ -1485,7 +1485,7 @@ async function loadLibraryRoot() {
 }
 
 /** 逐层选目录：仓库按仓库相对路径，OneDrive / 139 按盘内相对路径 */
-const ROOT_LABEL = { repo: "仓库根目录", onedrive: "OneDrive", "139": "139 云盘" };
+const ROOT_LABEL = { repo: "仓库根目录", onedrive: "OneDrive", "139": "139 云盘", openlist: "OpenList" };
 function openRootPicker() {
   const driver = $("root-target").value || "repo";
   const isOd = driver === "onedrive";

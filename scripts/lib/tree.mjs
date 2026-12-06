@@ -186,7 +186,12 @@ export const BACKENDS = {
   '139': {
     label: '139',
     rootFrom: (env) => env.MEDIA_ROOT || '',
-    open: async (env) => { throw new Error('139 后端是异步构建的，请用 openTreeAsync()'); },
+    open: async () => { throw new Error('139 后端是异步构建的，请用 openTreeAsync()'); },
+  },
+  openlist: {
+    label: 'OpenList',
+    rootFrom: (env) => env.MEDIA_ROOT || env.OPENLIST_ROOT || '',
+    open: async () => { throw new Error('OpenList 后端是异步构建的，请用 openTreeAsync()'); },
   },
   // 以后加网盘：照着上面写一条即可，例如
   // gdrive: { label: 'Google Drive', rootFrom: (env) => env.MEDIA_ROOT || '', open: (env) => gdriveTree(...) },
@@ -219,6 +224,10 @@ export async function openTreeAsync({ backend, env = process.env, forceIndex = f
     const t = await make139Tree({ account: env.MEDIA_ACCOUNT || 'default', root: env.MEDIA_ROOT || '/', force: forceIndex });
     if (index) await t.index({ depth: Number(env.MEDIA_INDEX_DEPTH || 6) });
     return t;
+  }
+  if (b === 'openlist') {
+    const { makeOpenListTree } = await import('./tree-openlist.mjs');
+    return await makeOpenListTree({ env, root: env.MEDIA_ROOT || env.OPENLIST_ROOT || '' });
   }
   return openTree({ backend: b, env });
 }

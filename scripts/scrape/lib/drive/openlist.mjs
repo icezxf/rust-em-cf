@@ -115,6 +115,21 @@ export async function makeOpenListDriver({ address, username, password, token: p
       return { fileId: target, mode: 'put' };
     },
 
+    /** 取文件字节：fs/get 的 raw_url 在部分驱动上要求带 Authorization，不能裸 fetch */
+    async readBytes(pathOrId) {
+      const p = String(pathOrId || '');
+      const t = await login();
+      const d = await post('/api/fs/get', { path: p, password: '' }).catch(() => null);
+      const raw = String((d && (d.raw_url || d.url)) || '');
+      if (!raw) return null;
+      const url = raw.startsWith('/') ? `${base}${raw}` : raw;
+      try {
+        const r = await fetch(url, { headers: { Authorization: t, 'User-Agent': UA }, signal: AbortSignal.timeout(60000) });
+        if (!r.ok) return null;
+        return Buffer.from(await r.arrayBuffer());
+      } catch { return null; }
+    },
+
     /** 取直链（alist /api/fs/get） */
     async directUrl(pathOrId) {
       const p = String(pathOrId || '');

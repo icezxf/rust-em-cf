@@ -126,8 +126,28 @@ async function browse139(env: Env, path: string): Promise<Response> {
   }
 }
 
+/** OpenList 目录浏览（路径语义；OpenList 侧有缓存，列目录比 139 快） */
+async function browseOpenList(env: Env, path: string): Promise<Response> {
+  const p = trim(path);
+  try {
+    const { listAccounts, listDir } = await import('./driveopenlist');
+    const accounts = await listAccounts(env);
+    if (!accounts.length) return json({ error: 'OpenList 还没配实例（设置 → 同步 → OpenList 账号）' }, 400);
+    const acc = accounts[0];
+    const items = await listDir(env, acc.id, p ? `/${p}` : '/');
+    return json({
+      driver: 'openlist',
+      account: acc.name,
+      path: p,
+      entries: items.filter((e) => e.isDir).map((e) => ({ name: e.name, path: p ? `${p}/${e.name}` : e.name })),
+    });
+  } catch (e) {
+    return json({ error: e instanceof Error ? e.message : String(e) }, 502);
+  }
+}
+
 /**
- * GET /api/library-root/browse?driver=repo|onedrive|139&path=...
+ * GET /api/library-root/browse?driver=repo|onedrive|139|openlist&path=...
  * driver 省略时：旧的 target 参数 → 全局配置的 backend → repo。
  * 115 / OpenList 只能当同步源，没有对应的媒体树后端，这里明确拒绝（不要静默回落到仓库）。
  */
@@ -141,6 +161,7 @@ export async function libraryRootBrowse(request: Request, env: Env): Promise<Res
   const path = url.searchParams.get('path') || '';
   if (driver === 'repo') return browseRepo(env, path);
   if (driver === '139') return browse139(env, path);
+  if (driver === 'openlist') return browseOpenList(env, path);
   if (driver === 'onedrive') {
     try {
       const entries = await graphList(env, '', trim(path) || cfg.root);
@@ -150,7 +171,7 @@ export async function libraryRootBrowse(request: Request, env: Env): Promise<Res
     }
   }
   return json({
-    error: `${driver} 还不能当媒体库根：媒体树只实现了 仓库 / OneDrive / 139（115、OpenList 只做同步源）`,
+    error: `${driver} 还不能当媒体库根：媒体树实现了 仓库 / OneDrive / 139 / OpenList（115 只能当同步源）`,
   }, 400);
 }
 
@@ -182,6 +203,14 @@ export async function libraryRootMkdir(request: Request, env: Env): Promise<Resp
   if (!name || /[\\/:*?"<>|]/.test(name) || name.startsWith('.')) return json({ error: '目录名不合法' }, 400);
   if (driver === '139' || driver === 'mcloud') {
     return json({ error: '139 还没接建目录接口，先在 139 客户端建好再回来选' }, 400);
+  }
+  if (driver === 'openlist' || driver === 'alist') {
+    const { listAccounts, mkdir } = await import('./driveopenlist');
+    const accounts = await listAccounts(env);
+    if (!accounts.length) return json({ error: 'OpenList 还没配实例' }, 400);
+    const full = [trim(b.path), name].filter(Boolean).join('/');
+    const ok = await mkdir(env, accounts[0].id, full);
+    return ok ? json({ status: 'ok', path: full }) : json({ error: 'OpenList 建目录失败' }, 400);
   }
   if (driver === 'onedrive') {
     const cfg = await getRoot(env);

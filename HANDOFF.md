@@ -347,10 +347,28 @@ const { parseName } = await import('./scripts/scrape/lib/title.mjs');
 - 本机 `wrangler deploy` 两次都报 `The request to Cloudflare's API timed out`（这台机器到 CF 的链路不稳），
   以后统一走 scan.yml 的 `workflow_dispatch`（full=false，约 1 分钟，末尾自带 wrangler deploy）
 
+## OpenList 当媒体库根（2026-12-06 晚，第三轮）
+- `scripts/lib/tree-openlist.mjs`：路径语义的媒体树，复用 `scripts/scrape/lib/drive/openlist.mjs`
+  的 list/mkdir/upload/remove/readBytes；凭据优先环境变量 `OPENLIST_URL`（+ `OPENLIST_USER`/`OPENLIST_PASSWORD`，
+  或 `OPENLIST_TOKEN`），没有就读 D1 `settings.openlist_accounts` 第一条；报错区分「读 D1 失败」与「没配实例」
+- `tree.mjs` 注册 `openlist` 后端 + `openTreeAsync()` 分支；`openTree({backend:'openlist'})` 直接抛
+  「请用 openTreeAsync()」（和 139 一样），避免同步路径拿到 Promise
+- **实测（真实实例，2026-12-06 20:4x–20:5x）**
+  - `list/stat/exists/read`：`/onedrive/ice` 挂载下 `ddd.txt` 读出 2B 正常
+  - `write → read back → remove`：`/onedrive/ice/_tree_probe_*/a/b.txt` 全通过（含自动建多级目录），
+    探针目录已清理
+  - `/115` 挂载能列目录，但取文件 404（该实例 115 驱动返回空 `raw_url`）→ **115 挂载别当媒体库根**
+  - `/strm` 是虚拟 strm 挂载：只有 `.strm` 能 fs/get，nfo/图取不到 → **媒体库根不要选在 /strm 里面**
+  - 下载链接必须带 `Authorization`：`raw_url` 裸 fetch 会 404（已修 `readBytes` 与 Worker `fileBytes`）
+- Worker：`/api/library-root/browse?driver=openlist` 列子目录、`mkdir` 走 `fs/mkdir`；
+  图片兜底：`githubRaw` 在 `backend=openlist` 时用 `driveopenlist.fileBytes` 取 `root/rel`
+- 面板：「媒体库根目录」下拉启用 OpenList；刮削路径的媒体库根也多了 OpenList
+- 已知边界：OpenList 是代理层，能不能读写取决于底下挂载的驱动；选根前先确认那个挂载能下载
+
 ## 待办（下一步）
 1. **115 当媒体库根**：需要 `tree.mjs` 加 115 后端（upload/list/read），面板下拉才可选；
-   现在 115 只能当同步源
-2. **OpenList 当媒体库根**：同上（OpenList 有 `fs/put`），浏览侧还是 cid/路径两套语义
+   现在 115 只能当同步源（上传还依赖 ali-oss + 未实测的秒传路径）
+2. ~~OpenList 当媒体库根~~：已完成（见上一节），注意选能下载的挂载，别选 /strm 或 /115
 3. **139 作根的真机验证**：写一部电影（strm + nfo + poster）看耗时（QPS=1，每张图一次上传），
    再确认 Emby 取图走 `/api/media` 的兜底
 4. `--force` 目前不重写已存在的旁挂文件（要重写得先删目标），需要给 force 加「覆盖」语义

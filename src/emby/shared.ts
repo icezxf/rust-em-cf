@@ -82,6 +82,16 @@ export async function githubRaw(repoPath: string, env: Env, ctx?: ExecutionConte
           h.set("Cache-Control", "public, max-age=86400");
           return new Response(buf, { status: 200, headers: h });
         }
+        if (cfg.backend === "openlist" && cfg.root) {
+          const { fileBytes } = await import("../driveopenlist");
+          const rel = clean.replace(/^strm\//, "");
+          const f = await fileBytes(env, [cfg.root, rel].filter(Boolean).join("/"));
+          if (!f) return null;
+          const h = new Headers();
+          h.set("Content-Type", f.type);
+          h.set("Cache-Control", "public, max-age=86400");
+          return new Response(f.body, { status: 200, headers: h });
+        }
         // 其它后端（139 等）暂未在 Worker 侧实现取图，落到下面的仓库逻辑
       } catch { /* 走仓库 */ }
     }
