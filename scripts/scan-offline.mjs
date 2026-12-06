@@ -45,7 +45,8 @@ async function activateLibrary(lib) {
   const driver = String(lib.driver || '').trim().toLowerCase();
   const account = String(lib.account || '').trim();
   const root = String(lib.root || '').replace(/^\/+|\/+$/g, '');
-  const key = `${driver}|${account}|${root}`;
+  const roots = (lib.paths || []).map((x) => String(x || '').replace(/^\/+|\/+$/g, '')).filter(Boolean);
+  const key = `${driver}|${account}|${root}|${roots.join(',')}`;
   let hit = TREE_CACHE.get(key);
   if (!hit) {
     const env = { ...process.env };
@@ -69,7 +70,8 @@ async function activateLibrary(lib) {
   STRM_ROOT = prefix.length ? path.join(STRM_BASE, ...prefix) : STRM_BASE;
   MEDIA_ROOT = STRM_ROOT;
   if (IS_REMOTE) {
-    if (!hit.index) hit.index = buildRemoteIndex();
+    // 只索引这条库自己的目录，不然绑到盘根会把整个盘都走一遍
+    if (!hit.index) hit.index = buildRemoteIndex(roots);
     REMOTE = await hit.index;
   } else {
     REMOTE = null;
@@ -77,7 +79,7 @@ async function activateLibrary(lib) {
   console.log(`[tree] 库「${lib.name}」→ ${driver || '全局'}${account ? '/' + account : ''}${root ? '/' + root : ''}`);
 }
 const relOf = (abs) => path.relative(STRM_ROOT, abs).split(path.sep).join('/');
-async function buildRemoteIndex() {
+async function buildRemoteIndex(roots = ['']) {
   if (!IS_REMOTE) return null;
   const dirs = new Map(); const texts = new Map(); const stats = new Map();
   const walk = async (rel) => {
@@ -93,7 +95,7 @@ async function buildRemoteIndex() {
     }
   };
   const t0 = Date.now();
-  await walk('');
+  for (const r of (roots.length ? roots : [''])) await walk(r);
   REMOTE = { dirs, texts, stats };
   console.log(`[tree] ${TREE.kind} 索引完成：${dirs.size} 个目录 / ${stats.size} 个文件 / ${texts.size} 个文本（${((Date.now() - t0) / 1000).toFixed(1)}s）`);
   return REMOTE;
@@ -807,7 +809,6 @@ async function scanLibrary(lib, existing) {
     console.warn(`读取 D1 媒体库失败（本次跳过媒体库扫描）: ${e.message}`);
   }
 
-  await buildRemoteIndex();
   console.log(`本地目录扫描开始（${FULL ? '全量' : '增量'}，配置 ${libraries.length} 个库）`);
   for (const lib of libraries) {
     if (!lib.id || !lib.type || !lib.paths?.length) throw new Error(`媒体库配置不完整: ${JSON.stringify(lib)}`);
