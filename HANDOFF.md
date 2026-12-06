@@ -347,6 +347,18 @@ const { parseName } = await import('./scripts/scrape/lib/title.mjs');
 - 本机 `wrangler deploy` 两次都报 `The request to Cloudflare's API timed out`（这台机器到 CF 的链路不稳），
   以后统一走 scan.yml 的 `workflow_dispatch`（full=false，约 1 分钟，末尾自带 wrangler deploy）
 
+## 同步目录不再写死驱动（2026-12-06 晚，第六轮）
+- `src/web.ts` 新增 `SYNC_DRIVERS` 注册表（`key/label/driver/browse/syncer`）：
+  面板分组、账号归属、目录保存都按它来；`sync_config` 从固定三键改成 `Record<string, SyncAccount[]>`
+  （配置里出现什么键就认什么键，保存也不限定三个）
+- `/api/sync-dirs` 多返回 `drivers` 元数据（含 `browse: path|cid`、`syncer`），面板不再用
+  `DRIVER_LABELS` 字面量；目录选择器统一走 `/api/scrape/browse?driver=…`（115 用 cid，其它用 path）
+- 新增一个盘的同步 = 注册表加一条 + 一条同步脚本/工作流 job；面板自动出现分组，
+  没有同步器的驱动显示「未接入同步器」
+- **执行侧仍是三份 job**（sync115 / sync139 / sync）：`sync-openlist.yml` 的 prepare 里按
+  `v115/v139/openlist` 取矩阵，新增驱动要在这里加分支 —— 这是脚本层面的必然，不是面板写死
+- 已部署：`6e298f0`，面板 `app.js?v=20261206p`
+
 ## 设置页：网盘驱动 / 同步 并列（2026-12-06 晚，第五轮，已按用户口径修正）
 - **先做错了一版**：把「同步 / 115 / 139 / OpenList」四张卡合并成一张「网盘」——
   用户纠正：**网盘驱动是独立模块，和同步是并列关系**，且 OneDrive 必须和 115/139/OpenList 并列
