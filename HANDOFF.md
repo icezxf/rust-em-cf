@@ -147,6 +147,21 @@
   重复来源命中「目标已存在…跳过移动/改名（复用已有文件）」
 - 状态机：D1 里 `failed + attempts:1 + 失败原因` 实测可见
 
+### 追更行为（2026-12-06 验证）
+- **旁挂文件改成「已存在即跳过」**：每个目录列一次，`tvshow.nfo / poster.jpg / fanart.jpg /
+  clearlogo.png / seasonNN-poster.jpg / season.nfo / 集 .nfo+.jpg+-mediainfo` 只要目标已有就跳过，
+  日志打「已存在，跳过：xxx」
+- 实测追更（新增 S01E04）：
+  ```
+  → 视频改名：龙族 S01E04.mkv → 龙族 - S01E04 - 第 4 集.mkv
+   · 已存在，跳过：tvshow.nfo / poster.jpg / fanart.jpg / clearlogo.png
+   · 已存在，跳过：season01-poster.jpg / season.nfo
+   → 第 S01E04 集：✓ 龙族 (2022)/Season 1（已上传 …E04.nfo …E04.jpg + strm）
+  ```
+  旧集（E01/E02/E03）完全没动，重复来源命中「目标已存在…跳过（复用）」
+- 新季才会写 `season02-poster.jpg` + `Season 2/season.nfo`（因为目标没有）
+- 注意：`--force` 目前不重写已存在的旁挂文件；要重写得先删目标文件再跑
+
 ### 本轮实录并修掉的 4 个 bug
 1. **strm 用源文件名**：`withDrive` 的 listCache 在 rename/upload 后没失效，
    strm 会写成 `寒战2 (2016) 1080p BluRay x264.strm`（改名前的名字）→ 已修
