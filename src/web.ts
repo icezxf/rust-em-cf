@@ -944,9 +944,32 @@ export async function webV115Clear(request: Request, env: Env): Promise<Response
 // 同步配置：每个驱动可有多个账号，每个账号有自己的目录列表。
 // 路径规则：strm/<driver>/<account>/<同步目录>/...
 type SyncAccount = { name: string; dirs: string[] };
-type SyncConfig = Record<"v115" | "v139" | "openlist", SyncAccount[]>;
+/** 键是驱动键（v115 / v139 / openlist / 以后加的盘），值是该驱动下的同步账号与目录 */
+type SyncConfig = Record<string, SyncAccount[]>;
 const SYNC_CONFIG_KEY = "sync_config";
-const DRIVERS: (keyof SyncConfig)[] = ["v115", "v139", "openlist"];
+
+/**
+ * 同步驱动注册表：面板的分组、账号归属、目录保存都按这张表来，**不再写死在三个数组字面量里**。
+ * 新增一个网盘 = 这里加一条（browse 决定目录选择器怎么翻页，syncer 表示有没有同步脚本）。
+ */
+export interface SyncDriverInfo {
+  key: string;      // 配置键 / 仓库目录名（v115 / v139 / openlist …）
+  label: string;    // 面板显示名
+  driver: string;   // drive_accounts.driver（115 / 139 / openlist …）
+  browse: "path" | "cid";  // 目录选择器：路径语义还是 cid 语义
+  syncer: boolean;  // 有没有同步器（Actions 里有对应 job + 脚本）
+}
+const SYNC_DRIVERS: SyncDriverInfo[] = [
+  { key: "v115", label: "115", driver: "115", browse: "cid", syncer: true },
+  { key: "v139", label: "移动云盘（139）", driver: "139", browse: "path", syncer: true },
+  { key: "openlist", label: "OpenList", driver: "openlist", browse: "path", syncer: true },
+  // 例：{ key: "gdrive", label: "Google Drive", driver: "gdrive", browse: "path", syncer: false }
+];
+const SYNC_KEYS = SYNC_DRIVERS.map((d) => d.key);
+const KEY_OF_DRIVER: Record<string, string> = Object.fromEntries(SYNC_DRIVERS.map((d) => [d.driver, d.key]));
+/** drive_accounts.driver → 同步配置键（未知驱动原样用） */
+const driverKey = (driver: string) => KEY_OF_DRIVER[String(driver || "").toLowerCase()] || String(driver || "").toLowerCase();
+const emptySyncConfig = (): SyncConfig => Object.fromEntries(SYNC_KEYS.map((k) => [k, []]));
 const safeName = (n: string) => String(n || "").trim().replace(/[^a-zA-Z0-9_-]/g, "") || "default";
 // 配置里的驱动键 ≠ 仓库目录名：v115→115、v139→139、openlist→openlist
 const DRIVER_DIR: Record<string, string> = { v115: "115", v139: "139", openlist: "openlist" };
@@ -955,28 +978,31 @@ async function readSyncConfig(env: Env): Promise<SyncConfig> {
   const row = await env.DB.prepare("SELECT value FROM settings WHERE key = ?1").bind(SYNC_CONFIG_KEY).first<{ value: string }>();
   if (row?.value) {
     try {
-      const obj = JSON.parse(row.value);
-      const out: SyncConfig = { v115: [], v139: [], openlist: [] };
-      for (const d of DRIVERS) {
-        const arr = Array.isArray(obj[d]) ? obj[d] : [];
-        out[d] = arr.map((a: any) => ({
-          name: safeName(a?.name),
-          dirs: Array.isArray(a?.dirs) ? a.dirs.map((x: any) => String(x).trim()).filter(Boolean) : [],
+      const obj = JSON.parse(row.value) as Record<string, unknown>;
+      const out = emptySyncConfig();
+      // 配置里出现什么键就认什么键（新增驱动不用改这里）
+      for (const [k, v] of Object.entries(obj)) {
+        if (!Array.isArray(v)) continue;
+        out[k] = (v as unknown[]).map((a) => ({
+          name: safeName(String((a as { name?: unknown })?.name ?? "")),
+          dirs: Array.isArray((a as { dirs?: unknown })?.dirs)
+            ? ((a as { dirs: unknown[] }).dirs).map((x) => String(x).trim()).filter(Boolean)
+            : [],
         })).filter((a: SyncAccount) => a.name);
       }
       return out;
     } catch { /* 落到迁移 */ }
   }
   // 迁移旧结构：每个驱动的旧目录列表 → 一个 default 账号
-  const out: SyncConfig = { v115: [], v139: [], openlist: [] };
-  const oldKeys: Record<keyof SyncConfig, string[]> = {
+  const out = emptySyncConfig();
+  const oldKeys: Record<string, string[]> = {
     v115: ["sync_dirs_v115", "sync_dirs_115"],
     v139: ["sync_dirs_v139"],
     openlist: ["sync_dirs_openlist", "sync_dirs_alist"],
   };
-  for (const d of DRIVERS) {
+  for (const d of SYNC_KEYS) {
     let dirs: string[] = [];
-    for (const k of oldKeys[d]) {
+    for (const k of oldKeys[d] || []) {
       const r = await env.DB.prepare("SELECT value FROM settings WHERE key = ?1").bind(k).first<{ value: string }>();
       if (r?.value) { try { const a = JSON.parse(r.value); if (Array.isArray(a)) dirs = a.map(String); } catch {} }
       if (dirs.length) break;
@@ -1118,7 +1144,7 @@ export async function webDriveAccounts(request: Request, env: Env): Promise<Resp
     const ok = await renameAccount(env, b.driver, b.from, to).catch(() => false);
     if (!ok) return json({ error: "改名失败：目标账号名已存在" }, 400);
     // 仓库目录跟着搬（驱动目录名与配置键不同：115/139/openlist）
-    const key = b.driver === "115" ? "v115" : b.driver === "139" ? "v139" : "openlist";
+    const key = driverKey(b.driver);
     const r = await migrateRepoAccount(env, key, safeName(b.from), to);
     let libs = 0;
     if (r.ok) libs = await renameLibraryPaths(env, key, safeName(b.from), to);
@@ -1126,7 +1152,7 @@ export async function webDriveAccounts(request: Request, env: Env): Promise<Resp
     try {
       const cfg = await readSyncConfig(env);
       let changed = false;
-      for (const d of Object.keys(cfg) as (keyof SyncConfig)[]) {
+      for (const d of Object.keys(cfg)) {
         for (const a of cfg[d]) {
           if (a.name === safeName(b.from) && (d === key)) { a.name = to; changed = true; }
         }
@@ -1172,9 +1198,11 @@ export async function webSyncDirs(request: Request, env: Env): Promise<Response>
     loadToken(env).catch(() => null),
     d139Auth(env).catch(() => null),
   ]);
-  const accounts: Record<string, { name: string; meta: string }[]> = { v115: [], v139: [], openlist: [] };
+  // 账号按驱动分组：注册表里有的键都建空组，配置里出现的其它键也保留
+  const accounts: Record<string, { name: string; meta: string }[]> = {};
+  for (const k of new Set([...Object.keys(saved), ...SYNC_KEYS])) accounts[k] = [];
   for (const a of accRows) {
-    const key = a.driver === "115" ? "v115" : a.driver === "139" ? "v139" : "openlist";
+    const key = driverKey(a.driver);
     let meta = "";
     try {
       const c = JSON.parse(a.credentials);
@@ -1189,6 +1217,7 @@ export async function webSyncDirs(request: Request, env: Env): Promise<Response>
   const payload = JSON.stringify({
     saved,
     accounts,
+    drivers: SYNC_DRIVERS,   // 面板按这张表渲染分组，不再写死驱动
     authorized: { v115: Boolean(token115), v139: Boolean(auth139) },
   });
   try {
@@ -1204,20 +1233,24 @@ export async function webSyncDirsSave(request: Request, env: Env): Promise<Respo
   if (!admin) return json({ error: "unauthorized" }, 401);
   // 保存后立刻让读缓存失效
   try { await (caches as unknown as { default: Cache }).default.delete(new Request(`https://sync-dirs.internal/u${admin.id}`)); } catch { /* ignore */ }
-  const body = (await request.json().catch(() => ({}))) as Partial<SyncConfig>;
+  const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
   const prev = await readSyncConfig(env);
-  const out: SyncConfig = { v115: [], v139: [], openlist: [] };
-  for (const d of DRIVERS) {
-    const arr = Array.isArray(body[d]) ? body[d]! : [];
-    out[d] = arr.map((a: any) => ({
-      name: safeName(a?.name),
-      dirs: (Array.isArray(a?.dirs) ? a.dirs : []).map((x: any) => String(x).trim()).filter(Boolean),
+  // 保存：请求里出现哪个驱动键就更新哪个（不再限定三个），没出现的保持原样
+  const out: SyncConfig = { ...prev };
+  for (const [k, v] of Object.entries(body)) {
+    if (!/^[a-z0-9_-]{1,32}$/i.test(k)) continue;
+    const arr = Array.isArray(v) ? v : [];
+    out[k] = arr.map((a) => ({
+      name: safeName(String((a as { name?: unknown })?.name ?? "")),
+      dirs: (Array.isArray((a as { dirs?: unknown })?.dirs)
+        ? ((a as { dirs: unknown[] }).dirs).map((x) => String(x).trim()).filter(Boolean)
+        : []),
     })).filter((a: SyncAccount) => a.name);
   }
   // 账号改名：按位置对应（第 i 个旧账号 → 第 i 个新账号）检测名字变化，
   // 自动把仓库目录 strm/驱动/旧名/ 搬到 strm/驱动/新名/，并更新媒体库路径。
   const migrations: { driver: string; from: string; to: string; moved: number; libs: number; error?: string }[] = [];
-  for (const d of DRIVERS) {
+  for (const d of Object.keys(out)) {
     const before = prev[d] || [];
     const after = out[d] || [];
     const n = Math.min(before.length, after.length);

@@ -1359,14 +1359,24 @@ async function loadUsers() {
 }
 
 // ---------- 同步目录 ----------
-const DRIVER_LABELS = { v115: "115", v139: "移动云盘", openlist: "OpenList" };
-let selSync = { v115: [], v139: [], openlist: [] };
+// 同步驱动来自「网盘驱动」模块（/api/sync-dirs 返回 drivers 元数据），不再写死三个键
+let syncDrivers = [];
+let selSync = {};
 let syncAccounts = {};
+const syncDriverLabel = (k) => (syncDrivers.find((d) => d.key === k) || {}).label || k;
+const syncDriverInfo = (k) => syncDrivers.find((d) => d.key === k) || { key: k, label: k, driver: k, browse: "path", syncer: false };
+const syncDriverKeys = () => {
+  const keys = syncDrivers.map((d) => d.key);
+  for (const k of new Set([...Object.keys(selSync), ...Object.keys(syncAccounts)])) {
+    if (!keys.includes(k)) keys.push(k);
+  }
+  return keys;
+};
 
 function renderSelectedDirs() {
   const root = $("sync-accounts");
   if (!root) return;
-  root.innerHTML = Object.keys(DRIVER_LABELS).map((k) => {
+  root.innerHTML = syncDriverKeys().map((k) => {
     const accounts = selSync[k] || [];
     const avail = syncAccounts[k] || [];
     const accHtml = accounts.map((a, ai) => {
@@ -1388,10 +1398,10 @@ function renderSelectedDirs() {
     // 驱动名并进账号行，不再单独占一行；「+」收进操作区
     return '<div class="driver-block">' +
       (accHtml
-        ? accHtml.replace('<div class="e-head">', '<div class="e-head"><span class="driver-name">' + DRIVER_LABELS[k] + '</span>')
+        ? accHtml.replace('<div class="e-head">', '<div class="e-head"><span class="driver-name">' + esc(syncDriverLabel(k)) + '</span>')
             .replace('</div><div class="e-body">', '</div><div class="e-body">')
-        : '<div class="erow"><div class="e-head"><span class="driver-name">' + DRIVER_LABELS[k] + '</span>' +
-          '<span class="hint">' + (avail.length ? "未配置同步账号" : "未授权") + '</span></div>' +
+        : '<div class="erow"><div class="e-head"><span class="driver-name">' + esc(syncDriverLabel(k)) + '</span>' +
+          '<span class="hint">' + (avail.length ? "未配置同步账号" : (syncDriverInfo(k).syncer === false ? "未接入同步器" : "未授权")) + '</span></div>' +
           (avail.length
             ? '<div class="e-act"><button class="btn-ghost small acc-add" data-k="' + k + '" type="button" title="为该网盘再添加一个同步账号" aria-label="添加账号">＋账号</button></div>'
             : '') +
@@ -1631,14 +1641,19 @@ function bindLibraryRoot() {
 
 async function loadSyncDirs() {
   const d = await japi("/api/sync-dirs");
+  syncDrivers = Array.isArray(d.drivers) ? d.drivers : [];
   const accs = d.accounts || {};
+  const saved = d.saved || {};
   const heal = (k, list) => (list || []).map((a) => {
     const names = (accs[k] || []).map((x) => x.name);
     if (names.indexOf(a.name) >= 0) return a;
     if (names.length === 1) return { name: names[0], dirs: a.dirs || [] };
     return a;
   });
-  selSync = { v115: heal("v115", d.saved && d.saved.v115), v139: heal("v139", d.saved && d.saved.v139), openlist: heal("openlist", d.saved && d.saved.openlist) };
+  selSync = {};
+  for (const k of new Set([...Object.keys(saved), ...Object.keys(accs), ...syncDrivers.map((x) => x.key)])) {
+    selSync[k] = heal(k, saved[k]);
+  }
   syncAccounts = accs;
   renderSelectedDirs();
 }
@@ -1647,7 +1662,7 @@ async function saveSyncDirs() {
   const st = $("sync-dirs-state");
   try {
     const r = await japi("/api/sync-dirs", { method: "POST", body: JSON.stringify(selSync) });
-    const n = Object.keys(DRIVER_LABELS).reduce((s, k) => s + (selSync[k] || []).length, 0);
+    const n = Object.keys(selSync).reduce((sum, k) => sum + (selSync[k] || []).length, 0);
     const moved = (r.migrations || []).filter((m) => m.moved > 0);
     if (moved.length) {
       const detail = moved.map((m) => m.driver + ": " + m.from + "→" + m.to + " 搬 " + m.moved + " 个文件，库 " + m.libs + " 个").join("；");
@@ -1660,15 +1675,17 @@ async function saveSyncDirs() {
 
 /** 统一目录选择弹窗：kind = v115 | v139 | openlist */
 async function openDirPicker(kind, accountIdx = 0) {
-  const titles = { v115: "选择 115 目录", v139: "选择移动云盘目录", openlist: "选择 OpenList 目录" };
+  const drv = syncDriverInfo(kind);
+  const title = "选择 " + (drv.label || kind) + " 目录";
   const acc = (selSync[kind] || [])[accountIdx];
   const selected = acc ? (acc.dirs || []) : [];
-  const apiBase = { v115: "/api/115/browse?cid=", v139: "/api/drive/139/browse?path=", openlist: "/api/drive/openlist/browse?path=" }[kind];
+  const byCid = drv.browse === "cid";
+  const apiBase = "/api/scrape/browse?driver=" + encodeURIComponent(drv.driver || kind) + (byCid ? "&cid=" : "&path=");
   let cur = "";
   const stack = [];
   const curPath = () => stack.map((x) => x.label).join("/");
 
-  const m = openModal(titles[kind], '<p class="hint" id="dp-crumb"></p><div class="dir-list" id="dp-list"></div>',
+  const m = openModal(title, '<p class="hint" id="dp-crumb"></p><div class="dir-list" id="dp-list"></div>',
     '<button class="btn-primary small" id="dp-pick-current" type="button">+ 选当前目录</button>' +
     '<button class="btn-ghost small" id="dp-back" type="button">返回上层</button>' +
     '<button class="btn-ghost small" id="dp-done" type="button">完成</button>');
@@ -1680,10 +1697,10 @@ async function openDirPicker(kind, accountIdx = 0) {
       '<button class="crumb-link" type="button" data-crumb="' + i + '">' + esc(x.label) + '</button>',
     ).join(" / ") || "根目录";
     m.q("#dp-crumb").innerHTML = "位置：" + crumb;
-    const rows = (d.entries || []).map((e) => {
-      const key = kind === "v115" ? e.fid : (e.path || e.id);
-      const label = kind === "v115" ? e.name : String(e.name || "").split("/").pop();
-      const pathLabel = kind === "v115" ? [curPath(), label].filter(Boolean).join("/") : (e.path || [curPath(), label].filter(Boolean).join("/"));
+    const rows = (d.entries || []).filter((e) => e.isDir !== false).map((e) => {
+      const key = byCid ? e.fid : (e.path || e.id);
+      const label = byCid ? e.name : String(e.name || "").split("/").pop();
+      const pathLabel = byCid ? [curPath(), label].filter(Boolean).join("/") : (e.path || [curPath(), label].filter(Boolean).join("/"));
       const picked = selected.indexOf(pathLabel) >= 0;
       return '<div class="row"><span><button class="crumb-link" type="button" data-enter="' + esc(key) + '" data-label="' + esc(label) + '">' + esc(label) + '</button></span>' +
         '<button class="btn-ghost small" data-pick="' + esc(pathLabel) + '" type="button">' + (picked ? "已选" : "+ 选") + '</button></div>';
