@@ -342,6 +342,10 @@ const { parseName } = await import('./scripts/scrape/lib/title.mjs');
   而配置现在是 `{backend:'onedrive',root:'strmcf'}` → 改读 `backend/root`（保留旧字段兼容），
   并显式设 `MEDIA_BACKEND/MEDIA_ROOT`，不再靠全局 `ONEDRIVE_DEST`
 - 前端版本号 `app.js?v=20261206i` / `scrape.js?v=20261206i`（scrape.js 以前不带版本，改了会被缓存）
+- **已部署**：`a862b2d`（Actions run 47649179709 成功，线上面板已是 `app.js?v=20261206i`）；
+  线上 `library_root = {backend:"onedrive", root:"strmcf"}`，139 只是同步源
+- 本机 `wrangler deploy` 两次都报 `The request to Cloudflare's API timed out`（这台机器到 CF 的链路不稳），
+  以后统一走 scan.yml 的 `workflow_dispatch`（full=false，约 1 分钟，末尾自带 wrangler deploy）
 
 ## 待办（下一步）
 1. **115 当媒体库根**：需要 `tree.mjs` 加 115 后端（upload/list/read），面板下拉才可选；
