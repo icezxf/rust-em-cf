@@ -9,7 +9,7 @@
   // 前端分区：影视（电影+剧集）合一，刮削逻辑仍按 kind 区分
   const GROUPS = [
     { id: "video", label: "影视（电影 / 剧集）", icon: "i-movie", kinds: ["movie", "tv"], sources: ["tmdb"],
-      fields: ["kindPick", "mode", "organizeMethod", "source", "dest", "folderTemplate", "fileTemplate", "secondary", "categoryRules", "minSize", "generateStrm", "cleanupSource"] },
+      fields: ["kindPick", "mode", "organizeMethod", "source", "dest", "folderTemplate", "fileTemplate", "secondary", "categoryRules", "libRootDriver", "libRootPath", "minSize", "generateStrm", "cleanupSource"] },
     { id: "av", label: "日系 AV", icon: "i-user", kinds: ["av"], sources: ["javstash"],
       fields: ["mode", "organizeMethod", "source", "dest", "naming", "vr", "removeWords", "minSize", "exts", "stills", "skipNoAvatar", "generateStrm", "cleanupSource"] },
     { id: "west", label: "欧美", icon: "i-user", kinds: ["west"], sources: ["stashdb", "tpdb"],
@@ -23,6 +23,13 @@
     folderTemplate: { label: "目录命名模板（影视）", type: "text", ph: "留空 = {title} ({year})；也支持 {{var}} 与 {% if year %}…{% endif %}" },
     fileTemplate:   { label: "文件命名模板（影视）", type: "text", ph: "留空 = 电影 {title} ({year})；剧集 {title} - {season_episode} - 第 {episode_number} 集" },
     secondary:      { label: "按类型建二级目录（影视）", type: "bool" },
+    libRootDriver:  { label: "媒体库根（这条路径）", type: "select", options: [
+      { v: "", t: "继承全局" },
+      { v: "repo", t: "仓库" },
+      { v: "onedrive", t: "OneDrive" },
+      { v: "139", t: "139" },
+    ] },
+    libRootPath:    { label: "媒体库根路径", type: "text", ph: "该盘内的目录，如 strmcf（留空=该盘默认根）" },
     categoryRules:  { label: "二级分类规则（影视）", type: "area", ph: "每行一条，例如\n动画: 16\n日本动画: 16 | ja\n其他: *" },
     vr:            { label: "VR 专用目录", type: "dir", ph: "留空表示不区分" },
     removeWords:   { label: "要删除的关键词", type: "text", ph: "中文字幕,无码,4K" },
@@ -143,6 +150,8 @@
     let html = '<div class="field"><label class="flabel">名称</label><input id="pf-name" value="' + esc(p.name || "") + '" placeholder="给这条路径起个名字"></div>' +
       '<div class="field"><label class="flabel">网盘驱动</label><select id="pf-driver">' + drvOpts + '</select></div>' +
       '<div class="field"><label class="flabel">网盘账号</label><select id="pf-account"><option value="">默认账号</option></select></div>';
+    // 回填媒体库根（存的是 libraryRoot 对象）
+    if (p.libraryRoot && p.libraryRoot.driver) { p.libRootDriver = p.libraryRoot.driver; p.libRootPath = p.libraryRoot.root || ""; }
     for (const f of meta.fields) {
       const spec = FIELD[f];
       if (spec.type === "dir") {
@@ -201,6 +210,9 @@
         else if (FIELD[f].type === "num") p[f] = Number(el.value) || 0;
         else p[f] = el.value.trim();
       }
+      // 媒体库根：选了驱动才写 libraryRoot，否则删除=继承全局
+      if (p.libRootDriver) p.libraryRoot = { driver: p.libRootDriver, root: String(p.libRootPath || "").trim() };
+      else delete p.libraryRoot;
       p.enabled = M.body.querySelector("#pf-enabled").checked;
       M.close(); renderAll(); autoSave();
     };
