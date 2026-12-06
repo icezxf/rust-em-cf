@@ -3,6 +3,14 @@ const A=process.env.CLOUDFLARE_ACCOUNT_ID,T=process.env.CLOUDFLARE_API_TOKEN,D=p
 const act=process.argv[2]||'seed';
 const q=async(sql)=>{const r=await fetch(`https://api.cloudflare.com/client/v4/accounts/${A}/d1/database/${D}/query`,{method:'POST',headers:{Authorization:`Bearer ${T}`,'Content-Type':'application/json'},body:JSON.stringify({sql})});const j=await r.json();if(!j.success)throw new Error(JSON.stringify(j.errors).slice(0,150));return j.result?.[0]?.results||[];};
 const rows=await q("SELECT value FROM settings WHERE key='library_root'");
+// 凭据以面板（D1）为准：odsync 不一定有 ONEDRIVE_* secrets，这里自己补齐
+try{
+  const cr=JSON.parse((await q("SELECT value FROM settings WHERE key='onedrive_account'"))[0]?.value||'{}');
+  if(cr.tenant) process.env.ONEDRIVE_TENANT_ID=cr.tenant;
+  if(cr.clientId) process.env.ONEDRIVE_CLIENT_ID=cr.clientId;
+  if(cr.clientSecret) process.env.ONEDRIVE_CLIENT_SECRET=cr.clientSecret;
+  if(cr.user) process.env.ONEDRIVE_USER=cr.user;
+}catch{}
 const cfg=JSON.parse(rows[0]?.value||'{}');
 // 兼容两代配置：新的是 {backend,root}，旧的是 {target,repoDir,odPath}
 const backend=(cfg.backend||(cfg.target==='onedrive'?'onedrive':'repo')).toLowerCase();

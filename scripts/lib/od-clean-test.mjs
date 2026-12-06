@@ -1,6 +1,13 @@
 /** 清掉网盘上的「测试」产物：<root>/139/1616/测试（permanentDelete，不进回收站） */
 const A=process.env.CLOUDFLARE_ACCOUNT_ID,T=process.env.CLOUDFLARE_API_TOKEN,D=process.env.CF_D1_DATABASE_ID;
 const q=async(sql)=>{const r=await fetch(`https://api.cloudflare.com/client/v4/accounts/${A}/d1/database/${D}/query`,{method:'POST',headers:{Authorization:`Bearer ${T}`,'Content-Type':'application/json'},body:JSON.stringify({sql})});const j=await r.json();if(!j.success)throw new Error(JSON.stringify(j.errors).slice(0,150));return j.result?.[0]?.results||[];};
+try{
+  const cr=JSON.parse((await q("SELECT value FROM settings WHERE key='onedrive_account'"))[0]?.value||'{}');
+  if(cr.tenant) process.env.ONEDRIVE_TENANT_ID=cr.tenant;
+  if(cr.clientId) process.env.ONEDRIVE_CLIENT_ID=cr.clientId;
+  if(cr.clientSecret) process.env.ONEDRIVE_CLIENT_SECRET=cr.clientSecret;
+  if(cr.user) process.env.ONEDRIVE_USER=cr.user;
+}catch{}
 const cfg=JSON.parse((await q("SELECT value FROM settings WHERE key='library_root'"))[0]?.value||'{}');
 const backend=cfg.backend||(cfg.target==='onedrive'?'onedrive':'repo');
 const root=String(cfg.root||cfg.odPath||'').replace(/^\/+|\/+$/g,'');

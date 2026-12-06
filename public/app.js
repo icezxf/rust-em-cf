@@ -1477,6 +1477,7 @@ async function loadLibraryRoot() {
         ? "OneDrive 已配置（" + (d.onedriveUser || "") + "）：刮削/同步写入、扫描读取、Emby 取图都直接走这个网盘目录"
         : "OneDrive 未配置凭据，先在下面填 4 项";
       else if (backend === "139") st.textContent = "媒体库树在 139 云盘：写入按路径解析 fileId，QPS=1 会比仓库/OneDrive 慢很多";
+      else if (backend === "openlist") st.textContent = "媒体库树在 OpenList：能读写取决于底下挂载的驱动（别选 /strm 这类虚拟挂载）";
       else st.textContent = "媒体库树放在仓库里（默认 strm/），Worker 走 GitHub raw 读取";
     }
   } catch (e) {
@@ -1575,6 +1576,7 @@ function bindLibraryRoot() {
     if (st) {
       if (isOd) st.textContent = libraryRoot.onedriveConfigured ? "OneDrive 已配置" : "OneDrive 未配置凭据，先填下面 4 项";
       else if (driver === "139") st.textContent = "139 云盘：QPS=1，写入/列目录都比较慢";
+      else if (driver === "openlist") st.textContent = "OpenList：网盘读写由底下挂载的驱动决定，选之前先确认能下载";
       else st.textContent = "媒体库树放在仓库里（默认 strm/）";
     }
   };

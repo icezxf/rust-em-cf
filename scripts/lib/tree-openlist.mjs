@@ -2,7 +2,7 @@
  * OpenList / AList 后端：把「路径语义」的 OpenList 包成媒体库树。
  *
  * 复用 scrape 侧的驱动（scripts/scrape/lib/drive/openlist.mjs）：
- *   list / mkdir / upload / remove / directUrl 都用它的实现，这里只做「媒体根 + 相对路径」的换算。
+ *   list / mkdir / upload / remove / readBytes 都用它的实现，这里只做「媒体根 + 相对路径」的换算。
  *
  * 凭据：
  *   1) 环境变量 OPENLIST_URL（+ OPENLIST_TOKEN，或 OPENLIST_USER/OPENLIST_PASSWORD）
@@ -86,6 +86,7 @@ export async function makeOpenListTree({ env = process.env, root = '' } = {}) {
           name: e.name,
           dir: e.isDir,
           size: e.size || 0,
+          mtimeMs: e.mtimeMs || 0,
           rel: normRel(`${normRel(rel)}/${e.name}`),
         }));
     },
@@ -123,7 +124,7 @@ export async function makeOpenListTree({ env = process.env, root = '' } = {}) {
       const name = parts.pop();
       const list = await drive.listDir(abs(parts.join('/'))).catch(() => []);
       const hit = list.find((e) => e.name.toLowerCase() === name.toLowerCase());
-      return hit ? { size: Number(hit.size) || 0, mtimeMs: 0 } : null;
+      return hit ? { size: Number(hit.size) || 0, mtimeMs: Number(hit.mtimeMs) || 0 } : null;
     },
   };
 }

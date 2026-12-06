@@ -149,7 +149,7 @@ async function browseOpenList(env: Env, path: string): Promise<Response> {
 /**
  * GET /api/library-root/browse?driver=repo|onedrive|139|openlist&path=...
  * driver 省略时：旧的 target 参数 → 全局配置的 backend → repo。
- * 115 / OpenList 只能当同步源，没有对应的媒体树后端，这里明确拒绝（不要静默回落到仓库）。
+ * 115 只能当同步源（没有对应的媒体树后端），这里明确拒绝（不要静默回落到仓库）。
  */
 export async function libraryRootBrowse(request: Request, env: Env): Promise<Response> {
   const admin = await requireAdmin(request, env);

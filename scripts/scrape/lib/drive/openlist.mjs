@@ -65,6 +65,7 @@ export async function makeOpenListDriver({ address, username, password, token: p
           id: child,
           handle: e.is_dir ? child : undefined,
           size: Number(e.size) || 0,
+          mtimeMs: Date.parse(e.modified) || 0,
         };
       });
     },

@@ -18,7 +18,7 @@
  */
 import fs from 'node:fs';
 
-// 媒体树：媒体库根可能在仓库（fs）或 OneDrive（Graph），同步產物统一走它
+// 媒体树：媒体库根可能在仓库 / OneDrive / 139 / OpenList，同步產物统一走它
 const TREE115 = await openTreeAsync({ index: false });
 const MEDIA_ABS115 = strmAbs();
 const rel115 = (abs) => path.relative(MEDIA_ABS115, abs).split(path.sep).join('/');

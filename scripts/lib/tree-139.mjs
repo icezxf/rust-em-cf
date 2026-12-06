@@ -22,7 +22,7 @@ async function d1Auth139(account) {
   const A = process.env.CLOUDFLARE_ACCOUNT_ID || '';
   const T = process.env.CLOUDFLARE_API_TOKEN || '';
   const D = process.env.CF_D1_DATABASE_ID || '';
-  if (!A || !T || !D) return '';
+  if (!A || !T || !D) return { error: '没设 CLOUDFLARE_ACCOUNT_ID / CLOUDFLARE_API_TOKEN / CF_D1_DATABASE_ID' };
   const who = String(account || '').replace(/'/g, "''");
   const sql = who && who !== 'default'
     ? `SELECT credentials FROM drive_accounts WHERE driver='139' AND name='${who}' LIMIT 1`
@@ -36,16 +36,21 @@ async function d1Auth139(account) {
     });
     const j = await r.json();
     const row = j.result?.[0]?.results?.[0];
-    if (!row || !row.credentials) return '';
+    if (!row || !row.credentials) return { error: `D1 drive_accounts 里没有 driver=139 的账号（account=${account || 'default'}）` };
     const cred = JSON.parse(row.credentials || '{}');
-    return String(cred.authorization || '').replace(/^Basic\s+/i, '').trim();
-  } catch { return ''; }
+    const auth = String(cred.authorization || '').replace(/^Basic\s+/i, '').trim();
+    return auth ? { auth } : { error: 'D1 里的 139 账号没有 authorization 字段' };
+  } catch (e) { return { error: `读 D1 失败：${e instanceof Error ? e.message : String(e)}` }; }
 }
 
 export async function make139Tree({ account = '', root = '/', maxAgeMs = 6 * 3600 * 1000, force = false } = {}) {
   const { make139Driver } = await import('../scrape/lib/drive/d139.mjs');
-  const auth = String(process.env.V139_AUTHORIZATION || '').replace(/^Basic\s+/i, '').trim() || await d1Auth139(account);
-  if (!auth) throw new Error('139 后端缺少凭据：D1 drive_accounts 里没有 driver=139 的账号，也没设 V139_AUTHORIZATION');
+  let auth = String(process.env.V139_AUTHORIZATION || '').replace(/^Basic\s+/i, '').trim();
+  if (!auth) {
+    const fromD1 = await d1Auth139(account);
+    auth = fromD1.auth || '';
+    if (!auth) throw new Error(`139 后端缺少凭据：${fromD1.error}`);
+  }
   const drive = await make139Driver({ authorization: auth, logger: { log() {} } });
   const rootRel = trim(root);
   const file = path.join(idxDir(), `139-${account || 'default'}.json`);
