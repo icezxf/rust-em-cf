@@ -178,54 +178,27 @@
           <div id="debug-output" class="diag-output hint"></div>
         </details>
 
-        <details class="card admin-panel" id="set-drives">
-          <summary><svg class="ico"><use href="#i-sync"/></svg><span class="sum-title">网盘</span>
-            <span class="hint">媒体库根 / 账号授权 / 同步</span>
+        <details class="card admin-panel" id="set-drives" open>
+          <summary><svg class="ico"><use href="#i-globe"/></svg><span class="sum-title">网盘驱动</span>
+            <span class="hint">账号与凭据都放这里，同步/刮削都从这里取</span>
           </summary>
 
-          <div class="sec-row">
-            <h2>媒体库根目录</h2>
-            <div class="btn-row">
-              <button id="root-save" class="btn-primary small" type="button">保存</button>
-              <button id="root-reload" class="btn-ghost small" type="button">重读</button>
-            </div>
+          <div class="sec-row"><h2>OneDrive</h2><span id="od-state" class="hint">Graph 应用权限</span></div>
+          <div class="row-inline">
+            <div class="field"><label class="flabel">租户</label><input id="od-tenant" placeholder="租户ID 或 xxx.onmicrosoft.com"></div>
+            <div class="field"><label class="flabel">应用 Client ID</label><input id="od-client" placeholder="Client ID"></div>
           </div>
-          <p id="root-current" class="hint">当前：读取中…</p>
-          <div class="field">
-            <label class="flabel">位置</label>
-            <select id="root-target">
-              <option value="onedrive">OneDrive</option>
-              <option value="openlist">OpenList（AList）</option>
-              <option value="gdrive" disabled>Google Drive（未接入）</option>
-              <option value="dropbox" disabled>Dropbox（未接入）</option>
-            </select>
+          <div class="row-inline">
+            <div class="field"><label class="flabel">Client Secret</label><input id="od-secret" type="password" placeholder="留空=不改"></div>
+            <div class="field"><label class="flabel">账号邮箱</label><input id="od-user" placeholder="someone@example.com"></div>
           </div>
-          <div class="field">
-            <label class="flabel">路径</label>
-            <div class="row-inline">
-              <input id="root-path" placeholder="点右侧「选择」逐层挑目录" readonly>
-              <button id="root-pick" class="btn-ghost small" type="button">选择…</button>
-            </div>
+          <div class="btn-row">
+            <button id="od-save" class="btn-ghost small" type="button">保存凭据</button>
+            <button id="od-test" class="btn-ghost small" type="button">测试连接</button>
           </div>
-          <div id="root-od" class="hidden">
-            <p id="od-state" class="hint">OneDrive 走 Graph 应用权限。凭据已存在 D1 时这里不会回显；<b>留空=不修改</b>，只有填了才覆盖。</p>
-            <div class="row-inline">
-              <div class="field"><label class="flabel">租户</label><input id="od-tenant" placeholder="租户ID 或 xxx.onmicrosoft.com"></div>
-              <div class="field"><label class="flabel">应用 Client ID</label><input id="od-client" placeholder="Client ID"></div>
-            </div>
-            <div class="row-inline">
-              <div class="field"><label class="flabel">Client Secret</label><input id="od-secret" type="password" placeholder="留空=不改"></div>
-              <div class="field"><label class="flabel">账号邮箱</label><input id="od-user" placeholder="someone@example.com"></div>
-            </div>
-            <div class="btn-row">
-              <button id="od-save" class="btn-ghost small" type="button">保存凭据</button>
-              <button id="od-test" class="btn-ghost small" type="button">测试连接</button>
-            </div>
-          </div>
-          <p id="root-state" class="hint"></p>
 
           <div class="sec-row">
-            <h2>115 授权</h2>
+            <h2>115 云盘</h2>
             <button id="v115-add" class="btn-ghost small" type="button">+ 添加</button>
           </div>
           <div id="v115-accounts" class="entity-list"></div>
@@ -242,11 +215,41 @@
           <div id="d139-poll" class="hint"></div>
 
           <div class="sec-row">
-            <h2>OpenList 实例</h2>
+            <h2>OpenList</h2>
             <button id="ol-add" class="btn-ghost small" type="button">+ 添加</button>
           </div>
           <div id="ol-accounts" class="entity-list"></div>
           <div id="ol-state" class="hint"></div>
+
+          <div class="sec-row"><h2>Google Drive</h2><span class="hint">未接入（有需要再加驱动）</span></div>
+          <div class="sec-row"><h2>Dropbox</h2><span class="hint">未接入</span></div>
+        </details>
+
+        <details class="card admin-panel" id="set-sync">
+          <summary><svg class="ico"><use href="#i-sync"/></svg><span class="sum-title">同步</span>
+            <span class="hint">媒体库根 / 同步目录 / 触发同步</span>
+          </summary>
+
+          <div class="sec-row">
+            <h2>媒体库根目录</h2>
+            <div class="btn-row">
+              <button id="root-save" class="btn-primary small" type="button">保存</button>
+              <button id="root-reload" class="btn-ghost small" type="button">重读</button>
+            </div>
+          </div>
+          <p id="root-current" class="hint">当前：读取中…</p>
+          <div class="field">
+            <label class="flabel">位置（来自「网盘驱动」里已配置的盘）</label>
+            <select id="root-target"></select>
+          </div>
+          <div class="field">
+            <label class="flabel">路径</label>
+            <div class="row-inline">
+              <input id="root-path" placeholder="点右侧「选择」逐层挑目录" readonly>
+              <button id="root-pick" class="btn-ghost small" type="button">选择…</button>
+            </div>
+          </div>
+          <p id="root-state" class="hint"></p>
 
           <div class="sec-row">
             <h2>同步目录</h2>
@@ -263,7 +266,7 @@
             <button class="btn-ghost small" data-action="sync-force" type="button">强制重下</button>
           </div>
           <p id="sync-state" class="hint"></p>
-        </details>>
+        </details>>>
 
         <details class="card admin-panel">
           <summary><svg class="ico"><use href="#i-library"/></svg><span class="sum-title">媒体库管理</span>
@@ -317,7 +320,7 @@
   </div>
 
   <script src="/qrcode.min.js"></script>
-  <script src="/app.js?v=20261206n"></script>
-<script src="/scrape.js?v=20261206n"></script>
+  <script src="/app.js?v=20261206o"></script>
+<script src="/scrape.js?v=20261206o"></script>
 </body>
 </html>

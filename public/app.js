@@ -1441,25 +1441,32 @@ async function loadLibraryRoot() {
   try {
     const d = await japi("/api/library-root");
     libraryRoot = d;
-    const sel = $("root-target");
     const backend = d.backend || "repo";
+
+    // 可用驱动 = 网盘驱动模块里已配置的盘（OneDrive / 139 / OpenList），下拉动态生成
+    const counts = { "139": 0, openlist: 0 };
+    for (const drv of ["139", "openlist"]) {
+      try { counts[drv] = ((await japi("/api/drive/accounts?driver=" + drv)).Items || []).length; } catch { counts[drv] = 0; }
+    }
+    const sel = $("root-target");
     if (sel) {
-      // 配置里出现的后端（例如 139）不在下拉里时补一项，否则会误显示成「仓库」
-      if (!Array.from(sel.options).some((o) => o.value === backend)) {
-        const o = document.createElement("option");
-        o.value = backend;
-        o.textContent = backend === "repo" ? "仓库目录（已下线）" : backend + "（旧配置）";
-        sel.appendChild(o);
+      const opts = [
+        { v: "onedrive", t: d.onedriveConfigured ? "OneDrive（已配置" + (d.onedriveUser ? "：" + d.onedriveUser : "") + "）" : "OneDrive（未配置凭据）" },
+        { v: "139", t: counts["139"] ? "139 云盘（" + counts["139"] + " 个账号）" : "139 云盘（未授权）" },
+        { v: "openlist", t: counts.openlist ? "OpenList（" + counts.openlist + " 个实例）" : "OpenList（未配置）" },
+      ];
+      if (!opts.some((o) => o.v === backend)) {
+        opts.push({ v: backend, t: backend === "repo" ? "仓库目录（已下线）" : backend + "（旧配置）" });
       }
+      sel.innerHTML = opts.map((o) => '<option value="' + o.v + '">' + esc(o.t) + '</option>').join("");
       sel.value = backend;
     }
-    const isOd = backend === "onedrive";
+
     const path = $("root-path");
     if (path) path.value = d.root || (backend === "repo" ? "strm" : "");
-    hidden($("root-od"), !isOd);
     const curEl = $("root-current");
     if (curEl) {
-      const label = { repo: "仓库目录", onedrive: "OneDrive", "139": "139 云盘", gdrive: "Google Drive", dropbox: "Dropbox", openlist: "OpenList" }[backend] || backend;
+      const label = { repo: "仓库目录", onedrive: "OneDrive", "139": "139 云盘", openlist: "OpenList" }[backend] || backend;
       curEl.textContent = "当前： " + label + " / " + (d.root || "(未选目录)");
     }
     const u = $("od-user");
@@ -1467,14 +1474,14 @@ async function loadLibraryRoot() {
     const ods = $("od-state");
     if (ods) {
       ods.innerHTML = d.onedriveConfigured
-        ? '已配置：<b>' + esc(d.onedriveUser || "") + '</b>（凭据存在 D1，不回显）。下面四项<b>留空=不修改</b>，只有填了才覆盖。'
-        : 'OneDrive 走 Graph 应用权限。四项都填才会启用。';
+        ? '已配置：<b>' + esc(d.onedriveUser || "") + '</b>（凭据存 D1，不回显；留空=不修改）'
+        : 'Graph 应用权限，四项都填才会启用';
     }
     if (st) {
-      if (isOd) st.textContent = d.onedriveConfigured
-        ? "OneDrive 已配置（" + (d.onedriveUser || "") + "）：刮削/同步写入、扫描读取、Emby 取图都直接走这个网盘目录"
-        : "OneDrive 未配置凭据，先在下面填 4 项";
-      else if (backend === "139") st.textContent = "媒体库树在 139 云盘：写入按路径解析 fileId，QPS=1 会比仓库/OneDrive 慢很多";
+      if (backend === "onedrive") st.textContent = d.onedriveConfigured
+        ? "留在 OneDrive/" + (d.root || "…") + "：同步/刮削写入、扫描、取图都走它"
+        : "OneDrive 还没配凭据，先去「网盘驱动」填 4 项";
+      else if (backend === "139") st.textContent = "媒体库树在 139：QPS=1，写入/列目录都比 OneDrive 慢很多";
       else if (backend === "openlist") st.textContent = "媒体库树在 OpenList：能读写取决于底下挂载的驱动（别选 /strm 这类虚拟挂载）";
       else if (backend === "repo") st.textContent = "仓库目录已不再作为媒体库根：请改选 OneDrive / 139 / OpenList（旧配置仍能读，但保存会被拒绝）";
       else st.textContent = "媒体库根：" + backend;
@@ -1568,7 +1575,6 @@ function bindLibraryRoot() {
   if (sel) sel.onchange = () => {
     const driver = sel.value || "repo";
     const isOd = driver === "onedrive";
-    hidden($("root-od"), !isOd);
     const path = $("root-path");
     if (path) path.value = (libraryRoot.backend || "repo") === driver ? (libraryRoot.root || "") : (driver === "repo" ? "strm" : "");
     const st = $("root-state");
