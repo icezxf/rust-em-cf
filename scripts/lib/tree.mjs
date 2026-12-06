@@ -164,12 +164,40 @@ function oneDriveTree(rootRel, env) {
  * 打开媒体库树。
  * target 省略时按 LIBRARY_TARGET 环境变量（Actions 里由 apply-layout-env 注入）。
  */
-export function openTree({ target, env = process.env } = {}) {
-  const t = target || env.LIBRARY_TARGET || 'repo';
-  if (t === 'onedrive') {
-    const root = trim(env.ONEDRIVE_DEST);
-    if (!root) throw new Error('选了 OneDrive 根目录但 ONEDRIVE_DEST 为空（面板里选一次目录）');
-    return oneDriveTree(root, env);
-  }
-  return repoTree(path.join(LAYOUT.root, LAYOUT.strm));
+/**
+ * 后端注册表：加一个网盘 = 在这里加一条（适配器实现 list/read/write/exists/remove/stat）。
+ * 每个后端自己决定「根」从哪个环境变量来，脚本侧只认 MEDIA_BACKEND + MEDIA_ROOT。
+ */
+export const BACKENDS = {
+  repo: {
+    label: '仓库目录',
+    rootFrom: (env) => env.MEDIA_ROOT || env.STRM_DIR || LAYOUT.strm,
+    open: (env) => repoTree(path.join(LAYOUT.root, env.MEDIA_ROOT || env.STRM_DIR || LAYOUT.strm)),
+  },
+  onedrive: {
+    label: 'OneDrive',
+    rootFrom: (env) => env.MEDIA_ROOT || env.ONEDRIVE_DEST || '',
+    open: (env) => {
+      const root = trim(env.MEDIA_ROOT || env.ONEDRIVE_DEST);
+      if (!root) throw new Error('OneDrive 后端缺少根目录（面板里选一次，或设 ONEDRIVE_DEST）');
+      return oneDriveTree(root, env);
+    },
+  },
+  // 以后加网盘：照着上面写一条即可，例如
+  // gdrive: { label: 'Google Drive', rootFrom: (env) => env.MEDIA_ROOT || '', open: (env) => gdriveTree(...) },
+};
+
+/** 从环境变量解析后端与根目录（Actions 里由 apply-layout-env 注入） */
+export function resolveMedia(env = process.env) {
+  const backend = String(env.MEDIA_BACKEND || env.LIBRARY_TARGET || 'repo').toLowerCase();
+  const spec = BACKENDS[backend] || BACKENDS.repo;
+  return { backend: BACKENDS[backend] ? backend : 'repo', spec, root: spec.rootFrom(env) };
+}
+
+/** 打开当前配置的媒体库树 */
+export function openTree({ backend, env = process.env } = {}) {
+  const b = backend || resolveMedia(env).backend;
+  const spec = BACKENDS[b];
+  if (!spec) throw new Error(`未知媒体后端: ${b}（支持 ${Object.keys(BACKENDS).join(' / ')}）`);
+  return spec.open(env);
 }
