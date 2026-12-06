@@ -1447,7 +1447,9 @@ async function loadLibraryRoot() {
     const u = $("od-user");
     if (u && d.onedriveUser) u.placeholder = d.onedriveUser;
     if (st) st.textContent = isOd
-      ? (d.onedriveConfigured ? "OneDrive 已配置（" + (d.onedriveUser || "") + "）" : "OneDrive 未配置凭据，先在下面填 4 项")
+      ? (d.onedriveConfigured
+          ? "OneDrive 已配置（" + (d.onedriveUser || "") + "）；注意：云盘镜像工作流已下线，直连写入还没接通，这里目前只记录配置"
+          : "OneDrive 未配置凭据，先在下面填 4 项")
       : "媒体库树放在仓库里（默认 strm/），Worker 走 GitHub raw 读取";
   } catch (e) {
     if (st) st.textContent = "读取根目录配置失败：" + e.message;

@@ -220,7 +220,7 @@
 | `scripts/thumbs.mjs` | `ROOT/strm`、`meta/covers`、`meta/thumbs`（且 ROOT 用 `process.cwd()`） |
 | `scripts/actors.mjs`、`migrate-actor-names.mjs` | `ROOT/strm`、`meta/actors` |
 | `scripts/sync-115/139/openlist.mjs` | `ROOT/strm/<驱动>/<账号>` |
-| `scripts/upload-gdrive/onedrive.mjs` | `ROOT/strm` |
+| `scripts/upload-onedrive.mjs`（已不在工作流里） | `ROOT/strm` |
 | `scripts/scrape/run.mjs` | `ROOT/strm/<驱动>/<账号>[/剧名]`、`meta/scrape/preview` |
 | `src/web.ts`（9 处） | `strm/` 前缀拼 D1 的 `libraries.path`/`paths`、仓库目录改名、目录浏览 |
 | `src/driveaccounts.ts` | `strm/<驱动>/` 前缀解出账号名 |
@@ -246,6 +246,13 @@
 
 ### 顺带
 - `scan-offline.mjs` 新增 `--dry`：只扫描不写库（换布局后自检用，本地跑过：路径解析正常、条目数 2 条待写）
+
+## 云盘镜像已下线（2026-12-06）
+- 删除 `gdrive-mirror.yml`（Google Drive）与 `onedrive-mirror.yml`（OneDrive）两个工作流，
+  连同 `scripts/upload-gdrive.mjs`；`scripts/upload-onedrive.mjs` 保留但不再有工作流调用
+- **后果**：目前「媒体库根 = OneDrive」只有配置与目录浏览，没有写入通道（以前靠镜像工作流）。
+  要真用 OneDrive 当根，需要让写入侧（scrape 生成 strm / sync 下载）直连 Graph 写入，
+  而不是再走一遍镜像。这块等确认后再做。
 
 ## 媒体库根目录（设置 → 同步，2026-12-06）
 - 新增 `src/syncroot.ts`：
