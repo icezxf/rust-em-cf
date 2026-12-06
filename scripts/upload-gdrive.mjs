@@ -17,11 +17,12 @@
  *   node scripts/upload-gdrive.mjs --prune      # 额外删除云端多出来的文件
  */
 import fs from 'node:fs';
+import { strmAbs } from './lib/paths.mjs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
-const SRC = path.join(ROOT, 'strm');
+const SRC = strmAbs();
 const FOLDER_NAME = process.env.GDRIVE_FOLDER_NAME || 'cf-strm';
 const DRY = process.argv.includes('--dry-run');
 const PRUNE = process.argv.includes('--prune');

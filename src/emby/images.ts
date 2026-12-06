@@ -3,6 +3,7 @@ import {
   removeUserSessions, stopPlaying, updatePlaying, userByToken,
 } from "../db";
 import type { Env, ItemRow, LibraryRow, SessionRow, UserRow } from "../types";
+import { coversPath } from '../layout';
 import { intParam, isoDate, json, nowSec, sha256, tokenFromRequest } from "../util";
 import { allowedLibs, libFilterClause } from "../perms";
 import { resolve139, directById as d139Direct } from "../drive139";
@@ -39,7 +40,7 @@ export async function embyImage(env: Env, rawId: string, type: string, index?: n
   // 同时兼容旧格式（无 _cover 后缀）与我们的嵌套 scope 名。
   if (/^(genre|tag|boxset|lib)_/.test(id)) {
     const coverId = id.replace(/_cover$/i, "");
-    const coverPath = `meta/covers/${coverId}.jpg`;
+    const coverPath = coversPath(`${coverId}.jpg`);
     let raw = null as Response | null;
     if (size && (size.w > 0 || size.h > 0)) raw = await thumbRaw(coverPath, env, ctx);
     if (!raw) raw = await githubRaw(coverPath, env, ctx);

@@ -16,6 +16,7 @@
  *   GITHUB_OUTPUT                                                      （Actions 自动提供）
  */
 import { execFileSync } from 'node:child_process';
+import { LAYOUT, strmAbs, scrapeAbs } from '../lib/paths.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { buildNames, episodeCompanions, parseCategoryRules, pickCategory } from './lib/naming.mjs';
@@ -418,7 +419,7 @@ function buildPlayUrl(kind, { fileId, pickcode, relPath }) {
 /** 写 strm/<driver>/<account>/<相对路径>.strm，并把 NFO/mediainfo 一起写进仓库供扫描器读 */
 function writeStrmFile(driver, account, relPath, url, sidecars = {}) {
   const safeDriver = driver === 'openlist' ? 'openlist' : driver;
-  const root = path.join(ROOT, 'strm', safeDriver, account || 'default');
+  const root = strmAbs(safeDriver, account || 'default');
   const base = relPath.replace(/\.[a-z0-9]+$/i, '');
   const file = path.join(root, base + '.strm');
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -434,7 +435,7 @@ function writeStrmFile(driver, account, relPath, url, sidecars = {}) {
 /** 写剧根的封面/背景/logo（与 QMS 同名：poster.jpg / fanart.jpg / clearlogo.png） */
 function writeShowArt(driver, account, showRel, art = {}, nfoXml = '') {
   const safeDriver = driver === 'openlist' ? 'openlist' : driver;
-  const dir = path.join(ROOT, 'strm', safeDriver, account || 'default', showRel);
+  const dir = strmAbs(safeDriver, account || 'default', showRel);
   fs.mkdirSync(dir, { recursive: true });
   const pairs = [['poster.jpg', art.poster], ['fanart.jpg', art.fanart], ['clearlogo.png', art.logo]];
   for (const [name, buf] of pairs) {
@@ -1029,7 +1030,7 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCands = nul
   const apiKey = ((cfg.sources || {}).tmdb || {}).key || process.env.TMDB_API_KEY || '';
   if (!apiKey) { console.log(`[${KIND}] 缺少 TMDB 密钥（在刮削页「数据源密钥」里填）`); return; }
 
-  const previewDir = path.join(ROOT, 'meta', 'scrape', 'preview');
+  const previewDir = scrapeAbs('preview');
   fs.mkdirSync(previewDir, { recursive: true });
 
   // 递归收集视频文件
@@ -1273,7 +1274,7 @@ async function scrapeAv(drive, _dirs, _direct, limit, pathCfg = {}, preCands = n
   } catch { /* 忽略 */ }
   const { findByCode } = await import('./lib/javstash.mjs');
   const { buildNfo } = await import('./lib/nfo.mjs');
-  const previewDir = path.join(ROOT, 'meta', 'scrape', 'preview');
+  const previewDir = scrapeAbs('preview');
   fs.mkdirSync(previewDir, { recursive: true });
   let cands; let scanned = 0;
   if (preCands) {

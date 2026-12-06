@@ -17,12 +17,13 @@
  *   node scripts/sync-115.mjs --full       # 全量重扫
  */
 import fs from 'node:fs';
+import { strmAbs } from './lib/paths.mjs';
 import path from 'node:path';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 // 账号名由 Actions 传入 SYNC_ACCOUNT，缺省 default；输出根加上账号层
 const ACCOUNT = (process.env.SYNC_ACCOUNT || 'default').trim() || 'default';
-const OUT_ROOT = path.join(ROOT, 'strm', '115', ACCOUNT);   // 镜像到 strm/115/<账号>/
+const OUT_ROOT = strmAbs('115', ACCOUNT);   // 镜像到 <媒体库根>/115/<账号>/
 // ROOT 级状态文件也加账号后缀，避免多账号互相覆盖 token
 const STATE_FILE = path.join(ROOT, `.sync-115-${ACCOUNT}-state.json`);
 // 放在 strm/115/<账号>/ 下，随同步一起提交，CI 才有缓存可用

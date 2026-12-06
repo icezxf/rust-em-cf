@@ -13,12 +13,13 @@
  * 凭据: 环境变量 OPENLIST_URL / OPENLIST_USER / OPENLIST_PASSWORD（或 TOKEN）
  */
 import fs from 'node:fs';
+import { strmAbs } from './lib/paths.mjs';
 import path from 'node:path';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 // 账号名由 Actions 传入 SYNC_ACCOUNT，缺省 default；OpenList 输出落到 strm/openlist/<账号>/
 const ACCOUNT = (process.env.SYNC_ACCOUNT || 'default').trim() || 'default';
-const OUT_ROOT = path.join(ROOT, 'strm', 'openlist', ACCOUNT);   // 仓库目标目录
+const OUT_ROOT = strmAbs('openlist', ACCOUNT);   // 仓库目标目录
 // 源固定为 OpenList /strm，目标固定为仓库 strm/openlist/<账号>/，【完整镜像、保留所有层级】。
 // 例：OpenList /strm/移动/整理完成/电影  ->  仓库 strm/openlist/<账号>/移动/整理完成/电影
 const SRC_ROOT = '/strm';

@@ -6,12 +6,13 @@
 // 命名：meta/actors/<演员名>.jpg —— 文件名直接是演员名（好认好维护）。
 // 同一演员多张图时取第一张；不同演员同名时加 -2 / -3 后缀。
 import fs from 'node:fs';
+import { LAYOUT, strmAbs, actorsAbs } from './lib/paths.mjs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 
-const ROOT = process.cwd();
-const STRM_ROOT = path.join(ROOT, 'strm');
-const ACTORS_DIR = path.join(ROOT, 'meta/actors');
+const ROOT = LAYOUT.root;
+const STRM_ROOT = strmAbs();
+const ACTORS_DIR = actorsAbs();
 const MAX_BYTES = 2 * 1024 * 1024;
 const CONCURRENCY = 6;
 

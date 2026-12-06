@@ -4,6 +4,7 @@
  * 凭据按驱动自己存 JSON，互不干扰。
  */
 import type { Env } from "./types";
+import { strmPath as buildStrmPath } from './layout';
 
 export type DriveDriver = "115" | "139" | "openlist";
 
@@ -113,7 +114,7 @@ export async function deleteAccount(env: Env, driver: string, name: string): Pro
 /** 从 strm 路径里取出账号名：strm/<驱动目录>/<账号>/... */
 export function accountFromPath(strmPath: string | null | undefined, driverDir: string): string {
   const p = String(strmPath || "");
-  const prefix = `strm/${driverDir}/`;
+  const prefix = `${buildStrmPath(driverDir)}/`;
   if (!p.startsWith(prefix)) return "";
   const rest = p.slice(prefix.length);
   const seg = rest.split("/")[0] || "";

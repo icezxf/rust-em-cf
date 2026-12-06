@@ -20,10 +20,11 @@
  *   node scripts/upload-onedrive.mjs --dest other   # 换目标目录
  */
 import fs from 'node:fs';
+import { strmAbs } from './lib/paths.mjs';
 import path from 'node:path';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
-const SRC = path.join(ROOT, 'strm');
+const SRC = strmAbs();
 const DRY = process.argv.includes('--dry-run');
 const PRUNE = process.argv.includes('--prune');
 const destArg = process.argv.indexOf('--dest');

@@ -212,6 +212,41 @@
   scrape 只打包 `git status` 里变更的文件、retention 30→3、artifact 步骤全部 `continue-on-error`
   （配额每 6-12 小时才重算，期间不影响刮削，只是 publish 拿不到 strm 变更）
 
+## 仓库目录布局统一（2026-12-06）
+### 之前写死在哪（全部清单）
+| 位置 | 写死的东西 |
+| --- | --- |
+| `scripts/scan-offline.mjs` | `ROOT/strm`（STRM_ROOT/MEDIA_ROOT）、`ROOT/meta/covers`；预告片回填时手拼 `strm/${parentRel}/` |
+| `scripts/thumbs.mjs` | `ROOT/strm`、`meta/covers`、`meta/thumbs`（且 ROOT 用 `process.cwd()`） |
+| `scripts/actors.mjs`、`migrate-actor-names.mjs` | `ROOT/strm`、`meta/actors` |
+| `scripts/sync-115/139/openlist.mjs` | `ROOT/strm/<驱动>/<账号>` |
+| `scripts/upload-gdrive/onedrive.mjs` | `ROOT/strm` |
+| `scripts/scrape/run.mjs` | `ROOT/strm/<驱动>/<账号>[/剧名]`、`meta/scrape/preview` |
+| `src/web.ts`（9 处） | `strm/` 前缀拼 D1 的 `libraries.path`/`paths`、仓库目录改名、目录浏览 |
+| `src/driveaccounts.ts` | `strm/<驱动>/` 前缀解出账号名 |
+| `src/emby/images.ts` | `meta/covers/<id>.jpg` |
+| `src/emby/shared.ts` | `meta/thumbs/<key>.jpg` |
+| `.github/workflows/*.yml` | `paths:` 过滤器（`strm/**`、`meta/covers/**`、`meta/thumbs/**`） |
+
+### 现在
+- **Node 侧唯一入口**：`scripts/lib/paths.mjs` → `LAYOUT` / `strmPrefix` / `strmAbs()` / `coversAbs()` /
+  `thumbsAbs()` / `scrapeAbs()` / `actorsAbs()` / `repoRel()` / `toStrmRel()`
+- **Worker 侧唯一入口**：`src/layout.ts` → `STRM_DIR` / `COVERS_DIR` / `THUMBS_DIR` /
+  `strmPath()` / `coversPath()` / `thumbsPath()` / `isStrmPath()` / `stripStrm()`
+- 上面清单里的脚本和 Worker 代码都已经改成走这两个模块，默认值不变（`strm` / `meta/covers` / `meta/thumbs` / `meta/scrape` / `meta/actors`）
+
+### 换目录时还要动 3 个地方（代码之外）
+1. `paths.mjs` + `layout.ts` 里的默认值，或给脚本设 `STRM_DIR` / `COVERS_DIR` / `THUMBS_DIR` 等环境变量
+2. `.github/workflows/` 里 `on.push.paths` 的过滤（`strm/**` 等）—— GitHub 不支持在 `paths:` 用变量，只能改文本
+3. D1 里的存量值（路径带前缀，改前缀要迁移）：
+   ```sql
+   UPDATE items SET strm_path = replace(strm_path, 'strm/', 'media/') WHERE strm_path LIKE 'strm/%';
+   UPDATE libraries SET path = replace(path, 'strm/', 'media/'), paths = replace(paths, 'strm/', 'media/');
+   ```
+
+### 顺带
+- `scan-offline.mjs` 新增 `--dry`：只扫描不写库（换布局后自检用，本地跑过：路径解析正常、条目数 2 条待写）
+
 ## 识别 + 命名回归用例（改 title.mjs / naming.mjs 后必须跑）
 
 首选：`node scripts/scrape/lib/selftest.mjs`（下面这段是等价的手工版，内容已并入脚本）

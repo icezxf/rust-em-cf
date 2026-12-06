@@ -15,16 +15,18 @@
  * 逻辑（NFO/分组/剧集识别/mtime 增量/稳定 ID）与原实现一致，只是数据源换成仓库文件。
  */
 import fs from 'node:fs';
+import { LAYOUT, strmAbs, coversAbs, strmPrefix } from './lib/paths.mjs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { generateCovers } from './covers.mjs';
 import { generateThumbs } from './thumbs.mjs';
 
-const ROOT = path.resolve(import.meta.dirname, '..');
-const STRM_ROOT = path.join(ROOT, 'strm');
+const ROOT = LAYOUT.root;
+const STRM_ROOT = strmAbs();            // 布局来自 scripts/lib/paths.mjs
 const MEDIA_ROOT = STRM_ROOT;            // 媒体根：仓库 strm/
-const COVERS_DIR = path.join(ROOT, 'meta/covers');
+const COVERS_DIR = coversAbs();
 const FULL = process.argv.includes('--full');
+const DRY = process.argv.includes('--dry');   // 只扫不写：核对路径/条目数用（换布局后自检）
 // 同步阶段记录的源文件真实修改时间（GitHub 检出后本地 mtime 相同，靠它还原"最近添加"）
 let SOURCE_MTIME = {};
 try {
@@ -776,7 +778,7 @@ async function scanLibrary(lib, existing) {
 
   // 预告片地址回填给父条目（用 substr 精确比较目录前缀，避免 LIKE 模式过长报错）
   for (const t of trailerAttach) {
-    const prefix = `strm/${t.parentRel}/`;
+    const prefix = `${strmPrefix}${t.parentRel}/`;
     statements.push(
       `UPDATE items SET trailer=${esc(t.url)} WHERE substr(strm_path,1,${prefix.length})=${esc(prefix)} AND type IN ('Movie','Series')`,
     );
@@ -785,6 +787,7 @@ async function scanLibrary(lib, existing) {
 
   const sql = statements.join(';\n');
   if (!sql.trim()) { console.log('无条目变化，跳过 D1 写入。'); return; }
+  if (DRY) { console.log(`\n[dry] 本次将写入 D1 的语句 ${statements.length} 条（未执行）`); return; }
   console.log(`\n写入 D1: ${statements.length} 条语句...`);
   d1Exec(sql + ';');
   console.log('完成。');

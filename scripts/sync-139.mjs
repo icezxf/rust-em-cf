@@ -20,13 +20,14 @@
  *   node scripts/sync-139.mjs --check-url  # 逐个视频校验直链（额外 API 调用）
  */
 import fs from 'node:fs';
+import { strmAbs } from './lib/paths.mjs';
 import path from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 // 账号名由 Actions 传入 SYNC_ACCOUNT，缺省 default
 const ACCOUNT = (process.env.SYNC_ACCOUNT || 'default').trim() || 'default';
-const OUT_ROOT = path.join(ROOT, 'strm', '139', ACCOUNT);   // 镜像到 strm/139/<账号>/
+const OUT_ROOT = strmAbs('139', ACCOUNT);   // 镜像到 <媒体库根>/139/<账号>/
 // ROOT 级状态文件加账号后缀，避免多账号互相覆盖
 const STATE_FILE = path.join(ROOT, `.sync-139-${ACCOUNT}-state.json`);
 const ROUTE_URL = 'https://user-njs.yun.139.com/user/route/qryRoutePolicy';

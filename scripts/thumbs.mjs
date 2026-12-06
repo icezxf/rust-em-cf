@@ -5,13 +5,14 @@
 // 命名：meta/thumbs/<sha1(仓库路径) 前 16 位>.jpg
 // Worker 端用同一算法算 key，命中就返回缩略图。
 import fs from 'node:fs';
+import { LAYOUT, strmAbs, coversAbs, thumbsAbs } from './lib/paths.mjs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 
-const ROOT = process.cwd();
-const STRM_ROOT = path.join(ROOT, 'strm');
-const COVERS_DIR = path.join(ROOT, 'meta/covers');
-const THUMBS_DIR = path.join(ROOT, 'meta/thumbs');
+const ROOT = LAYOUT.root;
+const STRM_ROOT = strmAbs();
+const COVERS_DIR = coversAbs();
+const THUMBS_DIR = thumbsAbs();
 
 // 手机海报墙常见尺寸；超过这个尺寸就不值得用缩略图
 const MAX_W = 400;

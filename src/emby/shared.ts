@@ -10,6 +10,7 @@ import {
   removeUserSessions, stopPlaying, updatePlaying, userByToken,
 } from "../db";
 import type { Env, ItemRow, LibraryRow, SessionRow, UserRow } from "../types";
+import { thumbsPath } from '../layout';
 import { intParam, isoDate, json, nowSec, sha256, tokenFromRequest } from "../util";
 import { allowedLibs, libFilterClause } from "../perms";
 import { resolve139, directById as d139Direct } from "../drive139";
@@ -58,7 +59,7 @@ export const THUMB_VERSION = "v4-nostretch";
 export async function thumbRaw(repoPath: string, env: Env, ctx?: ExecutionContext): Promise<Response | null> {
   try {
     const key = await thumbKeyOf(repoPath + THUMB_VERSION);
-    return await githubRaw(`meta/thumbs/${key}.jpg`, env, ctx);
+    return await githubRaw(thumbsPath(`${key}.jpg`), env, ctx);
   } catch { return null; }
 }
 

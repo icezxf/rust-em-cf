@@ -1,4 +1,5 @@
 import { authenticate, createToken, getSetting, setSetting, updatePassword, userByToken } from "./db";
+import { strmPath } from './layout';
 import type { Env, ItemRow, LibraryRow, UserRow } from "./types";
 import { json, nowSec, sha256, tokenFromRequest } from "./util";
 import { allowedLibs } from "./perms";
@@ -658,7 +659,7 @@ export async function webCreateLibrary(request: Request, env: Env): Promise<Resp
   const localDir = repoPaths[0] || "";
   if (!name) return json({ error: "请填写媒体库名称" }, 400);
   if (!repoPaths.length) return json({ error: "请选择仓库 strm 下的目录" }, 400);
-  const pathsJson = JSON.stringify(repoPaths.map((x) => `strm/${x}`));
+  const pathsJson = JSON.stringify(repoPaths.map((x) => strmPath(x)));
   const sortOrder = (await env.DB.prepare("SELECT COALESCE(MAX(sort_order),0)+1 AS n FROM libraries")
     .first<{ n: number }>())?.n ?? 1;
   // 如果这个路径之前被删过，复用它的旧 ID —— 否则客户端缓存的 lib_X 会全部失效
@@ -666,7 +667,7 @@ export async function webCreateLibrary(request: Request, env: Env): Promise<Resp
   try {
     const raw = await env.DB.prepare("SELECT value FROM settings WHERE key = 'lib_id_map'").first<{ value: string }>();
     const map: Record<string, number> = raw?.value ? JSON.parse(raw.value) : {};
-    const remembered = Number(map[`strm/${localDir}`] || map[localDir] || 0);
+    const remembered = Number(map[strmPath(localDir)] || map[localDir] || 0);
     if (remembered > 0) {
       const taken = await env.DB.prepare("SELECT 1 AS x FROM libraries WHERE id = ?1").bind(remembered).first<{ x: number }>();
       if (!taken) reuseId = remembered;
@@ -677,12 +678,12 @@ export async function webCreateLibrary(request: Request, env: Env): Promise<Resp
       await env.DB.prepare(
         `INSERT INTO libraries (id, name, type, path, local_dir, created_at, sort_order, paths)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)`,
-      ).bind(reuseId, name, type, `strm/${localDir}`, localDir, nowSec(), sortOrder, pathsJson).run();
+      ).bind(reuseId, name, type, strmPath(localDir), localDir, nowSec(), sortOrder, pathsJson).run();
     } else {
       await env.DB.prepare(
         `INSERT INTO libraries (name, type, path, local_dir, created_at, sort_order, paths)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)`,
-      ).bind(name, type, `strm/${localDir}`, localDir, nowSec(), sortOrder, pathsJson).run();
+      ).bind(name, type, strmPath(localDir), localDir, nowSec(), sortOrder, pathsJson).run();
     }
   } catch (e) {
     return json({ error: String(e) }, 400);
@@ -709,8 +710,8 @@ export async function webUpdateLibrary(request: Request, env: Env, id: number): 
   const rawPaths = Array.isArray(b.repoPaths) && b.repoPaths.length ? b.repoPaths : curPaths;
   const repoPaths = [...new Set(rawPaths.map((x) => String(x ?? "").replace(/^\/+|\/+$/g, "")).filter(Boolean))];
   const repoPath = repoPaths[0] || "";
-  const path = `strm/${repoPath}`;
-  const pathsJson = JSON.stringify(repoPaths.map((x) => `strm/${x}`));
+  const path = strmPath(repoPath);
+  const pathsJson = JSON.stringify(repoPaths.map((x) => strmPath(x)));
   await env.DB.prepare("UPDATE libraries SET name = ?1, type = ?2, path = ?3, local_dir = ?5, paths = ?6 WHERE id = ?4")
     .bind(name, type, path, id, repoPath, pathsJson).run();
   const needsRescan = type !== cur.type || JSON.stringify(repoPaths) !== JSON.stringify(curPaths);
@@ -731,7 +732,7 @@ export async function webRepoList(request: Request, env: Env): Promise<Response>
   const token = env.GH_TOKEN;
   if (!token) return json({ error: "GH_TOKEN 未配置，无法读取仓库目录" }, 400);
   // 仓库里的目标路径：strm/<sub>
-  const repoPath = sub ? `strm/${sub}` : "strm";
+  const repoPath = strmPath(sub);
   try {
     const r = await fetch(
       `https://api.github.com/repos/${repo}/contents/${repoPath.split("/").map(encodeURIComponent).join("/")}?ref=${branch}`,
@@ -998,8 +999,8 @@ async function migrateRepoAccount(
     let treeSha = String(commit.tree.sha);
     const tree = await api("GET", `/repos/${repo}/git/trees/${head}?recursive=1`);
     const dir = DRIVER_DIR[driver] || driver;
-    const oldPrefix = `strm/${dir}/${oldName}/`;
-    const newPrefix = `strm/${dir}/${newName}/`;
+    const oldPrefix = `${strmPath(dir)}/${oldName}/`;
+    const newPrefix = `${strmPath(dir)}/${newName}/`;
     const all: { path: string; type: string; sha: string }[] = tree.tree || [];
     if (all.some((t) => t.path.startsWith(newPrefix))) {
       return { ok: false, error: `目标路径已存在：${newPrefix}` };
@@ -1046,7 +1047,7 @@ async function renameLibraryPaths(env: Env, driver: string, oldName: string, new
     const nextLocal = fix(curLocal);
     if (nextLocal === curLocal && JSON.stringify(next) === JSON.stringify(arr)) continue;
     await env.DB.prepare("UPDATE libraries SET local_dir=?1, path=?2, paths=?3 WHERE id=?4")
-      .bind(nextLocal, `strm/${nextLocal}`, JSON.stringify(next.map((x) => `strm/${x}`)), r.id).run();
+      .bind(nextLocal, strmPath(nextLocal), JSON.stringify(next.map((x) => strmPath(x))), r.id).run();
     n++;
   }
   return n;
