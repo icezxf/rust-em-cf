@@ -247,6 +247,23 @@
 ### 顺带
 - `scan-offline.mjs` 新增 `--dry`：只扫描不写库（换布局后自检用，本地跑过：路径解析正常、条目数 2 条待写）
 
+## 媒体库树抽象（2026-12-06，OneDrive 直连写入）
+- `scripts/lib/tree.mjs`：同一套 `list/read/write/exists/remove/mkdir/stat`，两个后端
+  - `repo`：根 = `LAYOUT.strm`（`STRM_DIR` 可覆盖），fs 实现
+  - `onedrive`：根 = `ONEDRIVE_DEST`（面板里选的路径），Graph 应用权限；逐级建目录、token 内存缓存、PUT 覆盖写
+  - `openTree()` 默认按 `LIBRARY_TARGET` 环境变量选后端（Actions 里由 `apply-layout-env.mjs` 注入）
+- **刮削写入已接**：`scrape/run.mjs` 的 `writeStrmFile` / `writeShowArt` 改为走媒体树（异步），
+  仓库后端行为完全不变，`LIBRARY_TARGET=onedrive` 时 strm 与图直接写 OneDrive
+- **验证**：
+  - `node scripts/lib/tree-selftest.mjs`（repo 后端，本地 8 项通过）
+  - `.github/workflows/odtest.yml` + `scripts/lib/tree-odtest.mjs`：**真实 OneDrive 往返 8 项全过**
+    （写/读/stat/list 两层/覆盖写/删除/exists），跑完自动清理 `_odtest/probe_*`
+- **还没接**（下一步）：
+  1. `scan-offline.mjs` 仍是 fs 实现（约 40 处 `fs.*` / `path.*`），要改成先 `walk` 媒体树再读；
+     OneDrive 根下扫描是「OneDrive 作为媒体库根」能否成立的关键
+  2. `sync-openlist/115/139.mjs` 的写入仍是 `fs.writeFileSync`，同步目标也要走媒体树
+  3. 封面/缩略图（`meta/covers`、`meta/thumbs`）仍留仓库：它们是 Worker 的静态资产，不属于媒体树
+
 ## 云盘镜像已下线（2026-12-06）
 - 删除 `gdrive-mirror.yml`（Google Drive）与 `onedrive-mirror.yml`（OneDrive）两个工作流，
   连同 `scripts/upload-gdrive.mjs`；`scripts/upload-onedrive.mjs` 保留但不再有工作流调用
