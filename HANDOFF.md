@@ -358,9 +358,15 @@ const { parseName } = await import('./scripts/scrape/lib/title.mjs');
 - 扫描：`scan-offline.mjs` 每条库先 `activateLibrary(lib)` —— 按库的 driver/account/root 用
   `openTreeAsync({env})` 开对应媒体树（同一组合缓存，索引只建一次），并把绝对命名空间加成
   前缀，`items.strm_path` 自然变成 `strm/<驱动>/<账号>/<根>/<相对路径>`
-- **取图还没按库路由**（阶段二）：`/api/media` 仍按全局媒体库根取，库绑到别的盘时海报会 404；
-  139/OpenList 有现成取文件接口，115 要 pickcode，下一步补
-- 已部署：见下条提交
+- **取图按库路由（阶段二，已完成）**：`githubRaw` 先查 `libraries` 里「绑定了驱动」的行，
+  取最长前缀匹配，再按驱动取字节：
+  - `onedrive` → `graphBytes(root, rel)`
+  - `openlist` → `driveopenlist.fileBytes(root/rel)`（**实测**：`strm/openlist/CF-openlist/onedrive/ice/ddd.txt`
+    → 200 `text/plain` 2B；同目录缺文件 → null/404）
+  - `139` → `drive139.pathToId → directById` 后 fetch
+  - 取不到就落回全局媒体库根的老逻辑（保证继承全局的库行为不变）
+- 仍没做：115 当媒体树（列表/取文件都要 pickcode，最后再接）；库里没有绑定驱动的行仍走全局
+- 已部署：`694ba42`（面板 `app.js?v=20261206r`）
 
 ## 同步目录不再写死驱动（2026-12-06 晚，第六轮）
 - `src/web.ts` 新增 `SYNC_DRIVERS` 注册表（`key/label/driver/browse/syncer`）：

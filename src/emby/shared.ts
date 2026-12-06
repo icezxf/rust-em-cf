@@ -63,12 +63,76 @@ export async function thumbRaw(repoPath: string, env: Env, ctx?: ExecutionContex
   } catch { return null; }
 }
 
+/** 找到这条路径所属的、绑定了驱动的媒体库（取最长的前缀匹配） */
+async function libraryRootForPath(
+  env: Env, clean: string,
+): Promise<{ base: string; driver: string; account: string; root: string } | null> {
+  try {
+    const rows = await env.DB.prepare(
+      "SELECT driver, account, root FROM libraries WHERE driver IS NOT NULL AND driver != ''",
+    ).all<{ driver: string; account: string | null; root: string | null }>();
+    let best: { base: string; driver: string; account: string; root: string } | null = null;
+    for (const r of rows.results || []) {
+      const parts = [r.driver === "115" ? "115" : r.driver, r.account, r.root].filter(Boolean).map(String);
+      const base = `strm/${parts.join("/")}`;
+      if (clean === base || clean.startsWith(`${base}/`)) {
+        if (!best || base.length > best.base.length) {
+          best = { base, driver: String(r.driver), account: String(r.account || ""), root: String(r.root || "") };
+        }
+      }
+    }
+    return best;
+  } catch { return null; }
+}
+
+/** 按库绑定的驱动取文件字节（图片/缩略图） */
+async function libraryBytes(
+  env: Env, lib: { base: string; driver: string; account: string; root: string }, clean: string,
+): Promise<{ body: ArrayBuffer; type: string } | null> {
+  const rel = clean.slice(lib.base.length).replace(/^\/+/, "");
+  if (!rel) return null;
+  if (lib.driver === "onedrive") {
+    const { graphBytes } = await import("../graph");
+    const r = await graphBytes(env, lib.root, rel);
+    if (!r) return null;
+    return { body: await r.arrayBuffer(), type: r.headers.get("content-type") || "image/jpeg" };
+  }
+  if (lib.driver === "openlist") {
+    const { fileBytes } = await import("../driveopenlist");
+    return await fileBytes(env, [lib.root, rel].filter(Boolean).join("/"));
+  }
+  if (lib.driver === "139" || lib.driver === "mcloud") {
+    const { pathToId, directById } = await import("../drive139");
+    const id = await pathToId(env, `/${rel}`);
+    if (!id) return null;
+    const url = await directById(env, id);
+    if (!url) return null;
+    const r = await fetch(url, { signal: AbortSignal.timeout(30000) });
+    if (!r.ok) return null;
+    return { body: await r.arrayBuffer(), type: r.headers.get("content-type") || "image/jpeg" };
+  }
+  return null;
+}
+
 export async function githubRaw(repoPath: string, env: Env, ctx?: ExecutionContext): Promise<Response | null> {
   // 媒体库根在网盘时，媒体文件（strm 前缀）直接走网盘，不再先试 GitHub 再兜底；
   // 封面/缩略图（meta/*）永远在仓库，照旧走 GitHub。
   {
     const clean = repoPath.replace(/^\/+/, "");
     if (clean === "strm" || clean.startsWith("strm/")) {
+      // 1) 先看这条路径是不是某条「绑定驱动」的媒体库 → 按那个盘取
+      try {
+        const lib = await libraryRootForPath(env, clean);
+        if (lib) {
+          const b = await libraryBytes(env, lib, clean);
+          if (b) {
+            const h = new Headers();
+            h.set("Content-Type", b.type);
+            h.set("Cache-Control", "public, max-age=86400");
+            return new Response(b.body, { status: 200, headers: h });
+          }
+        }
+      } catch { /* 落到全局根处理 */ }
       try {
         const { getMediaBackend } = await import("../graph");
         const cfg = await getMediaBackend(env);   // { backend, root }
