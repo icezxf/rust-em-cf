@@ -53,6 +53,7 @@ import type { Env } from "./types";
 import { intParam, json, normalizeEmbyRequest, redactQuery, redactSecret, tokenFromRequest } from "./util";
 import { allowedLibs, canAccessLib, itemLibraryId } from "./perms";
 import {
+  webMedia,
   webRepoList,
   webConfig,
   webItems,
@@ -691,6 +692,7 @@ async function handleWeb(request: Request, env: Env, segments: string[]): Promis
     return webDeleteUser(request, env, Number(segments[2]));
   }
   if (path === "/api/repo/list") return webRepoList(request, env);
+  if (path === "/api/media") return webMedia(request, env);
   // 媒体库根目录（仓库根 / OneDrive）+ 目录浏览
   if (path === "/api/library-root" && method === "GET") return libraryRootGet(request, env);
   if (path === "/api/library-root" && method === "POST") return libraryRootSave(request, env);

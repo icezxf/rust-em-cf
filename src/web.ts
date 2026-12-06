@@ -5,6 +5,7 @@ import { json, nowSec, sha256, tokenFromRequest } from "./util";
 import { allowedLibs } from "./perms";
 import { getDirectUrl, loadToken as loadV115Token, forceRefreshToken } from "./v115";
 import { directById as d139Direct } from "./drive139";
+import { githubRaw } from "./emby/shared";
 
 async function requireUser(request: Request, env: Env): Promise<UserRow | null> {
   const token = tokenFromRequest(request);
@@ -536,7 +537,39 @@ export async function webItems(request: Request, env: Env): Promise<Response> {
   const rows = await env.DB.prepare(
     `SELECT * FROM items WHERE ${where} ORDER BY title LIMIT ? OFFSET ?`,
   ).bind(...params, limit, offset).all<ItemRow>();
-  return json({ items: rows.results, total: total?.c ?? 0, parentId });
+  return json({ items: rows.results.map((r) => rewriteItemImages(r as unknown as Record<string, unknown>)), total: total?.c ?? 0, parentId });
+}
+
+/**
+ * 媒体图片代理：/api/media?p=<仓库内相对路径>
+ * - 只放行图片扩展名，路径不允许 ..
+ * - 先走仓库（8 层缓存），仓库没有时 githubRaw 会兜底到 OneDrive（媒体库根在网盘时）
+ * - 图片不需要登录：海报/封面本身不含隐私，且 <img> 带不了 Authorization 头
+ */
+export async function webMedia(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
+  const url = new URL(request.url);
+  const p = (url.searchParams.get("p") || "").replace(/^\/+/, "");
+  if (!p || p.includes("..") || !/\.(jpe?g|png|webp|gif)$/i.test(p)) return new Response("not found", { status: 404 });
+  const raw = await githubRaw(p, env, ctx);
+  if (!raw) return new Response("not found", { status: 404 });
+  const h = new Headers(raw.headers);
+  h.set("Cache-Control", "public, max-age=86400");
+  h.set("X-Media", raw.headers.get("X-Img-Cache") || "miss");
+  return new Response(raw.body, { status: 200, headers: h });
+}
+
+/** 把库里存的仓库相对路径改写成图片代理地址（面板 <img> 直接可用） */
+const mediaUrl = (p: string | null | undefined) =>
+  p ? `/api/media?p=${encodeURIComponent(p.replace(/^\/+/, ""))}` : "";
+
+/** 把一条 item 的图片字段全部改成代理地址 */
+function rewriteItemImages<T extends Record<string, unknown>>(row: T): T {
+  const out = { ...row } as Record<string, unknown>;
+  for (const k of ["poster", "fanart", "logo_path", "thumb_path", "banner_path"]) {
+    const v = out[k];
+    if (typeof v === "string" && v && !v.startsWith("/api/media")) out[k] = mediaUrl(v);
+  }
+  return out as T;
 }
 
 export async function webDebug(request: Request, env: Env): Promise<Response> {

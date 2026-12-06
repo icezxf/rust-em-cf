@@ -13,13 +13,27 @@
  * 凭据: 环境变量 OPENLIST_URL / OPENLIST_USER / OPENLIST_PASSWORD（或 TOKEN）
  */
 import fs from 'node:fs';
-import { strmAbs } from './lib/paths.mjs';
+import { strmAbs, LAYOUT } from './lib/paths.mjs';
+import { openTree } from './lib/tree.mjs';
 import path from 'node:path';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 // 账号名由 Actions 传入 SYNC_ACCOUNT，缺省 default；OpenList 输出落到 strm/openlist/<账号>/
 const ACCOUNT = (process.env.SYNC_ACCOUNT || 'default').trim() || 'default';
 const OUT_ROOT = strmAbs('openlist', ACCOUNT);   // 仓库目标目录
+// 媒体树：媒体库根可能在仓库（fs）或 OneDrive（Graph）。同步出来的 nfo/图/strm 都写进它。
+const TREE = openTree();
+const MEDIA_ROOT_ABS = strmAbs();
+const relInMedia = (abs) => path.relative(MEDIA_ROOT_ABS, abs).split(path.sep).join('/');
+async function writeMedia(abs, buf) {
+  if (TREE.kind === 'repo') { fs.mkdirSync(path.dirname(abs), { recursive: true }); fs.writeFileSync(abs, buf); return; }
+  await TREE.write(relInMedia(abs), buf);
+}
+async function readMediaText(abs) {
+  if (TREE.kind === 'repo') { try { return fs.readFileSync(abs, 'utf8'); } catch { return ''; } }
+  const b = await TREE.read(relInMedia(abs));
+  return b ? b.toString('utf8') : '';
+}
 // 源固定为 OpenList /strm，目标固定为仓库 strm/openlist/<账号>/，【完整镜像、保留所有层级】。
 // 例：OpenList /strm/移动/整理完成/电影  ->  仓库 strm/openlist/<账号>/移动/整理完成/电影
 const SRC_ROOT = '/strm';
@@ -187,8 +201,7 @@ async function downloadViaFsGet(remotePath, localFile) {
   if (len > MAX_FILE_SIZE) throw new Error(`过大 ${(len / 1048576).toFixed(1)}MB`);
   const buf = Buffer.from(await res.arrayBuffer());
   if (buf.length > MAX_FILE_SIZE) throw new Error(`过大 ${(buf.length / 1048576).toFixed(1)}MB`);
-  fs.mkdirSync(path.dirname(localFile), { recursive: true });
-  fs.writeFileSync(localFile, buf);
+  await writeMedia(localFile, buf);
   downloads++;
   return buf;
 }
@@ -200,8 +213,7 @@ async function downloadDirect(url, localFile) {
   if (len > MAX_FILE_SIZE) throw new Error(`过大 ${(len / 1048576).toFixed(1)}MB`);
   const buf = Buffer.from(await res.arrayBuffer());
   if (buf.length > MAX_FILE_SIZE) throw new Error(`过大 ${(buf.length / 1048576).toFixed(1)}MB`);
-  fs.mkdirSync(path.dirname(localFile), { recursive: true });
-  fs.writeFileSync(localFile, buf);
+  await writeMedia(localFile, buf);
   downloads++;
 }
 
@@ -416,10 +428,10 @@ async function retryPending() {
       const localFile = path.join(OUT_ROOT, d.localDir, e.name);
       const mtime = e.modified ? Math.floor(Date.parse(e.modified) / 1000) || 0 : 0;
       const usable = fs.existsSync(localFile) && fs.statSync(localFile).size > 0
-        && /^https?:\/\//i.test(fs.readFileSync(localFile, 'utf8').trim());
+        && /^https?:\/\//i.test((await readMediaText(localFile)).trim());
       if (isPending(relPath(localFile))) { /* 上次失败，强制重下 */ }
       else if (!FORCE && usable) {
-        const rf = realFileFromStrm(fs.readFileSync(localFile, 'utf8'));
+        const rf = realFileFromStrm(await readMediaText(localFile));
         if (rf) realDirOf.set(d.remoteDir, rf.slice(0, rf.lastIndexOf('/')));
         sourceMtime[relPath(localFile)] = mtime;
         markFile(relPath(localFile), 'done', Number(e.size) || 0, remotePath);

@@ -263,13 +263,18 @@
   - 原逻辑只换 I/O：`readTextSync()` / `dirEntriesSync()` / `dirExistsSync()`，repo 后端仍走 fs
   - 回归：本地造 `strm/__scan_test__/电影/寒战 (2012)/{strm,nfo,poster}` + 临时库，
     `--dry` 改造前后都是「1 个条目 / 3 条语句」，一致；验完已删临时库和样例
-- **还没接**（下一步）：
-  1. `sync-openlist/115/139.mjs` 的写入仍是 `fs.writeFileSync`，同步目标也要走媒体树
-  2. **OneDrive 根的图片地址**：`webPath()` 现在返回 `strm/...`（仓库相对路径），OneDrive 根下
-     仓库里没有这些文件 → 封面/海报会 404。需要 Worker 加一个图片代理
-     （`/api/od/img?p=<媒体根内相对路径>`，用 Graph 流式返回），`webPath()` 在生产 OneDrive 路径时
-     改输出该代理地址
-  3. OneDrive 根的扫描还没在真实网盘上跑过（本地没凭据）；可用 `odtest.yml` 那套凭据在 Actions 里验
+- **图片链路已补（2026-12-06 傍晚）**
+  - `src/graph.ts`：Graph 最小封装（凭据/token/列目录/取字节/驱动器信息），`syncroot.ts` 与 emby 共用
+  - `githubRaw()`：仓库 404 时按同一相对路径去 OneDrive 取（`GET /root:/<odPath>/<rel>:/content`），
+    并写回边缘缓存 → Emby 端图片在 OneDrive 根下自动兜底
+  - 新路由 `GET /api/media?p=<仓库内相对路径>`：只放行图片扩展名、禁 `..`，仓库优先、OneDrive 兜底；
+    **顺便修好了面板海报**（之前 `items.poster` 存的是 `strm/...`，前台当 URL 用会 404）
+  - `webItems` 返回前把 `poster/fanart/logo_path/thumb_path/banner_path` 改写成 `/api/media?p=…`
+- `sync-openlist.mjs` 的媒体写入/读取已走媒体树（`writeMedia` / `readMediaText`）；
+  状态文件（manifest/dir-cache/mtime）仍留本地，属于构建缓存
+- **还没做**：
+  1. `sync-115.mjs` / `sync-139.mjs` 的媒体写入（目前只写本地状态文件，媒体走 openlist 那条）
+  2. OneDrive 根的真实扫描还没跑过（本地无凭据，可用 `odtest.yml` 的凭据在 Actions 里验）
 
 ## 云盘镜像已下线（2026-12-06）
 - 删除 `gdrive-mirror.yml`（Google Drive）与 `onedrive-mirror.yml`（OneDrive）两个工作流，

@@ -90,7 +90,26 @@ export async function githubRaw(repoPath: string, env: Env, ctx?: ExecutionConte
       headers: { Authorization: `Bearer ${token}`, "User-Agent": "rust-em-cf" },
       cf: { cacheTtl: 86400, cacheEverything: true } as Record<string, unknown>,
     } as RequestInit);
-    if (!res.ok) return null;
+    if (!res.ok) {
+      // 媒体库根在 OneDrive 时，仓库里没有这些文件：按同一相对路径去 Graph 取
+      try {
+        const { getOdRoot, graphBytes } = await import('../graph');
+        const odRoot = await getOdRoot(env);
+        if (odRoot) {
+          const rel = cleanKey.replace(/^strm\//, '');
+          const od = await graphBytes(env, odRoot, rel);
+          if (od) {
+            const buf = await od.arrayBuffer();
+            const h = new Headers(od.headers);
+            h.set("Cache-Control", "public, max-age=86400");
+            const out = new Response(buf, { status: 200, headers: h });
+            if (cache && ctx) { try { ctx.waitUntil(cache.put(cacheKey, out.clone())); } catch { /* ignore */ } }
+            return out;
+          }
+        }
+      } catch { /* 兜底失败就当没有 */ }
+      return null;
+    }
 
     const body = await res.arrayBuffer();
     const type = res.headers.get("Content-Type") || "application/octet-stream";
