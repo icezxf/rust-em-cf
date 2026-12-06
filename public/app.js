@@ -1436,7 +1436,7 @@ function renderSelectedDirs() {
 }
 
 // ===== 媒体库根目录（仓库根 / OneDrive） =====
-let libraryRoot = { target: "repo", repoDir: "strm", odPath: "", onedriveConfigured: false };
+let libraryRoot = { backend: "repo", root: "strm", onedriveConfigured: false };
 
 async function loadLibraryRoot() {
   const st = $("root-state");
@@ -1444,10 +1444,10 @@ async function loadLibraryRoot() {
     const d = await japi("/api/library-root");
     libraryRoot = d;
     const sel = $("root-target");
-    if (sel) sel.value = d.target === "onedrive" ? "onedrive" : "repo";
-    const isOd = d.target === "onedrive";
+    if (sel) sel.value = d.backend || "repo";
+    const isOd = (d.backend || "repo") === "onedrive";
     const path = $("root-path");
-    if (path) path.value = isOd ? (d.odPath || "") : (d.repoDir || "strm");
+    if (path) path.value = d.root || (isOd ? "" : "strm");
     hidden($("root-od"), !isOd);
     const u = $("od-user");
     if (u && d.onedriveUser) u.placeholder = d.onedriveUser;
@@ -1515,11 +1515,11 @@ function openRootPicker() {
 
   const ok = async () => {
     try {
-      const body = isOd ? { odPath: cur } : { repoDir: cur || "strm" };
+      const body = { backend: isOd ? "onedrive" : "repo", root: cur || (isOd ? "" : "strm") };
       const d = await japi("/api/library-root", { method: "POST", body: JSON.stringify(body) });
       libraryRoot = Object.assign({}, libraryRoot, d);
       const path = $("root-path");
-      if (path) path.value = isOd ? (d.odPath || "") : (d.repoDir || "strm");
+      if (path) path.value = d.root || (isOd ? "" : "strm");
       toast("已保存根目录：" + (path ? path.value : cur), "ok");
       m.close();
     } catch (e) { toast("保存失败：" + e.message, "err"); }
@@ -1561,8 +1561,8 @@ function bindLibraryRoot() {
   if (save) save.onclick = async () => {
     const isOd = $("root-target").value === "onedrive";
     const body = isOd
-      ? { target: "onedrive", odPath: $("root-path").value.trim() }
-      : { target: "repo", repoDir: $("root-path").value.trim() || "strm" };
+      ? { backend: "onedrive", root: $("root-path").value.trim() }
+      : { backend: "repo", root: $("root-path").value.trim() || "strm" };
     try {
       const d = await japi("/api/library-root", { method: "POST", body: JSON.stringify(body) });
       libraryRoot = Object.assign({}, libraryRoot, d);

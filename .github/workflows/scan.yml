@@ -3,7 +3,6 @@ name: Scan Media and Deploy
 on:
   push:
     paths:
-      - 'strm/**'
       - 'meta/covers/**'
       - 'meta/thumbs/**'
       - 'scripts/scan-offline.mjs'
