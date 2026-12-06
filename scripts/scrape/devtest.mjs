@@ -150,8 +150,16 @@ async function prune(drive) {
     const inner = await drive.listDir(show.handle);
     if (!inner.some((e) => !e.isDir && /^tvshow\.nfo$/i.test(e.name))) continue;
 
-    const junk = inner.filter((e) => !e.isDir && (
-      / - S\d{1,2}E\d{1,3}/i.test(e.name) || /-mediainfo\.json$/i.test(e.name)));
+    // 剧根本该只有 tvshow.nfo / poster.jpg / fanart.jpg / clearlogo.* / seasonNN-poster.jpg；
+    // 其余「集级名」或「带剧名前缀的图/mediainfo」都是老 bug 的产物
+    const showLower = String(show.name).toLowerCase();
+    const junk = inner.filter((e) => {
+      if (e.isDir) return false;
+      const n = e.name.toLowerCase();
+      if (/ - s\d{1,2}e\d{1,3}/i.test(e.name)) return true;
+      if (n.startsWith(showLower) && /-(mediainfo\.json|poster\.jpg|fanart\.jpg|clearlogo\.\w+)$/.test(n)) return true;
+      return false;
+    });
     if (junk.length) {
       await drive.remove(junk.map((x) => x.id));
       console.log(`  ${show.name}：删除错放在剧根的 ${junk.length} 个文件（${junk.slice(0, 4).map((x) => x.name).join('、')}）`);
