@@ -347,6 +347,20 @@ const { parseName } = await import('./scripts/scrape/lib/title.mjs');
 - 本机 `wrangler deploy` 两次都报 `The request to Cloudflare's API timed out`（这台机器到 CF 的链路不稳），
   以后统一走 scan.yml 的 `workflow_dispatch`（full=false，约 1 分钟，末尾自带 wrangler deploy）
 
+## 媒体库添加改成「直接从盘根选」（2026-12-06 晚，第八轮）
+- 弹窗只剩：名称 / 类型 / **驱动** / **账号** / **目录多选**；删掉了「根目录」和「相对根的目录」两个字段
+- 存的是**盘内完整路径**（`libraries.root` 固定空字符串），目录浏览从盘根开始逐层展开
+- OneDrive 支持空根 = 盘根：`tree.mjs` 的 onedrive 后端不再因为根为空报错；
+  `/api/library-root/browse` 加了 `abs=1`（显式传 driver 时 path 就是盘内完整路径，不回落到全局根）
+- 扫描前缀变成 `<驱动>/<账号>`（不再含根），`items.strm_path = strm/<驱动>/<账号>/<目录>/<相对路径>`
+- **踩了一个坑并修好**：远端索引原来从树根走全盘，库绑到盘根时会把整个 OpenList 走一遍 ——
+  线上 scan 因此卡住 7 分钟，已取消该 run 并删掉临时库；现在 `buildRemoteIndex(roots)` 只走库自己的目录，
+  另删掉了跑前那次冗余的全局预索引
+- **验证**：本地 `--dry` 用临时 openlist 库（目录 `onedrive/ice`）跑通：
+  索引 16 目录 / 7 文件 / 6 文本（93.5s，QPS 慢），扫出 3 条，待写语句 45 条（未执行）；
+  线上 `/api/media` 用同一临时库取图 → 200 / 66140B。验证后 `libraries`、`items` 都已清回 0 行
+- 已部署：`a9ed3e1`，面板 `app.js?v=20261206s`
+
 ## 媒体库按驱动绑定（阶段一：选驱动 + 存储 + 按库扫描）
 - `libraries` 加三列：`driver / account / root`（空 = 继承全局媒体库根）；线上已 `ALTER`，表原本是空的
 - `POST /api/libraries` / `PUT /api/libraries/:id` 接受并保存这三个字段（`LIB_DRIVERS = onedrive/139/openlist`，
