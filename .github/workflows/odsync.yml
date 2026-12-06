@@ -10,7 +10,7 @@ on:
       mode:
         description: '动作'
         type: choice
-        options: [push_creds, seed_image, clean]
+        options: [push_creds, seed_image, clean, usage]
         default: push_creds
 
 permissions:
@@ -40,6 +40,9 @@ jobs:
       - name: Push credentials to D1
         if: ${{ inputs.mode == 'push_creds' }}
         run: node scripts/lib/od-creds-sync.mjs
+      - name: OneDrive usage
+        if: ${{ inputs.mode == 'usage' }}
+        run: node scripts/lib/od-usage.mjs
       - name: Seed image to OneDrive
         if: ${{ inputs.mode == 'seed_image' }}
         run: node scripts/lib/odtest-seed.mjs seed
