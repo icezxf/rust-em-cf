@@ -33,13 +33,14 @@ let REMOTE = null;
 const relOf = (abs) => path.relative(STRM_ROOT, abs).split(path.sep).join('/');
 async function buildRemoteIndex() {
   if (!IS_REMOTE) return null;
-  const dirs = new Map(); const texts = new Map();
+  const dirs = new Map(); const texts = new Map(); const stats = new Map();
   const walk = async (rel) => {
     const ents = await TREE.list(rel);
     dirs.set(rel, ents);
     for (const e of ents) {
-      if (e.dir) await walk(e.rel);
-      else if (/\.(strm|nfo|json|srt|ass|ssa|vtt)$/i.test(e.name)) {
+      if (e.dir) { await walk(e.rel); continue; }
+      stats.set(e.rel, { size: e.size || 0, mtimeMs: e.mtimeMs || Date.now() });
+      if (/\.(strm|nfo|json|srt|ass|ssa|vtt)$/i.test(e.name)) {
         const b = await TREE.read(e.rel);
         if (b) texts.set(e.rel, b.toString('utf8'));
       }
@@ -47,8 +48,8 @@ async function buildRemoteIndex() {
   };
   const t0 = Date.now();
   await walk('');
-  REMOTE = { dirs, texts };
-  console.log(`[tree] ${TREE.kind} 索引完成：${dirs.size} 个目录 / ${texts.size} 个文本文件（${((Date.now() - t0) / 1000).toFixed(1)}s）`);
+  REMOTE = { dirs, texts, stats };
+  console.log(`[tree] ${TREE.kind} 索引完成：${dirs.size} 个目录 / ${stats.size} 个文件 / ${texts.size} 个文本（${((Date.now() - t0) / 1000).toFixed(1)}s）`);
   return REMOTE;
 }
 const readTextSync = (abs) => {
@@ -58,6 +59,10 @@ const readTextSync = (abs) => {
 const dirEntriesSync = (abs) => {
   if (!IS_REMOTE) { try { return fs.readdirSync(abs, { withFileTypes: true }).map((e) => ({ name: e.name, dir: e.isDirectory() })); } catch { return []; } }
   return (REMOTE?.dirs.get(relOf(abs)) || []).map((e) => ({ name: e.name, dir: e.dir }));
+};
+const statSync = (abs) => {
+  if (!IS_REMOTE) { try { return fs.statSync(abs); } catch { return { size: 0, mtimeMs: Date.now() }; } }
+  return REMOTE?.stats.get(relOf(abs)) || { size: 0, mtimeMs: 0 };
 };
 const dirExistsSync = (abs) => {
   if (!IS_REMOTE) { try { return fs.existsSync(abs); } catch { return false; } }
@@ -540,7 +545,7 @@ async function scanLibrary(lib, existing) {
       const partsList = groupPaths.map((pp) => webPath(pp));
       const abs = groupPaths[0];
       const web = webPath(abs);
-      const st = fs.statSync(abs);
+      const st = statSync(abs);
       // 优先用同步阶段记下的源文件修改时间，其次本地 mtime
       const mtime = SOURCE_MTIME[web] || Math.floor(st.mtimeMs / 1000);
       const old = existing.get(web);

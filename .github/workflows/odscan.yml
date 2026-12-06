@@ -28,6 +28,13 @@ jobs:
           node-version: '22'
       - name: Install dependencies
         run: npm ci
+      - name: Load layout + OneDrive credentials from D1（面板里填的为准）
+        env:
+          ONEDRIVE_TENANT_ID: ${{ secrets.ONEDRIVE_TENANT_ID }}
+          ONEDRIVE_CLIENT_ID: ${{ secrets.ONEDRIVE_CLIENT_ID }}
+          ONEDRIVE_CLIENT_SECRET: ${{ secrets.ONEDRIVE_CLIENT_SECRET }}
+          ONEDRIVE_USER: ${{ secrets.ONEDRIVE_USER }}
+        run: node scripts/lib/apply-layout-env.mjs >> "$GITHUB_ENV"
       - name: 1) 造 OneDrive 测试树
         run: node scripts/lib/odtest-seed.mjs seed
       - name: 2) 插临时媒体库

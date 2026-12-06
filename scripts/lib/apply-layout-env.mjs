@@ -41,6 +41,30 @@ async function d1(sql) {
     try { rows = await d1("SELECT value FROM settings WHERE key='library_root'"); break; }
     catch (e) { log(`读 D1 失败（第 ${i + 1} 次）：${e.message}`); await new Promise((r) => setTimeout(r, 3000)); }
   }
+  // OneDrive 凭据：面板里填的（D1）为准；没填就沿用仓库 secrets（已注入同名变量）
+  try {
+    const credRows = await d1("SELECT value FROM settings WHERE key='onedrive_account'");
+    if (credRows.length && credRows[0].value) {
+      const c = JSON.parse(credRows[0].value || '{}');
+      const map = {
+        ONEDRIVE_TENANT_ID: c.tenant, ONEDRIVE_CLIENT_ID: c.clientId,
+        ONEDRIVE_CLIENT_SECRET: c.clientSecret, ONEDRIVE_USER: c.user,
+      };
+      const out2 = [];
+      for (const [k, v] of Object.entries(map)) {
+        if (!v) continue;
+        // 只在 secrets 没提供时才用 D1 的值，避免覆盖已有配置
+        if (!process.env[k]) out2.push(`${k}=${v}`);
+      }
+      if (out2.length) {
+        process.stdout.write(out2.join('\n') + '\n');
+        log('OneDrive 凭据：使用面板里填的（D1）');
+      } else {
+        log('OneDrive 凭据：环境里已有（secrets），不覆盖');
+      }
+    }
+  } catch (e) { log('读 OneDrive 凭据失败：' + e.message); }
+
   if (!rows || !rows.length) { log('D1 里没有 library_root，按默认布局跑'); return; }
   let cfg = {};
   try { cfg = JSON.parse(rows[0].value || '{}'); } catch { cfg = {}; }
