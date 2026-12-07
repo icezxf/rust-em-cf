@@ -55,10 +55,18 @@ let copied = 0, failed = 0;
 for (const lib of libs) {
   const rel = String(lib.local_dir || '').replace(/^\/+|\/+$/g, '');
   if (!rel) continue;
-  const seasons = await kids(rel);
-  for (const sd of seasons.filter((x) => x.folder)) {
-    const seasonRel = `${rel}/${sd.name}`;
-    const showRel = rel.split('/').slice(0, -1).join('/');
+  // 库根下可能是「剧名/Season N」也可能多一层分类目录，递归找 Season 目录
+  const seasonDirs = [];
+  const walk = async (dirRel, depth = 0) => {
+    if (depth > 3) return;
+    for (const e of (await kids(dirRel)).filter((x) => x.folder)) {
+      if (/^(?:Season|S)\s*\d+/i.test(e.name)) seasonDirs.push(`${dirRel}/${e.name}`);
+      else await walk(`${dirRel}/${e.name}`, depth + 1);
+    }
+  };
+  await walk(rel);
+  for (const seasonRel of seasonDirs) {
+    const showRel = seasonRel.split('/').slice(0, -1).join('/');
     // 源盘路径：去掉媒体根前缀的 139/<acct>/ 段
     const srcShow = '/' + showRel.replace(/^.*?139\/[^/]+\//, '');
     let srcId;
