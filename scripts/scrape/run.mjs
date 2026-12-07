@@ -630,13 +630,17 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
   const destParts = [];
   if (sub) destParts.push(sub);
 
-  // 目标根可能还不存在（被清理/首次使用）——逐级建出来，别直接 resolveDir 报「目录不存在」
+  // 目标根：逐级「查-建」，不要依赖 resolveDir 一次成功（之前它失败后回退逻辑把目录建到了错误位置）
   let rootId = null;
   try { rootId = await drive.resolveDir(destRootPath); } catch { rootId = null; }
   if (!rootId) {
     const parts = String(destRootPath || '').split('/').filter(Boolean);
     rootId = await drive.resolveDir('/');
-    for (const part of parts) rootId = await ensureDir(drive, rootId, part);
+    for (const part of parts) {
+      const list = await drive.listDir(rootId).catch(() => []);
+      const hit = list.find((x) => x.isDir && x.name === part);
+      rootId = hit ? (hit.handle || hit.id) : await drive.mkdir(rootId, part);
+    }
     console.log(`     · 目标根不存在，已创建：${destRootPath}`);
   }
   if (sub) rootId = await ensureDir(drive, rootId, sub);
