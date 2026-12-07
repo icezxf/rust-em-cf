@@ -161,6 +161,26 @@ export async function embyBoxSets(env: Env, url: URL, user: UserRow): Promise<Re
       if (name) names.add(name);
     }
   }
+  // ListItemIds=<条目 id>：客户端问「这些条目属于哪些合集」（详情页的合集区）。
+  // 之前忽略了这个参数，返回了全部合集，导致剧集详情页出现电影合集。
+  const listIds = url.searchParams.get("ListItemIds") || url.searchParams.get("listItemIds") || "";
+  if (listIds.trim()) {
+    const wantedIds = listIds.split(",").map((x) => Number(x)).filter((n) => Number.isFinite(n) && n !== 0);
+    const own = new Set<string>();
+    if (wantedIds.length) {
+      const ph = wantedIds.map(() => "?").join(",");
+      const r2 = await env.DB.prepare(
+        `SELECT DISTINCT set_name FROM items WHERE id IN (${ph}) AND IFNULL(set_name,'') != ''`,
+      ).bind(...wantedIds).all<{ set_name: string }>();
+      for (const r of r2.results) {
+        for (const n of (r.set_name || "").split(" / ")) {
+          const name = n.trim();
+          if (name) own.add(name);
+        }
+      }
+    }
+    for (const n of [...names]) if (!own.has(n)) names.delete(n);
+  }
 
   // 成员数：单独 GROUP BY 统计（上面的 rows 是 DISTINCT set_name，数不出成员数）
   const countByName = new Map<string, number>();
