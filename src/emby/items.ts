@@ -119,14 +119,19 @@ export async function embyItems(env: Env, url: URL, user: UserRow): Promise<Resp
     }
     if (base) {
       const baseClean = base.replace(/\/+$/, "");
-      const prefix = `${baseClean}/`;
-      // 用 substr 前缀比较：D1 对含中文的长 LIKE 模式会直接报 APIError 7500
-      const rows = await env.DB.prepare(`SELECT strm_path FROM items WHERE substr(strm_path,1,${prefix.length}) = ?`)
-        .bind(prefix).all<{ strm_path: string }>();
+      // items.strm_path 是 web 路径（strm/onedrive/strmcf/...），而库的 local_dir 是
+      // strmcf/...；所以不能在 SQL 里按前缀比较，改成「按库取回 + JS 里找 /local_dir/」。
+      const libId = parent.startsWith("lib_") ? Number(parent.slice(4)) : null;
+      const rows = libId
+        ? await env.DB.prepare("SELECT strm_path FROM items WHERE library_id = ?1").bind(libId).all<{ strm_path: string }>()
+        : await env.DB.prepare("SELECT strm_path FROM items").all<{ strm_path: string }>();
+      const marker = `/${baseClean}/`;
       const folders = new Map<string, string>();
       for (const r of rows.results) {
         const p = String(r.strm_path || "");
-        const rel = p.slice(baseClean.length).replace(/^\/+/, "");
+        const idx = p.indexOf(marker);
+        if (idx < 0) continue;
+        const rel = p.slice(idx + marker.length);
         const first = rel.split("/")[0];
         if (first && first !== rel) folders.set(first, `${baseClean}/${first}`);
       }
