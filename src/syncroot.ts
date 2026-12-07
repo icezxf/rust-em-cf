@@ -184,11 +184,19 @@ export async function libraryRootBrowse(request: Request, env: Env): Promise<Res
   if (driver === 'openlist') return browseOpenList(env, path);
   if (driver === 'onedrive') {
     try {
-      // abs=1：path 就是驱动内的完整路径（空=盘根），不要回落到全局配置的根
+      // abs=1：path 是驱动内完整路径（空=盘根）；否则 path 相对全局根，返回也相对全局根
       const abs = url.searchParams.get('abs') === '1';
-      const p = abs ? trim(path) : (trim(path) || cfg.root);
-      const entries = await graphList(env, '', p);
-      return json({ driver, path: p, entries: entries.map((e) => ({ name: e.name, path: e.rel })) });
+      const rel = trim(path);
+      const base = abs ? rel : [cfg.root, rel].filter(Boolean).join('/');
+      const entries = await graphList(env, '', base);
+      // 继承全局根时必须把根前缀去掉：libraries.local_dir / paths 都是「相对媒体库根」
+      const strip = (r: string) => (!abs && cfg.root && r.startsWith(`${cfg.root}/`) ? r.slice(cfg.root.length + 1) : r);
+      return json({
+        driver,
+        path: abs ? rel : rel,
+        root: abs ? '' : cfg.root,
+        entries: entries.map((e) => ({ name: e.name, path: strip(e.rel) })),
+      });
     } catch (e) {
       return json({ error: e instanceof Error ? e.message : String(e) }, 502);
     }
