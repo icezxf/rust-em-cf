@@ -65,7 +65,8 @@ export function buildNfo(m, opt = {}) {
   if (m.imdbId) L.push(`  <uniqueid type="imdb" default="true">${esc(m.imdbId)}</uniqueid>`);
   if (m.tmdbId) L.push(`  <uniqueid type="tmdb">${esc(m.tmdbId)}</uniqueid>`);
   for (const g of genres) L.push(`  <genre>${esc(g)}</genre>`);
-  L.push(m.collection ? `  <set><name>${esc(m.collection)}</name></set>` : '  <set></set>');
+  // 没有合集时不要写空的 <set></set>：部分客户端会把它当成一个空名合集
+  if (m.collection) L.push(`  <set><name>${esc(m.collection)}</name></set>`);
   for (const dn of (Array.isArray(m.directors) && m.directors.length ? m.directors : String(m.director || '').split('/')).map((x) => String(x).trim()).filter(Boolean)) {
     L.push(`  <director>${esc(dn)}</director>`);
   }
