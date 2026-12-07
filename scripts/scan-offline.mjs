@@ -570,10 +570,24 @@ async function scanLibrary(lib, existing) {
     const seriesMeta = lib.type === 'tvshows'
       ? readNfo(nfoMap.get('tvshow.nfo') || join(tvShowDir, 'tvshow.nfo')) : {};
     const seasonMeta = lib.type === 'tvshows' ? readNfo(nfoMap.get('season.nfo') || '') : {};
-    let seriesPoster = defaultPoster; let seriesFanart = defaultFanart;
+    // 剧根图只从「剧根目录」取：不要拿季目录里的集截图兜底（否则剧的海报会变成某一集的截图）
+    let seriesPoster = ''; let seriesFanart = '';
     if (lib.type === 'tvshows' && tvShowDir !== dir) {
-      const rootFiles = dirExistsSync(tvShowDir)
-        ? dirEntriesSync(tvShowDir).filter((e) => !e.dir).map((e) => join(tvShowDir, e.name)) : [];
+      const pickEntries = (absDir) => {
+        let ents = dirExistsSync(absDir) ? dirEntriesSync(absDir) : [];
+        if (!ents.length && REMOTE?.dirs) {
+          // 远端索引里没命中时，按路径后缀再匹配一次（绝对路径与索引 key 前缀不一致时兜底）
+          const rel = relOf(absDir);
+          for (const [k, v] of REMOTE.dirs) {
+            if (k === rel || k.endsWith('/' + rel) || rel.endsWith('/' + k)) { ents = v; break; }
+          }
+        }
+        return ents;
+      };
+      const rootFiles = (() => {
+        const ents = pickEntries(tvShowDir);
+        return ents.some((e) => !e.dir) ? ents.filter((e) => !e.dir).map((e) => join(tvShowDir, e.name)) : [];
+      })();
       const rp = rootFiles.find((f) => /^poster\.(jpg|jpeg|png|webp)$/i.test(path.basename(f)));
       const rf = rootFiles.find((f) => /^(fanart|backdrop)\.(jpg|jpeg|png|webp)$/i.test(path.basename(f)));
       if (rp) seriesPoster = webPath(rp);
@@ -745,7 +759,7 @@ async function scanLibrary(lib, existing) {
         upsertItem(lib.id, { id: seasonId, title: seasonMeta.title || `Season ${season}`, type: 'Season',
           series: seriesMeta.title || s.title,  // 季也带剧名，详情页/客户端列表要用
           strmPath: `season:${s.seriesKey}:${season}`, seriesId, parentId: seriesId,
-          seasonNumber: season, poster: seasonPoster, fanart: seriesFanart || fanart, plot: seasonMeta.plot,
+          seasonNumber: season, poster: seasonPoster, fanart: seriesFanart || '', plot: seasonMeta.plot,
           // 之前漏了 rating：season.nfo 里的 <rating> 完全没用上
           rating: Number(seasonMeta.rating) || 0,
           premiered: seasonMeta.premiered || '',
@@ -773,7 +787,7 @@ async function scanLibrary(lib, existing) {
         // rust-em 用 NFO 的 <dateadded> 作为入库时间，取不到才用 mtime
         const daTs = meta.date_added ? Math.floor(Date.parse(meta.date_added) / 1000) : 0;
         upsertItem(lib.id, { ...common, title: epTitle, num: String(episode), type: 'Episode',
-          poster: poster || seriesPoster, fanart: seriesFanart || common.fanart,
+          poster: poster || seriesPoster, fanart: seriesFanart || '',
           series: seriesMeta.title || s.title,  // 所属剧名，客户端列表直接用
           dateCreated: daTs > 0 ? daTs : mtime,
           seriesId, parentId: seasonId, seasonNumber: season, episodeNumber: episode });
