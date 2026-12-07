@@ -1215,9 +1215,14 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCands = nul
         // 豆瓣评分（影视类）：失败回退 TMDB
         if (KIND === 'movie' || KIND === 'tv') {
           try {
-            const { doubanRating } = await import('./lib/douban.mjs');
-            const db = await doubanRating({ imdbId: meta.imdbId, title: meta.title });
-            if (db && db.rating > 0) meta.doubanRating = db.rating;
+            const { doubanRating, doubanTvRatingByImdb } = await import('./lib/douban.mjs');
+            // 剧集先走 QMS 同口径（IMDb → 豆瓣映射服务），再退回按标题搜
+            const tvDb = KIND === 'tv' ? await doubanTvRatingByImdb(meta.imdbId).catch(() => null) : null;
+            if (tvDb && tvDb.rating > 0) meta.doubanRating = tvDb.rating;
+            if (!meta.doubanRating) {
+              const db = await doubanRating({ imdbId: meta.imdbId, title: meta.title });
+              if (db && db.rating > 0) meta.doubanRating = db.rating;
+            }
           } catch { /* ignore */ }
         }
         const xml = buildNfo(meta, { root: KIND === 'tv' ? 'tvshow' : 'movie',
