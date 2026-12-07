@@ -149,3 +149,12 @@ export async function episodeDetail({ apiKey, tvId, season, episode }) {
     };
   } catch { return null; }
 }
+
+/** 季详情：简介、评分、播出日期（写 season.nfo 用） */
+export async function seasonDetail({ apiKey, tvId, season }) {
+  if (!apiKey || !tvId) return null;
+  try {
+    const j = await jget(`https://api.themoviedb.org/3/tv/${tvId}/season/${season}?api_key=${apiKey}&language=zh-CN`);
+    return { plot: j.overview || '', rating: Number(j.vote_average) || 0, airDate: j.air_date || '', episodes: j.episodes || [] };
+  } catch { return null; }
+}

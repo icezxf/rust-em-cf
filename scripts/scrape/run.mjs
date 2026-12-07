@@ -584,13 +584,17 @@ function passFilters(name, size, pathCfg) {
 }
 
 /** 季 NFO（QMS：有独立季目录时文件名是 season.nfo） */
-function buildSeasonNfo(meta, sn) {
+function buildSeasonNfo(meta, sn, extra = {}) {
   const year = String(meta.date || '').slice(0, 4);
+  const plot = String(extra.plot || '').trim();
+  const rating = Number(extra.rating) || 0;
+  const air = String(extra.airDate || '').slice(0, 10) || (meta.date ? String(meta.date).slice(0, 10) : '');
+  const esc = (v) => String(v || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   return `<?xml version="1.0" encoding="utf-8" standalone="yes"?>
 <season>
   <seasonnumber>${sn}</seasonnumber>
   <title>Season ${sn}</title>
-  <seasonname>Season ${sn}</seasonname>${meta.date ? `\n  <premiered>${String(meta.date).slice(0, 10)}</premiered>` : ''}${year ? `\n  <year>${year}</year>` : ''}
+  <seasonname>Season ${sn}</seasonname>${air ? `\n  <premiered>${air}</premiered>` : ''}${year ? `\n  <year>${year}</year>` : ''}${plot ? `\n  <plot><![CDATA[${plot}]]></plot>\n  <outline><![CDATA[${plot}]]></outline>` : ''}${rating > 0 ? `\n  <ratings><rating name="tmdb" max="10"><value>${rating}</value></rating></ratings>` : ''}
 </season>
 `;
 }
@@ -835,7 +839,7 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
       await putIfMissing(showRootId, 'clearlogo.png', art.logo);
       // 季级：新季才写（seasonNN-poster + season.nfo），已有就跳过
       await putIfMissing(showRootId, `season${String(sn).padStart(2, '0')}-poster.jpg`, art.seasonPoster);
-      if (finalId) await putIfMissing(finalId, 'season.nfo', finalId ? Buffer.from(buildSeasonNfo(meta, sn), 'utf8') : null);
+      if (finalId) await putIfMissing(finalId, 'season.nfo', finalId ? Buffer.from(buildSeasonNfo(meta, sn, (extraArt && extraArt.seasonInfo) || {}), 'utf8') : null);
       // 集级：新集才写；同名集已存在就跳过（旧集不动）
       if (finalId) {
         const epi = episodeCompanions(names.fileBase);
@@ -1238,6 +1242,14 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCands = nul
             const tvm = KIND === 'tv' ? await import('./lib/tmdb.mjs') : null;
             // 季海报按季缓存：整部剧一次跑完，别每集都重下
             const seasonPosterCache = new Map();
+            const seasonInfoCache = new Map();
+            const seasonInfoOf = async (sn) => {
+              if (!seasonInfoCache.has(sn)) {
+                try { seasonInfoCache.set(sn, await tvm.seasonDetail({ apiKey, tvId: meta.tmdbId, season: sn })); }
+                catch { seasonInfoCache.set(sn, null); }
+              }
+              return seasonInfoCache.get(sn);
+            };
             const seasonPosterOf = async (sn) => {
               if (!seasonPosterCache.has(sn)) {
                 const u = await tvm.seasonPoster({ apiKey, tvId: meta.tmdbId, season: sn });
@@ -1268,9 +1280,10 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCands = nul
                 for (const ep of eps) {
                   const sn = Number(ep.season) || seasonFromName(c.name) || Number(c.season) || 1;
                   const en = Number(ep.episode) || null;
-                  const epArt = { ...art, seasonPoster: await seasonPosterOf(sn), episodeExt: path.extname(ep.name) || '.mkv' };
+                  const epArt = { ...art, seasonPoster: await seasonPosterOf(sn), seasonInfo: await seasonInfoOf(sn), episodeExt: path.extname(ep.name) || '.mkv' };
                   if (en) {
                     const det = await tvm.episodeDetail({ apiKey, tvId: meta.tmdbId, season: sn, episode: en });
+                    if (!epArt.episodeNfo) epArt.episodeNfo = buildNfo({ ...meta, title: `第 ${en} 集`, plot: '' }, { root: 'episodedetails' });
                     if (det) {
                       epArt.episodeName = det.title || '';
                       epArt.episodeNfo = buildNfo({ ...meta, title: det.title || `第 ${en || 1} 集`, plot: det.plot || '',
@@ -1304,6 +1317,7 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCands = nul
               if (KIND === 'tv') {
                 art.seasonPoster = await seasonPosterOf(Number(c.season) || 1);
                 const det = await tvm.episodeDetail({ apiKey, tvId: meta.tmdbId, season: c.season || 1, episode: c.episode || 1 });
+                if (!art.episodeNfo) art.episodeNfo = buildNfo({ ...meta, title: `第 ${c.episode || 1} 集`, plot: '' }, { root: 'episodedetails' });
                 if (det) {
                   art.episodeName = det.title || '';
                   art.episodeNfo = buildNfo({ ...meta, title: det.title || `第 ${en || c.episode || 1} 集`, plot: det.plot || '',
