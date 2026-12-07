@@ -203,9 +203,6 @@ export async function scrapeTrigger(request: Request, env: Env): Promise<Respons
     concurrency: String(body.concurrency ?? 1),
     source: String(body.source || ""),
     path_ids: Array.isArray(body.pathIds) ? body.pathIds.join(",") : String(body.pathIds || ""),
-    shard: String(body.shard || "1/1"),
-    probe: false,
-    probe_dir: "",
   };
   const r = await fetch(
     `https://api.github.com/repos/${GH_REPO}/actions/workflows/${WF}/dispatches`,
