@@ -1282,7 +1282,7 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCands = nul
               if (org.ok && pathCfg.cleanupSource && !DRY_RUN) {
                 const rootId = await sourceRootId(drive, pathCfg.source);
                 // 电影：删影片目录；剧集：删剧目录（整棵树都没视频就一起删）
-                const targetId = kind === 'tv' ? (org.srcTopId || org.srcDirId) : org.srcDirId;
+                const targetId = KIND === 'tv' ? (org.srcTopId || org.srcDirId) : org.srcDirId;
                 await removeSourceDirOnce(drive, targetId, rootId, org.destPath.split('/')[0]);
               }
             }
