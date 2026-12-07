@@ -871,7 +871,10 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
         const artBuf = extraArt || {};
         const sn = names.seasonNumber;
         const sidecars = {
-          '.nfo': nfoXml ? Buffer.from(nfoXml, 'utf8') : null,
+          // 剧集：集目录里的 .nfo 必须是 episodedetails（之前把 tvshow 的 xml 写成了集 nfo）
+          '.nfo': kind === 'tv'
+            ? (artBuf.episodeNfo ? Buffer.from(artBuf.episodeNfo, 'utf8') : null)
+            : (nfoXml ? Buffer.from(nfoXml, 'utf8') : null),
           // 电影封面类也要写进媒体树（以前只传到源盘，媒体根里没有图 → 扫描出来 poster 为空）
           ...(kind === 'tv' ? {} : {
             '-poster.jpg': artBuf.poster || null,
