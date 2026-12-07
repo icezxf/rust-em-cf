@@ -278,7 +278,8 @@ async function walk(fileId, relDir, depth = 0) {
     // 非媒体文件：旁挂件（nfo/jpg/png/srt/ass/json 等）以及网盘里原本就是 .strm 的文件，
     // 全部原样下载复制，不改写内容（与 115 脚本行为一致）。
     if (!VIDEO_EXT.includes(ext)) {
-      if (!SIDECAR_EXT.includes(ext)) continue;
+      // 媒体库根要和源盘一一对应：非视频文件全复制（原来只认白名单，字幕/其它 json 会漏）
+      if (e.name.startsWith('.')) continue;
       if (e.size > MAX_FILE_SIZE) { skipped++; continue; }
       const localRelS = path.join(relDir, e.name).split(path.sep).join('/');
       const localFileS = path.join(OUT_ROOT, localRelS);

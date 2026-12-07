@@ -236,9 +236,8 @@ async function walk(fid, relDir, depth = 0) {
       }
       continue;
     }
-    if (!['.strm', '.nfo', '.jpg', '.png', '.json', '.srt', '.ass', '.webp', '.jpeg'].includes(ext)) continue;
-    // 图片只保留媒体相关命名（poster/fanart/thumb/logo...），跳过杂图
-    if (['.jpg', '.png', '.webp', '.jpeg'].includes(ext) && !MEDIA_IMG.test(e.name)) { skipped++; continue; }
+    // 媒体库根要和源盘一一对应：非视频文件全复制（不再按后缀白名单/图片命名过滤）
+    if (e.name.startsWith('.')) continue;
     if (e.size > MAX_FILE_SIZE) continue;
     const localRel = path.join(relDir, e.name).split(path.sep).join('/');
     const localFile = path.join(OUT_ROOT, localRel);
