@@ -157,12 +157,15 @@ export async function embyBoxSets(env: Env, url: URL, user: UserRow): Promise<Re
     }
   }
 
-  // 成员数 + 首部海报：客户端合集卡片会显示「N 部影片」并用首部海报做封面
+  // 成员数：单独 GROUP BY 统计（上面的 rows 是 DISTINCT set_name，数不出成员数）
   const countByName = new Map<string, number>();
-  for (const r of rows.results) {
+  const cntRows = await env.DB.prepare(
+    `SELECT set_name, COUNT(*) AS n FROM items WHERE ${where} GROUP BY set_name`,
+  ).bind(...params).all<{ set_name: string; n: number }>();
+  for (const r of cntRows.results) {
     for (const n of (r.set_name || "").split(" / ")) {
       const name = n.trim();
-      if (name) countByName.set(name, (countByName.get(name) || 0) + 1);
+      if (name) countByName.set(name, (countByName.get(name) || 0) + Number(r.n || 0));
     }
   }
   const items = [];
