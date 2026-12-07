@@ -1215,6 +1215,11 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCands = nul
                 dbRow.status = 'failed';
                 dbRow.error = row.message;
                 console.log(`     ✗ ${row.message}`);
+                // 这个目录（含子目录）已经没有视频了 → 按用户口径删掉它
+                if (pathCfg.cleanupSource) {
+                  const rootId = await sourceRootId(drive, pathCfg.source);
+                  await removeSourceDirOnce(drive, c.handle || c.id, rootId, c.name);
+                }
               } else {
                 const donePaths = [];
                 for (const ep of eps) {
@@ -1284,6 +1289,10 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCands = nul
                 // 电影：删影片目录；剧集：删剧目录（整棵树都没视频就一起删）
                 const targetId = KIND === 'tv' ? (org.srcTopId || org.srcDirId) : org.srcDirId;
                 await removeSourceDirOnce(drive, targetId, rootId, org.destPath.split('/')[0]);
+              } else if (!org.ok && c.isDir && pathCfg.cleanupSource && /没有可用视频|没有视频/.test(org.message || '')) {
+                // 目录里压根没有视频（比如只剩 nfo/图片）→ 直接删掉这个目录
+                const rootId = await sourceRootId(drive, pathCfg.source);
+                await removeSourceDirOnce(drive, c.handle || c.id, rootId, c.name);
               }
             }
           } catch (e) {
