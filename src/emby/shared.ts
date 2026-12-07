@@ -529,6 +529,9 @@ export function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolea
     LockData: false,
     Chapters: [],
     FileName: (() => {
+      // 剧集/电影实际是 .strm，客户端「文件名」应显示 strm 文件名，而不是 URL 的最后一段（会变成 video）
+      const sp = String(row.strm_path || "");
+      if (/\.strm$/i.test(sp)) return sp.split("/").pop() || row.title;
       const raw = String(realPathOf(row));
       const noQuery = raw.split("?")[0].replace(/\/+$/, "");
       const last = decodeURIComponent(noQuery.split("/").pop() || "");
@@ -563,7 +566,8 @@ export function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolea
     SeasonCount: 0,
     // 客户端"源文件路径"应显示网盘真实路径（rust-em 的 file_path），
     // 不是仓库里的 strm 相对路径。优先用 strm_content（若有），否则从 strm_url 解码。
-    Path: realPathOf(row),
+    // 剧/季的 Path 不要带内部前缀（series:/season:），客户端会原样显示
+    Path: String(row.strm_path || "").replace(/^(?:series|season):/i, "") || realPathOf(row),
     // 分段视频(cd1/cd2)：与 PlaybackInfo 保持一致地展开成多个 MediaSource，
     // 否则详情页只有 1 个源、PlaybackInfo 有 N 个，客户端会识别错。
     MediaSources: isPlayable ? itemPartSources(row, ticks, opts.streams) : [],

@@ -592,6 +592,7 @@ async function scanLibrary(lib, existing) {
       const rf = rootFiles.find((f) => /^(fanart|backdrop)\.(jpg|jpeg|png|webp)$/i.test(path.basename(f)));
       if (rp) seriesPoster = webPath(rp);
       if (rf) seriesFanart = webPath(rf);
+      if (process.env.SCAN_DEBUG) console.log('[dbg] showDir=', tvShowDir, 'exists=', dirExistsSync(tvShowDir), 'rootFiles=', rootFiles.length, 'poster=', seriesPoster, 'fanart=', seriesFanart);
     }
 
     // 按基础名分组，把 -cd1/-cd2 这类分片合并成一个条目（多 MediaSource）
@@ -771,6 +772,9 @@ async function scanLibrary(lib, existing) {
         // 与 rust-em 一致：标题为空或含 "SxxExx" 时用「第 N 集」
         // 集标题：优先 NFO 的 <title>；否则从文件名里剥掉「剧名 - SxxEyy - 」前缀，只留真正的集名
         let epTitle = String(meta.title || "").trim();
+        // nfo 里写的其实是剧名（刮削时缺集标题会回退到剧名）→ 当成没有，按文件名推集名
+        const seriesTitle = String(seriesMeta.title || s.title || "").trim();
+        if (epTitle && seriesTitle && epTitle === seriesTitle) epTitle = "";
         if (!epTitle) {
           let t = cleanTitle(name);
           // 去掉 S01E01 / S1E2 之类的季集标记及其前后分隔符
@@ -788,6 +792,7 @@ async function scanLibrary(lib, existing) {
         const daTs = meta.date_added ? Math.floor(Date.parse(meta.date_added) / 1000) : 0;
         upsertItem(lib.id, { ...common, title: epTitle, num: String(episode), type: 'Episode',
           poster: poster || seriesPoster, fanart: seriesFanart || '',
+          plot: (meta.plot && meta.plot !== seriesMeta.plot) ? meta.plot : '',
           series: seriesMeta.title || s.title,  // 所属剧名，客户端列表直接用
           dateCreated: daTs > 0 ? daTs : mtime,
           seriesId, parentId: seasonId, seasonNumber: season, episodeNumber: episode });

@@ -1273,7 +1273,7 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCands = nul
                     const det = await tvm.episodeDetail({ apiKey, tvId: meta.tmdbId, season: sn, episode: en });
                     if (det) {
                       epArt.episodeName = det.title || '';
-                      epArt.episodeNfo = buildNfo({ ...meta, title: det.title || meta.title, plot: det.plot || meta.plot,
+                      epArt.episodeNfo = buildNfo({ ...meta, title: det.title || `第 ${en || 1} 集`, plot: det.plot || '',
                         date: det.airDate || meta.date, runtime: det.runtime || meta.runtime, rating: det.rating || meta.rating,
                         cast: det.cast && det.cast.length ? det.cast : meta.cast }, { root: 'episodedetails' });
                       epArt.episodeStill = det.still ? await fetchImage(det.still) : null;
@@ -1306,7 +1306,7 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCands = nul
                 const det = await tvm.episodeDetail({ apiKey, tvId: meta.tmdbId, season: c.season || 1, episode: c.episode || 1 });
                 if (det) {
                   art.episodeName = det.title || '';
-                  art.episodeNfo = buildNfo({ ...meta, title: det.title || meta.title, plot: det.plot || meta.plot,
+                  art.episodeNfo = buildNfo({ ...meta, title: det.title || `第 ${en || c.episode || 1} 集`, plot: det.plot || '',
                     date: det.airDate || meta.date, runtime: det.runtime || meta.runtime, rating: det.rating || meta.rating,
                     cast: det.cast && det.cast.length ? det.cast : meta.cast }, { root: 'episodedetails' });
                   art.episodeStill = det.still ? await fetchImage(det.still) : null;
