@@ -67,3 +67,34 @@ export async function doubanRating({ imdbId, title }) {
   if (rating > 0) return { rating, subjectId: String(hit.id) };
   return null;
 }
+
+const CN_NUM = ['零','一','二','三','四','五','六','七','八','九','十'];
+function seasonCn(n) {
+  const v = Number(n) || 1;
+  if (v <= 10) return `第${CN_NUM[v]}季`;
+  if (v < 20) return `第十${CN_NUM[v - 10]}季`;
+  return `第${v}季`;
+}
+
+/**
+ * 季评分（QMS GetSeasonRatingByTitle 口径）：
+ * 搜「剧名 第N季」→ 命中带季名的条目 → 取豆瓣评分。取不到返回 null（回退 TMDB）。
+ */
+export async function doubanSeasonRating({ title, originalTitle, season }) {
+  const s = seasonCn(season);
+  const cands = [];
+  if (title) cands.push(`${title} ${s}`);
+  if (originalTitle && originalTitle !== title) cands.push(`${originalTitle} ${s}`);
+  for (const kw of cands) {
+    const sug = await get(`https://movie.douban.com/j/subject_suggest?q=${encodeURIComponent(kw)}`, { json: true }).catch(() => null);
+    const list = Array.isArray(sug) ? sug : [];
+    const hit = list.find((x) => x && x.id && String(x.title || '').includes(s));
+    if (!hit) continue;
+    const rv = await rexxarRating(hit.id).catch(() => 0);
+    if (rv > 0) return { rating: rv, subjectId: String(hit.id) };
+    const html = await get(`https://movie.douban.com/subject/${encodeURIComponent(hit.id)}/`).catch(() => null);
+    const r2 = pickFromHtml(html);
+    if (r2 > 0) return { rating: r2, subjectId: String(hit.id) };
+  }
+  return null;
+}

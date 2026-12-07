@@ -596,7 +596,7 @@ function buildSeasonNfo(meta, sn, extra = {}) {
 <season>
   <seasonnumber>${sn}</seasonnumber>
   <title>Season ${sn}</title>
-  <seasonname>Season ${sn}</seasonname>${air ? `\n  <premiered>${air}</premiered>` : ''}${year ? `\n  <year>${year}</year>` : ''}${plot ? `\n  <plot><![CDATA[${plot}]]></plot>\n  <outline><![CDATA[${plot}]]></outline>` : ''}${rating > 0 ? `\n  <ratings><rating name="tmdb" max="10"><value>${rating}</value></rating></ratings>` : ''}
+  <seasonname>Season ${sn}</seasonname>${air ? `\n  <premiered>${air}</premiered>` : ''}${year ? `\n  <year>${year}</year>` : ''}${plot ? `\n  <plot><![CDATA[${plot}]]></plot>\n  <outline><![CDATA[${plot}]]></outline>` : ''}${rating > 0 ? `\n  <ratings><rating name="${extra.ratingName || 'tmdb'}" max="10"><value>${rating}</value></rating></ratings>` : ''}
 </season>
 `;
 }
@@ -1250,8 +1250,17 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCands = nul
             const seasonInfoCache = new Map();
             const seasonInfoOf = async (sn) => {
               if (!seasonInfoCache.has(sn)) {
-                try { seasonInfoCache.set(sn, await tvm.seasonDetail({ apiKey, tvId: meta.tmdbId, season: sn })); }
-                catch { seasonInfoCache.set(sn, null); }
+                let info = null;
+                try { info = await tvm.seasonDetail({ apiKey, tvId: meta.tmdbId, season: sn }); } catch { info = null; }
+                info = info || {};
+                // 季评分按 QMS 口径优先豆瓣（GetSeasonRatingByTitle），取不到才用 TMDB
+                try {
+                  const { doubanSeasonRating } = await import('./lib/douban.mjs');
+                  const db = await doubanSeasonRating({ title: meta.title, originalTitle: meta.originalTitle, season: sn });
+                  if (db && db.rating > 0) { info.rating = db.rating; info.ratingName = 'douban'; }
+                  else if (!info.ratingName) info.ratingName = 'tmdb';
+                } catch { /* ignore */ }
+                seasonInfoCache.set(sn, info);
               }
               return seasonInfoCache.get(sn);
             };
