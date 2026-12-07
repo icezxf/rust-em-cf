@@ -330,7 +330,10 @@ export async function fullMediaSource(row: ItemRow, env: Env, clientUa: string, 
     // Yamby 等客户端会用 Path 做「source error」校验：必须是合法的可访问源。
     // 之前 Path 是 /139/url/video?... （相对 API，不带 api_key 请求返回 400），
     // 客户端判为无效源 → source error。改成与 DirectStreamUrl 一致的可播放地址。
-    Path: directLink || streamUrl,
+    // Emby 对 .strm 的标准做法：媒体信息里显示 strm 的内容（里面的 URL），
+    // 实际播放地址放 DirectStreamUrl。之前 Path 填的是解析后的直链/流地址，
+    // 客户端媒体信息里就看不出 strm 写的是什么（还会看到 PlaySessionId）。
+    Path: sourcePath,
     DirectStreamUrl: directLink || streamUrl,
     Protocol: "Http",
     Container: String((savedSource as Record<string, unknown>).Container || containerFromUrl(row.strm_url) || ""),
