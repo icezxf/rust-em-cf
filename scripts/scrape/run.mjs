@@ -821,11 +821,8 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
         // 与网盘同名同规则写旁挂文件，扫描器靠它们出元数据/封面/流信息
         const artBuf = extraArt || {};
         const sn = names.seasonNumber;
-        // 季 NFO：QMS 在有独立季目录时命名 season.nfo（models/scrapemedia.go:1205）
-        const seasonNfoXml = kind === 'tv' ? buildSeasonNfo(meta, sn) : null;
         const sidecars = {
           '.nfo': nfoXml ? Buffer.from(nfoXml, 'utf8') : null,
-          'season.nfo': seasonNfoXml ? Buffer.from(seasonNfoXml, 'utf8') : null,
           // 电影封面类也要写进媒体树（以前只传到源盘，媒体根里没有图 → 扫描出来 poster 为空）
           ...(kind === 'tv' ? {} : {
             '-poster.jpg': artBuf.poster || null,
