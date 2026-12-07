@@ -495,7 +495,9 @@ export function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolea
     ProviderIds: providerIds,
     ProductionLocations: countries,
     OriginalLanguage: row.original_language || row.language || "",
-    SetName: row.set_name || "",
+    // 标准 Emby 只在条目真的属于合集时才给 SetName；空字符串会让部分客户端
+    // 误判「这个条目属于合集」，从而在剧集详情页显示电影合集
+    ...(row.set_name ? { SetName: row.set_name } : {}),
     ProbeEngine: "cf-native",
     HideMissingActorImages: true,
     ExternalUrls: externalUrls(itemType(row.type), String(row.tmdb_id || ""), String(row.imdb_id || ""), String(row.title || "")),
