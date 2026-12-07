@@ -745,7 +745,7 @@ async function scanLibrary(lib, existing) {
         upsertItem(lib.id, { id: seasonId, title: seasonMeta.title || `Season ${season}`, type: 'Season',
           series: seriesMeta.title || s.title,  // 季也带剧名，详情页/客户端列表要用
           strmPath: `season:${s.seriesKey}:${season}`, seriesId, parentId: seriesId,
-          seasonNumber: season, poster: seasonPoster, fanart, plot: seasonMeta.plot,
+          seasonNumber: season, poster: seasonPoster, fanart: seriesFanart || fanart, plot: seasonMeta.plot,
           // 之前漏了 rating：season.nfo 里的 <rating> 完全没用上
           rating: Number(seasonMeta.rating) || 0,
           premiered: seasonMeta.premiered || '',
@@ -773,6 +773,7 @@ async function scanLibrary(lib, existing) {
         // rust-em 用 NFO 的 <dateadded> 作为入库时间，取不到才用 mtime
         const daTs = meta.date_added ? Math.floor(Date.parse(meta.date_added) / 1000) : 0;
         upsertItem(lib.id, { ...common, title: epTitle, num: String(episode), type: 'Episode',
+          poster: poster || seriesPoster, fanart: seriesFanart || common.fanart,
           series: seriesMeta.title || s.title,  // 所属剧名，客户端列表直接用
           dateCreated: daTs > 0 ? daTs : mtime,
           seriesId, parentId: seasonId, seasonNumber: season, episodeNumber: episode });
