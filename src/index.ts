@@ -57,6 +57,7 @@ import {
   webRepoList,
   webConfig,
   webItems,
+  webItemSource,
   webLibraries,
   webHistory,
   webCreateLibrary,
@@ -733,6 +734,7 @@ async function handleWeb(request: Request, env: Env, segments: string[]): Promis
   if (path === "/api/drive/openlist/accounts") return webOpenListAccounts(request, env);
   if (path === "/api/debug") return webDebug(request, env);
   if (path === "/api/items") return webItems(request, env);
+  if (path === "/api/item-source" && method === "GET") return webItemSource(request, env);
   if (path === "/api/home") return webHome(request, env, new URL(request.url));
   return json({ error: "not found" }, 404);
 }

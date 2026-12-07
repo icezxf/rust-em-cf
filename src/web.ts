@@ -255,6 +255,32 @@ export async function webLibraries(request: Request, env: Env): Promise<Response
   return json({ libraries });
 }
 
+/** GET /api/item-source?id= —— 条目对应的 strm 路径 / 播放地址 / 源盘路径（管理员） */
+export async function webItemSource(request: Request, env: Env): Promise<Response> {
+  const admin = await requireAdmin(request, env);
+  if (!admin) return json({ error: "forbidden" }, 403);
+  const id = Number(new URL(request.url).searchParams.get("id") || 0);
+  if (!id) return json({ error: "缺少 id" }, 400);
+  const row = await env.DB.prepare(
+    "SELECT id, title, type, library_id, strm_path, strm_url, pick_code, size, mtime FROM items WHERE id = ?1",
+  ).bind(id).first<Record<string, unknown>>();
+  if (!row) return json({ error: "条目不存在" }, 404);
+  const url = String(row.strm_url || "");
+  let sourcePath = "";
+  let fileId = "";
+  let pickCode = String(row.pick_code || "");
+  try {
+    const u = new URL(url);
+    sourcePath = u.searchParams.get("path") || "";
+    fileId = u.searchParams.get("fileId") || u.searchParams.get("fid") || "";
+    pickCode = pickCode || u.searchParams.get("pickcode") || u.searchParams.get("pick_code") || "";
+  } catch { /* 不是 URL，原样展示 */ }
+  return json({
+    id: row.id, title: row.title, type: row.type, libraryId: row.library_id,
+    strmPath: row.strm_path, strmUrl: row.strm_url, pickCode, fileId, sourcePath,
+  });
+}
+
 /** 触发 GitHub Actions 同步 + 扫描（管理员） */
 export async function webTrigger(request: Request, env: Env): Promise<Response> {
   const admin = await requireAdmin(request, env);

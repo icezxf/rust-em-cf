@@ -674,9 +674,10 @@ async function openItem(id) {
   const cover = d.BackdropImageTags && d.BackdropImageTags.length
     ? "/emby/Items/" + id + "/Images/Backdrop?maxWidth=900"
     : "/emby/Items/" + id + "/Images/Primary?maxWidth=400";
-  const playButtons = sources.length > 1
+  const playButtons = (sources.length > 1
     ? sources.map((x, i) => '<button class="btn-primary small" data-ms="' + esc(x.Id) + '" type="button"><svg class="ico"><use href="#i-play"/></svg>' + esc(x.Name || ("第 " + (i + 1) + " 段")) + '</button>').join("")
-    : '<button class="btn-primary small" data-ms="" type="button"><svg class="ico"><use href="#i-play"/></svg>播放</button>';
+    : '<button class="btn-primary small" data-ms="" type="button"><svg class="ico"><use href="#i-play"/></svg>播放</button>')
+    + (state.user && state.user.isAdmin ? '<button class="btn-ghost small" id="detail-src" type="button">来源</button>' : "");
 
   const m = openModal("详情",
     '<div class="detail">' +
@@ -702,6 +703,22 @@ async function openItem(id) {
   m.qa("[data-ms]").forEach((el) => {
     el.onclick = () => { play(id, el.dataset.ms); m.close(); };
   });
+  const srcBtn = m.q("#detail-src");
+  if (srcBtn) srcBtn.onclick = () => showItemSource(id).catch((e) => toast(e.message, "err"));
+}
+
+/** 条目来源：strm 路径、播放地址、源盘路径（管理员） */
+async function showItemSource(id) {
+  const d = await japi("/api/item-source?id=" + encodeURIComponent(id));
+  const row = (label, val) => val
+    ? '<div class="field"><label class="flabel">' + label + '</label><div class="row-inline"><input readonly value="' + esc(String(val)) + '" onclick="this.select()"></div></div>'
+    : "";
+  openModal("来源 · " + (d.title || id),
+    row("库内 strm 路径（网盘相对）", d.strmPath)
+    + row("播放地址（strm 内容）", d.strmUrl)
+    + row("源盘路径（strm 的 path 参数）", d.sourcePath)
+    + row("fileId / pickcode", d.fileId || d.pickCode),
+    '<span class="hint">点输入框可全选复制</span>');
 }
 
 function renderEpisodes(containerId, items) {
