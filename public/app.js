@@ -1420,6 +1420,19 @@ const syncDriverKeys = () => {
   return keys;
 };
 
+/** 明文显示一段密钥/凭据（管理员），带一键复制 */
+function showSecretModal(title, text) {
+  const val = String(text || "");
+  const m = openModal(title,
+    '<label class="flabel">明文</label><textarea id="sec-text" rows="6" readonly style="width:100%;font-family:ui-monospace,monospace">' + esc(val) + '</textarea>',
+    '<button class="btn-ghost small" id="sec-copy" type="button">复制</button>');
+  m.q("#sec-copy").onclick = async () => {
+    try { await navigator.clipboard.writeText(val); toast("已复制", "ok"); }
+    catch { const t = m.q("#sec-text"); t.focus(); t.select(); toast("请手动复制（已全选）", "err"); }
+  };
+  return m;
+}
+
 function renderSelectedDirs() {
   const root = $("sync-accounts");
   if (!root) return;
@@ -1540,8 +1553,11 @@ async function loadLibraryRoot() {
       const label = { repo: "仓库目录", onedrive: "OneDrive", "139": "139 云盘", openlist: "OpenList" }[backend] || backend;
       curEl.textContent = "当前： " + label + " / " + (d.root || "(未选目录)");
     }
-    const u = $("od-user");
-    if (u && d.onedriveUser) u.placeholder = d.onedriveUser;
+    const setVal = (id, v) => { const el = $(id); if (el && v) el.value = v; };
+    setVal("od-tenant", d.onedriveTenant);
+    setVal("od-client", d.onedriveClientId);
+    setVal("od-secret", d.onedriveClientSecret);
+    setVal("od-user", d.onedriveUser);
     const ods = $("od-state");
     if (ods) {
       ods.innerHTML = d.onedriveConfigured
@@ -1949,6 +1965,7 @@ async function renderDriveAccounts(driver, boxId) {
       '<span class="estate ' + tone + '">' + badge + '</span></div>' +
       '<div class="e-meta">' + bits.map((x) => '<span>' + esc(x) + '</span>').join("") + '</div>' +
       '<div class="e-act">' +
+      '<button class="btn-ghost small" data-sec="' + esc(a.name) + '" type="button">密钥</button>' +
       (driver === "115" || driver === "139" ? '<button class="btn-ghost small" data-refresh="' + esc(a.name) + '" type="button">刷新</button>' : "") +
       '<button class="btn-ghost small" data-ren="' + esc(a.name) + '" type="button">改名</button>' +
       '<button class="btn-danger small" data-del="' + esc(a.name) + '" type="button">删除</button></div></div>';
@@ -1982,6 +1999,15 @@ async function renderDriveAccounts(driver, boxId) {
       } catch (e) { toast(e.message, "err"); }
     };
   });
+  box.querySelectorAll("[data-sec]").forEach((el) => {
+    el.onclick = () => {
+      const row = items.find((x) => x.name === el.dataset.sec);
+      if (!row) return;
+      let pretty = row.credentials || "";
+      try { pretty = JSON.stringify(JSON.parse(row.credentials || "{}"), null, 2); } catch { /* 原样 */ }
+      showSecretModal("密钥 · " + driver + " · " + el.dataset.sec, pretty);
+    };
+  });
 }
 
 function askOpenListDialog(item = null) {
@@ -1990,7 +2016,7 @@ function askOpenListDialog(item = null) {
       '<label class="flabel" for="ol-d-name">名称</label><input id="ol-d-name" placeholder="如 alist-main" autocomplete="off" value="' + esc(item ? item.name : "") + '">' +
       '<label class="flabel" for="ol-d-addr">地址</label><input id="ol-d-addr" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="https://openlist.example.com" value="' + esc(item ? item.address : "") + '">' +
       '<label class="flabel" for="ol-d-user">用户名</label><input id="ol-d-user" autocomplete="off" value="' + esc(item ? item.username : "") + '">' +
-      '<label class="flabel" for="ol-d-pass">密码</label><input id="ol-d-pass" type="password" autocomplete="new-password" placeholder="' + (item ? "为安全起见请重新输入" : "") + '">' +
+      '<label class="flabel" for="ol-d-pass">密码（明文）</label><input id="ol-d-pass" type="text" autocomplete="off" value="' + esc(item && item.password ? item.password : "") + '">' +
       '<p class="error" id="ol-d-err"></p>',
       '<button class="btn-primary small" id="ol-d-ok" type="button">' + (item ? "保存修改" : "添加") + '</button>',
       (v) => resolve(v || null));
@@ -2048,7 +2074,7 @@ async function loadOL() {
   box.innerHTML = items.map((a) =>
     '<div class="erow"><div class="e-head"><span class="e-name">' + esc(a.name) + '</span>' +
     '<span class="estate ok">已配置</span></div>' +
-    '<div class="e-meta"><span>' + esc(a.address) + '</span><span>' + esc(a.username) + '</span></div>' +
+    '<div class="e-meta"><span>' + esc(a.address) + '</span><span>' + esc(a.username) + '</span><span>密码 ' + esc(a.password || "") + '</span></div>' +
     '<div class="e-act"><button class="btn-ghost small" data-oledit="' + esc(a.id) + '" type="button">编辑</button>' +
     '<button class="btn-danger small" data-odel="' + esc(a.id) + '" type="button">删除</button></div></div>'
   ).join("") || '<div class="hint">还没有实例，点右上角「+ 添加」</div>';

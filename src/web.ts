@@ -460,8 +460,8 @@ export async function webOpenListAccounts(request: Request, env: Env): Promise<R
   const m = request.method;
   if (m === "GET") {
     const rows = await listOL(env);
-    // 不回传密码/token
-    return json({ Items: rows.map((a) => ({ id: a.id, name: a.name, address: a.address, username: a.username })) });
+    // 管理员要求明文显示：密码回传（本接口已 requireAdmin）；token 是会话令牌不回
+    return json({ Items: rows.map((a) => ({ id: a.id, name: a.name, address: a.address, username: a.username, password: a.password })) });
   }
   if (m === "POST") {
     const b = (await request.json().catch(() => ({}))) as {
@@ -1171,7 +1171,7 @@ export async function webDriveAccounts(request: Request, env: Env): Promise<Resp
           else if (a.driver === "139") meta = c.authorization ? "已授权" : "";
           else meta = c.address || "";
         } catch { /* ignore */ }
-        return { driver: a.driver, name: a.name, meta };
+        return { driver: a.driver, name: a.name, meta, credentials: a.credentials };
       }),
     });
   }

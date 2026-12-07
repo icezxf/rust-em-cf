@@ -300,7 +300,7 @@
       const idxs = cfg.paths.map((p, i) => ({ p, i })).filter((x) => g.kinds.indexOf(x.p.kind || "movie") >= 0).map((x) => x.i);
       const srcState = g.sources.map((s) => {
         const st = (cfg.sources || {})[s] || {};
-        return (SOURCE_LABEL[s] || s) + (st.configured ? " ✓" : " ✗");
+        return (SOURCE_LABEL[s] || s) + (st.configured ? " ✓" + (st.key ? " " + st.key : "") : " ✗");
       }).join(" · ");
       return '<details class="card admin-panel" data-group="' + g.id + '"' + (idxs.length ? " open" : "") + '>' +
         '<summary><svg class="ico"><use href="#' + g.icon + '"/></svg><span class="sum-title">' + g.label + '</span>' +

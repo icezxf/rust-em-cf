@@ -95,7 +95,15 @@ export async function libraryRootGet(request: Request, env: Env): Promise<Respon
   if (!admin) return json({ error: 'forbidden' }, 403);
   const cfg = await getRoot(env);
   const creds = await getOdCreds(env);
-  return json({ ...cfg, onedriveConfigured: Boolean(creds), onedriveUser: creds ? creds.user : '' });
+  // 管理员要求明文可见：凭据只在本接口返回（requireAdmin 已挡在前面），面板据此回填输入框
+  return json({
+    ...cfg,
+    onedriveConfigured: Boolean(creds),
+    onedriveUser: creds ? creds.user : '',
+    onedriveTenant: creds ? creds.tenant : '',
+    onedriveClientId: creds ? creds.clientId : '',
+    onedriveClientSecret: creds ? creds.clientSecret : '',
+  });
 }
 
 /**

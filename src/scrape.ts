@@ -118,7 +118,8 @@ function maskSources(
 
 /** GET /api/scrape/config */
 export async function scrapeGetConfig(request: Request, env: Env): Promise<Response> {
-  const user = await requireUser(request, env);
+  // 管理员才返回明文 API Key（前端输入框直接显示，方便核对/复制）
+  const user = await requireAdmin(request, env);
   if (!user) return json({ error: "forbidden" }, 403);
   const cfg = await readConfig(env);
   return json({
