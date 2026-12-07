@@ -803,6 +803,11 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
         const sidecars = {
           '.nfo': nfoXml ? Buffer.from(nfoXml, 'utf8') : null,
           'season.nfo': seasonNfoXml ? Buffer.from(seasonNfoXml, 'utf8') : null,
+          // 电影封面类也要写进媒体树（以前只传到源盘，媒体根里没有图 → 扫描出来 poster 为空）
+          ...(kind === 'tv' ? {} : {
+            '-poster.jpg': artBuf.poster || null,
+            '-fanart.jpg': artBuf.fanart || null,
+          }),
           // 电影用 mediainfo，剧集单集用 episodeMediainfo（之前只接了前者，剧集一直没写）
           '-mediainfo.json': (artBuf.mediainfo || artBuf.episodeMediainfo)
             ? Buffer.from(artBuf.mediainfo || artBuf.episodeMediainfo, 'utf8') : null,
@@ -810,6 +815,14 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
           '.jpg': artBuf.episodeStill || null,
         };
         strmNote = ' + strm(' + (await writeStrmFile(pathCfg, drive.kind, pathCfg.account || '', rel, url, sidecars)) + ')';
+        // 电影 clearlogo：Emby 认目录级 clearlogo.png（不能拼在片名后面）
+        if (kind !== 'tv' && artBuf.logo) {
+          try {
+            const tree = await mediaTree(pathCfg);
+            const dirRel = [drive.kind, pathCfg.account || 'default', destRoot, ...destParts].filter(Boolean).join('/');
+            await tree.write(`${dirRel}/clearlogo.png`, artBuf.logo);
+          } catch { /* ignore */ }
+        }
         // 剧集：海报/背景/logo 属于剧根，不能放在集目录里
         if (kind === 'tv' && destParts.length >= 2) {
           try {
