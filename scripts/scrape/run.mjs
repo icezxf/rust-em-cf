@@ -1198,14 +1198,18 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCands = nul
           try {
             const { doubanRating, doubanTvRatingByImdb } = await import('./lib/douban.mjs');
             // 剧集先走 QMS 同口径（IMDb → 豆瓣映射服务），再退回按标题搜
-            const tvDb = KIND === 'tv' ? await doubanTvRatingByImdb(meta.imdbId).catch(() => null) : null;
+            let tvDb = null;
+            if (KIND === 'tv') {
+              try { tvDb = await doubanTvRatingByImdb(meta.imdbId); } catch (e) { console.log(`     ! 豆瓣(IMDb)查询失败：${e.message}`); }
+            }
             if (tvDb && tvDb.rating > 0) { meta.doubanRating = tvDb.rating; meta.doubanTitle = tvDb.title; console.log(`     · 豆瓣评分：${tvDb.rating}（${tvDb.title}）`); }
             if (!meta.doubanRating) {
-              const db = await doubanRating({ imdbId: meta.imdbId, title: meta.title });
+              let db = null;
+              try { db = await doubanRating({ imdbId: meta.imdbId, title: meta.title }); } catch (e) { console.log(`     ! 豆瓣(标题)查询失败：${e.message}`); }
               if (db && db.rating > 0) { meta.doubanRating = db.rating; console.log(`     · 豆瓣评分（标题搜索）：${db.rating}`); }
               else console.log('     · 豆瓣评分未命中，回退 TMDB');
             }
-          } catch { /* ignore */ }
+          } catch (e) { console.log(`     ! 豆瓣评分异常：${e.message}`); }
         }
         const xml = buildNfo(meta, { root: KIND === 'tv' ? 'tvshow' : 'movie',
           dateAdded: new Date().toISOString().replace('T', ' ').slice(0, 19),
