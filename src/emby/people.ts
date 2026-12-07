@@ -127,9 +127,9 @@ export async function boxsetId(name: string): Promise<string> {
 export async function embyBoxSets(env: Env, url: URL, user: UserRow): Promise<Response> {
   const isFav = (url.searchParams.get("Filters") || "").toLowerCase().includes("isfavorite");
   const parent = url.searchParams.get("ParentId") || "";
-  // 只有「合集根」或媒体库下才有合集；剧集/季/电影详情页问合集时必须返回空，
-  // 否则客户端会把电影合集（寒战系列）显示到剧集详情页里
-  if (parent && !parent.startsWith("lib_") && !parent.startsWith("boxset_")) {
+  // 合集只在「媒体库下」或「合集根」返回；其它情况（剧集/季/电影详情页，
+  // 以及客户端不带 ParentId 的全局查询）一律返回空，避免电影合集串到剧集详情页
+  if (!parent || (!parent.startsWith("lib_") && !parent.startsWith("boxset_"))) {
     return json({ Items: [], TotalRecordCount: 0 });
   }
 
