@@ -759,7 +759,7 @@ async function scanLibrary(lib, existing) {
           }
           return resolveAsset(tvShowDir, seriesMeta.logo) || '';
         })();
-        upsertItem(lib.id, { id: seriesId, title: seriesMeta.title || '', type: 'Series',
+        upsertItem(lib.id, { id: seriesId, title: seriesMeta.title || s.title, type: 'Series',
           series: seriesMeta.title || s.title,
           strmPath: `series:${s.seriesKey}`, logo: seriesLogo,
           poster: seriesPoster || resolveAsset(tvShowDir, seriesMeta.poster) || '',
