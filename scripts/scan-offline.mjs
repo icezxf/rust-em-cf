@@ -581,8 +581,14 @@ async function scanLibrary(lib, existing) {
       return idx > 0 ? path.join(MEDIA_ROOT, ...rel.slice(0, idx)) : dir;
     })();
     const readNfo = (p) => { try { return parseNfo(readTextSync(p)); } catch { return {}; } };
-    const seriesMeta = lib.type === 'tvshows'
-      ? readNfo(nfoMap.get('tvshow.nfo') || join(tvShowDir, 'tvshow.nfo')) : {};
+    const seriesNfoPath = lib.type === 'tvshows'
+      ? (nfoMap.get('tvshow.nfo') || join(tvShowDir, 'tvshow.nfo')) : '';
+    const seriesMeta = lib.type === 'tvshows' ? readNfo(seriesNfoPath) : {};
+    if (process.env.SCAN_DEBUG && lib.type === 'tvshows') {
+      console.log('[dbg] seriesNfo=', seriesNfoPath, 'rel=', relOf(seriesNfoPath),
+        'exists=', fileExistsSync(seriesNfoPath), 'textLen=', readTextSync(seriesNfoPath).length,
+        'title=', seriesMeta.title);
+    }
     // season.nfo 可能在季目录，也可能在剧根（我们写剧根）；两处都找
     const seasonMeta = lib.type === 'tvshows'
       ? readNfo(nfoMap.get('season.nfo') || join(tvShowDir, 'season.nfo')) : {};
