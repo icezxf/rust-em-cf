@@ -135,6 +135,22 @@ export async function embyItems(env: Env, url: URL, user: UserRow): Promise<Resp
         const first = rel.split("/")[0];
         if (first && first !== rel) folders.set(first, `${baseClean}/${first}`);
       }
+      // 最深层目录（影片/剧集目录）：返回目录里的媒体文件（标准 Emby 文件夹视图）
+      if (!folders.size && parent.startsWith("folder_")) {
+        const fileRows = libId
+          ? await env.DB.prepare("SELECT * FROM items WHERE library_id = ?1").bind(libId).all<ItemRow>()
+          : await env.DB.prepare("SELECT * FROM items").all<ItemRow>();
+        const hits = fileRows.results.filter((r) => {
+          const sp = String(r.strm_path || "");
+          const i = sp.indexOf(marker);
+          if (i < 0) return false;
+          const rel = sp.slice(i + marker.length);
+          return Boolean(rel) && !rel.includes("/");
+        });
+        if (hits.length) {
+          return json({ Items: hits.map((r) => itemDto(r)), TotalRecordCount: hits.length });
+        }
+      }
       if (folders.size) {
         const items = [...folders.entries()]
           .sort((a, b) => a[0].localeCompare(b[0], "zh"))
