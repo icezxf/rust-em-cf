@@ -1,6 +1,6 @@
 name: scrape
 
-# 刮削 + 整理（P0 骨架）
+# 刮削 + 整理 + 生成 strm
 #
 # 触发：只由前端「刮削」面板的按钮 dispatch（不开 schedule）
 # 阶段：plan（读 D1 配置 → 统计候选）→ scrape（matrix 4 类）→ publish（合并产物、同步、入库）
@@ -129,7 +129,6 @@ jobs:
         run: node scripts/scrape/lib/load-115-env.mjs
       - name: Scrape ${{ matrix.kind }}
         env:
-          PROBE_DEBUG: '1'
           JAVSTASH_API_KEY: ${{ secrets.JAVSTASH_API_KEY }}
           STASHDB_API_KEY: ${{ secrets.STASHDB_API_KEY }}
           TPDB_API_KEY: ${{ secrets.TPDB_API_KEY }}

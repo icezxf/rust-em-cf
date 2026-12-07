@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 刮削入口（P0 骨架）
+ * 刮削入口：识别 → 抓元数据 → 命名/移动 → 写 NFO/图 → 生成 strm
  *
  * 子命令：
  *   --plan              读 D1 配置 → 统计每类候选数 → 输出 matrix（给 GitHub Actions 用）
@@ -78,7 +78,7 @@ const MAX_ATTEMPTS = Number(arg('max-attempts', '3')) || 3;  // 单条失败重�
 const CONCURRENCY = Number(argEq('concurrency', arg('concurrency', '1')) || 1);
 const PATH_IDS = String(argEq('path-ids', arg('path-ids', '')) || '').split(',').map((s) => s.trim()).filter(Boolean);
 
-const VIDEO_EXT = new Set(['.mp4', '.mkv', '.avi', '.wmv', '.mov', '.flv', '.ts', '.m2ts', '.iso', '.rmvb', '.strm']);
+import { VIDEO_EXT } from '../lib/media-ext.mjs';
 // 外挂字幕（QMS scrapepath.go:60 SubtitleExtArr）——搬视频时一起带走并跟着改名
 const SUB_EXT = new Set(['.ass', '.srt', '.ssa', '.vtt', '.sup', '.idx', '.sub']);
 const KIND_LABEL = { movie: '电影', tv: '剧集', av: '日系AV', west: '欧美' };
@@ -272,15 +272,6 @@ async function cmdPlan() {
       ? `${row.videoFiles} 个视频 / ${row.subDirs} 个子目录`
       : (row.error ? `失败: ${row.error}` : '目录为空（0 视频 / 0 子目录，已跳过）')}`);
   }
-  if (false) {
-    // 没有 115 凭据时不要让整个 plan 挂掉，前端还要能看懂"为什么没跑"
-    for (const p of paths) {
-      if (plan.some((r) => r.id === p.id)) continue;
-      plan.push({ id: p.id, kind: p.kind, name: p.name, source: p.source, ok: false, error: `网盘未就绪: ${e.message}` });
-      console.log(`[${p.kind}] ${p.source} → 失败: ${e.message}`);
-    }
-  }
-
   const kinds = [...new Set(plan.filter((r) => r.ok).map((r) => r.kind))];
   const total = plan.reduce((s, r) => s + (r.ok ? r.videoFiles : 0), 0);
   console.log(`\n合计候选 ${total} 个，将处理类别: ${kinds.join(', ') || '(无)'}`);
@@ -486,16 +477,6 @@ async function writeShowArt(pathCfg, driver, account, showRel, art = {}, nfoXml 
 }
 
 /* ---------- 统一删除 + 清理空源目录 ---------- */
-async function removeEntries(drive, parentId, entries) {
-  if (!entries.length) return 0;
-  if (drive.kind === '115') {
-    return await drive.remove([{ parentCid: parentId, ids: entries.map((e) => e.id) }]);
-  }
-  if (drive.kind === 'openlist') {
-    return await drive.remove(entries.map((e) => e.path || e.id));
-  }
-  return await drive.remove(entries.map((e) => e.id));
-}
 
 /**
  * 整理完成后清理源目录里「已经没有视频」的子目录（QMS 的 RemoveMediaSourcePath）。
@@ -1576,18 +1557,13 @@ async function cmdKind() {
   } catch (e) {
     console.log(`[${KIND}] 网盘未就绪，跳过：${e.message}`);
   }
-  console.log(`\n[${KIND}] P0 骨架到此为止：识别 / 抓元数据 / 生成 NFO / 移动 将在 P1-P4 逐个接上。`);
+  console.log(`\n[${KIND}] 本批完成：识别 / 元数据 / NFO / 移动 / strm 已按配置执行。`);
 }
 
 async function cmdPublish() {
-  console.log('publish 阶段（P0 骨架）将要做的：');
-  console.log('  1. 下载各 kind 的 artifact（moves.jsonl / report.json）→ 落 meta/scrape/');
-  console.log('  2. 若本批有移动：node scripts/sync-115.mjs（增量）');
-  console.log('  3. node scripts/scan-offline.mjs（增量，不是 --full）');
-  console.log('  4. 按台账精确删旧 strm / 旧 items，迁 user_data');
-  console.log('  5. git add strm meta/scrape && commit && push');
-  console.log('  6. npx wrangler deploy');
-  console.log('\nP0 不发指令、不写库，只打印。');
+  // strm 由 workflow 的 publish job 提交；这里只做收尾提示，不写库、不动网盘
+  console.log('publish：strm 已由 workflow 提交；本步骤不再写库/移文件。');
+  console.log('如需重新入库，手动跑 scan-offline（增量或 --full）。');
 }
 
 function writeOutput(obj) {

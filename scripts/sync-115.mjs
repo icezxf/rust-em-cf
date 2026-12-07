@@ -29,6 +29,7 @@ async function writeMedia115(abs, buf) {
 import { openTreeAsync } from './lib/tree.mjs';
 import { strmAbs } from './lib/paths.mjs';
 import path from 'node:path';
+import { VIDEO_EXT } from './lib/media-ext.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 // 账号名由 Actions 传入 SYNC_ACCOUNT，缺省 default；输出根加上账号层
@@ -220,8 +221,7 @@ async function walk(fid, relDir, depth = 0) {
   // 先处理文件
   for (const e of entries.filter((x) => !x.is_dir)) {
     const ext = path.extname(e.name).toLowerCase();
-    const VIDEO_EXT = ['.mp4', '.mkv', '.avi', '.ts', '.m2ts', '.mov', '.wmv', '.flv', '.webm', '.rmvb'];
-    if (VIDEO_EXT.includes(ext)) {
+    if (VIDEO_EXT.has(ext)) {
       const videoPath = `${relDir}/${e.name}`.replace(/^\/+/, '');
       const origin = process.env.PLAY_ORIGIN || 'https://re.icefire000.eu.org';
       const playUrl = `${origin}/115/url/video?pickcode=${encodeURIComponent(e.pickcode || '')}&path=${encodeURIComponent(videoPath)}&acct=${encodeURIComponent(ACCOUNT)}`;

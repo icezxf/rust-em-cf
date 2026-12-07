@@ -51,9 +51,8 @@ async function probeOnce(url, { probe, analyze }, timeoutMs) {
     // 直接返回 ffprobe 原始结构（format / streams[]），交给 toEmbyMediaInfo 转换
     return j;
   } catch (e) {
-    if (process.env.PROBE_DEBUG) {
-      console.log(`     ! ffprobe 失败：${String(e.stderr || e.message || e).slice(0, 300)}`);
-    }
+    // 失败时保留一行真实原因（不再需要开关，便于排查 CDN/UA 问题）
+    console.log(`     ! ffprobe 失败：${String(e.stderr || e.message || e).slice(0, 300)}`);
     return null;
   }
 }

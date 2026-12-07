@@ -42,7 +42,7 @@ const OUT_ROOT = strmAbs('139', ACCOUNT);   // 镜像到 <媒体库根>/139/<账
 const STATE_FILE = path.join(ROOT, `.sync-139-${ACCOUNT}-state.json`);
 const ROUTE_URL = 'https://user-njs.yun.139.com/user/route/qryRoutePolicy';
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
-const VIDEO_EXT = ['.mp4', '.mkv', '.avi', '.mov', '.rmvb', '.ts', '.wmv', '.flv', '.webm', '.m4v'];
+import { VIDEO_EXT } from './lib/media-ext.mjs';
 // 旁挂文件：原样复制（含 .strm —— 网盘里本来就是 strm 的保持内容不变）
 const SIDECAR_EXT = ['.nfo', '.strm', '.jpg', '.jpeg', '.png', '.webp', '.srt', '.ass', '.ssa', '.vtt', '.json'];
 const MAX_FILE_SIZE = 20 * 1024 * 1024;
@@ -277,7 +277,7 @@ async function walk(fileId, relDir, depth = 0) {
 
     // 非媒体文件：旁挂件（nfo/jpg/png/srt/ass/json 等）以及网盘里原本就是 .strm 的文件，
     // 全部原样下载复制，不改写内容（与 115 脚本行为一致）。
-    if (!VIDEO_EXT.includes(ext)) {
+    if (!VIDEO_EXT.has(ext)) {
       // 媒体库根要和源盘一一对应：非视频文件全复制（原来只认白名单，字幕/其它 json 会漏）
       if (e.name.startsWith('.')) continue;
       if (e.size > MAX_FILE_SIZE) { skipped++; continue; }

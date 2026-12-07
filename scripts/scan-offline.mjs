@@ -115,7 +115,6 @@ const statSync = (abs) => {
 const fileExistsSync = (abs) => {
   if (!IS_REMOTE) { try { return fs.existsSync(abs); } catch { return false; } }
   const ents = REMOTE?.dirs.get(relOf(path.dirname(abs)));
-  if (process.env.SCAN_DEBUG) console.log('[fe]', abs, 'key=', relOf(path.dirname(abs)), 'ents=', ents ? ents.map(e=>e.name).join(',') : 'MISS');
   if (!ents) return false;
   const name = path.basename(abs);
   return ents.some((e) => !e.dir && e.name === name);
@@ -581,15 +580,8 @@ async function scanLibrary(lib, existing) {
       return idx > 0 ? path.join(MEDIA_ROOT, ...rel.slice(0, idx)) : dir;
     })();
     const readNfo = (p) => { try { return parseNfo(readTextSync(p)); } catch { return {}; } };
-    const seriesNfoPath = lib.type === 'tvshows'
-      ? (nfoMap.get('tvshow.nfo') || join(tvShowDir, 'tvshow.nfo')) : '';
-    const seriesMeta = lib.type === 'tvshows' ? readNfo(seriesNfoPath) : {};
-    if (process.env.SCAN_DEBUG && lib.type === 'tvshows') {
-      console.log('[dbg] seriesNfo=', seriesNfoPath, 'rel=', relOf(seriesNfoPath),
-        'exists=', fileExistsSync(seriesNfoPath), 'textLen=', readTextSync(seriesNfoPath).length,
-        'title=', seriesMeta.title);
-    }
-    // season.nfo 可能在季目录，也可能在剧根（我们写剧根）；两处都找
+    const seriesMeta = lib.type === 'tvshows'
+      ? readNfo(nfoMap.get('tvshow.nfo') || join(tvShowDir, 'tvshow.nfo')) : {};
     const seasonMeta = lib.type === 'tvshows'
       ? readNfo(nfoMap.get('season.nfo') || join(tvShowDir, 'season.nfo')) : {};
     // 剧根图只从「剧根目录」取：不要拿季目录里的集截图兜底（否则剧的海报会变成某一集的截图）
@@ -614,7 +606,6 @@ async function scanLibrary(lib, existing) {
       const rf = rootFiles.find((f) => /^(fanart|backdrop)\.(jpg|jpeg|png|webp)$/i.test(path.basename(f)));
       if (rp) seriesPoster = webPath(rp);
       if (rf) seriesFanart = webPath(rf);
-      if (process.env.SCAN_DEBUG) console.log('[dbg] showDir=', tvShowDir, 'exists=', dirExistsSync(tvShowDir), 'rootFiles=', rootFiles.length, 'poster=', seriesPoster, 'fanart=', seriesFanart);
     }
 
     // 按基础名分组，把 -cd1/-cd2 这类分片合并成一个条目（多 MediaSource）
