@@ -347,6 +347,20 @@ const { parseName } = await import('./scripts/scrape/lib/title.mjs');
 - 本机 `wrangler deploy` 两次都报 `The request to Cloudflare's API timed out`（这台机器到 CF 的链路不稳），
   以后统一走 scan.yml 的 `workflow_dispatch`（full=false，约 1 分钟，末尾自带 wrangler deploy）
 
+## 密钥明文显示（2026-12-07）
+- 用户要求：前端明文显示所有 API 密钥。已按管理员权限放开（接口都要求 `requireAdmin`）：
+  - `GET /api/library-root` 现在返回 `onedriveTenant / onedriveClientId / onedriveClientSecret`
+  - `GET /api/drive/openlist/accounts` 返回 `password`（token 仍不回，它是会话令牌）
+  - `GET /api/drive/accounts` 返回每个账号的 `credentials`（115 access_token / 139 authorization 等）
+  - `GET /api/scrape/config` 改为管理员接口，`sources[*].key` 明文返回
+- 面板：
+  - 网盘驱动 → OneDrive 四项回填明文，Client Secret 改成 text 输入框
+  - 网盘驱动 → 115 / 139 账号行新增「密钥」按钮：弹窗显示 credentials JSON（一键复制）
+  - 网盘驱动 → OpenList 行直接显示密码，编辑弹窗密码明文预填
+  - 刮削 → 数据源卡片显示 `TMDB ✓ <key>`；「配置数据源」输入框也是明文
+- 安全取舍：这些值现在会随页面/接口返回，务必只在 HTTPS + 自己登录的面板里看；
+  截图/分享面板时注意遮一下。token（115/139/OpenList 会话）没有放前端，只放凭据本体。
+
 ## 同步工作流修错（2026-12-06 深夜，第十一轮）
 - 用户手动跑 `Sync openlist strm`（run 47668723620）在 **prepare** 就挂了：
   `Load layout from D1` 这一步排在 `actions/checkout` **前面**，仓库还没拉下来 →
