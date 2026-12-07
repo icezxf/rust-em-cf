@@ -79,6 +79,9 @@ const CONCURRENCY = Number(argEq('concurrency', arg('concurrency', '1')) || 1);
 const PATH_IDS = String(argEq('path-ids', arg('path-ids', '')) || '').split(',').map((s) => s.trim()).filter(Boolean);
 
 import { VIDEO_EXT } from '../lib/media-ext.mjs';
+import { buildSeasonNfo } from './lib/nfo.mjs';
+import { hasVideoDeep, removeSourceDirOnce, sweepNoVideoDirs } from '../lib/cleanup.mjs';
+import { showAssetEntries } from '../lib/show-art.mjs';
 // 外挂字幕（QMS scrapepath.go:60 SubtitleExtArr）——搬视频时一起带走并跟着改名
 const SUB_EXT = new Set(['.ass', '.srt', '.ssa', '.vtt', '.sup', '.idx', '.sub']);
 const KIND_LABEL = { movie: '电影', tv: '剧集', av: '日系AV', west: '欧美' };
@@ -461,19 +464,9 @@ async function writeShowArt(pathCfg, driver, account, showRel, art = {}, nfoXml 
   const safeDriver = driver === 'openlist' ? 'openlist' : driver;
   const tree = await mediaTree(pathCfg);
   const dirRel = [safeDriver, account || 'default', showRel].filter(Boolean).join('/');
-  const pairs = [['poster.jpg', art.poster], ['fanart.jpg', art.fanart], ['clearlogo.png', art.logo]];
-  for (const [name, buf] of pairs) {
-    if (buf) { try { await tree.write(`${dirRel}/${name}`, buf); } catch { /* ignore */ } }
+  for (const [name, buf] of showAssetEntries(art, nfoXml)) {
+    try { await tree.write(`${dirRel}/${name}`, buf); } catch { /* ignore */ }
   }
-  // 季海报放剧根（QMS 命名 seasonNN-poster.jpg，NN 补零）
-  if (art.seasonPoster) {
-    const nn = String(Number(art.seasonNumber) || 1).padStart(2, '0');
-    try { await tree.write(`${dirRel}/season${nn}-poster.jpg`, art.seasonPoster); } catch { /* ignore */ }
-  }
-  // 剧级 NFO 也要写进媒体树，否则扫描器读不到剧的 year/genres/plot
-  if (nfoXml) { try { await tree.write(`${dirRel}/tvshow.nfo`, String(nfoXml)); } catch { /* ignore */ } }
-  // 季 NFO 同样要进媒体树（季评分/季简介的来源），QMS 写在季目录里
-  if (art.seasonNfo) { try { await tree.write(`${dirRel}/season.nfo`, String(art.seasonNfo)); } catch { /* ignore */ } }
 }
 
 /* ---------- 统一删除 + 清理空源目录 ---------- */
@@ -496,60 +489,6 @@ async function sourceRootId(drive, sourcePath) {
   return id;
 }
 
-/** 收尾清扫：来源根下所有「含子目录都没有视频」的目录整批删掉 */
-async function sweepNoVideoDirs(drive, sourcePath) {
-  const caps = drive.capabilities || {};
-  if (!caps.remove || !caps.list) return 0;
-  let rootId = null;
-  try { rootId = await drive.resolveDir(sourcePath); } catch { return 0; }
-  let list = [];
-  try { list = await drive.listDir(rootId); } catch { return 0; }
-  let n = 0;
-  for (const e of list) {
-    if (!e.isDir) continue;
-    const id = e.handle || e.id;
-    if (!id) continue;
-    if (await hasVideoDeep(drive, id)) continue;
-    try { await drive.remove([id]); n++; } catch { /* ignore */ }
-  }
-  if (n) console.log(`   收尾清理：删除 ${n} 个已无视频的源目录`);
-  return n;
-}
-
-/** 递归检查：这个目录（含所有子目录）里还有没有视频文件 */
-async function hasVideoDeep(drive, dirId, depth = 0) {
-  if (depth > 6) return true;   // 太深就当有，保守不删
-  let list = [];
-  try { list = await drive.listDir(dirId); } catch { return true; }
-  for (const e of list) {
-    if (e.isDir) {
-      if (e.handle && await hasVideoDeep(drive, e.handle, depth + 1)) return true;
-    } else if (VIDEO_EXT.has(path.extname(e.name).toLowerCase())) return true;
-  }
-  return false;
-}
-
-/**
- * 删掉「已经没有视频」的源目录（含子目录一起判断），一次调用。
- * 用户口径：一个目录包括子目录都没有视频了，就整个删掉（残留的 nfo/图片不阻止删除）。
- */
-async function removeSourceDirOnce(drive, dirId, rootId, label = '') {
-  const caps = drive.capabilities || {};
-  if (!caps.remove || !caps.list || !dirId) return false;
-  if (rootId && String(dirId) === String(rootId)) {
-    console.log(`   源目录是来源根，不删除（${label || dirId}）`);
-    return false;
-  }
-  if (await hasVideoDeep(drive, dirId)) {
-    console.log(`   源目录（含子目录）还有视频，不删除（${label || dirId}）`);
-    return false;
-  }
-  try {
-    await drive.remove([dirId]);
-    console.log(`   已删除源目录（含子目录已无视频）${label ? '：' + label : ''}`);
-    return true;
-  } catch (e) { console.log(`   删除源目录失败 ${label}: ${e.message}`); return false; }
-}
 
 /* ---------- 整理阶段：过滤 / 模板 / 二级分类 / 移动 ---------- */
 const MODE = (arg('mode', '') || 'all').toLowerCase();   // scrape | all | organize
@@ -567,20 +506,6 @@ function passFilters(name, size, pathCfg) {
 }
 
 /** 季 NFO（QMS：有独立季目录时文件名是 season.nfo） */
-function buildSeasonNfo(meta, sn, extra = {}) {
-  const year = String(meta.date || '').slice(0, 4);
-  const plot = String(extra.plot || '').trim();
-  const rating = Number(extra.rating) || 0;
-  const air = String(extra.airDate || '').slice(0, 10) || (meta.date ? String(meta.date).slice(0, 10) : '');
-  const esc = (v) => String(v || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  return `<?xml version="1.0" encoding="utf-8" standalone="yes"?>
-<season>
-  <seasonnumber>${sn}</seasonnumber>
-  <title>Season ${sn}</title>
-  <seasonname>Season ${sn}</seasonname>${air ? `\n  <premiered>${air}</premiered>` : ''}${year ? `\n  <year>${year}</year>` : ''}${plot ? `\n  <plot><![CDATA[${plot}]]></plot>\n  <outline><![CDATA[${plot}]]></outline>` : ''}${rating > 0 ? `\n  <ratings><rating name="${extra.ratingName || 'tmdb'}" max="10"><value>${rating}</value></rating></ratings>` : ''}
-</season>
-`;
-}
 
 /**
  * 二级分类：配了分类规则就按「流派 ID + 语言/国家」匹配（QMS category_*.go 口径），
@@ -815,14 +740,14 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
     const art = extraArt || {};
     const sn = names.seasonNumber;
     if (kind === 'tv' && showRootId) {
-      // 剧根：tvshow.nfo/海报/背景/logo —— 同一部剧永远不该被覆盖
-      await putIfMissing(showRootId, 'tvshow.nfo', nfoXml ? Buffer.from(nfoXml, 'utf8') : null);
-      await putIfMissing(showRootId, 'poster.jpg', art.poster);
-      await putIfMissing(showRootId, 'fanart.jpg', art.fanart);
-      await putIfMissing(showRootId, 'clearlogo.png', art.logo);
-      // 季级：新季才写（seasonNN-poster + season.nfo），已有就跳过
-      await putIfMissing(showRootId, `season${String(sn).padStart(2, '0')}-poster.jpg`, art.seasonPoster);
-      if (finalId) await putIfMissing(finalId, 'season.nfo', finalId ? Buffer.from(buildSeasonNfo(meta, sn, (extraArt && extraArt.seasonInfo) || {}), 'utf8') : null);
+      // 剧根：清单统一由 showAssetEntries 给出（同一部剧永远不该被覆盖）
+      for (const [name, buf] of showAssetEntries({ ...art, seasonNumber: sn }, nfoXml)) {
+        if (name === 'season.nfo') continue; // 季 NFO 属于季目录，单独写
+        await putIfMissing(showRootId, name, buf);
+      }
+      if (finalId) {
+        await putIfMissing(finalId, 'season.nfo', Buffer.from(buildSeasonNfo(meta, sn, (extraArt && extraArt.seasonInfo) || {}), 'utf8'));
+      }
       // 集级：新集才写；同名集已存在就跳过（旧集不动）
       if (finalId) {
         const epi = episodeCompanions(names.fileBase);

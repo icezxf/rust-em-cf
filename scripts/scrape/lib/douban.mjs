@@ -105,3 +105,22 @@ export async function doubanSeasonRating({ title, originalTitle, tvDoubanTitle, 
   }
   return null;
 }
+
+/**
+ * 剧集豆瓣评分（QMS GetTVRatingByImdb 同口径）：
+ * IMDb id → 第三方豆瓣映射服务（douban-idatabase）→ rating。
+ */
+export async function doubanTvRatingByImdb(imdbId) {
+  const id = String(imdbId || '').trim();
+  if (!id) return null;
+  const host = String(process.env.DOUBAN_TV_API || 'https://douban-idatabase.kfstorm.com').replace(/\/+$/, '');
+  const r = await fetch(`${host}/api/item?imdb_id=${encodeURIComponent(id)}`, {
+    headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(15000),
+  }).catch(() => null);
+  if (!r || !r.ok) return null;
+  const list = await r.json().catch(() => null);
+  const hit = Array.isArray(list) ? list[0] : null;
+  const rating = Number(hit && hit.rating) || 0;
+  if (rating <= 0) return null;
+  return { rating, doubanId: String(hit.douban_id || ''), title: String(hit.douban_title || '') };
+}
