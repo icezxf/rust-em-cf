@@ -1218,7 +1218,7 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCands = nul
             const { doubanRating, doubanTvRatingByImdb } = await import('./lib/douban.mjs');
             // 剧集先走 QMS 同口径（IMDb → 豆瓣映射服务），再退回按标题搜
             const tvDb = KIND === 'tv' ? await doubanTvRatingByImdb(meta.imdbId).catch(() => null) : null;
-            if (tvDb && tvDb.rating > 0) meta.doubanRating = tvDb.rating;
+            if (tvDb && tvDb.rating > 0) { meta.doubanRating = tvDb.rating; meta.doubanTitle = tvDb.title; }
             if (!meta.doubanRating) {
               const db = await doubanRating({ imdbId: meta.imdbId, title: meta.title });
               if (db && db.rating > 0) meta.doubanRating = db.rating;
@@ -1261,7 +1261,7 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCands = nul
                 // 季评分按 QMS 口径优先豆瓣（GetSeasonRatingByTitle），取不到才用 TMDB
                 try {
                   const { doubanSeasonRating } = await import('./lib/douban.mjs');
-                  const db = await doubanSeasonRating({ title: meta.title, originalTitle: meta.originalTitle, season: sn });
+                  const db = await doubanSeasonRating({ title: meta.title, originalTitle: meta.originalTitle, tvDoubanTitle: meta.doubanTitle, season: sn });
                   if (db && db.rating > 0) { info.rating = db.rating; info.ratingName = 'douban'; }
                   else if (!info.ratingName) info.ratingName = 'tmdb';
                 } catch { /* ignore */ }

@@ -80,16 +80,23 @@ function seasonCn(n) {
  * 季评分（QMS GetSeasonRatingByTitle 口径）：
  * 搜「剧名 第N季」→ 命中带季名的条目 → 取豆瓣评分。取不到返回 null（回退 TMDB）。
  */
-export async function doubanSeasonRating({ title, originalTitle, season }) {
+export async function doubanSeasonRating({ title, originalTitle, tvDoubanTitle, season }) {
   const s = seasonCn(season);
-  const cands = [];
-  if (title) cands.push(`${title} ${s}`);
-  if (originalTitle && originalTitle !== title) cands.push(`${originalTitle} ${s}`);
-  for (const kw of cands) {
-    const sug = await get(`https://movie.douban.com/j/subject_suggest?q=${encodeURIComponent(kw)}`, { json: true }).catch(() => null);
+  const strip = (t) => String(t || '').replace(/\s*第[^\s]*季\s*$/,'').trim();
+  const bases = new Set();
+  for (const t of [tvDoubanTitle, title, originalTitle]) { const b = strip(t); if (b) bases.add(b); }
+  const host = String(process.env.DOUBAN_TV_API || 'https://douban-idatabase.kfstorm.com').replace(/\/+$/, '');
+  for (const base of bases) {
+    const sug = await get(`https://movie.douban.com/j/subject_suggest?q=${encodeURIComponent(`${base} ${s}`)}`, { json: true }).catch(() => null);
     const list = Array.isArray(sug) ? sug : [];
     const hit = list.find((x) => x && x.id && String(x.title || '').includes(s));
     if (!hit) continue;
+    // QMS 用的第三方豆瓣库支持按 douban_id 查，直接拿季评分
+    const api = await fetch(`${host}/api/item?douban_id=${encodeURIComponent(hit.id)}`, {
+      headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(15000),
+    }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    const r0 = Number(api && api[0] && api[0].rating) || 0;
+    if (r0 > 0) return { rating: r0, subjectId: String(hit.id) };
     const rv = await rexxarRating(hit.id).catch(() => 0);
     if (rv > 0) return { rating: rv, subjectId: String(hit.id) };
     const html = await get(`https://movie.douban.com/subject/${encodeURIComponent(hit.id)}/`).catch(() => null);
@@ -97,23 +104,4 @@ export async function doubanSeasonRating({ title, originalTitle, season }) {
     if (r2 > 0) return { rating: r2, subjectId: String(hit.id) };
   }
   return null;
-}
-
-/**
- * 剧集豆瓣评分（QMS GetTVRatingByImdb 同口径）：
- * IMDb id → 第三方豆瓣映射服务（douban-idatabase）→ rating。
- */
-export async function doubanTvRatingByImdb(imdbId) {
-  const id = String(imdbId || '').trim();
-  if (!id) return null;
-  const host = String(process.env.DOUBAN_TV_API || 'https://douban-idatabase.kfstorm.com').replace(/\/+$/, '');
-  const r = await fetch(`${host}/api/item?imdb_id=${encodeURIComponent(id)}`, {
-    headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(15000),
-  }).catch(() => null);
-  if (!r || !r.ok) return null;
-  const list = await r.json().catch(() => null);
-  const hit = Array.isArray(list) ? list[0] : null;
-  const rating = Number(hit && hit.rating) || 0;
-  if (rating <= 0) return null;
-  return { rating, doubanId: String(hit.douban_id || ''), title: String(hit.douban_title || '') };
 }
