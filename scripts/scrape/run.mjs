@@ -505,7 +505,7 @@ async function sourceRootId(drive, sourcePath) {
   return id;
 }
 
-async function removeSourceDirOnce(drive, dirId, rootId, label = '') {
+async function removeSourceDirOnce(drive, dirId, rootId, label = '', forceDelete = false) {
   const caps = drive.capabilities || {};
   if (!caps.remove || !caps.list || !dirId) return false;
   if (rootId && String(dirId) === String(rootId)) {
@@ -516,6 +516,12 @@ async function removeSourceDirOnce(drive, dirId, rootId, label = '') {
   try { list = await drive.listDir(dirId); } catch { return false; }
   if (list.some((x) => !x.isDir && VIDEO_EXT.has(path.extname(x.name).toLowerCase()))) {
     console.log(`   源目录还有其它视频，不删除（${label || dirId}）`);
+    return false;
+  }
+  // 对齐 QMS：只有目录**完全空**（或强制删除）才删；只剩 nfo/图片的目录默认保留
+  const force = forceDelete === true;
+  if (list.length > 0 && !force) {
+    console.log(`   源目录还剩 ${list.length} 个文件（非视频），按 QMS 口径保留：${label || dirId}`);
     return false;
   }
   try {
@@ -1260,7 +1266,7 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCands = nul
               if (!org.ok) dbRow.error = org.message;
               console.log(`     → 整理：${org.ok ? '✓ ' + org.destPath + (org.message ? '（' + org.message + '）' : '') : '✗ ' + org.message}`);
               if (org.ok && pathCfg.cleanupSource && !DRY_RUN) {
-                await removeSourceDirOnce(drive, org.srcDirId, await sourceRootId(drive, pathCfg.source), org.destPath);
+                await removeSourceDirOnce(drive, org.srcDirId, await sourceRootId(drive, pathCfg.source), org.destPath, pathCfg.forceDeleteSource === true);
               }
             }
           } catch (e) { row.status = 'failed'; row.message = '整理失败: ' + e.message; }
