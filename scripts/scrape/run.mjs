@@ -513,6 +513,26 @@ async function sourceRootId(drive, sourcePath) {
   return id;
 }
 
+/** 收尾清扫：来源根下所有「含子目录都没有视频」的目录整批删掉 */
+async function sweepNoVideoDirs(drive, sourcePath) {
+  const caps = drive.capabilities || {};
+  if (!caps.remove || !caps.list) return 0;
+  let rootId = null;
+  try { rootId = await drive.resolveDir(sourcePath); } catch { return 0; }
+  let list = [];
+  try { list = await drive.listDir(rootId); } catch { return 0; }
+  let n = 0;
+  for (const e of list) {
+    if (!e.isDir) continue;
+    const id = e.handle || e.id;
+    if (!id) continue;
+    if (await hasVideoDeep(drive, id)) continue;
+    try { await drive.remove([id]); n++; } catch { /* ignore */ }
+  }
+  if (n) console.log(`   收尾清理：删除 ${n} 个已无视频的源目录`);
+  return n;
+}
+
 /** 递归检查：这个目录（含所有子目录）里还有没有视频文件 */
 async function hasVideoDeep(drive, dirId, depth = 0) {
   if (depth > 6) return true;   // 太深就当有，保守不删
@@ -1333,6 +1353,9 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCands = nul
 
   const ok = report.filter((r) => r.matched).length;
   upsertItems((pathCfg && pathCfg.driver) || '115', (pathCfg && pathCfg.id) || '', KIND, dbRows);
+  if (pathCfg && pathCfg.cleanupSource && !DRY_RUN) {
+    await sweepNoVideoDirs(drive, pathCfg.source).catch(() => 0);
+  }
   console.log(`\n[${KIND}] 抓取结果：${ok}/${report.length} 命中（TMDB）`);
   fs.writeFileSync(path.join(ROOT, `scrape-report-${KIND}.json`), JSON.stringify({ at: Date.now(), kind: KIND, dryRun: DRY_RUN, report }, null, 2));
   writeRecords(KIND, (pathCfg && pathCfg.driver) || '115', report, (pathCfg && pathCfg.id) || '', 'b' + Date.now());
