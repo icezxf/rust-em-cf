@@ -178,8 +178,7 @@ export async function embyBoxSets(env: Env, url: URL, user: UserRow): Promise<Re
     const id = await boxsetId(name);
     const isFavorite = favSet.has(id);
     const count = countByName.get(name) || 0;
-    // 只有一个成员的“合集”不是真正的合集，客户端列表里不显示（标准 Emby 只显示 ≥2 部的合集）
-    if (count < 2) continue;
+    // 标准 Emby 会显示只有 1 部的合集（铁血战士系列），这里不过滤成员数
     const obj = {
       Name: name,
       Id: id,
