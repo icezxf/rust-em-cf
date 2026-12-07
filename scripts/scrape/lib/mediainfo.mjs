@@ -42,12 +42,18 @@ async function probeOnce(url, { probe, analyze }, timeoutMs) {
     const { stdout } = await run('ffprobe', [
       '-v', 'error', '-print_format', 'json', '-show_format', '-show_streams',
       '-analyzeduration', analyze, '-probesize', probe,
+      // 139/115 的 CDN 对默认 UA 可能直接拒绝，带上常规 UA 再试
+      '-user_agent', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36',
+      '-rw_timeout', '30000000',
       String(url),
     ], { timeout: timeoutMs, maxBuffer: 8 * 1024 * 1024 });
     const j = JSON.parse(stdout || '{}');
     // 直接返回 ffprobe 原始结构（format / streams[]），交给 toEmbyMediaInfo 转换
     return j;
   } catch (e) {
+    if (process.env.PROBE_DEBUG) {
+      console.log(`     ! ffprobe 失败：${String(e.stderr || e.message || e).slice(0, 300)}`);
+    }
     return null;
   }
 }

@@ -177,6 +177,7 @@ jobs:
         run: node scripts/scrape/lib/load-115-env.mjs
       - name: Scrape ${{ matrix.kind }}
         env:
+          PROBE_DEBUG: '1'
           JAVSTASH_API_KEY: ${{ secrets.JAVSTASH_API_KEY }}
           STASHDB_API_KEY: ${{ secrets.STASHDB_API_KEY }}
           TPDB_API_KEY: ${{ secrets.TPDB_API_KEY }}
