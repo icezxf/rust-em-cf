@@ -193,11 +193,34 @@ export async function embyBoxSets(env: Env, url: URL, user: UserRow): Promise<Re
       if (name) countByName.set(name, (countByName.get(name) || 0) + Number(r.n || 0));
     }
   }
+  // 合集观看状态：按成员的真实播放记录算 UnplayedItemCount/Played，
+  // 否则默认 0 会让客户端把合集显示成「已观看」
+  const memStats = new Map<string, { total: number; watched: number }>();
+  try {
+    const memRows = await env.DB.prepare(
+      "SELECT i.set_name, IFNULL(ud.play_count,0) AS pc FROM items i " +
+      "LEFT JOIN user_data ud ON ud.item_id = i.id AND ud.user_id = ?1 " +
+      "WHERE IFNULL(i.set_name,'') != ''",
+    ).bind(user.id).all<{ set_name: string; pc: number }>();
+    for (const r of memRows.results) {
+      for (const n of (r.set_name || "").split(" / ")) {
+        const name = n.trim();
+        if (!name) continue;
+        const cur = memStats.get(name) || { total: 0, watched: 0 };
+        cur.total += 1;
+        if (Number(r.pc) > 0) cur.watched += 1;
+        memStats.set(name, cur);
+      }
+    }
+  } catch { /* ignore */ }
+
   const items = [];
   for (const name of names) {
     const id = await boxsetId(name);
     const isFavorite = favSet.has(id);
     const count = countByName.get(name) || 0;
+    const st = memStats.get(name) || { total: count, watched: 0 };
+    const unplayed = Math.max(0, st.total - st.watched);
     // 标准 Emby 会显示只有 1 部的合集（铁血战士系列），这里不过滤成员数
     const obj = {
       Name: name,
@@ -212,8 +235,9 @@ export async function embyBoxSets(env: Env, url: URL, user: UserRow): Promise<Re
       BackdropImageTags: [],
       LocationType: "FileSystem",
       UserData: {
-        PlaybackPositionTicks: 0, PlayCount: 0, IsFavorite: isFavorite, Played: false,
-        PlayedPercentage: 0, UnplayedItemCount: 0,
+        PlaybackPositionTicks: 0, PlayCount: 0, IsFavorite: isFavorite,
+        Played: st.total > 0 && st.watched >= st.total,
+        PlayedPercentage: 0, UnplayedItemCount: unplayed,
       },
     };
     if (!isFav || isFavorite) items.push(obj);
