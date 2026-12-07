@@ -157,10 +157,21 @@ export async function embyBoxSets(env: Env, url: URL, user: UserRow): Promise<Re
     }
   }
 
+  // 成员数 + 首部海报：客户端合集卡片会显示「N 部影片」并用首部海报做封面
+  const countByName = new Map<string, number>();
+  for (const r of rows.results) {
+    for (const n of (r.set_name || "").split(" / ")) {
+      const name = n.trim();
+      if (name) countByName.set(name, (countByName.get(name) || 0) + 1);
+    }
+  }
   const items = [];
   for (const name of names) {
     const id = await boxsetId(name);
     const isFavorite = favSet.has(id);
+    const count = countByName.get(name) || 0;
+    // 只有一个成员的“合集”不是真正的合集，客户端列表里不显示（标准 Emby 只显示 ≥2 部的合集）
+    if (count < 2) continue;
     const obj = {
       Name: name,
       Id: id,
@@ -168,6 +179,8 @@ export async function embyBoxSets(env: Env, url: URL, user: UserRow): Promise<Re
       Type: "BoxSet",
       IsFolder: true,
       MediaType: "Video",
+      ChildCount: count,
+      RecursiveItemCount: count,
       ImageTags: { Primary: id },
       BackdropImageTags: [],
       LocationType: "FileSystem",

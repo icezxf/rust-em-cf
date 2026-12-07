@@ -10,6 +10,7 @@ import { resolve139, directById as d139Direct } from "../drive139";
 import { resolveOpenList } from "../driveopenlist";
 import { getDirectUrl, loadToken as loadV115Token } from "../v115";
 import { accountFromPath } from "../driveaccounts";
+import { boxsetId } from "./people";
 
 import { PNG, actorFileSafe, githubRaw, thumbKeyOf, thumbRaw } from "./shared";
 
@@ -52,6 +53,37 @@ export async function embyImage(env: Env, rawId: string, type: string, index?: n
           "X-Img-Cache": raw.headers.get("X-Img-Cache") || "unknown",
         },
       });
+    }
+    // 合集没有生成封面时，退回合集里第一部影片的海报（标准 Emby 合集封面就是这样）
+    if (id.startsWith("boxset_")) {
+      const names = await env.DB.prepare(
+        "SELECT DISTINCT set_name FROM items WHERE set_name IS NOT NULL AND set_name != ''",
+      ).all<{ set_name: string }>();
+      let want = "";
+      for (const r of names.results) {
+        for (const n of (r.set_name || "").split(" / ")) {
+          const t = n.trim();
+          if (t && (await boxsetId(t)) === id) want = t;
+        }
+      }
+      if (want) {
+        const first = await env.DB.prepare(
+          "SELECT poster, fanart FROM items WHERE set_name LIKE ?1 AND IFNULL(poster,'') != '' ORDER BY year LIMIT 1",
+        ).bind(`%${want}%`).first<{ poster: string; fanart: string }>();
+        const p2 = first?.poster || first?.fanart;
+        if (p2) {
+          const r2 = await githubRaw(p2, env, ctx);
+          if (r2) {
+            return new Response(r2.body, {
+              headers: {
+                "Content-Type": r2.headers.get("Content-Type") || "image/jpeg",
+                "Cache-Control": "public, max-age=86400",
+                "X-Img-Cache": r2.headers.get("X-Img-Cache") || "unknown",
+              },
+            });
+          }
+        }
+      }
     }
     return new Response(PNG, { headers: { "Content-Type": "image/png" } });
   }
