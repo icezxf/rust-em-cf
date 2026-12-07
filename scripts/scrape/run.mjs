@@ -1278,7 +1278,11 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCands = nul
                 await removeSourceDirOnce(drive, targetId, rootId, org.destPath.split('/')[0]);
               }
             }
-          } catch (e) { row.status = 'failed'; row.message = '整理失败: ' + e.message; }
+          } catch (e) {
+            row.status = 'failed';
+            row.message = '整理失败: ' + e.message;
+            console.log(`     ✗ 整理失败：${e.message}`);
+          }
         }
       }
     } catch (e) { row.error = e.message; row.status = 'failed'; }
