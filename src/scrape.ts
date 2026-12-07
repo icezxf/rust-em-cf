@@ -59,6 +59,8 @@ export interface ScrapePath {
   libraryRoot?: { driver: string; account?: string; root?: string }; // 这条路径单独指定媒体库根（空=用全局）
   secondary?: boolean;       // 同上（面板字段名）
   generateStrm?: boolean;     // 整理后直接生成 strm（免去整库同步）
+  cleanupSource?: boolean;    // 整理后清理空的源目录
+  forceDeleteSource?: boolean; // 强制删除源目录（QMS force_delete_source_path）
   stillsMax?: number;
   stills?: number;           // 同上（面板字段名）
   enabled?: boolean;
@@ -164,6 +166,7 @@ export async function scrapeSaveConfig(request: Request, env: Env): Promise<Resp
         driver: String(p.libraryRoot.driver), account: String(p.libraryRoot.account || ''), root: String(p.libraryRoot.root || ''),
       } : undefined,
       generateStrm: p.generateStrm !== false,
+      forceDeleteSource: p.forceDeleteSource === true,
       stillsMax: Number(p.stillsMax ?? p.stills ?? (p.kind === "movie" || p.kind === "tv" ? 0 : 20)),
       enabled: p.enabled !== false,
     })).filter((p) => p.source);

@@ -505,7 +505,7 @@ async function sourceRootId(drive, sourcePath) {
   return id;
 }
 
-async function removeSourceDirOnce(drive, dirId, rootId, label = '', forceDelete = false) {
+async function removeSourceDirOnce(drive, dirId, rootId, label = '', forceDelete = false, requireNoSubdirs = false) {
   const caps = drive.capabilities || {};
   if (!caps.remove || !caps.list || !dirId) return false;
   if (rootId && String(dirId) === String(rootId)) {
@@ -514,6 +514,10 @@ async function removeSourceDirOnce(drive, dirId, rootId, label = '', forceDelete
   }
   let list = [];
   try { list = await drive.listDir(dirId); } catch { return false; }
+  if (requireNoSubdirs && list.some((x) => x.isDir)) {
+    console.log(`   目录下还有子目录，不删除（${label || dirId}）`);
+    return false;
+  }
   if (list.some((x) => !x.isDir && VIDEO_EXT.has(path.extname(x.name).toLowerCase()))) {
     console.log(`   源目录还有其它视频，不删除（${label || dirId}）`);
     return false;
@@ -855,7 +859,7 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
   const parts = [];
   if (uploaded.length) parts.push(`已上传 ${uploaded.join('/')}`);
   if (strmNote) parts.push(strmNote.replace(/^ \+ /, ''));
-  return { ok: true, destPath: destParts.join('/'), message: parts.join(' + '), srcDirId: firstVideoParentId || null };
+  return { ok: true, destPath: destParts.join('/'), message: parts.join(' + '), srcDirId: firstVideoParentId || null, srcTopId: item.topId || (item.isDir ? item.id : item.parentId) || null };
 }
 
 /**
@@ -1041,7 +1045,7 @@ function previewFolder(cfg, meta) {
  * 剧集源目录 → 逐集视频：递归找视频文件，按文件名解析季集号。
  * 一部剧/一季一个目录时，必须按集拆分，否则会全部塞进同一季、只按剧名改名。
  */
-async function collectEpisodeVideos(drive, handle, pathCfg = {}, depth = 1, out = [], diag = null, dirName = '') {
+async function collectEpisodeVideos(drive, handle, pathCfg = {}, depth = 1, out = [], diag = null, dirName = '', topId = null) {
   const d = diag || { seen: [], listErrors: 0 };
   if (depth > 4 || out.length >= 30) return { eps: out, diag: d };
   let list = [];
@@ -1060,7 +1064,7 @@ async function collectEpisodeVideos(drive, handle, pathCfg = {}, depth = 1, out 
   for (const e of list) {
     if (out.length >= 30) break;
     if (e.isDir) {
-      if (e.handle) await collectEpisodeVideos(drive, e.handle, pathCfg, depth + 1, out, d, e.name);
+      if (e.handle) await collectEpisodeVideos(drive, e.handle, pathCfg, depth + 1, out, d, e.name, topId || handle);
       continue;
     }
     if (!VIDEO_EXT.has(path.extname(e.name).toLowerCase())) continue;
@@ -1075,7 +1079,7 @@ async function collectEpisodeVideos(drive, handle, pathCfg = {}, depth = 1, out 
     // QMS 优先级：文件名 → 季文件夹 → 兜底 1；文件名自带季号时不被目录覆盖
     const folderSeason = seasonFromName(dirName);
     const season = hasExplicitSeason(e.name) ? pn.season : (folderSeason ?? pn.season);
-    out.push({ ...e, parentId: handle, season, episode: pn.episode, dirName });
+    out.push({ ...e, parentId: handle, season, episode: pn.episode, dirName, topId: topId || handle });
   }
   return { eps: out, diag: d };
 }
@@ -1266,7 +1270,13 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCands = nul
               if (!org.ok) dbRow.error = org.message;
               console.log(`     → 整理：${org.ok ? '✓ ' + org.destPath + (org.message ? '（' + org.message + '）' : '') : '✗ ' + org.message}`);
               if (org.ok && pathCfg.cleanupSource && !DRY_RUN) {
-                await removeSourceDirOnce(drive, org.srcDirId, await sourceRootId(drive, pathCfg.source), org.destPath, pathCfg.forceDeleteSource === true);
+                const rootId = await sourceRootId(drive, pathCfg.source);
+                const force = pathCfg.forceDeleteSource === true;
+                await removeSourceDirOnce(drive, org.srcDirId, rootId, org.destPath, force);
+                // 剧集：本集目录删掉后，若剧目录也没子目录且为空，再删剧目录（QMS 同口径）
+                if (org.srcTopId && String(org.srcTopId) !== String(org.srcDirId) && String(org.srcTopId) !== String(rootId)) {
+                  await removeSourceDirOnce(drive, org.srcTopId, rootId, org.destPath.split('/')[0], force, true);
+                }
               }
             }
           } catch (e) { row.status = 'failed'; row.message = '整理失败: ' + e.message; }
