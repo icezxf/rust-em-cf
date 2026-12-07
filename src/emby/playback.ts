@@ -188,21 +188,6 @@ export async function resolveClientDirectLink(env: Env, row: ItemRow, clientUa: 
         || (row.strm_path && /^strm\/139\//i.test(row.strm_path))
         || (row.strm_path && /^strm\/移动\//i.test(row.strm_path)); // 兼容旧路径
       if (m) {
-        // 本项目自己的播放代理 URL：/139/url/video?fileId=… —— 直接按 fileId 取直链，
-        // 之前拿 pathname（/139/url/video）当网盘路径去解析，必然失败，
-        // 结果 MediaSource.Path 回落到带 PlaySessionId 的流地址，客户端媒体信息里就显示成 playSession。
-        let fileId = "";
-        try { fileId = new URL(src).searchParams.get("fileId") || ""; } catch { fileId = ""; }
-        if (fileId) {
-          const ckId = `139id:${fileId}:${shortHash(clientUa.slice(0, 48))}`;
-          const hitId = directLinkCache.get(ckId);
-          if (hitId && hitId.exp > Date.now()) return hitId.url;
-          const byId = await d139Direct(env, fileId, clientUa).catch(() => "");
-          if (byId) {
-            directLinkCache.set(ckId, { url: byId, exp: Date.now() + 240 * 1000 });
-            return byId;
-          }
-        }
         let p = "";
         try { p = decodeURIComponent(new URL(src).pathname.replace(/^\/d?\/?/, "")); } catch { p = ""; }
         if (!p && row.strm_path) {
@@ -307,8 +292,8 @@ export async function fullMediaSource(row: ItemRow, env: Env, clientUa: string, 
     if (st.Type === "Audio") st.IsDefault = st.Index === defAudio;
     else if (st.Type === "Subtitle") st.IsDefault = st.Index === defSub;
   }
-  // rust-em：MediaSource.Path = strm 里的网盘直链（媒体信息页显示），
-  // DirectStreamUrl 才是实际播放地址。之前两者都填 API 地址，导致媒体信息看不到源链接。
+  // 依用户要求：MediaSource.Path 显示 strm 的原文（文件里写的那条 URL），
+  // 播放链路完全不动 —— DirectStreamUrl 还是原来的 directLink / streamUrl 逻辑。
   let sourcePath = (partUrl || String(row.strm_url || "")).replace(/&amp;/g, "&") || streamUrl;
   // strm 里的路径是 URL 编码的（%E7%A7%BB%E5%8A%A8...），客户端媒体信息页看不懂。
   // 只做字符串替换解码，用于【显示】；不经过 URL.toString()（它会把中文再编码回去）。
