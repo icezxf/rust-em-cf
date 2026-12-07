@@ -115,6 +115,7 @@ const statSync = (abs) => {
 const fileExistsSync = (abs) => {
   if (!IS_REMOTE) { try { return fs.existsSync(abs); } catch { return false; } }
   const ents = REMOTE?.dirs.get(relOf(path.dirname(abs)));
+  if (process.env.SCAN_DEBUG) console.log('[fe]', abs, 'key=', relOf(path.dirname(abs)), 'ents=', ents ? ents.map(e=>e.name).join(',') : 'MISS');
   if (!ents) return false;
   const name = path.basename(abs);
   return ents.some((e) => !e.dir && e.name === name);
@@ -580,7 +581,9 @@ async function scanLibrary(lib, existing) {
     const readNfo = (p) => { try { return parseNfo(readTextSync(p)); } catch { return {}; } };
     const seriesMeta = lib.type === 'tvshows'
       ? readNfo(nfoMap.get('tvshow.nfo') || join(tvShowDir, 'tvshow.nfo')) : {};
-    const seasonMeta = lib.type === 'tvshows' ? readNfo(nfoMap.get('season.nfo') || '') : {};
+    // season.nfo 可能在季目录，也可能在剧根（我们写剧根）；两处都找
+    const seasonMeta = lib.type === 'tvshows'
+      ? readNfo(nfoMap.get('season.nfo') || join(tvShowDir, 'season.nfo')) : {};
     // 剧根图只从「剧根目录」取：不要拿季目录里的集截图兜底（否则剧的海报会变成某一集的截图）
     let seriesPoster = ''; let seriesFanart = '';
     if (lib.type === 'tvshows' && tvShowDir !== dir) {
