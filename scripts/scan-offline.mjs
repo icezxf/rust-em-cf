@@ -792,7 +792,7 @@ async function scanLibrary(lib, existing) {
         const daTs = meta.date_added ? Math.floor(Date.parse(meta.date_added) / 1000) : 0;
         upsertItem(lib.id, { ...common, title: epTitle, num: String(episode), type: 'Episode',
           poster: poster || seriesPoster, fanart: seriesFanart || '',
-          plot: (meta.plot && meta.plot !== seriesMeta.plot) ? meta.plot : '',
+          plot: (String(meta.plot || '').trim() && String(meta.plot || '').trim() !== String(seriesMeta.plot || '').trim()) ? meta.plot : '',
           series: seriesMeta.title || s.title,  // 所属剧名，客户端列表直接用
           dateCreated: daTs > 0 ? daTs : mtime,
           seriesId, parentId: seasonId, seasonNumber: season, episodeNumber: episode });
