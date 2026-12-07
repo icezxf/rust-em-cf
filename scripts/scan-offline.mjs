@@ -345,7 +345,10 @@ function upsertItem(libId, v) {
   const vals = v.id ? [v.id, ...base] : base;
   // 只更新"新值非空"的字段，避免二次扫描把已有元数据清空
   const keep = ['title','type','plot','year','genres','tags','rating','mpaa','directors','actors','num','premiered','tagline','studios','tmdb_id','imdb_id','series','label','set_name','original_title','sort_title','country','language','writers','trailer','releasedate','logo_path','thumb_path','banner_path','media_streams','media_source','stills'];
-  const upd = keep.map((c) => `${c}=COALESCE(NULLIF(excluded.${c},''),items.${c})`).join(',');
+  const upd = keep.filter((c) => c !== 'plot').map((c) => `${c}=COALESCE(NULLIF(excluded.${c},''),items.${c})`)
+    // 剧集简介允许显式清空：没有集简介时应留空，而不是一直沿用剧简介
+    .concat(["plot=CASE WHEN excluded.type='Episode' THEN excluded.plot ELSE COALESCE(NULLIF(excluded.plot,''),items.plot) END"])
+    .join(',');
   statements.push(
     `INSERT INTO items (${colList.join(',')}) VALUES (${vals.map(esc).join(',')}) ` +
     `ON CONFLICT(library_id,strm_path) DO UPDATE SET ${upd},` +
@@ -361,6 +364,7 @@ function upsertItem(libId, v) {
     `WHERE IFNULL(items.mtime,0) != IFNULL(excluded.mtime,0) ` +
     `OR IFNULL(items.media_streams,'') != IFNULL(excluded.media_streams,'') ` +
     `OR IFNULL(items.media_source,'') != IFNULL(excluded.media_source,'') ` +
+    `OR (excluded.type='Episode' AND IFNULL(items.plot,'') != IFNULL(excluded.plot,'')) ` +
     `OR IFNULL(items.poster,'') != IFNULL(excluded.poster,'') ` +
     `OR IFNULL(items.fanart,'') != IFNULL(excluded.fanart,'') ` +
     `OR IFNULL(items.size,0) != IFNULL(excluded.size,0) ` +
