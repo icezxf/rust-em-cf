@@ -491,25 +491,38 @@ async function removeEntries(drive, parentId, entries) {
  * 整理完成后清理源目录里「已经没有视频」的子目录（QMS 的 RemoveMediaSourcePath）。
  * 只删子目录，不删源根目录本身；只看一层，避免误删。
  */
-async function cleanupEmptySource(drive, sourcePath) {
+/**
+ * 整理完一个条目后，删掉它自己的源目录（一层，一次调用）。
+ * 对齐 QMS RemoveMediaSourcePath：只删「视频所在的这个目录」，目录里还有别的视频就不删；
+ * 来源根目录本身绝不删。
+ */
+const SRC_ROOT_IDS = new Map();
+async function sourceRootId(drive, sourcePath) {
+  if (SRC_ROOT_IDS.has(sourcePath)) return SRC_ROOT_IDS.get(sourcePath);
+  let id = null;
+  try { id = await drive.resolveDir(sourcePath); } catch { id = null; }
+  SRC_ROOT_IDS.set(sourcePath, id);
+  return id;
+}
+
+async function removeSourceDirOnce(drive, dirId, rootId, label = '') {
   const caps = drive.capabilities || {};
-  if (!caps.remove || !caps.list) return [];
-  let rootId;
-  try { rootId = await drive.resolveDir(sourcePath); } catch { return []; }
-  const list = await drive.listDir(rootId);
-  const emptied = [];
-  for (const e of list) {
-    if (!e.isDir || !e.handle) continue;
-    let sub = [];
-    try { sub = await drive.listDir(e.handle); } catch { continue; }
-    const hasVideo = sub.some((x) => !x.isDir && VIDEO_EXT.has(path.extname(x.name).toLowerCase()));
-    const hasSubDir = sub.some((x) => x.isDir);
-    if (!hasVideo && !hasSubDir) emptied.push(e);
+  if (!caps.remove || !caps.list || !dirId) return false;
+  if (rootId && String(dirId) === String(rootId)) {
+    console.log(`   源目录是来源根，不删除（${label || dirId}）`);
+    return false;
   }
-  if (!emptied.length) return [];
-  await removeEntries(drive, rootId, emptied);
-  console.log(`   清理源目录：删除 ${emptied.length} 个空目录（${emptied.slice(0, 5).map((x) => x.name).join(', ')}）`);
-  return emptied.map((x) => x.name);
+  let list = [];
+  try { list = await drive.listDir(dirId); } catch { return false; }
+  if (list.some((x) => !x.isDir && VIDEO_EXT.has(path.extname(x.name).toLowerCase()))) {
+    console.log(`   源目录还有其它视频，不删除（${label || dirId}）`);
+    return false;
+  }
+  try {
+    await drive.remove([dirId]);
+    console.log(`   已删除源目录（已无视频）${label ? '：' + label : ''}`);
+    return true;
+  } catch (e) { console.log(`   删除源目录失败 ${label}: ${e.message}`); return false; }
 }
 
 /* ---------- 整理阶段：过滤 / 模板 / 二级分类 / 移动 ---------- */
@@ -836,7 +849,7 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
   const parts = [];
   if (uploaded.length) parts.push(`已上传 ${uploaded.join('/')}`);
   if (strmNote) parts.push(strmNote.replace(/^ \+ /, ''));
-  return { ok: true, destPath: destParts.join('/'), message: parts.join(' + ') };
+  return { ok: true, destPath: destParts.join('/'), message: parts.join(' + '), srcDirId: firstVideoParentId || null };
 }
 
 /**
@@ -1246,6 +1259,9 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCands = nul
               dbRow.status = row.status;
               if (!org.ok) dbRow.error = org.message;
               console.log(`     → 整理：${org.ok ? '✓ ' + org.destPath + (org.message ? '（' + org.message + '）' : '') : '✗ ' + org.message}`);
+              if (org.ok && pathCfg.cleanupSource && !DRY_RUN) {
+                await removeSourceDirOnce(drive, org.srcDirId, await sourceRootId(drive, pathCfg.source), org.destPath);
+              }
             }
           } catch (e) { row.status = 'failed'; row.message = '整理失败: ' + e.message; }
         }
@@ -1258,7 +1274,6 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCands = nul
 
   const ok = report.filter((r) => r.matched).length;
   upsertItems((pathCfg && pathCfg.driver) || '115', (pathCfg && pathCfg.id) || '', KIND, dbRows);
-  if (pathCfg && pathCfg.cleanupSource && !DRY_RUN) await cleanupEmptySource(drive, pathCfg.source);
   console.log(`\n[${KIND}] 抓取结果：${ok}/${report.length} 命中（TMDB）`);
   fs.writeFileSync(path.join(ROOT, `scrape-report-${KIND}.json`), JSON.stringify({ at: Date.now(), kind: KIND, dryRun: DRY_RUN, report }, null, 2));
   writeRecords(KIND, (pathCfg && pathCfg.driver) || '115', report, (pathCfg && pathCfg.id) || '', 'b' + Date.now());
@@ -1389,7 +1404,6 @@ async function scrapeAv(drive, _dirs, _direct, limit, pathCfg = {}, preCands = n
 
   const ok = report.filter((r) => r.matched).length;
   upsertItems((pathCfg && pathCfg.driver) || '115', (pathCfg && pathCfg.id) || '', KIND, dbRowsAv);
-  if (pathCfg && pathCfg.cleanupSource && !DRY_RUN) await cleanupEmptySource(drive, pathCfg.source);
   console.log(`\n[av] 抓取结果：${ok}/${report.length} 命中（dryRun=${DRY_RUN}，不移动；NFO 已写 meta/scrape/preview/）`);
   fs.writeFileSync(path.join(ROOT, `scrape-report-${KIND}.json`), JSON.stringify({ at: Date.now(), kind: KIND, dryRun: DRY_RUN, report }, null, 2));
   writeRecords(KIND, (pathCfg && pathCfg.driver) || '115', report, (pathCfg && pathCfg.id) || '', 'b' + Date.now());
