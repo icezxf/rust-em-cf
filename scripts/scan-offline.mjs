@@ -610,7 +610,8 @@ async function scanLibrary(lib, existing) {
         || (titleBase ? nfoMap.get(`${titleBase.toLowerCase()}.nfo`) : '') || nfoMap.get('movie.nfo') || '';
       const meta = nfoPath ? readNfo(nfoPath) : {};
       const poster = resolveAsset(dir, meta.poster) || findAsset(base, 'poster') || defaultPoster;
-      const fanart = resolveAsset(dir, meta.fanart) || findAsset(base, 'fanart') || defaultFanart;
+      // 本地文件优先：nfo 里常是 TMDB 外链，客户端不一定能直接加载
+      const fanart = findAsset(base, 'fanart') || defaultFanart || resolveAsset(dir, meta.fanart) || '';
       // 完整元数据（对齐 rust-em 的 items 字段）
       const metaExtra = {
         rating: meta.rating || 0,
@@ -730,8 +731,8 @@ async function scanLibrary(lib, existing) {
         upsertItem(lib.id, { id: seriesId, title: seriesMeta.title || s.title, type: 'Series',
           series: seriesMeta.title || s.title,
           strmPath: `series:${s.seriesKey}`, logo: seriesLogo,
-          poster: resolveAsset(tvShowDir, seriesMeta.poster) || seriesPoster,
-          fanart: resolveAsset(tvShowDir, seriesMeta.fanart) || seriesFanart,
+          poster: seriesPoster || resolveAsset(tvShowDir, seriesMeta.poster) || '',
+          fanart: seriesFanart || resolveAsset(tvShowDir, seriesMeta.fanart) || '',
           plot: seriesMeta.plot, year: seriesMeta.year, genres: seriesMeta.genres, tags: seriesMeta.tags,
           runtime: seriesMeta.runtime, mtime, ...seriesExtra });
         // 季海报：与 rust-em 完全一致的优先级
