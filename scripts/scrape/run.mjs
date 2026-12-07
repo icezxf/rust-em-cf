@@ -1199,10 +1199,11 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCands = nul
             const { doubanRating, doubanTvRatingByImdb } = await import('./lib/douban.mjs');
             // 剧集先走 QMS 同口径（IMDb → 豆瓣映射服务），再退回按标题搜
             const tvDb = KIND === 'tv' ? await doubanTvRatingByImdb(meta.imdbId).catch(() => null) : null;
-            if (tvDb && tvDb.rating > 0) { meta.doubanRating = tvDb.rating; meta.doubanTitle = tvDb.title; }
+            if (tvDb && tvDb.rating > 0) { meta.doubanRating = tvDb.rating; meta.doubanTitle = tvDb.title; console.log(`     · 豆瓣评分：${tvDb.rating}（${tvDb.title}）`); }
             if (!meta.doubanRating) {
               const db = await doubanRating({ imdbId: meta.imdbId, title: meta.title });
-              if (db && db.rating > 0) meta.doubanRating = db.rating;
+              if (db && db.rating > 0) { meta.doubanRating = db.rating; console.log(`     · 豆瓣评分（标题搜索）：${db.rating}`); }
+              else console.log('     · 豆瓣评分未命中，回退 TMDB');
             }
           } catch { /* ignore */ }
         }
