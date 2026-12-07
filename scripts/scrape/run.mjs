@@ -481,6 +481,8 @@ async function writeShowArt(pathCfg, driver, account, showRel, art = {}, nfoXml 
   }
   // 剧级 NFO 也要写进媒体树，否则扫描器读不到剧的 year/genres/plot
   if (nfoXml) { try { await tree.write(`${dirRel}/tvshow.nfo`, String(nfoXml)); } catch { /* ignore */ } }
+  // 季 NFO 同样要进媒体树（季评分/季简介的来源），QMS 写在季目录里
+  if (art.seasonNfo) { try { await tree.write(`${dirRel}/season.nfo`, String(art.seasonNfo)); } catch { /* ignore */ } }
 }
 
 /* ---------- 统一删除 + 清理空源目录 ---------- */
@@ -899,7 +901,7 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
         if (kind === 'tv' && destParts.length >= 2) {
           try {
             const showRel = [destRoot, destParts[0]].filter(Boolean).join('/');
-            await writeShowArt(pathCfg, drive.kind, pathCfg.account || '', showRel, { ...artBuf, seasonPoster: artBuf.seasonPoster, seasonNumber: meta.season }, nfoXml);
+            await writeShowArt(pathCfg, drive.kind, pathCfg.account || '', showRel, { ...artBuf, seasonPoster: artBuf.seasonPoster, seasonNumber: meta.season, seasonNfo: artBuf.seasonNfo }, nfoXml);
           } catch { /* ignore */ }
         }
       }
@@ -1284,6 +1286,7 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCands = nul
                   const sn = Number(ep.season) || seasonFromName(c.name) || Number(c.season) || 1;
                   const en = Number(ep.episode) || null;
                   const epArt = { ...art, seasonPoster: await seasonPosterOf(sn), seasonInfo: await seasonInfoOf(sn), episodeExt: path.extname(ep.name) || '.mkv' };
+                  epArt.seasonNfo = buildSeasonNfo(meta, sn, epArt.seasonInfo || {});
                   if (en) {
                     const det = await tvm.episodeDetail({ apiKey, tvId: meta.tmdbId, season: sn, episode: en });
                     if (!epArt.episodeNfo) epArt.episodeNfo = buildNfo({ ...meta, title: `第 ${en} 集`, plot: '' }, { root: 'episodedetails' });
