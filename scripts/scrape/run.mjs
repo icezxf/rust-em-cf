@@ -630,7 +630,15 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
   const destParts = [];
   if (sub) destParts.push(sub);
 
-  let rootId = await drive.resolveDir(destRootPath);
+  // 目标根可能还不存在（被清理/首次使用）——逐级建出来，别直接 resolveDir 报「目录不存在」
+  let rootId = null;
+  try { rootId = await drive.resolveDir(destRootPath); } catch { rootId = null; }
+  if (!rootId) {
+    const parts = String(destRootPath || '').split('/').filter(Boolean);
+    rootId = await drive.resolveDir('/');
+    for (const part of parts) rootId = await ensureDir(drive, rootId, part);
+    console.log(`     · 目标根不存在，已创建：${destRootPath}`);
+  }
   if (sub) rootId = await ensureDir(drive, rootId, sub);
 
   // 剧集用「剧名 (年份)/Season N/」结构，并在剧根写 tvshow.nfo 与图。
