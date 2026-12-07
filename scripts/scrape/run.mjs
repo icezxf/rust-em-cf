@@ -415,7 +415,15 @@ async function collectForPlan(drive, rootHandle, kind, cap = 300) {
       if (out.length >= cap) return;
       if (e.isDir) {
         const pn = parseName(e.name, { kind });
-        const isItem = kind === 'movie' || kind === 'tv' ? !!(pn.title && (pn.year || depth >= 1)) : false;
+        const isSeasonDir = /^(?:Season|S)\s*\d{1,2}\b/i.test(e.name);
+        // 与 scrape 阶段一致：按最底层媒体文件判断；没年份/没视频就继续往下走
+        let isItem = kind === 'movie' || kind === 'tv' ? !!(pn.title && pn.year) && !isSeasonDir : false;
+        if (!isItem && !isSeasonDir && (kind === 'movie' || kind === 'tv') && e.handle) {
+          try {
+            const inner = await drive.listDir(e.handle);
+            isItem = inner.some((x) => !x.isDir && VIDEO_EXT.has(path.extname(x.name).toLowerCase()));
+          } catch { isItem = false; }
+        }
         if (isItem) {
           out.push({ name: e.name, id: e.id, handle: e.handle, isDir: true, size: e.size || 0, parentId: id, title: pn.title, year: pn.year });
         } else if (e.handle) await walk(e.handle, depth + 1, e.name);
@@ -1120,9 +1128,20 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCands = nul
     for (const e of list) {
       if (cands.length >= limit) return;
       if (e.isDir) {
-        // 目录名像正片就收下（电影常是「片名 (年份)/xxx.mkv」）
         const pn = parseName(e.name, { kind: KIND });
-        if (pn.title && (pn.year || depth >= 1)) cands.push({ ...pn, name: e.name, id: e.id, handle: e.handle, isDir: true, size: e.size });
+        const isSeasonDir = /^(?:Season|S)\s*\d{1,2}\b/i.test(e.name);
+        // 按「最底层媒体文件」判断，而不是按目录名：
+        //  - 「片名 (年份)」这种目录直接收下；
+        //  - 其它目录只有里面**直接**就是视频才收；
+        //  - 否则当分类/中间目录继续往下找（不再把 Sci-Fi & Fantasy 这种当成剧名）
+        let accept = Boolean(pn.title && pn.year) && !isSeasonDir;
+        if (!accept && !isSeasonDir && e.handle) {
+          try {
+            const inner = await drive.listDir(e.handle);
+            accept = inner.some((x) => !x.isDir && VIDEO_EXT.has(path.extname(x.name).toLowerCase()));
+          } catch { accept = false; }
+        }
+        if (accept) cands.push({ ...pn, name: e.name, id: e.id, handle: e.handle, isDir: true, size: e.size });
         else if (e.handle) await walk(e.handle, depth + 1, e.name);
       } else if (VIDEO_EXT.has(path.extname(e.name).toLowerCase())) {
         const f = passFilters(e.name, e.size, pathCfg);
