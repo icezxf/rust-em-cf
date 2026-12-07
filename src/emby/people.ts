@@ -127,6 +127,11 @@ export async function boxsetId(name: string): Promise<string> {
 export async function embyBoxSets(env: Env, url: URL, user: UserRow): Promise<Response> {
   const isFav = (url.searchParams.get("Filters") || "").toLowerCase().includes("isfavorite");
   const parent = url.searchParams.get("ParentId") || "";
+  // 只有「合集根」或媒体库下才有合集；剧集/季/电影详情页问合集时必须返回空，
+  // 否则客户端会把电影合集（寒战系列）显示到剧集详情页里
+  if (parent && !parent.startsWith("lib_") && !parent.startsWith("boxset_")) {
+    return json({ Items: [], TotalRecordCount: 0 });
+  }
 
   let where = "set_name IS NOT NULL AND set_name != ''";
   const params: unknown[] = [];
