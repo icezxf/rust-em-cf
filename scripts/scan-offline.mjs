@@ -112,6 +112,13 @@ const statSync = (abs) => {
   if (!IS_REMOTE) { try { return fs.statSync(abs); } catch { return { size: 0, mtimeMs: Date.now() }; } }
   return REMOTE?.stats.get(relOf(abs)) || { size: 0, mtimeMs: 0 };
 };
+const fileExistsSync = (abs) => {
+  if (!IS_REMOTE) { try { return fs.existsSync(abs); } catch { return false; } }
+  const ents = REMOTE?.dirs.get(relOf(path.dirname(abs)));
+  if (!ents) return false;
+  const name = path.basename(abs);
+  return ents.some((e) => !e.dir && e.name === name);
+};
 const dirExistsSync = (abs) => {
   if (!IS_REMOTE) { try { return fs.existsSync(abs); } catch { return false; } }
   return REMOTE?.dirs.has(relOf(abs)) || false;
@@ -742,7 +749,7 @@ async function scanLibrary(lib, existing) {
           for (const ext of ['png', 'jpg', 'jpeg', 'webp']) {
             for (const base of ['clearlogo', 'logo']) {
               const f = join(tvShowDir, `${base}.${ext}`);
-              if (dirExistsSync(f)) return webPath(f);
+              if (fileExistsSync(f)) return webPath(f);
             }
           }
           return resolveAsset(tvShowDir, seriesMeta.logo) || '';
@@ -757,10 +764,9 @@ async function scanLibrary(lib, existing) {
         // 季海报：与 rust-em 完全一致的优先级
         const sPad = String(season).padStart(2, '0');
         const seasonPoster =
-          (() => { const f = join(s.seriesDir, `season${sPad}-poster.jpg`); return dirExistsSync(f) ? webPath(f) : ''; })()
-          || (() => { const f = join(s.seriesDir, `season${season}-poster.jpg`); return dirExistsSync(f) ? webPath(f) : ''; })()
-          || images.find((f) => /^poster\.(jpg|jpeg|png|webp)$/i.test(path.basename(f)))
-          || poster;
+          (() => { const f = join(s.seriesDir, `season${sPad}-poster.jpg`); return fileExistsSync(f) ? webPath(f) : ''; })()
+          || (() => { const f = join(s.seriesDir, `season${season}-poster.jpg`); return fileExistsSync(f) ? webPath(f) : ''; })()
+          || '';
         upsertItem(lib.id, { id: seasonId, title: seasonMeta.title || `Season ${season}`, type: 'Season',
           series: seriesMeta.title || s.title,  // 季也带剧名，详情页/客户端列表要用
           strmPath: `season:${s.seriesKey}:${season}`, seriesId, parentId: seriesId,
