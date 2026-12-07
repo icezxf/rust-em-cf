@@ -7,7 +7,6 @@ name: scrape
 #
 # 手动跑法（调试用）：
 #   kind=all / movie / tv / av / west   dry_run=true（默认，不移动任何文件）
-#   probe=true + probe_dir=/待整理/测试  → 跑 115 上传探针（P1 的验证步骤）
 
 on:
   workflow_dispatch:
@@ -33,14 +32,6 @@ on:
         description: '只跑指定路径 id（逗号分隔，留空=全部启用）'
         type: string
         default: ''
-      shard:
-        description: '分片 m/n'
-        type: string
-        default: '1/1'
-      probe:
-        description: '【调试】跑 115 上传探针'
-        type: boolean
-        default: false
       source:
         description: '调试：直接指定源目录（如 /片片/完成），留空则用面板配置'
         type: string
@@ -49,10 +40,6 @@ on:
         description: '调试：本次最多处理多少条'
         type: string
         default: '5'
-      probe_dir:
-        description: '【调试】探针目标目录（115 路径）'
-        type: string
-        default: ''
 
 concurrency:
   group: scrape-${{ github.event.inputs.kind || 'all' }}
@@ -68,42 +55,7 @@ env:
 
 jobs:
   # ---------- 1. 计划：读配置、数候选、算 matrix ----------
-  # ---------- 0. 115 上传探针（独立 job，不依赖 scrape_config） ----------
-  probe:
-    if: ${{ inputs.probe }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - name: Load layout from D1（面板里配的媒体库根目录）
-        env:
-          CF_D1_DATABASE_ID: ${{ secrets.CF_D1_DATABASE_ID }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: node scripts/lib/apply-layout-env.mjs >> "$GITHUB_ENV"
-      - name: Install dependencies
-        run: npm ci
-      - name: Load 115 token from D1
-        env:
-          CF_D1_DATABASE_ID: ${{ secrets.CF_D1_DATABASE_ID }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: node scripts/scrape/lib/load-115-env.mjs
-      - name: Install ali-oss
-        run: npm i --no-save ali-oss
-      - name: 115 upload probe
-        run: |
-          if [ -z "${{ inputs.probe_dir }}" ]; then
-            echo "probe=true 但没有填 probe_dir"; exit 1
-          fi
-          node scripts/scrape/probe-upload.mjs --dir "${{ inputs.probe_dir }}" --qps 1
-
   plan:
-    # 探针模式不需要 scrape_config，直接跳过 plan
-    if: ${{ !inputs.probe }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     outputs:

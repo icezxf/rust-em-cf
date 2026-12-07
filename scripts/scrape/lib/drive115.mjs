@@ -24,7 +24,7 @@
  *   上传凭证 GET  /open/upload/get_token     upload.go:336
  *   上传续传 POST /open/upload/resume        upload.go:393
  *
- * 注意：**上传是唯一没在真实账号上验证过的路径**，先用 probe-upload.mjs 探。
+ * 注意：**上传是唯一没在真实账号上验证过的路径**，先用 scripts/scrape 里的探针脚本手动验证。
  */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
