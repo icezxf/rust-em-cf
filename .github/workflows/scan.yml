@@ -50,6 +50,13 @@ jobs:
           else
             node scripts/scan-offline.mjs
           fi
+      - name: Backfill 剧集元数据（TMDB：季评分/集标题/集剧情）
+        if: always()
+        env:
+          CF_D1_DATABASE_ID: ${{ secrets.CF_D1_DATABASE_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node scripts/backfill-tv-meta.mjs
       - name: Commit generated covers
         run: |
           git config user.name "github-actions[bot]"
