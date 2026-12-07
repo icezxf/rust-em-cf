@@ -505,32 +505,37 @@ async function sourceRootId(drive, sourcePath) {
   return id;
 }
 
-async function removeSourceDirOnce(drive, dirId, rootId, label = '', forceDelete = false, requireNoSubdirs = false) {
+/** 递归检查：这个目录（含所有子目录）里还有没有视频文件 */
+async function hasVideoDeep(drive, dirId, depth = 0) {
+  if (depth > 6) return true;   // 太深就当有，保守不删
+  let list = [];
+  try { list = await drive.listDir(dirId); } catch { return true; }
+  for (const e of list) {
+    if (e.isDir) {
+      if (e.handle && await hasVideoDeep(drive, e.handle, depth + 1)) return true;
+    } else if (VIDEO_EXT.has(path.extname(e.name).toLowerCase())) return true;
+  }
+  return false;
+}
+
+/**
+ * 删掉「已经没有视频」的源目录（含子目录一起判断），一次调用。
+ * 用户口径：一个目录包括子目录都没有视频了，就整个删掉（残留的 nfo/图片不阻止删除）。
+ */
+async function removeSourceDirOnce(drive, dirId, rootId, label = '') {
   const caps = drive.capabilities || {};
   if (!caps.remove || !caps.list || !dirId) return false;
   if (rootId && String(dirId) === String(rootId)) {
     console.log(`   源目录是来源根，不删除（${label || dirId}）`);
     return false;
   }
-  let list = [];
-  try { list = await drive.listDir(dirId); } catch { return false; }
-  if (requireNoSubdirs && list.some((x) => x.isDir)) {
-    console.log(`   目录下还有子目录，不删除（${label || dirId}）`);
-    return false;
-  }
-  if (list.some((x) => !x.isDir && VIDEO_EXT.has(path.extname(x.name).toLowerCase()))) {
-    console.log(`   源目录还有其它视频，不删除（${label || dirId}）`);
-    return false;
-  }
-  // 对齐 QMS：只有目录**完全空**（或强制删除）才删；只剩 nfo/图片的目录默认保留
-  const force = forceDelete === true;
-  if (list.length > 0 && !force) {
-    console.log(`   源目录还剩 ${list.length} 个文件（非视频），按 QMS 口径保留：${label || dirId}`);
+  if (await hasVideoDeep(drive, dirId)) {
+    console.log(`   源目录（含子目录）还有视频，不删除（${label || dirId}）`);
     return false;
   }
   try {
     await drive.remove([dirId]);
-    console.log(`   已删除源目录（已无视频）${label ? '：' + label : ''}`);
+    console.log(`   已删除源目录（含子目录已无视频）${label ? '：' + label : ''}`);
     return true;
   } catch (e) { console.log(`   删除源目录失败 ${label}: ${e.message}`); return false; }
 }
@@ -1268,12 +1273,9 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCands = nul
               console.log(`     → 整理：${org.ok ? '✓ ' + org.destPath + (org.message ? '（' + org.message + '）' : '') : '✗ ' + org.message}`);
               if (org.ok && pathCfg.cleanupSource && !DRY_RUN) {
                 const rootId = await sourceRootId(drive, pathCfg.source);
-                const force = pathCfg.forceDeleteSource === true;
-                await removeSourceDirOnce(drive, org.srcDirId, rootId, org.destPath, force);
-                // 剧集：本集目录删掉后，若剧目录也没子目录且为空，再删剧目录（QMS 同口径）
-                if (org.srcTopId && String(org.srcTopId) !== String(org.srcDirId) && String(org.srcTopId) !== String(rootId)) {
-                  await removeSourceDirOnce(drive, org.srcTopId, rootId, org.destPath.split('/')[0], force, true);
-                }
+                // 电影：删影片目录；剧集：删剧目录（整棵树都没视频就一起删）
+                const targetId = kind === 'tv' ? (org.srcTopId || org.srcDirId) : org.srcDirId;
+                await removeSourceDirOnce(drive, targetId, rootId, org.destPath.split('/')[0]);
               }
             }
           } catch (e) { row.status = 'failed'; row.message = '整理失败: ' + e.message; }
