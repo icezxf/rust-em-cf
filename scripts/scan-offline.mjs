@@ -353,7 +353,9 @@ function upsertItem(libId, v) {
   const vals = v.id ? [v.id, ...base] : base;
   // 只更新"新值非空"的字段，避免二次扫描把已有元数据清空
   const keep = ['title','type','plot','year','genres','tags','rating','mpaa','directors','actors','num','premiered','tagline','studios','tmdb_id','imdb_id','series','label','set_name','original_title','sort_title','country','language','writers','trailer','releasedate','logo_path','thumb_path','banner_path','media_streams','media_source','stills'];
-  const upd = keep.filter((c) => c !== 'plot').map((c) => `${c}=COALESCE(NULLIF(excluded.${c},''),items.${c})`)
+  const upd = keep.filter((c) => c !== 'plot' && c !== 'rating').map((c) => `${c}=COALESCE(NULLIF(excluded.${c},''),items.${c})`)
+    // 评分只在本次确实有值时覆盖，避免 nfo 读不到时把已有评分清零
+    .concat(["rating=CASE WHEN excluded.rating > 0 THEN excluded.rating ELSE items.rating END"])
     // 剧集简介允许显式清空：没有集简介时应留空，而不是一直沿用剧简介
     .concat(["plot=CASE WHEN excluded.type='Episode' THEN excluded.plot ELSE COALESCE(NULLIF(excluded.plot,''),items.plot) END"])
     .join(',');
@@ -757,7 +759,7 @@ async function scanLibrary(lib, existing) {
           }
           return resolveAsset(tvShowDir, seriesMeta.logo) || '';
         })();
-        upsertItem(lib.id, { id: seriesId, title: seriesMeta.title || s.title, type: 'Series',
+        upsertItem(lib.id, { id: seriesId, title: seriesMeta.title || '', type: 'Series',
           series: seriesMeta.title || s.title,
           strmPath: `series:${s.seriesKey}`, logo: seriesLogo,
           poster: seriesPoster || resolveAsset(tvShowDir, seriesMeta.poster) || '',
