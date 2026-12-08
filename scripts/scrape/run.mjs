@@ -83,6 +83,7 @@ import { buildSeasonNfo } from './lib/nfo.mjs';
 import { removeSourceDirOnce, sweepNoVideoDirs } from '../lib/cleanup.mjs';
 import { showAssetEntries } from '../lib/show-art.mjs';
 import { scrapeAv } from './lib/av.mjs';
+import { scrapeWest } from './lib/west.mjs';
 // 外挂字幕（QMS scrapepath.go:60 SubtitleExtArr）——搬视频时一起带走并跟着改名
 const SUB_EXT = new Set(['.ass', '.srt', '.ssa', '.vtt', '.sup', '.idx', '.sub']);
 const KIND_LABEL = { movie: '电影', tv: '剧集', av: '日系AV', west: '欧美' };
@@ -1391,7 +1392,17 @@ async function cmdKind() {
           kind: KIND, mode: MODE, dryRun: DRY_RUN, ROOT, sourceOverride: SOURCE_OVERRIDE,
           loadConfig, scrapeAbs, buildNfo: (m, o) => buildNfo(m, o), downloadArtwork,
           probeAndBuild, organizeOne, scrapeInPlace, upsertItems, writeRecords,
+          sourceRootId, removeSourceDirOnce,
         }, drive, LIMIT, p, preCands);
+        return;
+      }
+      if (KIND === 'west') {
+        await scrapeWest({
+          kind: KIND, mode: MODE, dryRun: DRY_RUN, ROOT, sourceOverride: SOURCE_OVERRIDE,
+          loadConfig, scrapeAbs, buildNfo: (m, o) => buildNfo(m, o), downloadArtwork,
+          probeAndBuild, organizeOne, scrapeInPlace, upsertItems, writeRecords,
+          sourceRootId, removeSourceDirOnce,
+        }, drive, dirs, direct, LIMIT, p, preCands);
         return;
       }
       if (KIND === 'movie' || KIND === 'tv') {

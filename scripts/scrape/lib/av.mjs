@@ -65,7 +65,7 @@ function previewFolder(cfg, meta) {
 }
 
 
-async function collectCandidates(drive, rootCid, { limit = 5, maxDepth = 4 } = {}) {
+export async function collectCandidates(drive, rootCid, { limit = 5, maxDepth = 4 } = {}) {
   const { extractCode } = await import('./lib/code.mjs');
   const out = [];
   let scanned = 0;
@@ -288,8 +288,8 @@ export async function scrapeAv(ctx, drive, _dirs, _direct, limit, pathCfg = {}, 
             console.log(`     → 整理：${org.ok ? '✓ ' + org.destPath + (org.message ? '（' + org.message + '）' : '') : '✗ ' + org.message}`);
             // AV 也走和影视一致的源目录清理（无视频即删，复用 lib/cleanup.mjs）
             if (org.ok && pathCfg.cleanupSource && !ctx.dryRun) {
-              const rootId = await sourceRootId(drive, pathCfg.source);
-              await removeSourceDirOnce(drive, c.handle || c.id, rootId, org.destPath);
+              const rootId = await ctx.sourceRootId(drive, pathCfg.source);
+              await ctx.removeSourceDirOnce(drive, c.handle || c.id, rootId, org.destPath);
             }
           } catch (e) { row.status = 'failed'; row.error = '整理失败: ' + e.message; }
         } else if (mode === 'scrape') {

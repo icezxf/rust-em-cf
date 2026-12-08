@@ -59,8 +59,8 @@
   const SOURCE_FIELDS = {
     tmdb: { key: "API Key" },
     javstash: { key: "API Key" },
-    stashdb: { key: "API Key" },
-    tpdb: { key: "API Key" },
+    stashdb: { key: "API Key", endpoint: "服务地址（默认 https://stashdb.org/graphql）" },
+    tpdb: { key: "API Key", endpoint: "服务地址" },
     javdb: { cookie: "Cookie（留空=不查 JavDB 评分）" },
     metatube: { server: "服务器地址（如 https://metatube.xxx.com）" },
     jav8: {},

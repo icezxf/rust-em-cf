@@ -1,0 +1,130 @@
+/** 欧美（west）刮削：StashDB 主源 + TPDB 暂不接；流程复用 organizeOne / image-ops */
+import fs from 'node:fs';
+import path from 'node:path';
+import { VIDEO_EXT } from '../../lib/media-ext.mjs';
+import { collectCandidates } from './av.mjs';
+import { configureStashDB, stashDbReady, findByName, findByOshash } from './stashdb.mjs';
+
+const cleanTitle = (name) => String(name || '')
+  .replace(/\.[a-z0-9]+$/i, '')
+  .replace(/[._]+/g, ' ')
+  .replace(/\b(19|20)\d{2}\b.*$/, '')
+  .replace(/\b(2160p|1080p|720p|4k|uhd|web[- ]?dl|bluray|remux|x264|x265|hevc|aac|dts)\b.*$/i, '')
+  .replace(/\s{2,}/g, ' ')
+  .trim();
+
+export async function scrapeWest(ctx, drive, _dirs, _direct, limit, pathCfg = {}, preCands = null) {
+  let sources = {};
+  try { sources = ctx.loadConfig().sources || {}; } catch { /* ignore */ }
+  const st = sources.stashdb || {};
+  configureStashDB({ endpoint: st.endpoint || 'https://stashdb.org/graphql', key: st.key || '' });
+  if (!stashDbReady()) { console.log('[west] 未配置 StashDB API Key（刮削 → 欧美 → 数据源）'); return; }
+
+  let cands = [];
+  if (preCands) {
+    cands = preCands.slice(0, limit).map((c) => ({ name: c.name, id: c.id, fid: c.id, isDir: c.isDir, parentId: c.parentId, code: c.code || '' }));
+    console.log(`[west] 复用 plan 候选 ${cands.length} 个`);
+  } else {
+    const cid = await drive.resolveDir(pathCfg.source || ctx.sourceOverride);
+    const r = await collectCandidates(drive, cid, { limit });
+    cands = r.out;
+    console.log(`[west] 扫了 ${r.scanned} 项，找到 ${cands.length} 个候选`);
+  }
+
+  const previewDir = ctx.scrapeAbs('preview');
+  fs.mkdirSync(previewDir, { recursive: true });
+  const report = [];
+  const dbRows = [];
+  for (const c of cands) {
+    const row = { kind: 'west', name: c.name, fid: c.fid, isDir: c.isDir, code: c.code || '', matched: false };
+    try {
+      // 直链只取一次：ffprobe 与 oshash 并行
+      let directUrl = '';
+      if (!c.isDir && typeof drive.directUrl === 'function') {
+        try { directUrl = await drive.directUrl(c.id || c.fid); } catch { directUrl = ''; }
+      }
+      let probePromise = null;
+      if (directUrl && typeof ctx.probeAndBuild === 'function') {
+        probePromise = ctx.probeAndBuild(drive, c.id || c.fid, c.name, directUrl).catch(() => null);
+      }
+      let oshash = '';
+      let meta = null;
+      try {
+        const { computeOshash } = await import('./oshash.mjs');
+        if (c.isDir && typeof drive.listDir === 'function') {
+          const inside = await drive.listDir(c.handle || c.id).catch(() => []);
+          const f = inside.find((x) => !x.isDir && /^oshash-([0-9a-f]{8,16})\.txt$/i.test(x.name));
+          if (f) oshash = (f.name.match(/^oshash-([0-9a-f]+)\.txt$/i) || [])[1] || '';
+          if (!oshash && typeof drive.directUrl === 'function') {
+            const vid = inside.find((x) => !x.isDir && VIDEO_EXT.has(path.extname(x.name).toLowerCase()));
+            if (vid) oshash = await computeOshash(await drive.directUrl(vid.id || vid.fid));
+          }
+        } else if (directUrl) {
+          oshash = await computeOshash(directUrl, Number(c.size) || 0);
+        }
+        if (oshash) {
+          meta = await findByOshash(oshash);
+          if (meta) { meta.oshash = oshash; console.log(`     · StashDB 指纹命中：${oshash}`); }
+        }
+      } catch { /* ignore */ }
+      if (!meta) meta = await findByName(cleanTitle(c.name)).catch(() => null);
+      if (!meta) { row.error = '识别失败（指纹/标题均未命中）'; report.push(row); console.log(`   ✗ ${c.name}`); continue; }
+
+      Object.assign(row, { matched: true, title: meta.title, date: meta.date, rating: meta.rating, actors: meta.actors.length, tags: meta.tags.length, poster: !!meta.poster });
+      const xml = ctx.buildNfo(meta, { root: 'movie', dateAdded: new Date().toISOString().replace('T', ' ').slice(0, 19) });
+      fs.writeFileSync(path.join(previewDir, `${(meta.sceneId || meta.code || 'west').slice(0, 40)}.nfo`), xml);
+      row.folderPreview = String(pathCfg.folderTemplate || '{title}').replace(/\{title\}/g, meta.title || '').replace(/\{year\}/g, String(meta.date || '').slice(0, 4)).replace(/\{studio\}/g, meta.studio || '');
+      dbRows.push({ srcId: c.fid || c.id, name: c.name, srcPath: pathCfg.source, meta, folderName: row.folderPreview });
+
+      const mode = String(pathCfg.mode || ctx.mode || 'all').toLowerCase();
+      if (mode === 'all') {
+        const art = await ctx.downloadArtwork(meta, { stillsMax: pathCfg.stillsMax || 0 });
+        let probeHeight = 0;
+        if (probePromise) {
+          const mi = await probePromise;
+          if (mi) {
+            art.mediainfo = JSON.stringify(mi, null, 2);
+            const ms = (Array.isArray(mi) ? mi[0]?.MediaSourceInfo || mi[0] : mi) || {};
+            const v = (ms.MediaStreams || []).find((x) => String(x?.Type || '').toLowerCase() === 'video');
+            probeHeight = Number(v?.Height) || 0;
+          }
+        }
+        try {
+          const { cropPosterFromFanart, addBadges, resolutionBadge } = await import('./image-ops.mjs');
+          if (!art.poster && art.fanart) {
+            const cropped = await cropPosterFromFanart(art.fanart);
+            if (cropped) art.poster = cropped;
+          }
+          if (art.poster) {
+            const labels = [];
+            const res = resolutionBadge(probeHeight);
+            if (res) labels.push(res);
+            if (labels.length) art.poster = await addBadges(art.poster, labels);
+          }
+        } catch { /* ignore */ }
+        const org = await ctx.organizeOne(drive, pathCfg, { ...c, kind: 'west' }, meta, xml, art.poster, art);
+        row.status = org.ok ? 'moved' : 'failed';
+        row.destPath = org.destPath;
+        row.message = org.message;
+        console.log(`     → 整理：${org.ok ? '✓ ' + org.destPath : '✗ ' + org.message}`);
+        if (org.ok && pathCfg.cleanupSource && !ctx.dryRun) {
+          const rootId = await ctx.sourceRootId(drive, pathCfg.source);
+          await ctx.removeSourceDirOnce(drive, c.handle || c.id, rootId, org.destPath);
+        }
+        if (org.ok && org.finalId && meta.oshash && (drive.capabilities || {}).upload) {
+          try { await drive.upload(org.finalId, `oshash-${meta.oshash}.txt`, Buffer.from(meta.oshash, 'utf8')); } catch { /* ignore */ }
+        }
+      } else {
+        row.status = 'scraped';
+      }
+    } catch (e) { row.error = e.message; row.status = 'failed'; }
+    report.push(row);
+    console.log(`   ${row.matched ? '✓' : '✗'} ${String(c.name).slice(0, 40)}${row.matched ? ` | ${String(row.title).slice(0, 30)}` : ''}`);
+  }
+
+  ctx.upsertItems((pathCfg && pathCfg.driver) || '115', (pathCfg && pathCfg.id) || '', 'west', dbRows);
+  fs.writeFileSync(path.join(ctx.ROOT, 'scrape-report-west.json'), JSON.stringify({ at: Date.now(), kind: 'west', dryRun: ctx.dryRun, report }, null, 2));
+  ctx.writeRecords('west', (pathCfg && pathCfg.driver) || '115', report, (pathCfg && pathCfg.id) || '', 'b' + Date.now());
+  const ok = report.filter((r) => r.matched).length;
+  console.log(`\n[west] 抓取结果：${ok}/${report.length} 命中`);
+}
