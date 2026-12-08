@@ -791,10 +791,12 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
     }
     return knownDirs.get(key);
   };
-  const putIfMissing = async (dirId, name, buf, label) => {
+  const putIfMissing = async (dirId, name, buf, label, { overwrite = false } = {}) => {
     if (!dirId || !buf) return false;
     const set = await knownNames(dirId);
-    if (set.has(name.toLowerCase())) { console.log(`     · 已存在，跳过：${name}`); return false; }
+    // QMS 是直接覆盖的（它只对视频做 exists 判断）；我们之前一律跳过，
+    // 导致旧算法生成的 poster/fanart 永远留着（比如旧的 551x750 糊图）。
+    if (!overwrite && set.has(name.toLowerCase())) { console.log(`     · 已存在，跳过：${name}`); return false; }
     try {
       await drive.upload(dirId, name, buf);
       set.add(name.toLowerCase());
@@ -827,11 +829,13 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
       // 电影：全部以「片名 (年份)」为基名
       const isAvKind = kind === 'av' || kind === 'west';
       const baseName = isAvKind ? `${names.fileBase}${names.nameSuffix || ''}` : names.fileBase;
-      await putIfMissing(finalId, `${baseName}.nfo`, nfoXml ? Buffer.from(nfoXml, 'utf8') : null);
+      await putIfMissing(finalId, `${baseName}.nfo`, nfoXml ? Buffer.from(nfoXml, 'utf8') : null, '', isAvKind ? { overwrite: true } : undefined);
       // AV/欧美按 QMS 用固定图片名；影视保留 <片名>-poster.jpg
-      await putIfMissing(finalId, isAvKind ? 'poster.jpg' : `${names.fileBase}-poster.jpg`, art.poster);
-      await putIfMissing(finalId, isAvKind ? 'fanart.jpg' : `${names.fileBase}-fanart.jpg`, art.fanart);
-      if (isAvKind && art.thumb) await putIfMissing(finalId, 'thumb.jpg', art.thumb);
+      // AV 的 poster/fanart/thumb 覆盖写（QMS 同款），避免旧图残留
+      const artOpt = isAvKind ? { overwrite: true } : undefined;
+      await putIfMissing(finalId, isAvKind ? 'poster.jpg' : `${names.fileBase}-poster.jpg`, art.poster, '', artOpt);
+      await putIfMissing(finalId, isAvKind ? 'fanart.jpg' : `${names.fileBase}-fanart.jpg`, art.fanart, '', artOpt);
+      if (isAvKind && art.thumb) await putIfMissing(finalId, 'thumb.jpg', art.thumb, '', artOpt);
       await putIfMissing(finalId, 'clearlogo.png', art.logo);
       // 多分片：Emby 把 cd1/cd2 当作同一个 Item 的多个 MediaSource，
       // 每个分片都要有自己那份 <分片名>-mediainfo.json（首段复用上面探测好的结果）
