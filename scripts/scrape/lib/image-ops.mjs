@@ -74,6 +74,22 @@ export async function resizeToMin(buf, minW = 500, minH = 750) {
 
 /* ---------- DMM 取图（QMS 口径：按尺寸判定，不按字节大小） ---------- */
 
+/**
+ * DMM 的 content_id 是「标签 + 5 位数字」（ipx00398 / ssni00658）。
+ * 我们手里的番号是 IPX-398，直接去横线会得到 ipx398 —— pl.jpg 两种写法都有，
+ * 但 jp-N.jpg 只认补零形式，所以必须归一化（并保留未补零写法做兜底）。
+ */
+function dmmContentIds(code) {
+  const s = String(code || '').trim().toLowerCase().replace(/[-_\s]/g, '');
+  const m = s.match(/^([a-z]+)(\d+)/);
+  if (!m) return s ? [s] : [];
+  const label = m[1];
+  const digits = m[2];
+  const padded = label + digits.padStart(5, '0');
+  const plain = label + digits;
+  return padded === plain ? [padded] : [padded, plain];
+}
+
 async function fetchDmmBuf(url) {
   try {
     const r = await fetch(url, {
@@ -100,23 +116,24 @@ async function jpegSize(buf) {
  *   pl.jpg 横版 → fanart（实测 ps 只有 147x200，pl 是 800x538）
  */
 export async function fetchDmmImage(code, want, isVr = false) {
-  const raw = String(code || '').toLowerCase().replace(/-/g, '');
-  if (!raw) return null;
-  const bases = [
-    `https://awsimgsrc.dmm.com/dig/digital/video/${raw}/${raw}`,
-    `https://awsimgsrc.dmm.com/dig/mono/movie/${raw}/${raw}`,
-  ];
+  const ids = dmmContentIds(code);
+  if (!ids.length) return null;
   const names = want === 'fanart'
     ? ['pl.jpg']
     : (isVr ? ['jp-1.jpg', 'ps.jpg', 'pl.jpg'] : ['ps.jpg', 'jp-1.jpg', 'pl.jpg']);
-  for (const b of bases) {
-    for (const n of names) {
-      const buf = await fetchDmmBuf(`${b}${n}`);
-      if (!buf) continue;
-      const dim = await jpegSize(buf);
-      if (!dim || !dim.width || !dim.height) continue;
-      if (want === 'fanart') { if (dim.width > dim.height) return buf; }
-      else if (dim.height > dim.width && dim.width >= 500) return buf;
+  for (const raw of ids) {
+    for (const b of [
+      `https://awsimgsrc.dmm.com/dig/digital/video/${raw}/${raw}`,
+      `https://awsimgsrc.dmm.com/dig/mono/movie/${raw}/${raw}`,
+    ]) {
+      for (const n of names) {
+        const buf = await fetchDmmBuf(`${b}${n}`);
+        if (!buf) continue;
+        const dim = await jpegSize(buf);
+        if (!dim || !dim.width || !dim.height) continue;
+        if (want === 'fanart') { if (dim.width > dim.height) return buf; }
+        else if (dim.height > dim.width && dim.width >= 500) return buf;
+      }
     }
   }
   return null;
@@ -129,4 +146,32 @@ export async function fetchDmmPoster(code, isVr = false) {
 /** DMM pl.jpg 横版包装图当 fanart */
 export async function fetchDmmFanart(code) {
   return fetchDmmImage(code, 'fanart');
+}
+
+/**
+ * DMM 剧照（QMS downloadDMMPreviews 同款 URL）：
+ *   digital: https://awsimgsrc.dmm.co.jp/pics_dig/digital/video/{cid}/{cid}jp-{i}.jpg
+ *   mono:    https://awsimgsrc.dmm.com/dig/mono/movie/{cid}/{cid}jp-{i}.jpg
+ * 从 1 开始，遇到下载失败就停（QMS 也是 break）。
+ */
+export async function fetchDmmPreviews(code, max = 15) {
+  const ids = dmmContentIds(code);
+  const limit = Math.max(0, Math.min(Number(max) || 0, 30));
+  if (!ids.length || !limit) return [];
+  for (const raw of ids) {
+    const out = [];
+    for (const base of [
+      `https://awsimgsrc.dmm.co.jp/pics_dig/digital/video/${raw}/${raw}`,
+      `https://awsimgsrc.dmm.com/dig/mono/movie/${raw}/${raw}`,
+    ]) {
+      for (let i = 1; i <= limit; i += 1) {
+        const buf = await fetchDmmBuf(`${base}jp-${i}.jpg`);
+        if (!buf) break;               // QMS: 失败即止，不跳过继续
+        out.push(buf);
+      }
+      if (out.length) break;           // digital 拿到就不再试 mono
+    }
+    if (out.length) return out.slice(0, limit);
+  }
+  return [];
 }

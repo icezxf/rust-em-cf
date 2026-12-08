@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { VIDEO_EXT } from '../../lib/media-ext.mjs';
-import { fetchDmmPoster, fetchDmmFanart } from './image-ops.mjs';
+import { fetchDmmPoster, fetchDmmFanart, fetchDmmPreviews } from './image-ops.mjs';
 
 /** AV：厂商官网封面兜底（仅 VR，QMS 同策略）——排除聚合站，抓 og:image */
 async function fetchOfficialPoster(urls = []) {
@@ -300,6 +300,17 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
               const fb = await fetchDmmPoster(meta.code, pathCfg.isVr === true);
               if (fb) { art2.poster = fb; console.log(`     · poster 兜底：DMM（${pathCfg.isVr ? 'jp-1' : 'ps'}）`); }
             }
+            // 剧照兜底：数据源没给剧照时用 DMM jp-N.jpg（QMS dmmPreviewMax=15）
+            try {
+              const stillWant = Number(pathCfg.stillsMax || pathCfg.stills || 15) || 0;
+              if (stillWant > 0 && (!art2.stills || !art2.stills.length) && meta.code) {
+                const shots = await fetchDmmPreviews(meta.code, stillWant);
+                if (shots.length) {
+                  art2.stills = shots;
+                  console.log(`     · 剧照兜底：DMM ${shots.length} 张`);
+                }
+              }
+            } catch { /* 剧照兜底失败不影响主流程 */ }
             // fanart 兜底：DMM pl.jpg（横版包装图）；thumb 跟着 fanart
             if (!art2.fanart && meta.code) {
               const ff = await fetchDmmFanart(meta.code);

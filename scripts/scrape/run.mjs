@@ -817,7 +817,7 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
       if (isAvKind && art.thumb) await putIfMissing(finalId, 'thumb.jpg', art.thumb);
       await putIfMissing(finalId, 'clearlogo.png', art.logo);
       await putIfMissing(finalId, `${names.fileBase}-mediainfo.json`, art.mediainfo ? Buffer.from(art.mediainfo, 'utf8') : null);
-      // 剧照：写 extrafanart/1.jpg、2.jpg…（Emby 会当 backdrop/stills 展示）
+      // 剧照：写 extrafanart/fanart1.jpg…（QMS 同名，Emby 会当 backdrop/stills 展示）
       if (art.stills && art.stills.length && caps.upload) {
         try {
           let efId = null;
@@ -828,7 +828,7 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
           const have = new Set((await drive.listDir(efId).catch(() => [])).map((x) => x.name.toLowerCase()));
           for (const buf of art.stills) {
             n += 1;
-            const name = `${n}.jpg`;
+            const name = `fanart${n}.jpg`;
             if (have.has(name)) continue;
             await drive.upload(efId, name, buf);
           }
