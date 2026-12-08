@@ -70,6 +70,7 @@ export async function scrapeWest(ctx, drive, _dirs, _direct, limit, pathCfg = {}
       if (!meta) meta = await findByName(cleanTitle(c.name)).catch(() => null);
       if (!meta) { row.error = '识别失败（指纹/标题均未命中）'; report.push(row); console.log(`   ✗ ${c.name}`); continue; }
 
+      meta.year = String(meta.date || '').slice(0, 4);
       Object.assign(row, { matched: true, title: meta.title, date: meta.date, rating: meta.rating, actors: meta.actors.length, tags: meta.tags.length, poster: !!meta.poster });
       const xml = ctx.buildNfo(meta, { root: 'movie', dateAdded: new Date().toISOString().replace('T', ' ').slice(0, 19) });
       fs.writeFileSync(path.join(previewDir, `${(meta.sceneId || meta.code || 'west').slice(0, 40)}.nfo`), xml);
@@ -102,7 +103,8 @@ export async function scrapeWest(ctx, drive, _dirs, _direct, limit, pathCfg = {}
             if (labels.length) art.poster = await addBadges(art.poster, labels);
           }
         } catch { /* ignore */ }
-        const org = await ctx.organizeOne(drive, pathCfg, { ...c, kind: 'west' }, meta, xml, art.poster, art);
+        const pcfg = { ...pathCfg, folderTemplate: pathCfg.folderTemplate || '{title} ({year})', fileTemplate: pathCfg.fileTemplate || '{title} ({year})' };
+        const org = await ctx.organizeOne(drive, pcfg, { ...c, kind: 'west' }, meta, xml, art.poster, art);
         row.status = org.ok ? 'moved' : 'failed';
         row.destPath = org.destPath;
         row.message = org.message;
