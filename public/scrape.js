@@ -71,7 +71,7 @@
     { v: "openlist", label: "OpenList" },
   ];
 
-  const BUILD = "20261210d";   // 写进诊断信息：能确认手机上跑的是哪一版
+  const BUILD = "20261210e";   // 写进诊断信息：能确认手机上跑的是哪一版
   let cfg = { paths: [], sources: {}, gh: {} };
   let inited = false;
   let lastActed = 0;           // 最近一次「动作真的跑起来了」的时间戳（点按自检用）
@@ -116,14 +116,23 @@
    * 捕获阶段从 document 开始，任何中间元素都拦不住；触摸走 touchstart/touchmove/touchend，
    * 桌面走 mousedown/mouseup，两者用 350ms 去重，不会重复触发。
    */
+  // 能触发「动作」的元素：点按判定只认这些，避免误触空白/输入框
+  const ACT_SEL = "[data-edit],[data-runone],[data-del],[data-add],[data-src],[data-edit-rec],[data-st]," +
+    "#sc-run,#sc-save,#sc-rec-reload";
+
   const WATCHERS = [];        // [{ el, fn }] 逆序匹配：最后注册的最具体
   let watcherReady = false;
   let lastFiredAt = 0;
+  const tapLog = [];          // 诊断用：最近几次点按判定过程
+
+  function logTap(msg) {
+    tapLog.push(msg);
+    if (tapLog.length > 8) tapLog.shift();
+  }
 
   function wireTap(el, handler) {
     if (!el || typeof handler !== "function") return;
     WATCHERS.push({ el, fn: handler });
-    // 弹层/列表每次重建都会新增注册，顺手把已从 DOM 移除的清掉，避免无限增长
     if (WATCHERS.length > 240) {
       for (let i = WATCHERS.length - 1; i >= 0; i -= 1) {
         const e2 = WATCHERS[i].el;
@@ -133,69 +142,113 @@
     installWatcher();
   }
 
+  /** 找到命中元素对应的已注册处理函数并执行（所有判定路径最终都走这里） */
+  function dispatchTap(targetEl, x, y, from) {
+    if (!targetEl || typeof targetEl.closest !== "function") { logTap(from + ":无目标"); return false; }
+    const now = Date.now();
+    // 只挡「同一次手势的重复派发」：真正的双保险是 consumed 标记与 noMouse()；
+    // 窗口留小一点，免得连点两个不同按钮时第二次被吃掉。
+    if (now - lastFiredAt < 150) { logTap(from + ":去重"); return false; }
+    // 同一个容器上可能注册了多个不同属性的处理函数（data-add / data-edit / …），
+    // 必须全部试一遍：后注册的（更具体）优先，谁先认领谁执行。
+    const matched = [];
+    for (let i = WATCHERS.length - 1; i >= 0; i -= 1) {
+      const w = WATCHERS[i];
+      if (w.el === targetEl || (w.el.contains && w.el.contains(targetEl))) matched.push(w);
+    }
+    if (!matched.length) { logTap(from + ":未注册"); return false; }
+    lastFiredAt = now;
+    const ev = {
+      target: targetEl,
+      clientX: x || 0,
+      clientY: y || 0,
+      preventDefault() {},
+      stopPropagation() {},
+    };
+    for (const w of matched) {
+      try {
+        const r = w.fn(ev);
+        if (r && typeof r.catch === "function") r.catch(reportErr);
+        if (r) { logTap(from + ":执行"); lastActed = Date.now(); return true; }
+      } catch (err) { reportErr(err); return false; }
+    }
+    logTap(from + ":无人认领");
+    return false;
+  }
+
   function installWatcher() {
     if (watcherReady) return;
     watcherReady = true;
 
-    let startEl = null, sx = 0, sy = 0, moved = false;
+    /* 手机拇指落点会漂移十几像素，浏览器也常因此不派发 click；
+       主路径不等抬手：pointerdown 命中动作元素后 160ms 内没有明显滑动就直接执行。 */
+    const SLOP = 26;
+    let startEl = null, sx = 0, sy = 0, moved = false, holdTimer = 0;
+    let consumed = false;      // 本次手势已经执行过动作，抬手不再重复执行
+    let lastTouchAt = 0;       // 触摸之后浏览器会补发一套鼠标事件，800ms 内忽略它们
 
+    const clearHold = () => { if (holdTimer) { clearTimeout(holdTimer); holdTimer = 0; } };
     const begin = (x, y, target) => {
-      startEl = target || null; sx = x || 0; sy = y || 0; moved = false;
+      clearHold();
+      startEl = target || null; sx = x || 0; sy = y || 0; moved = false; consumed = false;
     };
     const move = (x, y) => {
       if (!startEl) return;
-      if (Math.abs((x || 0) - sx) > 12 || Math.abs((y || 0) - sy) > 12) moved = true;
+      if (Math.abs((x || 0) - sx) > SLOP || Math.abs((y || 0) - sy) > SLOP) {
+        if (!moved) logTap("滑动取消");
+        moved = true;
+        clearHold();
+      }
     };
     const finish = (x, y) => {
       const t = startEl;
       startEl = null;
-      if (!t || moved) return;                 // 滑动/滚动不算点按
-      if (typeof t.closest !== "function") return;
-      const now = Date.now();
-      if (now - lastFiredAt < 350) return;     // touch 与 mouse 事件序列去重
-      let hit = null;
-      for (let i = WATCHERS.length - 1; i >= 0; i -= 1) {
-        const w = WATCHERS[i];
-        if (w.el === t || (w.el.contains && w.el.contains(t))) { hit = w; break; }
-      }
-      if (!hit) return;
-      lastFiredAt = now;
-      const ev = {
-        target: t,
-        clientX: x || 0,
-        clientY: y || 0,
-        preventDefault() {},
-        stopPropagation() {},
-      };
-      try {
-        const r = hit.fn(ev);
-        lastActed = Date.now();
-        if (r && typeof r.catch === "function") r.catch(reportErr);
-      } catch (err) { reportErr(err); }
+      clearHold();
+      if (!t || moved || consumed) return;
+      dispatchTap(t, x, y, "抬手");
     };
 
-    // 触摸（手机主路径）
-    document.addEventListener("touchstart", (e) => {
-      const p = e.touches && e.touches[0];
-      if (p) begin(p.clientX, p.clientY, e.target);
+    document.addEventListener("pointerdown", (e) => {
+      const t = e.target;
+      begin(e.clientX, e.clientY, t);
+      if (!t || !t.closest) return;
+      const act = t.closest(ACT_SEL);
+      if (!act) return;
+      const x = e.clientX || 0, y = e.clientY || 0;
+      holdTimer = setTimeout(() => {
+        holdTimer = 0;
+        if (moved) return;
+        if (dispatchTap(act, x, y, "保持")) consumed = true;
+      }, 160);
     }, true);
+    document.addEventListener("pointermove", (e) => move(e.clientX, e.clientY), true);
+    document.addEventListener("pointerup", (e) => finish(e.clientX, e.clientY), true);
+    document.addEventListener("pointercancel", () => { clearHold(); startEl = null; }, true);
+
+    document.addEventListener("touchstart", (e) => {
+      lastTouchAt = Date.now();
+      const p = e.touches && e.touches[0];
+      if (p && !startEl) begin(p.clientX, p.clientY, e.target);
+    }, { capture: true, passive: true });
     document.addEventListener("touchmove", (e) => {
       const p = e.touches && e.touches[0];
       if (p) move(p.clientX, p.clientY);
-    }, true);
+    }, { capture: true, passive: true });
     document.addEventListener("touchend", (e) => {
+      lastTouchAt = Date.now();
       const p = (e.changedTouches && e.changedTouches[0]) || null;
-      finish(p ? p.clientX : 0, p ? p.clientY : 0);
+      if (startEl) finish(p ? p.clientX : 0, p ? p.clientY : 0);
     }, true);
-    document.addEventListener("touchcancel", () => { startEl = null; }, true);
-    // 鼠标 / 桌面 / 不派发 touch 的环境
-    document.addEventListener("mousedown", (e) => begin(e.clientX, e.clientY, e.target), true);
-    document.addEventListener("mousemove", (e) => move(e.clientX, e.clientY), true);
-    document.addEventListener("mouseup", (e) => finish(e.clientX, e.clientY), true);
+    document.addEventListener("touchcancel", () => { clearHold(); startEl = null; }, true);
+
+    const noMouse = () => Date.now() - lastTouchAt < 800;
+    document.addEventListener("mousedown", (e) => { if (!noMouse()) begin(e.clientX, e.clientY, e.target); }, true);
+    document.addEventListener("mousemove", (e) => { if (!noMouse() && startEl) move(e.clientX, e.clientY); }, true);
+    document.addEventListener("mouseup", (e) => { if (!noMouse() && startEl) finish(e.clientX, e.clientY); }, true);
   }
 
-  /** 单个元素点按 */
-  const onTap = (el, fn) => wireTap(el, fn);
+  /** 单个元素点按：直接认领（返回 true 表示已处理） */
+  const onTap = (el, fn) => wireTap(el, (e) => { const r = fn(e); return r || true; });
 
   /** 容器内事件委托：[attr] 元素被点时回调 fn(el, ev)，重渲染后依然有效 */
   function onTapBox(box, attr, fn) {
@@ -203,16 +256,12 @@
     wireTap(box, (e) => {
       const t = e.target;
       const el = t && t.closest ? t.closest("[" + attr + "]") : null;
-      if (!el || !box.contains(el)) return;
-      lastActed = Date.now();
-      fn(el, e);
+      if (!el || !box.contains(el)) return undefined;   // 不是我的属性，让别的处理函数认领
+      return fn(el, e) || true;
     });
   }
 
   /* ---------- 点按自检：只在「点了却没生效」时把真相写到状态行 ---------- */
-  const ACT_SEL = "[data-edit],[data-runone],[data-del],[data-add],[data-src],[data-edit-rec],[data-st]," +
-    "#sc-run,#sc-save,#sc-rec-reload";
-
   function describeEl(el) {
     if (!el || !el.tagName) return String(el == null ? "(空)" : el);
     let s = el.tagName.toLowerCase();
@@ -256,9 +305,10 @@
         if (lastActed !== mark) return;          // 动作跑起来了，正常
         let hit = null;
         try { hit = document.elementFromPoint(x, y); } catch { /* ignore */ }
+        const trail = tapLog.length ? "；判定 " + tapLog.join("→") : "；判定（空：派发入口都没进）";
         const msg = !inside
-          ? "[" + BUILD + "] 点按没打到按钮：落到了 " + describeEl(t) + "；命中 " + describeEl(hit)
-          : "[" + BUILD + "] 点到了 " + describeEl(t) + " 却没触发动作；事件 " + seen + "；命中 " + describeEl(hit);
+          ? "[" + BUILD + "] 点按没打到按钮：落到了 " + describeEl(t) + "；命中 " + describeEl(hit) + trail
+          : "[" + BUILD + "] 点到了 " + describeEl(t) + " 却没触发动作；事件 " + seen + "；命中 " + describeEl(hit) + trail;
         const st = $("sc-state");
         if (st) st.textContent = msg;
         try { console.warn("[scrape tap]", msg); } catch { /* ignore */ }
