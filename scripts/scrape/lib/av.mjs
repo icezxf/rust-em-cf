@@ -186,10 +186,10 @@ export async function scrapeAv(ctx, drive, _dirs, _direct, limit, pathCfg = {}, 
       }
       if (meta) {
         // 评分：JavDB（只补评分/票数；需面板填 Cookie）
-        if (!meta.rating && (sources.javdb || {}).cookie) {
+        if (!meta.rating) {   // Cookie 可选：没有也尝试（QMS 同口径）
           try {
             const { javdbRating } = await import('./javdb.mjs');
-            const r = await javdbRating(meta.code || c.code, { cookie: sources.javdb.cookie });
+            const r = await javdbRating(meta.code || c.code, { cookie: (sources.javdb || {}).cookie || '' });
             if (r && r.rating > 0) { meta.rating = r.rating; meta.votes = r.votes; meta.ratingSource = 'javdb'; console.log(`     · JavDB 评分 ${r.rating.toFixed(1)}（${r.votes} 人）`); }
           } catch { /* 忽略 */ }
         }
