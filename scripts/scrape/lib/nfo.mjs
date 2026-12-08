@@ -121,3 +121,18 @@ export function buildNfo(m, opt = {}) {
   L.push(`</${root}>`);
   return L.join('\n') + '\n';
 }
+/** 季 NFO（QMS 口径：季评分/简介/播出日期） */
+export function buildSeasonNfo(meta, sn, extra = {}) {
+  const year = String(meta.date || '').slice(0, 4);
+  const plot = String(extra.plot || '').trim();
+  const rating = Number(extra.rating) || 0;
+  const air = String(extra.airDate || '').slice(0, 10) || (meta.date ? String(meta.date).slice(0, 10) : '');
+  const esc = (v) => String(v || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return `<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<season>
+  <seasonnumber>${sn}</seasonnumber>
+  <title>Season ${sn}</title>
+  <seasonname>Season ${sn}</seasonname>${air ? `\n  <premiered>${air}</premiered>` : ''}${year ? `\n  <year>${year}</year>` : ''}${plot ? `\n  <plot><![CDATA[${plot}]]></plot>\n  <outline><![CDATA[${plot}]]></outline>` : ''}${rating > 0 ? `\n  <ratings><rating name="${extra.ratingName || 'tmdb'}" max="10"><value>${rating}</value></rating></ratings>` : ''}
+</season>
+`;
+}
