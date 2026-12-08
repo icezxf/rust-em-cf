@@ -74,6 +74,15 @@ export async function scrapeWest(ctx, drive, _dirs, _direct, limit, pathCfg = {}
 
       meta.year = String(meta.date || '').slice(0, 4);
       Object.assign(row, { matched: true, title: meta.title, date: meta.date, rating: meta.rating, actors: meta.actors.length, tags: meta.tags.length, poster: !!meta.poster });
+        // ===== QMS 后处理：演员过滤 → 共演进 genres/series → 特殊标签 → 缺失检查 =====
+        {
+          const avm = await import('./av-meta.mjs');
+          meta.actors = avm.filterFemaleActors(meta.actors);
+          avm.applyEnsembleTag(meta);
+          avm.detectExtraTags(meta, pathCfg.source || '');
+          const missing = avm.checkMetadataMissing(meta);
+          if (missing.length) console.log(`     ! 元数据缺失：${missing.join(',')}（QMS 会暂停，我们放行）`);
+        }
       if (pathCfg.actorSets && meta.actors && meta.actors.length) {
         const names = meta.actors.map((a) => (typeof a === 'string' ? a : a && a.name)).filter(Boolean);
         meta.sets = (names.length >= 2 ? ['共演'] : []).concat(names);
@@ -86,6 +95,17 @@ export async function scrapeWest(ctx, drive, _dirs, _direct, limit, pathCfg = {}
       const mode = String(pathCfg.mode || ctx.mode || 'all').toLowerCase();
       if (mode === 'all') {
         const art = await ctx.downloadArtwork(meta, { stillsMax: pathCfg.stillsMax || 0 });
+            // ===== QMS 图片分类：按宽高重挑 poster/fanart/thumb（覆盖 downloadArtwork 的粗分） =====
+            try {
+              const avm = await import('./av-meta.mjs');
+              const pool = (meta.images && meta.images.length ? meta.images.slice(1) : []);
+              if (pool.length) {
+                const cls = await avm.classifyImages(pool, ctx.fetchImage || (async () => null));
+                if (cls.poster) art.poster = cls.poster;
+                if (cls.fanart) art.fanart = cls.fanart;
+                if (cls.thumb) art.thumb = cls.thumb;
+              }
+            } catch { /* 分类失败用原图 */ }
         let probeHeight = 0;
         if (probePromise) {
           const mi = await probePromise;

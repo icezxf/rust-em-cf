@@ -219,6 +219,15 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
             if (db && db.rating > 0) meta.doubanRating = db.rating;
           } catch { /* ignore */ }
         }
+        // ===== QMS 后处理：演员过滤 → 共演进 genres/series → 特殊标签 → 缺失检查 =====
+        {
+          const avm = await import('./av-meta.mjs');
+          meta.actors = avm.filterFemaleActors(meta.actors);
+          avm.applyEnsembleTag(meta);
+          avm.detectExtraTags(meta, pathCfg.source || '');
+          const missing = avm.checkMetadataMissing(meta);
+          if (missing.length) console.log(`     ! 元数据缺失：${missing.join(',')}（QMS 会暂停，我们放行）`);
+        }
         // 演员合集（QMS AV NFO 口径）：>=2 人加「共演」，再给每个演员一个同名合集
         if (pathCfg.actorSets && meta.actors && meta.actors.length) {
           const names = meta.actors.map((a) => (typeof a === 'string' ? a : a && a.name)).filter(Boolean);
@@ -246,6 +255,17 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
           try {
             const xml2 = ctx.buildNfo(meta, {});
             const art2 = await ctx.downloadArtwork(meta, { stillsMax: pathCfg.stillsMax || 0 });
+            // ===== QMS 图片分类：按宽高重挑 poster/fanart/thumb（覆盖 downloadArtwork 的粗分） =====
+            try {
+              const avm = await import('./av-meta.mjs');
+              const pool = (meta.images && meta.images.length ? meta.images.slice(1) : []);
+              if (pool.length) {
+                const cls = await avm.classifyImages(pool, ctx.fetchImage || (async () => null));
+                if (cls.poster) art2.poster = cls.poster;
+                if (cls.fanart) art2.fanart = cls.fanart;
+                if (cls.thumb) art2.thumb = cls.thumb;
+              }
+            } catch { /* 分类失败用原图 */ }
             // 封面兜底：JavStash 没给 poster 时走 DMM（VR 优先竖版 jp-1）
             if (!art2.poster && pathCfg.isVr === true && meta.urls && meta.urls.length) {
               const off = await fetchOfficialPoster(meta.urls);

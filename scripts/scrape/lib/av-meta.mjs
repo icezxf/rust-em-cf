@@ -1,0 +1,76 @@
+/** AV/欧美元数据后处理（对齐 QMS avscrape）：演员过滤、共演标签、图片分类、缺失检查 */
+import sharp from 'sharp';
+
+/** QMS maleActorBlacklist：过滤男性演员（女优库里混进的男优） */
+const MALE_ACTORS = new Set([
+  '清水健', '森林原人', 'しみけん', '貞松大輔', '鮫島健司', '吉村卓', '冴山トシキ',
+  'ウルフ田中', 'マッスル澤野', '今井勇太', '平井シンジ', '橋本真一',
+  'Shimiken', 'Ken Shimizu', 'Daisuke Matsumoto', 'Taku Yoshimura',
+]);
+const MALE_ALIASES = new Set(['Shimiken', 'Ken Shimizu', 'Daisuke Matsumoto', 'Taku Yoshimura']);
+
+export function filterFemaleActors(actors = []) {
+  return (actors || []).filter((a) => {
+    const name = String((a && a.name) || a || '').trim();
+    if (!name || MALE_ACTORS.has(name)) return false;
+    const aliases = (a && a.aliases) || [];
+    return !aliases.some((x) => MALE_ACTORS.has(String(x)) || MALE_ALIASES.has(String(x)));
+  });
+}
+
+/** QMS applyEnsembleTag：>=2 演员 → genres 加「共演」，series 追加「共演」 */
+export function applyEnsembleTag(meta) {
+  if (!meta || !Array.isArray(meta.actors) || meta.actors.length < 2) return;
+  meta.tags = meta.tags || [];
+  if (!meta.tags.includes('共演')) meta.tags.push('共演');
+  if (!meta.series) meta.series = '共演';
+  else if (!String(meta.series).includes('共演')) meta.series += ',共演';
+}
+
+/** 从源路径/番号识别特殊标签（QMS detectVideoMetaOnly） */
+export function detectExtraTags(meta, sourcePath = '') {
+  const tags = new Set(meta.extraTags || []);
+  const p = String(sourcePath || '').toLowerCase();
+  const code = String(meta.code || '').toLowerCase();
+  if (/流出/.test(p)) tags.add('流出');
+  if (/破解/.test(p)) tags.add('破解');
+  if (/无码|無碼/.test(p) || /无码|uncensored/.test(code)) tags.add('无码');
+  meta.extraTags = [...tags];
+  if (meta.extraTags.includes('无码')) meta.isUncensored = true;
+  return meta.extraTags;
+}
+
+/**
+ * QMS 图片分类：按宽高挑 poster（竖版 W>=500）/ fanart（横版）。
+ * candidates 是 URL 或 Buffer 数组，返回 { poster, fanart, thumb, dims }。
+ */
+export async function classifyImages(candidates = [], fetchImage) {
+  const out = { poster: null, fanart: null, thumb: null, dims: [] };
+  const minPosterWidth = 500;
+  for (const c of candidates) {
+    if (!c) continue;
+    try {
+      const buf = Buffer.isBuffer(c) ? c : await fetchImage(c);
+      if (!buf) continue;
+      const m = await sharp(buf).metadata();
+      const W = m.width || 0, H = m.height || 0;
+      out.dims.push({ W, H });
+      if (H > W && W >= minPosterWidth && !out.poster) out.poster = buf;
+      if (H < W && !out.fanart) { out.fanart = buf; out.thumb = buf; }  // thumbData=fanartData（QMS）
+      if (out.poster && out.fanart) break;
+    } catch { /* 跳过 */ }
+  }
+  return out;
+}
+
+/** QMS checkMetadataMissing：缺关键字段返回原因列表 */
+export function checkMetadataMissing(meta = {}) {
+  const missing = [];
+  if (!meta.title) missing.push('Title');
+  if (!meta.plot) missing.push('Plot');
+  if (!meta.poster) missing.push('Poster');
+  if (!meta.fanart) missing.push('Fanart');
+  if (!Array.isArray(meta.actors) || !meta.actors.length) missing.push('Actors');
+  if (!Number(meta.rating)) missing.push('Rating');
+  return missing;
+}

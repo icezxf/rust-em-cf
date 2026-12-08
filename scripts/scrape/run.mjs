@@ -802,6 +802,7 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
       // AV/欧美按 QMS 用固定图片名；影视保留 <片名>-poster.jpg
       await putIfMissing(finalId, isAvKind ? 'poster.jpg' : `${names.fileBase}-poster.jpg`, art.poster);
       await putIfMissing(finalId, isAvKind ? 'fanart.jpg' : `${names.fileBase}-fanart.jpg`, art.fanart);
+      if (isAvKind && art.thumb) await putIfMissing(finalId, 'thumb.jpg', art.thumb);
       await putIfMissing(finalId, 'clearlogo.png', art.logo);
       await putIfMissing(finalId, `${names.fileBase}-mediainfo.json`, art.mediainfo ? Buffer.from(art.mediainfo, 'utf8') : null);
       // 剧照：写 extrafanart/1.jpg、2.jpg…（Emby 会当 backdrop/stills 展示）
@@ -847,6 +848,7 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
           ...(kind === 'tv' ? {} : (kind === 'av' || kind === 'west' ? {
             '=poster.jpg': artBuf.poster || null,
             '=fanart.jpg': artBuf.fanart || null,
+            '=thumb.jpg': artBuf.thumb || null,
           } : {
             '-poster.jpg': artBuf.poster || null,
             '-fanart.jpg': artBuf.fanart || null,
@@ -1417,7 +1419,7 @@ async function cmdKind() {
       if (KIND === 'av') {
         await scrapeAv({
           kind: KIND, mode: MODE, dryRun: DRY_RUN, ROOT, sourceOverride: SOURCE_OVERRIDE,
-          loadConfig, scrapeAbs, buildNfo: (m, o) => buildNfo(m, o), downloadArtwork,
+          loadConfig, scrapeAbs, buildNfo: (m, o) => buildNfo(m, o), downloadArtwork, fetchImage,
           probeAndBuild, organizeOne, scrapeInPlace, upsertItems, writeRecords,
           sourceRootId, removeSourceDirOnce,
         }, drive, LIMIT, p, preCands);
@@ -1426,7 +1428,7 @@ async function cmdKind() {
       if (KIND === 'west') {
         await scrapeWest({
           kind: KIND, mode: MODE, dryRun: DRY_RUN, ROOT, sourceOverride: SOURCE_OVERRIDE,
-          loadConfig, scrapeAbs, buildNfo: (m, o) => buildNfo(m, o), downloadArtwork,
+          loadConfig, scrapeAbs, buildNfo: (m, o) => buildNfo(m, o), downloadArtwork, fetchImage,
           probeAndBuild, organizeOne, scrapeInPlace, upsertItems, writeRecords,
           sourceRootId, removeSourceDirOnce,
         }, drive, dirs, direct, LIMIT, p, preCands);
