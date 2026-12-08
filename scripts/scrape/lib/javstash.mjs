@@ -20,15 +20,16 @@ const BASE_FIELDS = `
   images { url }
 `;
 
-// JavStash 不同版本 schema 字段不完全一致：按能力从强到弱尝试，成功一次后记住
+// JavStash 的 Performer 没有 image_path/image 字段，头像在 images{url} 里（QMS javstash.go 同款）。
+// 变体从「字段最全」到「最保守」尝试，成功一次后记住（不同实例的 schema 能力不一样）。
 const VARIANTS = [
-  BASE_FIELDS + `  urls
-  performers { performer { name image_path } }
+  BASE_FIELDS + `  urls { url }
+  performers { performer { name aliases images { url } } }
 `,
-  BASE_FIELDS + `  urls
-  performers { performer { name image } }
+  BASE_FIELDS + `  urls { url }
+  performers { performer { name images { url } } }
 `,
-  BASE_FIELDS + `  urls
+  BASE_FIELDS + `  urls { url }
   performers { performer { name } }
 `,
   BASE_FIELDS + `  performers { performer { name } }
@@ -83,7 +84,13 @@ export async function searchScenes(term, perPage = 5) {
       );
       if (i !== variantIdx) { variantIdx = i; console.log(`     · JavStash 字段降级到变体 ${i + 1}`); }
       return data.searchScene || [];
-    } catch (e) { lastErr = e; }
+    } catch (e) {
+      lastErr = e;
+      // 只有「字段不存在」这类 schema 错误才降级；网络抖动/限流不能永久降低字段能力
+      const msg = String((e && e.message) || '');
+      const schemaErr = /Cannot query field|Unknown argument|is not defined by type|Field .* doesn't exist/i.test(msg);
+      if (!schemaErr) throw e;
+    }
   }
   throw lastErr || new Error('JavStash 查询失败');
 }
@@ -118,8 +125,10 @@ function normalizeCode(c) {
 
 /** stash-box 场景 → 我们 NFO 需要的字段 */
 export function toMeta(s, fallbackCode = '') {
+  // 头像来源优先级：images[0].url（QMS javstash.go:145 用的就是这个）> image_path > image
   const actorThumb = (perf) => {
-    const v = String(perf?.image_path || perf?.image || '').trim();
+    const fromList = Array.isArray(perf?.images) ? String((perf.images[0] && perf.images[0].url) || '').trim() : '';
+    const v = fromList || String(perf?.image_path || perf?.image || '').trim();
     if (!v) return '';
     if (/^https?:\/\//i.test(v)) return v;
     return `https://javstash.org/image/${v.replace(/^\/+/, '')}`;
