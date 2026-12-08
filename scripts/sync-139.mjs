@@ -43,9 +43,10 @@ const STATE_FILE = path.join(ROOT, `.sync-139-${ACCOUNT}-state.json`);
 const ROUTE_URL = 'https://user-njs.yun.139.com/user/route/qryRoutePolicy';
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
 import { VIDEO_EXT } from './lib/media-ext.mjs';
+import { isFreshLocal, MAX_SIDECAR_BYTES, shouldCopySidecar, strmNameFor } from './lib/sync-shared.mjs';
 // 旁挂文件：原样复制（含 .strm —— 网盘里本来就是 strm 的保持内容不变）
 const SIDECAR_EXT = ['.nfo', '.strm', '.jpg', '.jpeg', '.png', '.webp', '.srt', '.ass', '.ssa', '.vtt', '.json'];
-const MAX_FILE_SIZE = 20 * 1024 * 1024;
+const MAX_FILE_SIZE = MAX_SIDECAR_BYTES;
 const SKIP_DIRS = /^(recycle|trash)$/i;   // 只跳回收站类目录；extrafanart/trailers 要同步
 const FULL = process.argv.includes('--full');
 const CHECK_URL = process.argv.includes('--check-url');
@@ -279,11 +280,11 @@ async function walk(fileId, relDir, depth = 0) {
     // 全部原样下载复制，不改写内容（与 115 脚本行为一致）。
     if (!VIDEO_EXT.has(ext)) {
       // 媒体库根要和源盘一一对应：非视频文件全复制（原来只认白名单，字幕/其它 json 会漏）
-      if (e.name.startsWith('.')) continue;
-      if (e.size > MAX_FILE_SIZE) { skipped++; continue; }
+      if (!shouldCopySidecar(e.name, e.size)) continue;
+      if (Number(e.size) > MAX_FILE_SIZE) { skipped++; continue; }
       const localRelS = path.join(relDir, e.name).split(path.sep).join('/');
       const localFileS = path.join(OUT_ROOT, localRelS);
-      if (!FULL && fs.existsSync(localFileS) && fs.statSync(localFileS).size > 0) { skipped++; continue; }
+      if (isFreshLocal(localFileS, FULL)) { skipped++; continue; }
       try {
         const buf = await downloadFile(e.id);
         if (!buf) { failed++; continue; }
@@ -295,13 +296,13 @@ async function walk(fileId, relDir, depth = 0) {
     }
 
     const videoPath = `${relDir}/${e.name}`.replace(/^\/+/, '');
-    const strmName = e.name.replace(/\.[^.]+$/, '') + '.strm';
+    const strmName = strmNameFor(e.name);
     const localRel = path.join(relDir, strmName).split(path.sep).join('/');
     const localFile = path.join(OUT_ROOT, localRel);
     const prevRel = state[e.id];
 
     // 增量：状态里记录过同一相对路径且本地文件非空，直接跳过
-    if (!FULL && prevRel === localRel && fs.existsSync(localFile) && fs.statSync(localFile).size > 0) {
+    if (prevRel === localRel && isFreshLocal(localFile, FULL)) {
       skipped++;
       continue;
     }

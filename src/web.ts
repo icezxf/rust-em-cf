@@ -2,6 +2,7 @@ import { authenticate, createToken, getSetting, setSetting, updatePassword, user
 import { strmPath } from './layout';
 import type { Env, ItemRow, LibraryRow, UserRow } from "./types";
 import { json, nowSec, sha256, tokenFromRequest } from "./util";
+import { dispatchWorkflow } from "./github";
 import { allowedLibs } from "./perms";
 import { getDirectUrl, loadToken as loadV115Token, forceRefreshToken } from "./v115";
 import { directById as d139Direct } from "./drive139";
@@ -315,23 +316,10 @@ export async function webTrigger(request: Request, env: Env): Promise<Response> 
 
   const results = [];
   for (const j of jobs) {
-    try {
-      const r = await fetch(`https://api.github.com/repos/${repo}/actions/workflows/${j.wf}/dispatches`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          Accept: "application/vnd.github+json",
-          "User-Agent": "rust-em-cf",
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ ref: "main", inputs: j.inputs }),
-      });
-      results.push({ workflow: j.wf, status: r.status });
-    } catch (e) {
-      results.push({ workflow: j.wf, error: String(e) });
-    }
+    const r = await dispatchWorkflow(env, { wf: j.wf, inputs: j.inputs, repo });
+    results.push(r.ok ? { workflow: j.wf, status: r.status } : { workflow: j.wf, status: r.status, error: r.error });
   }
-  const failed = results.filter((r: any) => r.error || (r.status && r.status >= 400));
+  const failed = results.filter((r: any) => r.error);
   return json(failed.length ? { error: JSON.stringify(results) } : { status: "ok", results });
 }
 
@@ -1640,13 +1628,8 @@ export async function webActorsRefresh(request: Request, env: Env): Promise<Resp
     if (names.length > 400) return json({ error: "一次最多 400 位，请分批刷新" }, 400);
     if (names.length) inputs.only_names = names.join(",");
   }
-  const r = await fetch(`https://api.github.com/repos/${env.MEDIA_REPO || "icezxf/rust-em-cf"}/actions/workflows/actor-sync.yml/dispatches`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "Content-Type": "application/json", "User-Agent": "rust-em-cf" },
-    body: JSON.stringify({ ref: "main", inputs }),
-    signal: AbortSignal.timeout(20000),
-  });
-  if (!r.ok) return json({ error: `触发失败 ${r.status}: ${(await r.text()).slice(0, 200)}` }, 500);
+  const r = await dispatchWorkflow(env, { wf: "actor-sync.yml", inputs });
+  if (!r.ok) return json({ error: `触发失败 ${r.status}: ${r.error || ""}` }, 500);
   return json({ ok: true, inputs });
 }
 

@@ -30,6 +30,7 @@ import { openTreeAsync } from './lib/tree.mjs';
 import { strmAbs } from './lib/paths.mjs';
 import path from 'node:path';
 import { VIDEO_EXT } from './lib/media-ext.mjs';
+import { isFreshLocal, MAX_SIDECAR_BYTES, shouldCopySidecar, strmNameFor } from './lib/sync-shared.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 // 账号名由 Actions 传入 SYNC_ACCOUNT，缺省 default；输出根加上账号层
@@ -58,7 +59,7 @@ else {
   console.log('未配置同步目录 → 不执行 115 同步（在设置页「同步目录」里选择要同步的目录）');
   process.exit(0);
 }
-const MAX_FILE_SIZE = 20 * 1024 * 1024;
+const MAX_FILE_SIZE = MAX_SIDECAR_BYTES;
 // 只下载媒体相关图片（避免把几千张杂图拉下来）
 const MEDIA_IMG = /^(poster|fanart|thumb|logo|clearlogo|banner|backdrop|disc|folder|cover|extrafanart)/i;
 // 明确跳过的大目录（AI换脸图集等非媒体内容）
@@ -225,10 +226,10 @@ async function walk(fid, relDir, depth = 0) {
       const videoPath = `${relDir}/${e.name}`.replace(/^\/+/, '');
       const origin = process.env.PLAY_ORIGIN || 'https://re.icefire000.eu.org';
       const playUrl = `${origin}/115/url/video?pickcode=${encodeURIComponent(e.pickcode || '')}&path=${encodeURIComponent(videoPath)}&acct=${encodeURIComponent(ACCOUNT)}`;
-      const strmName = e.name.replace(/\.[^.]+$/, '') + '.strm';
+      const strmName = strmNameFor(e.name);
       const localRel2 = path.join(relDir, strmName).split(path.sep).join('/');
       const localFile2 = path.join(OUT_ROOT, localRel2);
-      if (!FULL && fs.existsSync(localFile2) && fs.statSync(localFile2).size > 0) { skipped++; }
+      if (isFreshLocal(localFile2, FULL)) { skipped++; }
       else {
         await writeMedia115(localFile2, playUrl);
         seen.set(localRel2, { remoteDir: fid, pickcode: e.pickcode || '' });
@@ -237,11 +238,10 @@ async function walk(fid, relDir, depth = 0) {
       continue;
     }
     // 媒体库根要和源盘一一对应：非视频文件全复制（不再按后缀白名单/图片命名过滤）
-    if (e.name.startsWith('.')) continue;
-    if (e.size > MAX_FILE_SIZE) continue;
+    if (!shouldCopySidecar(e.name, e.size)) continue;
     const localRel = path.join(relDir, e.name).split(path.sep).join('/');
     const localFile = path.join(OUT_ROOT, localRel);
-    if (!FULL && fs.existsSync(localFile) && fs.statSync(localFile).size > 0) { skipped++; continue; }
+    if (isFreshLocal(localFile, FULL)) { skipped++; continue; }
 
     // strm 文件：网盘里原本就是 strm（如 trailer.strm，内容是外链），
     // 必须原样下载保留，不改写成 115 播放地址 —— 只有媒体文件(mkv/mp4...)才生成播放 strm。

@@ -9,6 +9,7 @@
  */
 import type { Env, UserRow } from "./types";
 import { json } from "./util";
+import { dispatchWorkflow } from "./github";
 
 /**
  * 鉴权自己实现，不从 web.ts 导入任何东西（刮削模块与主功能零耦合）。
@@ -202,22 +203,8 @@ export async function scrapeTrigger(request: Request, env: Env): Promise<Respons
     source: String(body.source || ""),
     path_ids: Array.isArray(body.pathIds) ? body.pathIds.join(",") : String(body.pathIds || ""),
   };
-  const r = await fetch(
-    `https://api.github.com/repos/${GH_REPO}/actions/workflows/${WF}/dispatches`,
-    {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${env.GH_TOKEN}`,
-        Accept: "application/vnd.github+json",
-        "Content-Type": "application/json",
-        "User-Agent": "rust-em-cf",
-      },
-      body: JSON.stringify({ ref: GH_BRANCH, inputs }),
-    },
-  );
-  if (!r.ok && r.status !== 204) {
-    return json({ error: `触发失败 HTTP ${r.status}` }, 502);
-  }
+  const r = await dispatchWorkflow(env, { wf: WF, inputs, repo: GH_REPO, branch: GH_BRANCH });
+  if (!r.ok) return json({ error: `触发失败 HTTP ${r.status}：${r.error || ""}` }, 502);
   return json({ status: "ok", inputs });
 }
 
