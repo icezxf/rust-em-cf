@@ -34,6 +34,8 @@ import path from 'node:path';
 const OPEN_API = 'https://proapi.115.com';
 const REFRESH_URL = 'https://passportapi.115.com/open/refreshToken';
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36';
+/** 115 的下载直链与 UA 绑定：申请直链和探测/下载必须用同一个 UA，否则 CDN 返回 403 */
+export const DEFAULT_UA = UA;
 const TOKEN_FAIL_CODES = new Set([40140123, 40140124, 40140125, 40140126]);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -233,9 +235,10 @@ export class Drive115 {
   async downurl(pickCode) {
     const data = await this.api('/open/ufile/downurl', { pick_code: pickCode }, 'POST');
     if (!data) throw new Error('115 downurl 返回空');
-    // 兼容两种返回形态：{url:{url}} 或 {<fileid>:{url:...}}
+    // 兼容两种返回形态：{url:{url}} 或 {<fileid>:{url:...}}；url 本身也可能是 {url:'...'}
     const first = data.url ? data : Object.values(data)[0] || {};
-    const url = (first && first.url) || '';
+    const raw = (first && first.url) || '';
+    const url = typeof raw === 'string' ? raw : String((raw && raw.url) || '');
     if (!url) throw new Error('115 downurl 未返回 url');
     return url;
   }

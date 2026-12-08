@@ -340,14 +340,16 @@ async function scrapeInPlace(drive, parentId, itemId, itemName, xml, artwork) {
 }
 
 /* ---------- 探测 ---------- */
-async function probeAndBuild(drive, fileId, fileName, urlHint = '') {
+async function probeAndBuild(drive, fileId, fileName, urlHint = '', pickCode = '') {
   const mi = await import('./lib/mediainfo.mjs');
   if (!(await mi.hasFfprobe())) { console.log('     ! 环境没有 ffprobe，跳过 mediainfo'); return null; }
   // urlHint：同一文件已经取过直链时复用，少一次网盘请求
-  const url = urlHint || await drive.directUrl(fileId);
+  // pickCode：115 的 downurl 只认 pickcode，传 file_id 会拿到空直链（实测）
+  const url = urlHint || await drive.directUrl(pickCode || fileId);
   if (!url) { console.log('     ! 取不到直链，跳过 mediainfo'); return null; }
-  const raw = await mi.probeUrl(url);
-  if (!raw) { console.log('     ! ffprobe 探测失败，跳过 mediainfo'); return null; }
+  // 直链探测失败时自动走 Range 头2MB+尾64KB 兜底（QMS probe.go 方案 2）
+  const raw = await mi.probeWithFallback(url, { userAgent: drive.userAgent || '' });
+  if (!raw) { console.log('     ! ffprobe 探测失败（含 Range 兜底），跳过 mediainfo'); return null; }
   // 输出 Emby 结构 [{MediaSourceInfo:{...}}]，scan-offline 正是按这个读
   const emby = mi.toEmbyMediaInfo(raw, { name: fileName || '' });
   return emby || null;
@@ -677,7 +679,7 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
   if (!extraArt) extraArt = {};
   if (!extraArt.mediainfo && caps.upload) {
     try {
-      const mi = await probeAndBuild(drive, moveIds[0], firstVideoName);
+      const mi = await probeAndBuild(drive, moveIds[0], firstVideoName, '', (vids[0] && vids[0].pickcode) || '');
       if (mi) extraArt.mediainfo = JSON.stringify(mi, null, 2);
     } catch { /* ignore */ }
   }
@@ -747,7 +749,7 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
   if (!reused) {
     const subs = await moveSubtitles(drive, caps, firstVideoName, firstVideoParentId, finalId, wantBase || names.fileBase);
     invalidateDir(finalId);
-    if (subs.length) console.log(`     → 字幕随片：${subs.join('、')}`);
+    if (subs.length) console.log(`     → 旁挂随片：${subs.join('、')}`);
   }
 
   // 上传元数据（能上传的驱动）。命名与 QMS 产物一致：
@@ -902,28 +904,40 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
 }
 
 /**
- * 外挂字幕跟着视频走（对齐 QMS rename_115.go:84-120）：
- * 同一目录下、文件名以视频基名开头的字幕文件，搬到目标目录并把基名换成新名字。
- * 返回搬走的字幕名（用于日志）。
+ * 旁挂文件跟着视频走（对齐 QMS rename_115.go:84-120 的整目录搬迁语义）：
+ *   1) 外挂字幕：以视频基名开头 + 字幕扩展名 → 改名成新基名
+ *   2) NFO：以视频基名开头 + .nfo → 改名成 <新基名>.nfo
+ *   3) oshash-<hex>.txt：内容哈希命名，名字不变，原样搬走
+ * 这样源目录不会留下「视频搬走了、旁挂还在」的残渣。
+ * 返回搬走的文件名（用于日志）。
  */
 async function moveSubtitles(drive, caps, videoName, parentId, finalId, newBase) {
   if (!finalId || !parentId || !caps.move) return [];
   const videoBase = videoName.replace(/\.[A-Za-z0-9]{2,5}$/, '');
+  const base = videoBase.toLowerCase();
   let list = [];
   try { list = await drive.listDir(parentId); } catch { return []; }
-  const subs = list.filter((x) => !x.isDir
-    && SUB_EXT.has(path.extname(x.name).toLowerCase())
-    && x.name.toLowerCase().startsWith(videoBase.toLowerCase()));
-  if (!subs.length) return [];
+  const plan = [];
+  for (const x of list) {
+    if (x.isDir) continue;
+    const ext = path.extname(x.name).toLowerCase();
+    const lower = x.name.toLowerCase();
+    if (SUB_EXT.has(ext) && lower.startsWith(base)) {
+      plan.push({ x, want: `${newBase}${x.name.slice(videoBase.length)}` });   // 例如 .chs.srt
+    } else if (ext === '.nfo' && lower.startsWith(base)) {
+      plan.push({ x, want: `${newBase}.nfo` });
+    } else if (/^oshash-[0-9a-f]+\.txt$/i.test(x.name)) {
+      plan.push({ x, want: x.name });
+    }
+  }
+  if (!plan.length) return [];
   const out = [];
   try {
-    await drive.move(subs.map((x) => x.id), finalId);
-  } catch (e) { console.log(`     ! 字幕搬移失败：${e.message}`); return []; }
-  for (const sub of subs) {
-    const rest = sub.name.slice(videoBase.length);      // 例如 .chs.srt
-    const want = `${newBase}${rest}`;
-    if (want !== sub.name && caps.rename) {
-      try { await drive.rename(sub.id, want); } catch (e) { console.log(`     ! 字幕改名失败 ${sub.name}：${e.message}`); }
+    await drive.move(plan.map((q) => q.x.id), finalId);
+  } catch (e) { console.log(`     ! 旁挂文件搬移失败：${e.message}`); return []; }
+  for (const { x, want } of plan) {
+    if (want !== x.name && caps.rename) {
+      try { await drive.rename(x.id, want); } catch (e) { console.log(`     ! 旁挂文件改名失败 ${x.name}：${e.message}`); }
     }
     out.push(want);
   }

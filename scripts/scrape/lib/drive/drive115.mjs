@@ -1,14 +1,16 @@
 /**
  * 115 驱动适配器：把现有 Drive115（cid 语义）包成统一 handle 接口。
  */
-import { Drive115 } from '../drive115.mjs';
+import { Drive115, DEFAULT_UA } from '../drive115.mjs';
 
 export async function make115Driver({ env = process.env, qps = 1, logger = console } = {}) {
   const d = Drive115.fromEnv(env, { qps, log: (m) => logger.log(`[115] ${m}`) });
   const pathCache = new Map();
+  const pickByFid = new Map();   // fid → pickcode：115 的 downurl 只认 pickcode
 
   return {
     kind: '115',
+    userAgent: DEFAULT_UA,   // 探测/下载直链时必须用同一个 UA
     capabilities: { list: true, move: true, copy: true, rename: true, mkdir: true, upload: true, remove: true },
 
     /** 路径 → cid */
@@ -23,6 +25,8 @@ export async function make115Driver({ env = process.env, qps = 1, logger = conso
     /** cid → [{name, isDir, id, handle, size, pickcode}] */
     async listDir(cid) {
       const list = await d.listDir(String(cid));
+      // 115 的 downurl 只认 pickcode（传 file_id 返回空数组），这里顺手记下映射
+      for (const e of list) if (e.fid && e.pickcode) pickByFid.set(String(e.fid), String(e.pickcode));
       return list.map((e) => ({
         name: e.name,
         isDir: e.isDir,
@@ -69,10 +73,16 @@ export async function make115Driver({ env = process.env, qps = 1, logger = conso
     },
 
     /** 取播放直链（ffprobe / 播放用）：pickcode → /open/ufile/downurl */
-    async directUrl(fileId) {
-      const list = [];
-      try { for (const k of this._cache ? [] : []) { /* noop */ } } catch { /* ignore */ }
-      const data = await d.api('/open/ufile/downurl', { pick_code: String(fileId) }, 'POST').catch(() => null);
+    async directUrl(idOrPick) {
+      // 实测：pick_code=file_id → 空数组；pick_code=pickcode → 正常 CDN 直链
+      const key = String(idOrPick || '');
+      const pick = pickByFid.get(key) || key;
+      try {
+        const got = await d.downurl(pick);
+        const u = typeof got === 'string' ? got : String((got && got.url) || '');
+        if (u && u !== '[object Object]') return u;
+      } catch { /* 落到下面的兜底 */ }
+      const data = await d.api('/open/ufile/downurl', { pick_code: pick }, 'POST').catch(() => null);
       const arr = data && (Array.isArray(data) ? data : Object.values(data));
       const first = Array.isArray(arr) && arr[0];
       return String((first && first.url && (first.url.url || first.url)) || '');

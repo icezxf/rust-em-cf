@@ -2,11 +2,17 @@
  * 媒体信息 JSON：用 ffprobe 探测视频，输出 <视频名>-mediainfo.json。
  * scan-offline.mjs 会读它补真实时长/分辨率/编码（NFO 里常缺）。
  *
- * ffprobe 需要能读到视频：Actions runner 自带 ffmpeg，
- * 这里对「可拿直链的驱动」直接用 https 探测，不做完整下载。
+ * ffprobe 需要能读到视频：Actions runner 自带 ffmpeg。
+ * 两级方案（与 QMS probe.go 一致）：
+ *   1) 可拿直链时直接 https 探测；
+ *   2) 直链不可用/探测失败时，用 Range 只下「头 2MB + 尾 64KB」到临时文件本地探测，
+ *      再把 format.size 修正成真实大小、bit_rate 按真实 size 重算。
  */
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 
 const run = promisify(execFile);
 
@@ -18,7 +24,7 @@ export async function hasFfprobe() {
 /**
  * 探测一个 URL，返回精简后的媒体信息对象；失败返回 null。
  */
-export async function probeUrl(url, { timeoutMs = 90000 } = {}) {
+export async function probeUrl(url, { timeoutMs = 90000, userAgent = '' } = {}) {
   if (!url) return null;
   // 大小片套两层探测：先小 probesize，拿不到视频流就放大重试（MKV 头部常在文件尾部/moov 较大）
   const attempts = [
@@ -26,7 +32,7 @@ export async function probeUrl(url, { timeoutMs = 90000 } = {}) {
     { probe: '64M', analyze: '30M' },
   ];
   for (const a of attempts) {
-    const info = await probeOnce(url, a, timeoutMs);
+    const info = await probeOnce(url, a, timeoutMs, userAgent);
     if (info && hasVideo(info)) return info;
   }
   return null;
@@ -37,13 +43,14 @@ function hasVideo(raw) {
   return Boolean(v);
 }
 
-async function probeOnce(url, { probe, analyze }, timeoutMs) {
+async function probeOnce(url, { probe, analyze }, timeoutMs, userAgent = '') {
   try {
     const { stdout } = await run('ffprobe', [
       '-v', 'error', '-print_format', 'json', '-show_format', '-show_streams',
       '-analyzeduration', analyze, '-probesize', probe,
       // 139/115 的 CDN 对默认 UA 可能直接拒绝，带上常规 UA 再试
-      '-user_agent', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36',
+      // 115 的直链和 UA 绑定：必须用「申请直链时」的同一个 UA，否则 403
+      '-user_agent', userAgent || PROBE_UA,
       '-rw_timeout', '30000000',
       String(url),
     ], { timeout: timeoutMs, maxBuffer: 8 * 1024 * 1024 });
@@ -55,6 +62,67 @@ async function probeOnce(url, { probe, analyze }, timeoutMs) {
     console.log(`     ! ffprobe 失败：${String(e.stderr || e.message || e).slice(0, 300)}`);
     return null;
   }
+}
+
+/* ---------- 直链失败时的 Range 兜底（QMS probe.go 方案 2） ---------- */
+
+const PROBE_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36';
+const HEAD_BYTES = 2 * 1024 * 1024;
+const TAIL_BYTES = 64 * 1024;
+
+async function fetchRange(url, range, timeoutMs = 60000, userAgent = '') {
+  try {
+    const r = await fetch(url, {
+      headers: { Range: range, 'User-Agent': userAgent || PROBE_UA },
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!r.ok && r.status !== 206) return null;
+    const buf = Buffer.from(await r.arrayBuffer());
+    if (!buf.length) return null;
+    const cr = r.headers.get('content-range') || '';
+    const m = cr.match(/\/(\d+)/);
+    return { buf, total: m ? Number(m[1]) : 0 };
+  } catch { return null; }
+}
+
+/** 截断文件探测时把 size/bit_rate 修正成真实值 */
+function fixRealSize(info, realSize) {
+  if (!info || !realSize) return info;
+  const f = info.format || (info.format = {});
+  f.size = String(realSize);
+  const dur = Number(f.duration || 0);
+  if (dur > 0) f.bit_rate = String(Math.round((realSize * 8) / dur));
+  return info;
+}
+
+/** 头 2MB + 尾 64KB → 临时文件 → 本地 ffprobe */
+export async function probeByRange(url, { timeoutMs = 90000, userAgent = '' } = {}) {
+  if (!url) return null;
+  const head = await fetchRange(url, `bytes=0-${HEAD_BYTES - 1}`, 60000, userAgent);
+  if (!head) return null;
+  let blob = head.buf;
+  const total = head.total;
+  if (total > blob.length) {
+    const tail = await fetchRange(url, `bytes=${Math.max(0, total - TAIL_BYTES)}-${total - 1}`, 60000, userAgent);
+    if (tail) blob = Buffer.concat([blob, tail.buf]);
+  }
+  const tmp = path.join(os.tmpdir(), `mi-${process.pid}-${Date.now()}.bin`);
+  fs.writeFileSync(tmp, blob);
+  try {
+    const info = await probeOnce(tmp, { probe: '20M', analyze: '20M' }, timeoutMs, userAgent);
+    if (!info || !hasVideo(info)) return null;
+    return fixRealSize(info, total);
+  } finally {
+    try { fs.unlinkSync(tmp); } catch { /* ignore */ }
+  }
+}
+
+/** 统一入口：先直链探测，失败再 Range 兜底 */
+export async function probeWithFallback(url, { timeoutMs = 90000, userAgent = '' } = {}) {
+  const direct = await probeUrl(url, { timeoutMs, userAgent });
+  if (direct) return direct;
+  console.log('     ! 直链探测失败，改用 Range 头2MB+尾64KB 本地探测');
+  return probeByRange(url, { timeoutMs, userAgent });
 }
 
 /** 生成 JSON 文本（文件名规则与 scan-offline 的 mediainfoMap 对齐） */
