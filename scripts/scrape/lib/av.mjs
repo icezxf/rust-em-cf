@@ -266,10 +266,11 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
               if (filled) console.log(`     · 演员头像：gfriends 补 ${filled}/${meta.actors.length}`);
             }
           } catch (e) { console.log(`     ! gfriends 头像失败：${(e.message || '').slice(0, 60)}`); }
+          let earlyProbeJson = '';
           // 目录候选：整理阶段前先探测首个视频，QMS 的 {resolution} 与 oshash 都来自 ffprobe。
           // 结果写进 meta.resolution / meta.oshash，并把 mediainfo 缓存给 organizeOne（不重复探测）
           try {
-            if (c.isDir && !art2.mediainfo && typeof ctx.probeAndBuild === 'function') {
+            if (c.isDir && !earlyProbeJson && typeof ctx.probeAndBuild === 'function') {
               let vid = null;
               let dirId = c.handle || c.id;
               for (let depth = 0; depth < 3 && !vid; depth += 1) {
@@ -283,7 +284,7 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
               if (vid) {
                 const pr = await ctx.probeAndBuild(drive, vid.id || vid.fid, vid.name, '', vid.pickcode || '');
                 if (pr) {
-                  art2.mediainfo = JSON.stringify(pr.info, null, 2);
+                  earlyProbeJson = JSON.stringify(pr.info, null, 2);
                   if (pr.oshash && !meta.oshash) meta.oshash = pr.oshash;
                   const ms = (Array.isArray(pr.info) ? pr.info[0] : pr.info) || {};
                   const streams = ms.MediaStreams || (ms.MediaSourceInfo && ms.MediaSourceInfo.MediaStreams) || [];
@@ -348,6 +349,8 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
         } else if (mode === 'all') {
           try {
             const art2 = await ctx.downloadArtwork(meta, { stillsMax: pathCfg.stillsMax || 0 });
+            // 复用早期探测（拿分辨率/oshash 那次），避免 organizeOne 再探测一遍
+            if (!art2.mediainfo && earlyProbeJson) art2.mediainfo = earlyProbeJson;
             // ===== QMS 图片分类：按宽高重挑 poster/fanart/thumb（覆盖 downloadArtwork 的粗分） =====
             try {
               const avm = await import('./av-meta.mjs');
