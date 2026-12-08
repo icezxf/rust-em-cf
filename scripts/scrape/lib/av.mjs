@@ -109,6 +109,8 @@ export async function scrapeAv(ctx, drive, _dirs, _direct, limit, pathCfg = {}, 
     if (jk) process.env.JAVSTASH_API_KEY = jk;
   } catch { /* 忽略 */ }
   const { findByCode } = await import('./javstash.mjs');
+  // 样本/预告片不当作正片候选（QMS 同样过滤）
+  const isSample = (name) => /(?:^|[\s._-])(?:sample|trailer|预告|特典|映像特典)(?:[\s._-]|$)/i.test(String(name || ''));
   const previewDir = ctx.scrapeAbs('preview');
   fs.mkdirSync(previewDir, { recursive: true });
   let cands; let scanned = 0;
@@ -126,6 +128,7 @@ export async function scrapeAv(ctx, drive, _dirs, _direct, limit, pathCfg = {}, 
   const dbRowsAv = [];
   let skippedNoActor = 0;
   for (const c of cands) {
+    if (isSample(c.name)) { console.log(`   - 跳过样本/预告：${c.name}`); continue; }
     const row = { kind: 'av', name: c.name, fid: c.fid, isDir: c.isDir, depth: c.depth, code: c.code, matched: false };
     try {
       let meta = null;

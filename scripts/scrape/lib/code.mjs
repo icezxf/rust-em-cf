@@ -13,6 +13,14 @@ const NOISE = /(^|\s)(4k|8k|uhd|hd|fhd|中文字幕|中字|无码流出|流出|-
 /** 归一化成 SSIS-698 这种标准形式；识别不到返回 '' */
 const BLACKLIST = new Set(['BV', 'AV', 'CBA', 'NBA', 'FIFA', 'UEFA', 'HDR', 'UHD', 'WEB', 'DL', 'REMUX', 'TS', 'H265', 'H264', 'X265', 'X264', 'AAC', 'DTS', 'FLAC']);
 
+/** 番号数字部分归一（QMS normalizeNumPart）：去前导零、至少 3 位 */
+function normalizeDigits(num) {
+  let t = String(num || '').replace(/^0+/, '');
+  if (!t) t = '0';
+  while (t.length < 3) t = '0' + t;
+  return t;
+}
+
 export function extractCode(input) {
   const raw = String(input || '').replace(/\.[a-z0-9]+$/i, '');
   // 去掉开头的 [标签]/(年份)/4K 等噪声，只保留主体
@@ -27,10 +35,11 @@ export function extractCode(input) {
   const fc2 = /^\s*fc2[-_ ]*(?:ppv[-_ ]*)?(\d{5,8})/i.exec(scope);
   if (fc2) return `FC2-PPV-${fc2[1]}`;
 
-  const std = /^\s*([a-z]{2,6})[-_ ]?(\d{2,5})(?![0-9])/i.exec(scope);
+  // 标准：SSIS-698 / ssis698 / KIWVR00877 / 3DSVR1766（QMS 两条正则的合集）
+  const std = /^\s*(\d?[a-z]{2,6})[-_ ]?(\d{2,5})(?![0-9])/i.exec(scope);
   if (std) {
     const letters = std[1].toUpperCase();
-    if (!BLACKLIST.has(letters)) return `${letters}-${std[2]}`;
+    if (!BLACKLIST.has(letters)) return `${letters}-${normalizeDigits(std[2])}`;
   }
 
   const unc = /^\s*(\d{6})[-_ ](\d{1,2})(?![0-9])/.exec(scope);
