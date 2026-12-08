@@ -112,7 +112,7 @@
     if (d.error) throw new Error(d.error);
     return (d.entries || []).map((e) => ({
       name: e.name,
-      next: { path: e.path || ((cur.path === "/" ? "" : cur.path) + "/" + e.name), cid: e.cid || e.id || "" },
+      next: { path: e.path || ((cur.path === "/" ? "" : cur.path) + "/" + e.name), cid: e.cid || e.id || e.fid || "" },
     }));
   }
 

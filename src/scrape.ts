@@ -308,9 +308,19 @@ export async function scrapeBrowse(request: Request, env: Env): Promise<Response
       });
     }
     if (driver === "115") {
-      // 115 直接复用已有的浏览处理函数（只读调用，不改它）
+      // 115 复用已有浏览函数，但把字段统一成 id/cid/path（前端下钻依赖它）
       const { webV115Browse } = await import("./web");
-      return webV115Browse(request, env, url);
+      const r = await webV115Browse(request, env, url);
+      const d = (await r.json()) as { error?: string; entries?: Array<{ name: string; fid?: string }> };
+      if (d.error) return json({ error: d.error }, 400);
+      const base = path === "/" ? "" : path.replace(/\/+$/, "");
+      return json({
+        driver, path,
+        entries: (d.entries || []).map((e) => ({
+          name: e.name, isDir: true, id: e.fid || "", cid: e.fid || "", fid: e.fid || "",
+          path: `${base}/${e.name}`.replace(/^\/+/, "/"),
+        })),
+      });
     }
     return json({ error: `未知驱动: ${driver}` }, 400);
   } catch (e) {
