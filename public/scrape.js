@@ -71,7 +71,7 @@
     { v: "openlist", label: "OpenList" },
   ];
 
-  const BUILD = "20261210c";   // 写进诊断信息：能确认手机上跑的是哪一版
+  const BUILD = "20261210d";   // 写进诊断信息：能确认手机上跑的是哪一版
   let cfg = { paths: [], sources: {}, gh: {} };
   let inited = false;
   let lastActed = 0;           // 最近一次「动作真的跑起来了」的时间戳（点按自检用）
@@ -106,34 +106,92 @@
   }
 
   /**
-   * 统一「点按」绑定：同时听 click 与 pointerup。
-   * 移动端 WebView 偶尔不派发 click（触摸被当作滚动/长按），只靠 onclick 会表现为「点了没反应」；
-   * pointerup 先于 click 触发，用 300ms 去重避免一次点按跑两遍；位移超过 12px 视为滑动，不算点按。
+   * 统一「点按」派发。
+   *
+   * 背景：手机上实测到「事件明明打在按钮上（elementFromPoint 也命中同一个按钮），
+   * 但绑在容器上的 pointerup / click 监听器收不到」，即事件在从 document 往下的
+   * 传播途中被截断（<details>/<summary> 等原生交互行为最可疑）。
+   *
+   * 对策：所有点按都注册到全局表里，由 document 的捕获阶段统一派发。
+   * 捕获阶段从 document 开始，任何中间元素都拦不住；触摸走 touchstart/touchmove/touchend，
+   * 桌面走 mousedown/mouseup，两者用 350ms 去重，不会重复触发。
    */
-  function wireTap(target, handler) {
-    if (!target) return;
-    let sx = 0, sy = 0, armed = false, done = 0;
-    const fire = (e) => {
+  const WATCHERS = [];        // [{ el, fn }] 逆序匹配：最后注册的最具体
+  let watcherReady = false;
+  let lastFiredAt = 0;
+
+  function wireTap(el, handler) {
+    if (!el || typeof handler !== "function") return;
+    WATCHERS.push({ el, fn: handler });
+    // 弹层/列表每次重建都会新增注册，顺手把已从 DOM 移除的清掉，避免无限增长
+    if (WATCHERS.length > 240) {
+      for (let i = WATCHERS.length - 1; i >= 0; i -= 1) {
+        const e2 = WATCHERS[i].el;
+        if (!e2 || e2.isConnected === false) WATCHERS.splice(i, 1);
+      }
+    }
+    installWatcher();
+  }
+
+  function installWatcher() {
+    if (watcherReady) return;
+    watcherReady = true;
+
+    let startEl = null, sx = 0, sy = 0, moved = false;
+
+    const begin = (x, y, target) => {
+      startEl = target || null; sx = x || 0; sy = y || 0; moved = false;
+    };
+    const move = (x, y) => {
+      if (!startEl) return;
+      if (Math.abs((x || 0) - sx) > 12 || Math.abs((y || 0) - sy) > 12) moved = true;
+    };
+    const finish = (x, y) => {
+      const t = startEl;
+      startEl = null;
+      if (!t || moved) return;                 // 滑动/滚动不算点按
+      if (typeof t.closest !== "function") return;
       const now = Date.now();
-      if (now - done < 300) return;
-      done = now;
+      if (now - lastFiredAt < 350) return;     // touch 与 mouse 事件序列去重
+      let hit = null;
+      for (let i = WATCHERS.length - 1; i >= 0; i -= 1) {
+        const w = WATCHERS[i];
+        if (w.el === t || (w.el.contains && w.el.contains(t))) { hit = w; break; }
+      }
+      if (!hit) return;
+      lastFiredAt = now;
+      const ev = {
+        target: t,
+        clientX: x || 0,
+        clientY: y || 0,
+        preventDefault() {},
+        stopPropagation() {},
+      };
       try {
-        const r = handler(e);
+        const r = hit.fn(ev);
         lastActed = Date.now();
         if (r && typeof r.catch === "function") r.catch(reportErr);
       } catch (err) { reportErr(err); }
     };
-    target.addEventListener("pointerdown", (e) => {
-      armed = true; sx = e.clientX || 0; sy = e.clientY || 0;
-    }, { passive: true });
-    target.addEventListener("pointerup", (e) => {
-      if (!armed) return;
-      armed = false;
-      if (Math.abs((e.clientX || 0) - sx) > 12 || Math.abs((e.clientY || 0) - sy) > 12) return;
-      fire(e);
-    });
-    target.addEventListener("pointercancel", () => { armed = false; });
-    target.addEventListener("click", fire);
+
+    // 触摸（手机主路径）
+    document.addEventListener("touchstart", (e) => {
+      const p = e.touches && e.touches[0];
+      if (p) begin(p.clientX, p.clientY, e.target);
+    }, true);
+    document.addEventListener("touchmove", (e) => {
+      const p = e.touches && e.touches[0];
+      if (p) move(p.clientX, p.clientY);
+    }, true);
+    document.addEventListener("touchend", (e) => {
+      const p = (e.changedTouches && e.changedTouches[0]) || null;
+      finish(p ? p.clientX : 0, p ? p.clientY : 0);
+    }, true);
+    document.addEventListener("touchcancel", () => { startEl = null; }, true);
+    // 鼠标 / 桌面 / 不派发 touch 的环境
+    document.addEventListener("mousedown", (e) => begin(e.clientX, e.clientY, e.target), true);
+    document.addEventListener("mousemove", (e) => move(e.clientX, e.clientY), true);
+    document.addEventListener("mouseup", (e) => finish(e.clientX, e.clientY), true);
   }
 
   /** 单个元素点按 */
