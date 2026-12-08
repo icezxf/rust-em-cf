@@ -116,6 +116,7 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
     if (jk) process.env.JAVSTASH_API_KEY = jk;
   } catch { /* 忽略 */ }
   const { findByCode } = await import('./javstash.mjs');
+  const { buildNfo } = await import('./nfo.mjs');
   // 样本/预告片不当作正片候选（QMS 同样过滤）
   const isSample = (name) => /(?:^|[\s._-])(?:sample|trailer|预告|特典|映像特典)(?:[\s._-]|$)/i.test(String(name || ''));
   const previewDir = ctx.scrapeAbs('preview');
