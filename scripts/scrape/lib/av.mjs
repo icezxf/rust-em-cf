@@ -70,7 +70,7 @@ function previewFolder(cfg, meta) {
 
 
 export async function collectCandidates(drive, rootCid, { limit = 5, maxDepth = 4 } = {}) {
-  const { extractCode } = await import('./lib/code.mjs');
+  const { extractCode } = await import('./code.mjs');
   const out = [];
   let scanned = 0;
 
