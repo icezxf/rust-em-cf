@@ -156,7 +156,9 @@ export class Drive115 {
 
       if (TOKEN_FAIL_CODES.has(j.code)) { await this.#refreshToken(); continue; }
 
-      if (j.code === 770004 || j.code === 406 || j.code === 590031 || j.code >= 500) {
+      // 115 的业务错误码是 9900xx（参数错误/操作失败），不能当成"服务器繁忙"重试
+      const bizError = typeof j.code === 'number' && j.code >= 990000;
+      if (!bizError && (j.code === 770004 || j.code === 406 || j.code === 590031 || j.code >= 500)) {
         if (attempt < maxRetry) {
           const wait = 5000 * (attempt + 1);
           this.log(`${endpoint} 限流 ${j.code}，${wait / 1000}s 后重试`);

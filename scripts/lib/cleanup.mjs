@@ -15,10 +15,34 @@ export async function sweepNoVideoDirs(drive, sourcePath) {
     const id = e.handle || e.id;
     if (!id) continue;
     if (await hasVideoDeep(drive, id)) continue;
-    try { await drive.remove([id]); n++; } catch { /* ignore */ }
+    try { await drive.remove([id]); n++; }
+    catch { if (await purgeThenRemove(drive, id, e.name)) n++; }
   }
   if (n) console.log(`   收尾清理：删除 ${n} 个已无视频的源目录`);
   return n;
+}
+
+/**
+ * 先把目录里的残留清掉，再删目录。
+ * 115/大多数网盘不支持删除非空目录（返回 990003 操作失败），
+ * 而源目录里常留下「和成品同名、搬不过去」的旧图，所以要先清空。
+ * 只有确认过「整棵子树没有视频」才会走到这里。
+ */
+async function purgeThenRemove(drive, dirId, label = '', depth = 0) {
+  if (depth > 6) return false;
+  let kids = [];
+  try { kids = await drive.listDir(dirId); } catch { return false; }
+  const files = kids.filter((k) => !k.isDir && k.id);
+  if (files.length) {
+    try {
+      await drive.remove(files.map((k) => ({ id: k.id, parentCid: String(dirId) })));
+      console.log(`   清理残留文件 ${files.length} 个${label ? '（' + label + '）' : ''}：${files.slice(0, 5).map((k) => k.name).join('、')}${files.length > 5 ? '…' : ''}`);
+    } catch (e) { console.log(`   清理残留文件失败 ${label}: ${e.message}`); return false; }
+  }
+  for (const d of kids.filter((k) => k.isDir && (k.handle || k.id))) {
+    await purgeThenRemove(drive, d.handle || d.id, label ? label + '/' + d.name : d.name, depth + 1);
+  }
+  try { await drive.remove([dirId]); return true; } catch { return false; }
 }
 
 /** 递归检查：这个目录（含所有子目录）里还有没有视频文件 */
@@ -53,5 +77,13 @@ export async function removeSourceDirOnce(drive, dirId, rootId, label = '') {
     await drive.remove([dirId]);
     console.log(`   已删除源目录（含子目录已无视频）${label ? '：' + label : ''}`);
     return true;
-  } catch (e) { console.log(`   删除源目录失败 ${label}: ${e.message}`); return false; }
+  } catch (e) {
+    // 非空目录删不掉（115 返回 990003）：先清残留再删
+    if (await purgeThenRemove(drive, dirId, label)) {
+      console.log(`   已删除源目录（先清空残留）${label ? '：' + label : ''}`);
+      return true;
+    }
+    console.log(`   删除源目录失败 ${label}: ${e.message}`);
+    return false;
+  }
 }

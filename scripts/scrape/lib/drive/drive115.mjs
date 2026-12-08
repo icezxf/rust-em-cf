@@ -7,17 +7,28 @@ export async function make115Driver({ env = process.env, qps = 1, logger = conso
   const d = Drive115.fromEnv(env, { qps, log: (m) => logger.log(`[115] ${m}`) });
   const pathCache = new Map();
   const pickByFid = new Map();   // fid → pickcode：115 的 downurl 只认 pickcode
+  const parentByCid = new Map();  // 子目录 cid → 父 cid：/open/ufile/delete 必须带 parent_id
 
   return {
     kind: '115',
     userAgent: DEFAULT_UA,   // 探测/下载直链时必须用同一个 UA
     capabilities: { list: true, move: true, copy: true, rename: true, mkdir: true, upload: true, remove: true },
 
-    /** 路径 → cid */
+    /** 路径 → cid（用适配器自己的 listDir 逐级走，顺便填充 pickcode / 父子 cid 映射） */
     async resolveDir(p) {
       const key = String(p || '/');
       if (pathCache.has(key)) return pathCache.get(key);
-      const cid = await d.resolveDir(key);
+      let cid = '0';
+      let ok = true;
+      for (const seg of key.split('/').filter(Boolean)) {
+        let items = [];
+        try { items = await this.listDir(cid); } catch { ok = false; break; }
+        const hit = items.find((x) => x.name === seg);
+        if (!hit) { ok = false; break; }
+        cid = hit.id;
+      }
+      // 逐级没走通（路径写法差异等）再交给客户端兜底
+      if (!ok) cid = await d.resolveDir(key);
       pathCache.set(key, cid);
       return cid;
     },
@@ -26,7 +37,10 @@ export async function make115Driver({ env = process.env, qps = 1, logger = conso
     async listDir(cid) {
       const list = await d.listDir(String(cid));
       // 115 的 downurl 只认 pickcode（传 file_id 返回空数组），这里顺手记下映射
-      for (const e of list) if (e.fid && e.pickcode) pickByFid.set(String(e.fid), String(e.pickcode));
+      for (const e of list) {
+        if (e.fid && e.pickcode) pickByFid.set(String(e.fid), String(e.pickcode));
+        if (e.isDir && e.fid) parentByCid.set(String(e.fid), String(cid));
+      }
       return list.map((e) => ({
         name: e.name,
         isDir: e.isDir,
@@ -90,11 +104,16 @@ export async function make115Driver({ env = process.env, qps = 1, logger = conso
 
     /** 删除：115 用 /open/ufile/delete，按父目录 + file_ids */
     async remove(items) {
-      // items: [{ parentCid, ids }] 或 [{id, parentCid}]
+      // 兼容三种写法：裸 id、"id"、{parentCid, ids} / {id, parentCid}
       let n = 0;
-      for (const it of items) {
-        const ids = it.ids || [it.id];
-        await d.api('/open/ufile/delete', { parent_id: String(it.parentCid || '0'), file_ids: ids.join(',') }, 'POST');
+      for (const raw of items || []) {
+        const it = typeof raw === 'string' || typeof raw === 'number' ? { id: raw } : (raw || {});
+        const ids = (it.ids && it.ids.length ? it.ids : [it.id]).filter((x) => x != null && x !== '');
+        if (!ids.length) continue;
+        // 115 的 delete 必须带 parent_id：优先用调用方给的，否则用 listDir 记下的父子关系
+        const parent = it.parentCid || parentByCid.get(String(ids[0])) || '';
+        if (!parent) throw new Error(`115 删除缺少父目录 cid（${ids[0]}）`);
+        await d.api('/open/ufile/delete', { parent_id: String(parent), file_ids: ids.join(',') }, 'POST');
         n += ids.length;
       }
       return n;

@@ -922,9 +922,17 @@ async function moveSubtitles(drive, caps, videoName, parentId, finalId, newBase)
   const base = videoBase.toLowerCase();
   let list = [];
   try { list = await drive.listDir(parentId); } catch { return []; }
+  // 目标目录已有的名字：避免把源目录里的旧图覆盖到成品上（成品图是我们刚生成的）
+  const destNames = new Set();
+  try { for (const y of await drive.listDir(finalId)) destNames.add(y.name.toLowerCase()); } catch { /* 列失败就当空 */ }
+
   const plan = [];
   for (const x of list) {
-    if (x.isDir) continue;
+    if (x.isDir) {
+      // extrafanart 目录整块搬过去（115 支持把目录 cid 移到别的目录）
+      if (/^extrafanart$/i.test(x.name) && !destNames.has('extrafanart')) plan.push({ x, want: x.name });
+      continue;
+    }
     const ext = path.extname(x.name).toLowerCase();
     const lower = x.name.toLowerCase();
     if (SUB_EXT.has(ext) && lower.startsWith(base)) {
@@ -932,6 +940,9 @@ async function moveSubtitles(drive, caps, videoName, parentId, finalId, newBase)
     } else if (ext === '.nfo' && lower.startsWith(base)) {
       plan.push({ x, want: `${newBase}.nfo` });
     } else if (/^oshash-[0-9a-f]+\.txt$/i.test(x.name)) {
+      plan.push({ x, want: x.name });
+    } else if (/\.(jpe?g|png|webp)$/i.test(x.name) && !destNames.has(lower)) {
+      // 源目录带的旧图：成品没有同名文件才搬，避免覆盖新生成的 poster/fanart/thumb
       plan.push({ x, want: x.name });
     }
   }
