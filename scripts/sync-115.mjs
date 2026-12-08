@@ -31,7 +31,7 @@ import { strmAbs } from './lib/paths.mjs';
 import path from 'node:path';
 import { VIDEO_EXT } from './lib/media-ext.mjs';
 import { MAX_SIDECAR_BYTES } from './lib/sync-shared.mjs';
-import { throttle115 } from './lib/throttle.mjs';
+import { throttle115, v115Fetch, isRateLimited } from './lib/v115-client.mjs';
 import { runSync } from './lib/sync-engine.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -98,8 +98,7 @@ async function api(endpoint, params = {}, method = 'GET') {
       signal: AbortSignal.timeout(30000),
     };
     if (!isGet) init.body = q.toString();
-    await throttle115.take();
-    const r = await fetch(url, init);
+    const r = await v115Fetch(url, init);
     apiCalls++;
     return r.json();
   };
@@ -111,7 +110,7 @@ async function api(endpoint, params = {}, method = 'GET') {
       // 刷新只由 Worker 负责（提前刷新 + 条件落库）；脚本不再自己刷，避免烧掉一次性 refresh_token
       throw new Error(`115 token 已失效(${j.code})：等 Worker 定时刷新后再跑，或在面板重新授权`);
     }
-    if (j.code === 770004 || j.code === 406 || j.code === 590031 || j.code === 429) {
+    if (isRateLimited(j.code)) {
       await throttle115.cooldown(60000);
     }
     if (j.code === 770004 || j.code === 406 || j.code === 590031 || j.code >= 500) {

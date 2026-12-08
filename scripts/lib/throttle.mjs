@@ -6,7 +6,7 @@
  */
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-export function createThrottle({ qps = 2, minIntervalMs = 500, cooldownMs = 60000 } = {}) {
+export function createThrottle({ qps = 1, minIntervalMs = 1000, cooldownMs = 60000 } = {}) {
   let nextAt = 0;
   let coolingUntil = 0;
   const interval = Math.max(minIntervalMs, Math.ceil(1000 / Math.max(1, qps)));
@@ -30,4 +30,4 @@ export function createThrottle({ qps = 2, minIntervalMs = 500, cooldownMs = 6000
   };
 }
 
-export const throttle115 = createThrottle({ qps: 2, minIntervalMs: 500 });
+export const throttle115 = createThrottle({ qps: 1, minIntervalMs: 1000 });

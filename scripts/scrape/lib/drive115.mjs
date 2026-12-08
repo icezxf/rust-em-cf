@@ -28,7 +28,7 @@
  */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
-import { throttle115 } from '../../lib/throttle.mjs';
+import { v115Fetch, v115Cooldown, isRateLimited } from '../../lib/v115-client.mjs';
 import path from 'node:path';
 
 const OPEN_API = 'https://proapi.115.com';
@@ -143,8 +143,7 @@ export class Drive115 {
 
       let j;
       try {
-        await throttle115.take();
-        const r = await fetch(url, init);
+        const r = await v115Fetch(url, init);
         this.calls++;
         j = await r.json();
       } catch (e) {

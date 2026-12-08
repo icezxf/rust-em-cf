@@ -18,7 +18,8 @@ on:
         default: ''
 
 concurrency:
-  group: sync-openlist
+  # 115/139 共用同一把锁：同步与刮削串行执行，避免并发把一次性 refresh_token 或频控打爆
+  group: media-netdisk
   cancel-in-progress: false
 
 jobs:
