@@ -349,7 +349,8 @@
         const g = GROUPS.find((x) => x.id === b.dataset.add);
         const kind = g.kinds[0];
         const defaults = { id: "p" + Date.now(), kind, driver: "115", name: "", source: "", dest: "", mode: "all", enabled: true };
-        if (g.id === "av" || g.id === "west") { defaults.stillsMax = 20; defaults.naming = "{actor}/{code}"; }
+        if (g.id === "av") { defaults.stillsMax = 20; defaults.naming = "{resolution}/{actors}/{code}"; }
+        if (g.id === "west") { defaults.stillsMax = 20; defaults.naming = "{resolution}/{actors}/{title}"; }
         cfg.paths.push(defaults);
         editPath(g.kinds, cfg.paths.length - 1, g);
       };
