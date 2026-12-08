@@ -39,7 +39,7 @@ export function buildNfo(m, opt = {}) {
   if (sortTitle) L.push(`  <sorttitle>${esc(sortTitle)}</sorttitle>`);
   const rateVal = Number(m.doubanRating || m.rating || 0);
   if (rateVal > 0) {
-    const src = m.doubanRating ? 'douban' : 'tmdb';
+    const src = m.doubanRating ? 'douban' : (m.ratingSource || 'tmdb');
     L.push('  <ratings>');
     L.push(`    <rating name="${src}" max="10">`);
     L.push(`      <value>${rateVal.toFixed(1)}</value>`);

@@ -10,7 +10,7 @@
   const GROUPS = [
     { id: "video", label: "影视（电影 / 剧集）", icon: "i-movie", kinds: ["movie", "tv"], sources: ["tmdb"],
       fields: ["kindPick", "mode", "organizeMethod", "source", "dest", "folderTemplate", "fileTemplate", "secondary", "categoryRules", "libRootDriver", "libRootPath", "minSize", "generateStrm", "cleanupSource"] },
-    { id: "av", label: "日系 AV", icon: "i-user", kinds: ["av"], sources: ["javstash"],
+    { id: "av", label: "日系 AV", icon: "i-user", kinds: ["av"], sources: ["javstash", "javdb", "jav8", "metatube"],
       fields: ["mode", "organizeMethod", "source", "dest", "naming", "vr", "removeWords", "minSize", "exts", "stills", "skipNoAvatar", "generateStrm", "cleanupSource", "isVr"] },
     { id: "west", label: "欧美", icon: "i-user", kinds: ["west"], sources: ["stashdb", "tpdb"],
       fields: ["mode", "organizeMethod", "source", "dest", "naming", "removeWords", "minSize", "exts", "stills", "skipNoAvatar", "generateStrm", "cleanupSource"] },
@@ -54,7 +54,17 @@
       { v: "organize", t: "仅整理（按已有元数据移动）" },
     ] },
   };
-  const SOURCE_LABEL = { tmdb: "TMDB", javstash: "JavStash", stashdb: "StashDB", tpdb: "TPDB", metatube: "MetaTube" };
+  const SOURCE_LABEL = { tmdb: "TMDB", javstash: "JavStash", javdb: "JavDB", jav8: "Jav8", stashdb: "StashDB", tpdb: "TPDB", metatube: "MetaTube" };
+  // 每个数据源各自的字段（缺失时按 key 处理）
+  const SOURCE_FIELDS = {
+    tmdb: { key: "API Key" },
+    javstash: { key: "API Key" },
+    stashdb: { key: "API Key" },
+    tpdb: { key: "API Key" },
+    javdb: { cookie: "Cookie（留空=不查 JavDB 评分）" },
+    metatube: { server: "服务器地址（如 https://metatube.xxx.com）" },
+    jav8: {},
+  };
   const DRIVERS = [
     { v: "115", label: "115" },
     { v: "139", label: "移动云盘 139" },
@@ -259,18 +269,29 @@
     const M = makeModal(meta.label + " · 数据源");
     const rows = meta.sources.map((s) => {
       const st = (cfg.sources || {})[s] || {};
-      return '<div class="field"><label class="flabel">' + (SOURCE_LABEL[s] || s) + '</label>' +
-        '<input id="ks-' + s + '" type="text" autocomplete="off" spellcheck="false" value="' + esc(st.key || "") + '" placeholder="API Key">' +
-        '<p class="hint' + (st.configured ? " ok" : "") + '">' + (st.configured ? "已配置" : "未配置") + '</p></div>';
+      const fields = SOURCE_FIELDS[s] || { key: "API Key" };
+      const inputs = Object.entries(fields).map(([f, ph]) =>
+        '<input id="ks-' + s + '-' + f + '" type="text" autocomplete="off" spellcheck="false" value="' + esc(st[f] || "") + '" placeholder="' + esc(ph) + '" style="margin-top:6px">'
+      ).join("");
+      const configured = Object.keys(fields).some((f) => String(st[f] || "").trim());
+      return '<div class="field"><label class="flabel">' + (SOURCE_LABEL[s] || s) + '</label>' + inputs +
+        '<p class="hint' + (configured ? " ok" : "") + '">' + (configured ? "已配置" : "未配置") + '</p></div>';
     }).join("");
     M.body.innerHTML = rows + '<div class="btn-row"><button class="btn-primary small" id="ks-save" type="button">保存</button></div>';
     M.body.querySelector("#ks-save").onclick = async () => {
-      const sources = {};
+      const sources = JSON.parse(JSON.stringify(cfg.sources || {}));
+      let changed = false;
       for (const s of meta.sources) {
-        const v = String((M.body.querySelector("#ks-" + s) || {}).value || "").trim();
-        if (v) sources[s] = { key: v };
+        const fields = SOURCE_FIELDS[s] || { key: "API Key" };
+        const obj = {};
+        for (const f of Object.keys(fields)) {
+          const el = M.body.querySelector("#ks-" + s + "-" + f);
+          const v = String((el || {}).value || "").trim();
+          if (v) obj[f] = v;
+        }
+        if (Object.keys(obj).length) { sources[s] = obj; changed = true; }
       }
-      if (!Object.keys(sources).length) return toast("没有要保存的密钥", "err");
+      if (!changed) return toast("没有要保存的内容", "err");
       try {
         await api("/api/scrape/config", { method: "POST", body: JSON.stringify({ patch: { sources } }) });
         toast("已保存", "ok"); M.close(); loadConfig();

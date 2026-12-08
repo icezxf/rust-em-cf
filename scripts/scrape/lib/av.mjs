@@ -101,9 +101,11 @@ async function collectCandidates(drive, rootCid, { limit = 5, maxDepth = 4 } = {
 
 export async function scrapeAv(ctx, drive, _dirs, _direct, limit, pathCfg = {}, preCands = null) {
   // JavStash 密钥优先用页面里存的那份（scrape_config.sources.javstash），不依赖仓库 secret
+  let sources = {};
   try {
     const all = ctx.loadConfig();
-    const jk = ((all.sources || {}).javstash || {}).key || '';
+    sources = all.sources || {};
+    const jk = (sources.javstash || {}).key || '';
     if (jk) process.env.JAVSTASH_API_KEY = jk;
   } catch { /* 忽略 */ }
   const { findByCode } = await import('./javstash.mjs');
@@ -126,8 +128,35 @@ export async function scrapeAv(ctx, drive, _dirs, _direct, limit, pathCfg = {}, 
   for (const c of cands) {
     const row = { kind: 'av', name: c.name, fid: c.fid, isDir: c.isDir, depth: c.depth, code: c.code, matched: false };
     try {
-      const meta = await findByCode(c.code);
+      let meta = await findByCode(c.code);
+      // JavStash 未命中 → MetaTube（面板填地址才启用）
+      if (!meta && (sources.metatube || {}).server) {
+        try {
+          const { metatubeFind } = await import('./metatube.mjs');
+          meta = await metatubeFind(c.code, sources.metatube.server);
+          if (meta) console.log(`     · 来源：MetaTube（${meta.title || c.code}）`);
+        } catch { /* 忽略 */ }
+      }
       if (meta) {
+        // 评分：JavDB（只补评分/票数；需面板填 Cookie）
+        if (!meta.rating && (sources.javdb || {}).cookie) {
+          try {
+            const { javdbRating } = await import('./javdb.mjs');
+            const r = await javdbRating(meta.code || c.code, { cookie: sources.javdb.cookie });
+            if (r && r.rating > 0) { meta.rating = r.rating; meta.votes = r.votes; meta.ratingSource = 'javdb'; console.log(`     · JavDB 评分 ${r.rating.toFixed(1)}（${r.votes} 人）`); }
+          } catch { /* 忽略 */ }
+        }
+        // 中文标题/简介：Jav8 兜底（地址固定）
+        if (!meta.plot || !meta.title) {
+          try {
+            const { jav8Info } = await import('./jav8.mjs');
+            const j8 = await jav8Info(meta.code || c.code);
+            if (j8) {
+              if (!meta.plot && j8.plot) { meta.plot = j8.plot; console.log('     · Jav8 中文简介'); }
+              if (!meta.title && j8.title) meta.title = j8.title;
+            }
+          } catch { /* 忽略 */ }
+        }
         Object.assign(row, { matched: true, title: meta.title, date: meta.date, runtime: meta.runtime, studio: meta.studio, actors: meta.actors.length, tags: meta.tags.length, poster: !!meta.poster });
         // 生成 NFO（P1 只落本地预览目录，不上传、不移动）
         // 豆瓣评分（影视类）：失败回退 TMDB

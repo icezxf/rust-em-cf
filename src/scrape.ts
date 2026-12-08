@@ -104,17 +104,20 @@ async function readConfig(env: Env): Promise<ScrapeConfig> {
  * 其他登录用户只回末 4 位提示，拿不到明文。
  */
 function maskSources(
-  input: Record<string, { configured?: boolean; key?: string }> | undefined,
+  input: Record<string, Record<string, unknown>> | undefined,
   withKey = false,
 ) {
-  const out: Record<string, { configured: boolean; hint?: string; key?: string }> = {};
+  const out: Record<string, Record<string, unknown>> = {};
   for (const [k, v] of Object.entries(input || {})) {
-    const key = String(v?.key || "");
-    const configured = Boolean(v?.configured || key);
-    if (!configured) { out[k] = { configured: false }; continue; }
-    out[k] = withKey && key
-      ? { configured: true, key }
-      : { configured: true, hint: key ? `…${key.slice(-4)}` : "已保存" };
+    const fields = (v || {}) as Record<string, unknown>;
+    const filled = Object.entries(fields).filter(([f, val]) => f !== "configured" && String(val ?? "").trim());
+    if (!filled.length) { out[k] = { configured: false }; continue; }
+    if (withKey) {
+      out[k] = { configured: true, ...Object.fromEntries(filled.map(([f, val]) => [f, String(val)])) };
+    } else {
+      const sample = String(fields.key || fields.cookie || fields.server || "");
+      out[k] = { configured: true, hint: sample ? `…${sample.slice(-4)}` : "已保存" };
+    }
   }
   return out;
 }
@@ -139,7 +142,7 @@ export async function scrapeSaveConfig(request: Request, env: Env): Promise<Resp
   const admin = await requireAdmin(request, env);
   if (!admin) return json({ error: "forbidden" }, 403);
   const body = (await request.json().catch(() => ({}))) as {
-    patch?: Partial<ScrapeConfig> & { sources?: Record<string, { key?: string }> };
+    patch?: Partial<ScrapeConfig> & { sources?: Record<string, Record<string, string>> };
   };
   const cur = await readConfig(env);
   const patch = body.patch || {};
@@ -175,10 +178,15 @@ export async function scrapeSaveConfig(request: Request, env: Env): Promise<Resp
   if (patch.defaults) next.defaults = { ...cur.defaults, ...patch.defaults } as ScrapeConfig["defaults"];
   // 密钥：留空表示不改；给了新值就标记为已配置（明文存 D1，接口永不回显）
   if (patch.sources) {
-    const merged = { ...(cur.sources || {}) } as Record<string, { configured?: boolean; key?: string }>;
+    const merged = { ...(cur.sources || {}) } as Record<string, Record<string, unknown>>;
     for (const [k, v] of Object.entries(patch.sources)) {
-      const key = String(v?.key || "").trim();
-      if (key) merged[k] = { configured: true, key };
+      const obj: Record<string, string> = { ...(merged[k] as Record<string, string> || {}) };
+      let any = false;
+      for (const [f, val] of Object.entries(v || {})) {
+        const s = String(val ?? "").trim();
+        if (s) { obj[f] = s; any = true; }
+      }
+      if (any) merged[k] = { configured: true, ...obj };
     }
     next.sources = merged as never;
   }
