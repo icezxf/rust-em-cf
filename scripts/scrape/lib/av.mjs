@@ -277,8 +277,8 @@ export async function scrapeAv(ctx, drive, _dirs, _direct, limit, pathCfg = {}, 
                 if (/无码|無碼/i.test(tagText)) labels.push('无码');
                 if (/流出/i.test(tagText)) labels.push('流出');
                 if (/破解/i.test(tagText)) labels.push('破解');
-                // 字幕角标：优先用 ffprobe 探测到的字幕轨（含语言），标签只作兜底
-                if (probeSubCount > 0 || /字幕|中文/i.test(tagText)) labels.push(probeSubZh || /中文/i.test(tagText) ? '中文字幕' : '字幕');
+                // 字幕角标：只看媒体信息里的字幕轨（有就是有，没有就是没有）
+                if (probeSubCount > 0) labels.push(probeSubZh ? '中文字幕' : '字幕');
                 if (labels.length) art2.poster = await addBadges(art2.poster, labels);
               }
             } catch { /* 图片处理失败不影响主流程 */ }
