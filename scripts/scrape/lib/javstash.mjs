@@ -73,14 +73,16 @@ async function gql(query, variables = {}, { retries = 3 } = {}) {
 /** 按关键词搜索，返回原始场景数组 */
 export async function searchScenes(term, perPage = 5) {
   let lastErr = null;
+  // QMS 用 searchScene（单数，无 per_page）——这是 stash-box 的真实字段名；
+  // 之前用 searchScenes（TMDB 风格）即使鉴权通过也会 GraphQL 报错
   for (let i = variantIdx; i < VARIANTS.length; i++) {
     try {
       const data = await gql(
-        `query($term: String!, $per: Int) { searchScenes(term: $term, per_page: $per) { scenes { ${VARIANTS[i]} } } }`,
-        { term, per: perPage },
+        `query($term: String!) { searchScene(term: $term) { ${VARIANTS[i]} } }`,
+        { term },
       );
       if (i !== variantIdx) { variantIdx = i; console.log(`     · JavStash 字段降级到变体 ${i + 1}`); }
-      return data.searchScenes?.scenes || [];
+      return data.searchScene || [];
     } catch (e) { lastErr = e; }
   }
   throw lastErr || new Error('JavStash 查询失败');
@@ -140,7 +142,7 @@ export function toMeta(s, fallbackCode = '') {
     actors,
     poster: images[0] || '',
     images,
-    urls: Array.isArray(s.urls) ? s.urls.filter(Boolean) : [],
+    urls: Array.isArray(s.urls) ? s.urls.map((u) => (u && u.url) || u).filter(Boolean) : [],
     source: 'JavStash',
     sceneId: String(s.id || ''),
   };
