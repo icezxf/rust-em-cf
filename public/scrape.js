@@ -55,15 +55,15 @@
     ] },
   };
   const SOURCE_LABEL = { tmdb: "TMDB", javstash: "JavStash", javdb: "JavDB", jav8: "Jav8", stashdb: "StashDB", tpdb: "TPDB", metatube: "MetaTube" };
-  // 每个数据源各自的字段（缺失时按 key 处理）
-  const SOURCE_FIELDS = {
-    tmdb: { key: "API Key" },
-    javstash: { key: "API Key" },
-    stashdb: { key: "API Key", endpoint: "服务地址（默认 https://stashdb.org/graphql）" },
-    tpdb: { key: "API Key", endpoint: "服务地址" },
-    javdb: { cookie: "Cookie（留空=不查 JavDB 评分）" },
-    metatube: { server: "服务器地址（如 https://metatube.xxx.com）" },
-    jav8: {},
+  // 每个数据源的配置项：fields=输入框；toggle=是否显示启用开关；defaultOn=默认启用
+  const SOURCE_SPEC = {
+    tmdb: { fields: { key: { label: "API Key", ph: "TMDB API Key" } } },
+    javstash: { fields: { key: { label: "API Key", ph: "JavStash / stash-box API Key" } } },
+    javdb: { fields: { cookie: { label: "Cookie（可选）", ph: "不填也会尝试；被 Cloudflare 拦时再填" } }, toggle: true, defaultOn: true },
+    jav8: { fields: {}, toggle: true, defaultOn: true, note: "固定地址 jav8.me，无需配置" },
+    metatube: { fields: { server: { label: "服务器地址", ph: "https://metatube.example.com" } }, toggle: true, defaultOn: false },
+    stashdb: { fields: { key: { label: "API Key", ph: "stash-box API Key" }, endpoint: { label: "服务地址", ph: "https://stashdb.org/graphql" } } },
+    tpdb: { fields: { key: { label: "API Key", ph: "TPDB API Key" }, endpoint: { label: "服务地址", ph: "" } } },
   };
   const DRIVERS = [
     { v: "115", label: "115" },
@@ -269,25 +269,35 @@
     const M = makeModal(meta.label + " · 数据源");
     const rows = meta.sources.map((s) => {
       const st = (cfg.sources || {})[s] || {};
-      const fields = SOURCE_FIELDS[s] || { key: "API Key" };
-      const inputs = Object.entries(fields).map(([f, ph]) =>
-        '<input id="ks-' + s + '-' + f + '" type="text" autocomplete="off" spellcheck="false" value="' + esc(st[f] || "") + '" placeholder="' + esc(ph) + '" style="margin-top:6px">'
+      const spec = SOURCE_SPEC[s] || { fields: { key: { label: "API Key", ph: "" } } };
+      const inputs = Object.entries(spec.fields || {}).map(([f, fo]) =>
+        '<input id="ks-' + s + '-' + f + '" type="text" autocomplete="off" spellcheck="false" value="' + esc(st[f] || "") + '" placeholder="' + esc(fo.ph || "") + '" style="margin-top:6px">'
       ).join("");
-      const configured = Object.keys(fields).some((f) => String(st[f] || "").trim());
-      return '<div class="field"><label class="flabel">' + (SOURCE_LABEL[s] || s) + '</label>' + inputs +
-        '<p class="hint' + (configured ? " ok" : "") + '">' + (configured ? "已配置" : "未配置") + '</p></div>';
+      const toggle = spec.toggle
+        ? '<label style="display:flex;align-items:center;gap:8px;margin-top:8px"><input id="ks-' + s + '-enabled" type="checkbox"' +
+          (String(st.enabled || (spec.defaultOn ? "1" : "0")) === "1" ? " checked" : "") + '> <span>启用</span></label>'
+        : "";
+      const note = spec.note ? '<p class="hint">' + esc(spec.note) + '</p>' : "";
+      const filled = Object.keys(spec.fields || {}).some((f) => String(st[f] || "").trim());
+      const on = spec.toggle ? String(st.enabled || (spec.defaultOn ? "1" : "0")) === "1" : filled;
+      return '<div class="field"><label class="flabel">' + (SOURCE_LABEL[s] || s) + '</label>' + inputs + toggle + note +
+        '<p class="hint' + (on ? " ok" : "") + '">' + (on ? "已启用" : "未启用") + '</p></div>';
     }).join("");
     M.body.innerHTML = rows + '<div class="btn-row"><button class="btn-primary small" id="ks-save" type="button">保存</button></div>';
     M.body.querySelector("#ks-save").onclick = async () => {
       const sources = JSON.parse(JSON.stringify(cfg.sources || {}));
       let changed = false;
       for (const s of meta.sources) {
-        const fields = SOURCE_FIELDS[s] || { key: "API Key" };
-        const obj = {};
-        for (const f of Object.keys(fields)) {
+        const spec = SOURCE_SPEC[s] || { fields: {} };
+        const obj = { ...(sources[s] || {}) };
+        for (const f of Object.keys(spec.fields || {})) {
           const el = M.body.querySelector("#ks-" + s + "-" + f);
           const v = String((el || {}).value || "").trim();
-          if (v) obj[f] = v;
+          if (v) obj[f] = v; else delete obj[f];
+        }
+        if (spec.toggle) {
+          const cb = M.body.querySelector("#ks-" + s + "-enabled");
+          obj.enabled = cb && cb.checked ? "1" : "0";
         }
         if (Object.keys(obj).length) { sources[s] = obj; changed = true; }
       }

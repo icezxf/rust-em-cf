@@ -111,13 +111,14 @@ function maskSources(
   const out: Record<string, Record<string, unknown>> = {};
   for (const [k, v] of Object.entries(input || {})) {
     const fields = (v || {}) as Record<string, unknown>;
-    const filled = Object.entries(fields).filter(([f, val]) => f !== "configured" && String(val ?? "").trim());
-    if (!filled.length) { out[k] = { configured: false }; continue; }
+    const filled = Object.entries(fields).filter(([f, val]) => f !== "configured" && f !== "enabled" && String(val ?? "").trim());
+    const enabled = fields.enabled !== undefined ? String(fields.enabled) : "";
+    if (!filled.length && !enabled) { out[k] = { configured: false }; continue; }
     if (withKey) {
-      out[k] = { configured: true, ...Object.fromEntries(filled.map(([f, val]) => [f, String(val)])) };
+      out[k] = { configured: true, ...(enabled ? { enabled } : {}), ...Object.fromEntries(filled.map(([f, val]) => [f, String(val)])) };
     } else {
       const sample = String(fields.key || fields.cookie || fields.server || "");
-      out[k] = { configured: true, hint: sample ? `…${sample.slice(-4)}` : "已保存" };
+      out[k] = { configured: true, ...(enabled ? { enabled } : {}), hint: sample ? `…${sample.slice(-4)}` : "已保存" };
     }
   }
   return out;

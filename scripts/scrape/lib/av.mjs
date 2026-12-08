@@ -177,7 +177,7 @@ export async function scrapeAv(ctx, drive, _dirs, _direct, limit, pathCfg = {}, 
       } catch { /* 忽略 */ }
       if (!meta) meta = await findByCode(c.code);
       // JavStash 未命中 → MetaTube（面板填地址才启用）
-      if (!meta && (sources.metatube || {}).server) {
+      if (!meta && (sources.metatube || {}).server && (sources.metatube || {}).enabled !== '0') {
         try {
           const { metatubeFind } = await import('./metatube.mjs');
           meta = await metatubeFind(c.code, sources.metatube.server);
@@ -186,7 +186,7 @@ export async function scrapeAv(ctx, drive, _dirs, _direct, limit, pathCfg = {}, 
       }
       if (meta) {
         // 评分：JavDB（只补评分/票数；需面板填 Cookie）
-        if (!meta.rating) {   // Cookie 可选：没有也尝试（QMS 同口径）
+        if (!meta.rating && (sources.javdb || {}).enabled !== '0') {   // Cookie 可选：没有也尝试（QMS 同口径）
           try {
             const { javdbRating } = await import('./javdb.mjs');
             const r = await javdbRating(meta.code || c.code, { cookie: (sources.javdb || {}).cookie || '' });
@@ -194,7 +194,7 @@ export async function scrapeAv(ctx, drive, _dirs, _direct, limit, pathCfg = {}, 
           } catch { /* 忽略 */ }
         }
         // 中文标题/简介：Jav8 兜底（地址固定）
-        if (!meta.plot || !meta.title) {
+        if ((!meta.plot || !meta.title) && (sources.jav8 || {}).enabled !== '0') {
           try {
             const { jav8Info } = await import('./jav8.mjs');
             const j8 = await jav8Info(meta.code || c.code);
