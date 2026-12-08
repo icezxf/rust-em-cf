@@ -82,6 +82,7 @@ import { VIDEO_EXT } from '../lib/media-ext.mjs';
 import { buildSeasonNfo } from './lib/nfo.mjs';
 import { removeSourceDirOnce, sweepNoVideoDirs } from '../lib/cleanup.mjs';
 import { showAssetEntries } from '../lib/show-art.mjs';
+import { scrapeAv } from './lib/av.mjs';
 // 外挂字幕（QMS scrapepath.go:60 SubtitleExtArr）——搬视频时一起带走并跟着改名
 const SUB_EXT = new Set(['.ass', '.srt', '.ssa', '.vtt', '.sup', '.idx', '.sub']);
 const KIND_LABEL = { movie: '电影', tv: '剧集', av: '日系AV', west: '欧美' };
@@ -348,53 +349,6 @@ async function probeAndBuild(drive, fileId, fileName) {
   // 输出 Emby 结构 [{MediaSourceInfo:{...}}]，scan-offline 正是按这个读
   const emby = mi.toEmbyMediaInfo(raw, { name: fileName || '' });
   return emby || null;
-}
-
-/** AV：厂商官网封面兜底（仅 VR，QMS 同策略）——排除聚合站，抓 og:image */
-async function fetchOfficialPoster(urls = []) {
-  const AGG = /(dmm\.co\.jp|r18\.dev|javdb|javbus|jav321|javlibrary|avmoo|supjav|searcherotic|metatube|av-wiki|javstash)/i;
-  const list = (urls || []).filter((u) => /^https?:\/\//i.test(u) && !AGG.test(u)).slice(0, 3);
-  for (const page of list) {
-    try {
-      const r = await fetch(page, { headers: { 'User-Agent': 'Mozilla/5.0', Referer: 'https://www.google.com/' }, signal: AbortSignal.timeout(20000), redirect: 'follow' });
-      if (!r.ok) continue;
-      const html = await r.text();
-      const m = html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i)
-        || html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i)
-        || html.match(/<meta[^>]+name=["']twitter:image["'][^>]+content=["']([^"']+)["']/i);
-      const img = m ? new URL(m[1], page).toString() : '';
-      if (!img) continue;
-      const ir = await fetch(img, { headers: { 'User-Agent': 'Mozilla/5.0', Referer: page }, signal: AbortSignal.timeout(20000) });
-      if (!ir.ok) continue;
-      const buf = Buffer.from(await ir.arrayBuffer());
-      if (buf.length > 30 * 1024 && buf[0] === 0xff && buf[1] === 0xd8) return buf;
-    } catch { /* 试下一个 */ }
-  }
-  return null;
-}
-
-/** AV 封面兜底：DMM ps.jpg / jp-1.jpg（VR 优先竖版 jp-1） */
-async function fetchDmmPoster(code, isVr) {
-  const raw = String(code || '').toLowerCase().replace(/-/g, '');
-  if (!raw) return null;
-  const base = [`https://awsimgsrc.dmm.com/dig/digital/video/${raw}/${raw}`, `https://awsimgsrc.dmm.com/dig/mono/movie/${raw}/${raw}`];
-  const names = isVr ? ['jp-1.jpg', 'ps.jpg'] : ['ps.jpg', 'jp-1.jpg'];
-  for (const b of base) {
-    for (const n of names) {
-      const url = `${b}${n}`;
-      try {
-        const r = await fetch(url, {
-          headers: { 'User-Agent': 'Mozilla/5.0', Referer: 'https://www.dmm.co.jp/' },
-          signal: AbortSignal.timeout(20000),
-        });
-        if (!r.ok) continue;
-        const buf = Buffer.from(await r.arrayBuffer());
-        // 太小的多半是占位图；DMM 封面正常 >30KB
-        if (buf.length > 30 * 1024 && buf[0] === 0xff && buf[1] === 0xd8) return buf;
-      } catch { /* 换下一个 */ }
-    }
-  }
-  return null;
 }
 
 /* ---------- 图片下载 ---------- */
@@ -1033,18 +987,6 @@ function writeRecords(kind, driver, report, pathId, batchId) {
 }
 
 /** 按模板生成目标文件夹名（{code} {title} {year} {studio} {actor}） */
-function previewFolder(cfg, meta) {
-  const tpl = cfg.folderTemplate || '{code}';
-  return tpl
-    .replace(/\{code\}/g, meta.code || '')
-    .replace(/\{title\}/g, meta.title || '')
-    .replace(/\{year\}/g, meta.date ? String(meta.date).slice(0, 4) : '')
-    .replace(/\{studio\}/g, meta.studio || '')
-    .replace(/\{actor\}/g, (meta.actors && meta.actors[0]) || '')
-    .replace(/[\\/:*?"<>|]/g, '_')
-    .replace(/\s+/g, ' ').trim() || meta.code || '';
-}
-
 /* ---------- 电影 / 剧集抓取（TMDB） ---------- */
 /**
  * 剧集源目录 → 逐集视频：递归找视频文件，按文件名解析季集号。
@@ -1365,151 +1307,6 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCands = nul
  * （如 /片片/完成/日本/4K/SSIS-698/xxx.mp4），所以要往下走几层。
  * 遇到名字里带番号的目录/文件就收下，不带就继续递归（最多 maxDepth 层）。
  */
-async function collectCandidates(drive, rootCid, { limit = 5, maxDepth = 4 } = {}) {
-  const { extractCode } = await import('./lib/code.mjs');
-  const out = [];
-  let scanned = 0;
-
-  async function walk(cid, depth) {
-    if (out.length >= limit || depth > maxDepth) return;
-    const list = await drive.listDir(cid);
-    scanned += list.length;
-
-    // 先看目录名 / 文件名里有没有番号
-    for (const e of list) {
-      if (out.length >= limit) return;
-      const code = extractCode(e.name);
-      if (!code) continue;
-      if (e.isDir) out.push({ code, name: e.name, fid: e.id, handle: e.handle, isDir: true, depth, parentId: cid });
-      else if (VIDEO_EXT.has(path.extname(e.name).toLowerCase())) out.push({ code, name: e.name, fid: e.id, isDir: false, depth, parentId: cid });
-    }
-    if (out.length >= limit) return;
-
-    // 没有番号的目录继续往里走
-    for (const e of list) {
-      if (out.length >= limit) return;
-      if (!e.isDir || extractCode(e.name)) continue;
-      if (!e.handle) continue;      // 驱动没给子目录 handle（如 139）就停止递归
-      await walk(e.handle, depth + 1);
-    }
-  }
-
-  await walk(rootCid, 0);
-  return { out, scanned };
-}
-
-async function scrapeAv(drive, _dirs, _direct, limit, pathCfg = {}, preCands = null) {
-  // JavStash 密钥优先用页面里存的那份（scrape_config.sources.javstash），不依赖仓库 secret
-  try {
-    const all = loadConfig();
-    const jk = ((all.sources || {}).javstash || {}).key || '';
-    if (jk) process.env.JAVSTASH_API_KEY = jk;
-  } catch { /* 忽略 */ }
-  const { findByCode } = await import('./lib/javstash.mjs');
-  const { buildNfo } = await import('./lib/nfo.mjs');
-  const previewDir = scrapeAbs('preview');
-  fs.mkdirSync(previewDir, { recursive: true });
-  let cands; let scanned = 0;
-  if (preCands) {
-    cands = preCands.slice(0, limit).map((c) => ({ code: c.code || '', name: c.name, fid: c.id, id: c.id, isDir: c.isDir, parentId: c.parentId }));
-    console.log(`[av] 复用 plan 候选 ${cands.length} 个（不列目录）`);
-  } else {
-    const cid = await drive.resolveDir(pathCfg.source || SOURCE_OVERRIDE);
-    const r = await collectCandidates(drive, cid, { limit });
-    cands = r.out; scanned = r.scanned;
-    console.log(`[av] 递归扫了 ${scanned} 项，找到 ${cands.length} 个带番号的候选（上限 ${limit}）`);
-  }
-
-  const report = [];
-  const dbRowsAv = [];
-  let skippedNoActor = 0;
-  for (const c of cands) {
-    const row = { kind: 'av', name: c.name, fid: c.fid, isDir: c.isDir, depth: c.depth, code: c.code, matched: false };
-    try {
-      const meta = await findByCode(c.code);
-      if (meta) {
-        Object.assign(row, { matched: true, title: meta.title, date: meta.date, runtime: meta.runtime, studio: meta.studio, actors: meta.actors.length, tags: meta.tags.length, poster: !!meta.poster });
-        // 生成 NFO（P1 只落本地预览目录，不上传、不移动）
-        // 豆瓣评分（影视类）：失败回退 TMDB
-        if (KIND === 'movie' || KIND === 'tv') {
-          try {
-            const { doubanRating } = await import('./lib/douban.mjs');
-            const db = await doubanRating({ imdbId: meta.imdbId, title: meta.title });
-            if (db && db.rating > 0) meta.doubanRating = db.rating;
-          } catch { /* ignore */ }
-        }
-        const xml = buildNfo(meta, { root: KIND === 'tv' ? 'tvshow' : 'movie',
-          dateAdded: new Date().toISOString().replace('T', ' ').slice(0, 19),
-          namedSeasons: KIND === 'tv' ? [{ number: Number(meta.season) || 1, name: `Season ${Number(meta.season) || 1}` }] : [] });
-        const file = path.join(previewDir, `${meta.code}.nfo`);
-        fs.writeFileSync(file, xml);
-        row.nfoPreview = path.relative(ROOT, file);
-        row.posterUrl = meta.poster || '';
-        row.folderPreview = previewFolder(pathCfg, meta);
-        dbRowsAv.push({ srcId: c.fid || c.id, name: c.name, srcPath: pathCfg.source, meta, folderName: row.folderPreview });
-
-        if (pathCfg.skipNoAvatar && (!meta.actors || !meta.actors.length || !meta.actors.some((a) => (typeof a === 'string' ? false : Boolean(a && a.thumb))))) {
-          skippedNoActor++;
-          row.error = '无演员信息，按设置跳过';
-          report.push(row);
-          console.log(`   - 跳过 ${c.code}：没有演员头像（过滤无头像演员）`);
-          continue;
-        }
-        const mode = String(pathCfg.mode || MODE || 'all').toLowerCase();
-        if (mode === 'all') {
-          try {
-            const xml2 = buildNfo(meta, {});
-            const art2 = await downloadArtwork(meta, { stillsMax: pathCfg.stillsMax || 0 });
-            // 封面兜底：JavStash 没给 poster 时走 DMM（VR 优先竖版 jp-1）
-            if (!art2.poster && pathCfg.isVr === true && meta.urls && meta.urls.length) {
-              const off = await fetchOfficialPoster(meta.urls);
-              if (off) { art2.poster = off; console.log('     · poster 兜底：厂商官网'); }
-            }
-            if (!art2.poster && meta.code) {
-              const fb = await fetchDmmPoster(meta.code, pathCfg.isVr === true);
-              if (fb) { art2.poster = fb; console.log(`     · poster 兜底：DMM（${pathCfg.isVr ? 'jp-1' : 'ps'}）`); }
-            }
-            // mediainfo：散落视频直接探测；目录候选留给 organizeOne 探测首个视频
-            try {
-              if (!c.isDir && typeof drive.directUrl === 'function') {
-                const mi = await probeAndBuild(drive, c.id || c.fid, c.name);
-                if (mi) art2.mediainfo = JSON.stringify(mi, null, 2);
-              }
-            } catch { /* ignore */ }
-            const org = await organizeOne(drive, pathCfg, { ...c, kind: KIND }, meta, xml2, art2.poster, art2);
-            row.status = org.ok ? 'moved' : 'failed';
-            row.destPath = org.destPath;
-            if (org.message) row.message = org.message;
-            console.log(`     → 整理：${org.ok ? '✓ ' + org.destPath + (org.message ? '（' + org.message + '）' : '') : '✗ ' + org.message}`);
-            // AV 也走和影视一致的源目录清理（无视频即删，复用 lib/cleanup.mjs）
-            if (org.ok && pathCfg.cleanupSource && !DRY_RUN) {
-              const rootId = await sourceRootId(drive, pathCfg.source);
-              await removeSourceDirOnce(drive, c.handle || c.id, rootId, org.destPath);
-            }
-          } catch (e) { row.status = 'failed'; row.error = '整理失败: ' + e.message; }
-        } else if (mode === 'scrape') {
-          try {
-            const xml3 = buildNfo(meta, {});
-            const art3 = await downloadArtwork(meta, { stillsMax: pathCfg.stillsMax || 0 });
-            const ip = await scrapeInPlace(drive, c.parentId, c.fid || c.id, c.name, xml3, art3);
-            row.status = 'scraped';
-            row.message = ip.message;
-            console.log(`     → 就地刮削：${ip.ok ? '✓ ' : '✗ '}${ip.message}`);
-          } catch (e) { row.status = 'scraped'; row.message = '就地写入失败: ' + e.message; }
-        } else row.status = 'scraped';
-      }
-    } catch (e) { row.error = e.message; row.status = 'failed'; }
-    report.push(row);
-    console.log(`   ${row.matched ? '✓' : '✗'} ${row.code.padEnd(12)} ${row.name.slice(0, 34)}${row.matched ? ` | ${String(row.title).slice(0, 24)} | ${row.date} | ${row.actors} 演员` : ''}`);
-  }
-
-  const ok = report.filter((r) => r.matched).length;
-  upsertItems((pathCfg && pathCfg.driver) || '115', (pathCfg && pathCfg.id) || '', KIND, dbRowsAv);
-  console.log(`\n[av] 抓取结果：${ok}/${report.length} 命中（dryRun=${DRY_RUN}，不移动；NFO 已写 meta/scrape/preview/）`);
-  fs.writeFileSync(path.join(ROOT, `scrape-report-${KIND}.json`), JSON.stringify({ at: Date.now(), kind: KIND, dryRun: DRY_RUN, report }, null, 2));
-  writeRecords(KIND, (pathCfg && pathCfg.driver) || '115', report, (pathCfg && pathCfg.id) || '', 'b' + Date.now());
-}
-
 async function cmdKind() {
   if (!KIND || !KIND_LABEL[KIND]) throw new Error(`--kind 必须是 movie/tv/av/west 之一，收到: ${KIND || '(空)'}`);
   const cfg = loadConfig();
@@ -1545,7 +1342,11 @@ async function cmdKind() {
         return;
       }
       if (KIND === 'av') {
-        await scrapeAv(drive, dirs, direct, LIMIT, p, preCands);
+        await scrapeAv({
+          kind: KIND, mode: MODE, dryRun: DRY_RUN, ROOT, sourceOverride: SOURCE_OVERRIDE,
+          loadConfig, scrapeAbs, buildNfo: (m, o) => buildNfo(m, o), downloadArtwork,
+          probeAndBuild, organizeOne, scrapeInPlace, upsertItems, writeRecords,
+        }, drive, LIMIT, p, preCands);
         return;
       }
       if (KIND === 'movie' || KIND === 'tv') {
