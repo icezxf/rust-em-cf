@@ -80,7 +80,7 @@ export async function scrapeWest(ctx, drive, _dirs, _direct, limit, pathCfg = {}
       }
       const xml = ctx.buildNfo(meta, { root: 'movie', dateAdded: new Date().toISOString().replace('T', ' ').slice(0, 19) });
       fs.writeFileSync(path.join(previewDir, `${(meta.sceneId || meta.code || 'west').slice(0, 40)}.nfo`), xml);
-      row.folderPreview = String(pathCfg.folderTemplate || '{title}').replace(/\{title\}/g, meta.title || '').replace(/\{year\}/g, String(meta.date || '').slice(0, 4)).replace(/\{studio\}/g, meta.studio || '');
+      row.folderPreview = String(pathCfg.folderTemplate || '{code}').replace(/\{code\}/g, meta.code || '').replace(/\{title\}/g, meta.title || '').replace(/\{year\}/g, String(meta.date || '').slice(0, 4)).replace(/\{studio\}/g, meta.studio || '');
       dbRows.push({ srcId: c.fid || c.id, name: c.name, srcPath: pathCfg.source, meta, folderName: row.folderPreview });
 
       const mode = String(pathCfg.mode || ctx.mode || 'all').toLowerCase();
@@ -113,7 +113,8 @@ export async function scrapeWest(ctx, drive, _dirs, _direct, limit, pathCfg = {}
             if (labels.length) art.poster = await addBadges(art.poster, labels);
           }
         } catch { /* ignore */ }
-        const pcfg = { ...pathCfg, folderTemplate: pathCfg.folderTemplate || '{title} ({year})', fileTemplate: pathCfg.fileTemplate || '{title} ({year})' };
+        // QMS 欧美默认：目录/文件都用 Code（studio-日期 / 官方番号），不是标题
+        const pcfg = { ...pathCfg, folderTemplate: pathCfg.folderTemplate || '{code}', fileTemplate: pathCfg.fileTemplate || '{code}' };
         const org = await ctx.organizeOne(drive, pcfg, { ...c, kind: 'west' }, meta, xml, art.poster, art);
         row.status = org.ok ? 'moved' : 'failed';
         row.destPath = org.destPath;

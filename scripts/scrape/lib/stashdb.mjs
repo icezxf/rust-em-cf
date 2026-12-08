@@ -2,6 +2,7 @@
 const DEFAULT_ENDPOINT = 'https://stashdb.org/graphql';
 const FIELDS = `
   id
+  code
   title
   details
   date
@@ -50,7 +51,15 @@ export function toMeta(s) {
     return { name: pf.name || '', thumb: /^https?:/i.test(img) ? img : (img ? `${endpoint.replace(/\/graphql$/, '')}/image/${img.replace(/^\/+/, '')}` : '') };
   }).filter((a) => a.name);
   return {
-    code: String(s.title || s.id || ''),
+    code: (() => {
+      const c = String(s.code || '').trim();
+      if (c) return c;
+      const st = String(s.studio?.name || '').trim();
+      const d = String(s.date || '').replace(/-/g, '');
+      if (st && d) return `${st}-${d}`;
+      if (d) return d;
+      return String(s.id || '');
+    })(),
     title: String(s.title || ''),
     plot: String(s.details || ''),
     date: String(s.date || ''),
