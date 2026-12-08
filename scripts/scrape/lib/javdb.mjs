@@ -16,31 +16,46 @@ export async function javdbRating(code, { cookie = '', minIntervalMs = 15000 } =
   const wait = Math.max(0, minIntervalMs - (Date.now() - lastReq));
   if (wait > 0) await sleep(wait);
   lastReq = Date.now();
-  try {
-    const r = await fetch(`https://javdb.com/search?f=all&q=${encodeURIComponent(code)}`, {
-      headers: {
-        'User-Agent': UA, Referer: 'https://javdb.com/',
-        'Accept-Language': 'zh-CN,zh;q=0.9',
-        Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-        ...(cookie ? { Cookie: cookie } : {}),
-      },
-      signal: AbortSignal.timeout(30000),
-    });
-    if (!r.ok) return null;
-    const html = await r.text();
+  // 实测 javdb.com 会间歇性返回空响应/连接重置（同一 URL 5 次里挂 2 次），所以带重试
+  let html = '';
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      const r = await fetch(`https://javdb.com/search?f=all&q=${encodeURIComponent(code)}`, {
+        headers: {
+          'User-Agent': UA, Referer: 'https://javdb.com/',
+          'Accept-Language': 'zh-CN,zh;q=0.9',
+          Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+          ...(cookie ? { Cookie: cookie } : {}),
+        },
+        signal: AbortSignal.timeout(30000),
+      });
+      if (r.ok) {
+        html = await r.text();
+        if (html && html.includes('class="item"')) break;
+      }
+    } catch { /* 网络抖动，退避重试 */ }
+    if (attempt < 2) await sleep(1500 * (attempt + 1));
+  }
+  if (!html) return null;
+  {
     const blocks = html.split('class="item"').slice(1);
     for (const b of blocks) {
       const mCode = b.match(/<strong[^>]*>([^<]+)<\/strong>/);
       if (!mCode || norm(mCode[1]) !== want) continue;
-      const mScore = b.match(/class="value"[^>]*>([\s\S]*?)<\/span>/);
-      if (!mScore) return null;
-      const text = mScore[1].replace(/\s+/g, ' ').trim();
-      const m = text.match(SCORE_RE);
-      if (!m) return null;
+      // 只从 class="score" 那一段取：整块剥标签会把标题里的「270分」（片长）也匹配进来，
+      // 导致评分被算成 270×2 → 上限 10。评分块内部还有嵌套 <span>，所以不能靠 </span> 截断。
+      const si = b.indexOf('class="score"');
+      const seg = si >= 0 ? b.slice(si, si + 600) : '';
+      const plain = seg.replace(/<[^>]*>/g, ' ')
+        .replace(/&nbsp;/g, ' ')
+        .replace(/&amp;/g, '&')
+        .replace(/\s+/g, ' ');
+      const m = plain.match(SCORE_RE);
+      if (!m) continue;
       const value = { rating: Math.min(10, Number(m[1]) * 2), votes: Number(m[2]) };
       cache.set(want, { value, at: Date.now() });
       return value;
     }
-  } catch { /* 静默 */ }
+  }
   return null;
 }

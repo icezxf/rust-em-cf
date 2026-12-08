@@ -300,6 +300,8 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
               const fb = await fetchDmmPoster(meta.code, pathCfg.isVr === true);
               if (fb) { art2.poster = fb; console.log(`     · poster 兜底：DMM（${pathCfg.isVr ? 'jp-1' : 'ps'}）`); }
             }
+            // 预告片：QMS 把 URL 写进 trailers/trailer.strm
+            if (!art2.trailer && meta.trailer) art2.trailer = String(meta.trailer);
             // 剧照兜底：数据源没给剧照时用 DMM jp-N.jpg（QMS dmmPreviewMax=15）
             try {
               const stillWant = Number(pathCfg.stillsMax || pathCfg.stills || 15) || 0;

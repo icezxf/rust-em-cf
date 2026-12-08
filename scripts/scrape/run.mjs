@@ -835,6 +835,20 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
           if (n) invalidateDir(finalId, efId);
         } catch { /* 剧照失败不影响主流程 */ }
       }
+      // 预告片：QMS 同款，trailers/trailer.strm 里放 URL
+      if (art.trailer) {
+        try {
+          const kids2 = await drive.listDir(finalId).catch(() => []);
+          const hit2 = kids2.find((x) => x.isDir && x.name.toLowerCase() === 'trailers');
+          const trId = hit2 ? (hit2.handle || hit2.id) : await drive.mkdir(finalId, 'trailers');
+          const have2 = new Set((await drive.listDir(trId).catch(() => [])).map((x) => x.name.toLowerCase()));
+          if (!have2.has('trailer.strm')) {
+            await drive.upload(trId, 'trailer.strm', Buffer.from(String(art.trailer) + '\n', 'utf8'));
+            invalidateDir(finalId, trId);
+            console.log('     · 预告片：trailers/trailer.strm');
+          }
+        } catch { /* 预告片失败不影响主流程 */ }
+      }
     }
   }
   // 同步生成 strm（勾选后才做）：把播放地址直接写进仓库，省掉整库 strm 同步
