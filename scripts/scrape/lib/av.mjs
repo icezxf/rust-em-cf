@@ -304,7 +304,11 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
             // ===== QMS 图片分类：按宽高重挑 poster/fanart/thumb（覆盖 downloadArtwork 的粗分） =====
             try {
               const avm = await import('./av-meta.mjs');
-              const pool = (meta.images && meta.images.length ? meta.images.slice(1) : []);
+              // QMS ImageCandidates = 各源 Poster+Fanart 的并集（不跳过第一张；
+              // 之前用 slice(1) 会把最好的那张候选丢掉）
+              const pool = (meta.images && meta.images.length)
+                ? meta.images.slice()
+                : [meta.poster, meta.fanart].filter(Boolean);
               if (pool.length) {
                 const cls = await avm.classifyImages(pool, ctx.fetchImage || (async () => null));
                 if (cls.poster) art2.poster = cls.poster;
@@ -319,7 +323,13 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
             }
             if (!art2.poster && meta.code) {
               const fb = await fetchDmmPoster(meta.code, pathCfg.isVr === true);
-              if (fb) { art2.poster = fb; console.log(`     · poster 兜底：DMM（${pathCfg.isVr ? 'jp-1' : 'ps'}）`); }
+              if (fb) {
+                art2.poster = fb;
+                console.log(`     · poster 兜底：DMM（${pathCfg.isVr ? 'jp-1' : 'ps'}）`);
+                // QMS scanner.go:826-840：DMM 给了 poster 时，用同作品的 pl.jpg 替换 fanart
+                const pl = await fetchDmmFanart(meta.code);
+                if (pl) { art2.fanart = pl; if (!art2.thumb) art2.thumb = pl; console.log('     · fanart 替换：DMM pl.jpg'); }
+              }
             }
             // 预告片：QMS 把 URL 写进 trailers/trailer.strm
             if (!art2.trailer && meta.trailer) art2.trailer = String(meta.trailer);
@@ -334,15 +344,6 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
                 }
               }
             } catch { /* 剧照兜底失败不影响主流程 */ }
-            // fanart 兜底：DMM pl.jpg（横版包装图）；thumb 跟着 fanart
-            if (!art2.fanart && meta.code) {
-              const ff = await fetchDmmFanart(meta.code);
-              if (ff) {
-                art2.fanart = ff;
-                if (!art2.thumb) art2.thumb = ff;
-                console.log('     · fanart 兜底：DMM pl.jpg');
-              }
-            }
             // mediainfo：散落视频直接探测；目录候选留给 ctx.organizeOne 探测首个视频
             let probeHeight = 0;
             let probeSubCount = 0;
