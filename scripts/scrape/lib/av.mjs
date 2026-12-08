@@ -1,7 +1,7 @@
 /** 日系 / 欧美 AV 刮削流水线（独立模块：影视 TMDB 流程在 run.mjs，互不影响） */
 import fs from 'node:fs';
 import path from 'node:path';
-import { VIDEO_EXT } from '../../lib/media-ext.mjs';
+import { SOURCE_VIDEO_EXT } from '../../lib/media-ext.mjs';
 import { fetchDmmPoster, fetchDmmFanart, fetchDmmPreviews } from './image-ops.mjs';
 
 /** AV：厂商官网封面兜底（仅 VR，QMS 同策略）——排除聚合站，抓 og:image */
@@ -77,7 +77,7 @@ export async function collectCandidates(drive, rootCid, { limit = 5, maxDepth = 
         }
         continue;
       }
-      if (!VIDEO_EXT.has(path.extname(e.name).toLowerCase())) continue;
+      if (!SOURCE_VIDEO_EXT.has(path.extname(e.name).toLowerCase())) continue;
       const code = extractCode(e.name);
       if (!code) continue;
       const key = `${cid}|${code}`;
@@ -162,7 +162,7 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
             if (f) oshash = (f.name.match(/^oshash-([0-9a-f]+)\.txt$/i) || [])[1] || '';
             // 没有旁挂文件：直接拿目录里的第一个视频算指纹（比按目录名猜番号准）
             if (!oshash && typeof drive.directUrl === 'function') {
-              const vid = inside.find((x) => !x.isDir && VIDEO_EXT.has(path.extname(x.name).toLowerCase()));
+              const vid = inside.find((x) => !x.isDir && SOURCE_VIDEO_EXT.has(path.extname(x.name).toLowerCase()));
               if (vid) {
                 const url = await drive.directUrl(vid.id || vid.fid);
                 oshash = await computeOshash(url);

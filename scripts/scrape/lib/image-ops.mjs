@@ -118,27 +118,38 @@ async function jpegSize(buf) {
 export async function fetchDmmImage(code, want, isVr = false) {
   const ids = dmmContentIds(code);
   if (!ids.length) return null;
-  const names = want === 'fanart'
-    ? ['pl.jpg']
-    : (isVr ? ['jp-1.jpg', 'ps.jpg', 'pl.jpg'] : ['ps.jpg', 'jp-1.jpg', 'pl.jpg']);
+  // 严格照 QMS：
+  //   · dmmCoverCandidates 只生成 ps.jpg 两个 host（mono / digital），raw 是去横线不补零的写法
+  //   · poster 兜底只要求「宽度 >= 500」，在候选里挑面积最大的（不强制竖版，也不试 pl.jpg）
+  //   · fanart 才用 pl.jpg（且必须是横版）
+  const names = want === 'fanart' ? ['pl.jpg'] : ['ps.jpg'];
+  let best = null;
+  let bestArea = 0;
   for (const raw of ids) {
     for (const b of [
-      `https://awsimgsrc.dmm.com/dig/digital/video/${raw}/${raw}`,
       `https://awsimgsrc.dmm.com/dig/mono/movie/${raw}/${raw}`,
+      `https://awsimgsrc.dmm.com/dig/digital/video/${raw}/${raw}`,
     ]) {
       for (const n of names) {
         const buf = await fetchDmmBuf(`${b}${n}`);
         if (!buf) continue;
         const dim = await jpegSize(buf);
         if (!dim || !dim.width || !dim.height) continue;
-        if (want === 'fanart') { if (dim.width > dim.height) return buf; }
-        else if (dim.height > dim.width && dim.width >= 500) return buf;
+        if (want === 'fanart') {
+          if (dim.width > dim.height) return buf;
+          continue;
+        }
+        if (dim.width < 500) continue;                 // QMS dmmMinWidth
+        const area = dim.width * dim.height;
+        if (area > bestArea) { best = buf; bestArea = area; }
       }
     }
+    if (best) break;
   }
-  return null;
+  return best;
 }
 
+/** DMM poster 兜底（QMS：只用 ps.jpg 候选，宽度 >=500 才接受） */
 export async function fetchDmmPoster(code, isVr = false) {
   return fetchDmmImage(code, 'poster', isVr);
 }

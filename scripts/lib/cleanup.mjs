@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { VIDEO_EXT } from '../lib/media-ext.mjs';
+import { SOURCE_VIDEO_EXT } from '../lib/media-ext.mjs';
 
 // QMS cleanup.go 的口径：≥1G 才算「有效视频」，小体积视频（预告/样片）视为残留
 const CLEANUP_MIN_VIDEO = 1 << 30;
@@ -64,7 +64,7 @@ export async function hasVideoDeep(drive, dirId, depth = 0) {
   for (const e of list) {
     if (e.isDir) {
       if (e.handle && await hasVideoDeep(drive, e.handle, depth + 1)) return true;
-    } else if (VIDEO_EXT.has(path.extname(e.name).toLowerCase())) {
+    } else if (SOURCE_VIDEO_EXT.has(path.extname(e.name).toLowerCase())) {
       // QMS 口径：≥1G 才算有效视频；体积未知时保守当作有效视频（不删）
       const size = Number(e.size || 0);
       if (!size || size >= CLEANUP_MIN_VIDEO) return true;

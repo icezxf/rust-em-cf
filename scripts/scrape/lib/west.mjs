@@ -1,7 +1,7 @@
 /** 欧美（west）刮削：StashDB 主源 + TPDB 暂不接；流程复用 organizeOne / image-ops */
 import fs from 'node:fs';
 import path from 'node:path';
-import { VIDEO_EXT } from '../../lib/media-ext.mjs';
+import { SOURCE_VIDEO_EXT } from '../../lib/media-ext.mjs';
 import { collectCandidates } from './av.mjs';
 import { configureStashDB, stashDbReady, findByName, findByOshash } from './stashdb.mjs';
 
@@ -58,7 +58,7 @@ export async function scrapeWest(ctx, drive, _dirs, _direct, limit, pathCfg = {}
           const f = inside.find((x) => !x.isDir && /^oshash-([0-9a-f]{8,16})\.txt$/i.test(x.name));
           if (f) oshash = (f.name.match(/^oshash-([0-9a-f]+)\.txt$/i) || [])[1] || '';
           if (!oshash && typeof drive.directUrl === 'function') {
-            const vid = inside.find((x) => !x.isDir && VIDEO_EXT.has(path.extname(x.name).toLowerCase()));
+            const vid = inside.find((x) => !x.isDir && SOURCE_VIDEO_EXT.has(path.extname(x.name).toLowerCase()));
             if (vid) oshash = await computeOshash(await drive.directUrl(vid.id || vid.fid));
           }
         } else if (directUrl) {

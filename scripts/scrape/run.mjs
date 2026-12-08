@@ -78,7 +78,7 @@ const MAX_ATTEMPTS = Number(arg('max-attempts', '3')) || 3;  // 单条失败重�
 const CONCURRENCY = Number(argEq('concurrency', arg('concurrency', '1')) || 1);
 const PATH_IDS = String(argEq('path-ids', arg('path-ids', '')) || '').split(',').map((s) => s.trim()).filter(Boolean);
 
-import { VIDEO_EXT } from '../lib/media-ext.mjs';
+import { SOURCE_VIDEO_EXT } from '../lib/media-ext.mjs';
 import { buildSeasonNfo, buildNfo } from './lib/nfo.mjs';
 import { removeSourceDirOnce, sweepNoVideoDirs } from '../lib/cleanup.mjs';
 import { showAssetEntries } from '../lib/show-art.mjs';
@@ -212,7 +212,7 @@ function countVideo(list) {
   let dirs = 0;
   for (const e of list) {
     if (e.isDir) { dirs++; continue; }
-    if (VIDEO_EXT.has(path.extname(e.name).toLowerCase())) files++;
+    if (SOURCE_VIDEO_EXT.has(path.extname(e.name).toLowerCase())) files++;
   }
   return { files, dirs };
 }
@@ -422,13 +422,13 @@ async function collectForPlan(drive, rootHandle, kind, cap = 300) {
         if (!isItem && !isSeasonDir && (kind === 'movie' || kind === 'tv') && e.handle) {
           try {
             const inner = await drive.listDir(e.handle);
-            isItem = inner.some((x) => !x.isDir && VIDEO_EXT.has(path.extname(x.name).toLowerCase()));
+            isItem = inner.some((x) => !x.isDir && SOURCE_VIDEO_EXT.has(path.extname(x.name).toLowerCase()));
           } catch { isItem = false; }
         }
         if (isItem) {
           out.push({ name: e.name, id: e.id, handle: e.handle, isDir: true, size: e.size || 0, parentId: id, title: pn.title, year: pn.year });
         } else if (e.handle) await walk(e.handle, depth + 1, e.name);
-      } else if (VIDEO_EXT.has(path.extname(e.name).toLowerCase())) {
+      } else if (SOURCE_VIDEO_EXT.has(path.extname(e.name).toLowerCase())) {
         const pn = parseName(e.name, { kind });
         let title = pn.title, year = pn.year;
         if (dp && dp.title && (dp.year || !pn.year)) { title = dp.title; year = dp.year || pn.year; }
@@ -656,7 +656,7 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
       if (depth === 1) seen.push(...subs.slice(0, 8).map((x) => `${x.name}${x.isDir ? '/' : ''}`));
       for (const x of subs) {
         if (!x.isDir) {
-          if (!VIDEO_EXT.has(path.extname(x.name).toLowerCase())) continue;
+          if (!SOURCE_VIDEO_EXT.has(path.extname(x.name).toLowerCase())) continue;
           // 片目录里的视频同样过体积/扩展名/关键词过滤
           const pass = passFilters(x.name, x.size, pathCfg);
           if (!pass.ok) { filtered.push(`${x.name}（${pass.why}）`); continue; }
@@ -1152,7 +1152,7 @@ async function collectEpisodeVideos(drive, handle, pathCfg = {}, depth = 1, out 
       if (e.handle) await collectEpisodeVideos(drive, e.handle, pathCfg, depth + 1, out, d, e.name, topId || handle);
       continue;
     }
-    if (!VIDEO_EXT.has(path.extname(e.name).toLowerCase())) continue;
+    if (!SOURCE_VIDEO_EXT.has(path.extname(e.name).toLowerCase())) continue;
     // 目录型候选也要过体积/扩展名/删除关键词过滤（以前只过滤散落视频）
     const pass = passFilters(e.name, e.size, pathCfg);
     if (!pass.ok) {
@@ -1201,12 +1201,12 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCands = nul
         if (!accept && !isSeasonDir && e.handle) {
           try {
             const inner = await drive.listDir(e.handle);
-            accept = inner.some((x) => !x.isDir && VIDEO_EXT.has(path.extname(x.name).toLowerCase()));
+            accept = inner.some((x) => !x.isDir && SOURCE_VIDEO_EXT.has(path.extname(x.name).toLowerCase()));
           } catch { accept = false; }
         }
         if (accept) cands.push({ ...pn, name: e.name, id: e.id, handle: e.handle, isDir: true, size: e.size });
         else if (e.handle) await walk(e.handle, depth + 1, e.name);
-      } else if (VIDEO_EXT.has(path.extname(e.name).toLowerCase())) {
+      } else if (SOURCE_VIDEO_EXT.has(path.extname(e.name).toLowerCase())) {
         const f = passFilters(e.name, e.size, pathCfg);
         if (!f.ok) { console.log(`   - 跳过 ${e.name}：${f.why}`); continue; }
         let pn = parseName(e.name, { kind: KIND });
@@ -1473,7 +1473,7 @@ async function cmdKind() {
       const list = preCands ? [] : await drive.listDir(cid);
       // 收集候选：子目录（番号通常在目录名上）+ 直接散落的视频文件
       const dirs = list.filter((e) => e.isDir);
-      const direct = list.filter((e) => !e.isDir && VIDEO_EXT.has(path.extname(e.name).toLowerCase()));
+      const direct = list.filter((e) => !e.isDir && SOURCE_VIDEO_EXT.has(path.extname(e.name).toLowerCase()));
       console.log(`[${KIND}] 源目录：${dirs.length} 个子目录 / ${direct.length} 个散落视频`);
 
       if (String(p.mode || '').toLowerCase() === 'organize') {
