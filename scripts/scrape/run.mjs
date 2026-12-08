@@ -350,6 +350,30 @@ async function probeAndBuild(drive, fileId, fileName) {
   return emby || null;
 }
 
+/** AV 封面兜底：DMM ps.jpg / jp-1.jpg（VR 优先竖版 jp-1） */
+async function fetchDmmPoster(code, isVr) {
+  const raw = String(code || '').toLowerCase().replace(/-/g, '');
+  if (!raw) return null;
+  const base = [`https://awsimgsrc.dmm.com/dig/digital/video/${raw}/${raw}`, `https://awsimgsrc.dmm.com/dig/mono/movie/${raw}/${raw}`];
+  const names = isVr ? ['jp-1.jpg', 'ps.jpg'] : ['ps.jpg', 'jp-1.jpg'];
+  for (const b of base) {
+    for (const n of names) {
+      const url = `${b}${n}`;
+      try {
+        const r = await fetch(url, {
+          headers: { 'User-Agent': 'Mozilla/5.0', Referer: 'https://www.dmm.co.jp/' },
+          signal: AbortSignal.timeout(20000),
+        });
+        if (!r.ok) continue;
+        const buf = Buffer.from(await r.arrayBuffer());
+        // 太小的多半是占位图；DMM 封面正常 >30KB
+        if (buf.length > 30 * 1024 && buf[0] === 0xff && buf[1] === 0xd8) return buf;
+      } catch { /* 换下一个 */ }
+    }
+  }
+  return null;
+}
+
 /* ---------- 图片下载 ---------- */
 async function fetchImage(url, { maxBytes = 12 * 1024 * 1024 } = {}) {
   if (!url) return null;
@@ -549,8 +573,9 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
 
   // 目标根：dest 配了就用它，否则原地（源目录）
   // VR 专用目录：命中 VR 片时改投该目录（QMS 的 VR 专用目录）
-  const isVr = /vr|VR/.test(String(item.name || ''));
-  const destRootPath = (isVr && pathCfg.vr) ? pathCfg.vr : (pathCfg.dest || pathCfg.source);
+  // VR 是路径级开关（QMS 的 IsVR）：不再按文件名猜；分目录就单独建一条 VR 路径
+  const isVr = pathCfg.isVr === true;
+  const destRootPath = pathCfg.dest || pathCfg.source;
 
   // 预演用的「计划路径」：只按模板拼（不碰网盘，纯只读）
   const plannedParts = [];
@@ -1412,6 +1437,11 @@ async function scrapeAv(drive, _dirs, _direct, limit, pathCfg = {}, preCands = n
           try {
             const xml2 = buildNfo(meta, {});
             const art2 = await downloadArtwork(meta, { stillsMax: pathCfg.stillsMax || 0 });
+            // 封面兜底：JavStash 没给 poster 时走 DMM（VR 优先竖版 jp-1）
+            if (!art2.poster && meta.code) {
+              const fb = await fetchDmmPoster(meta.code, pathCfg.isVr === true);
+              if (fb) { art2.poster = fb; console.log(`     · poster 兜底：DMM（${pathCfg.isVr ? 'jp-1' : 'ps'}）`); }
+            }
             // mediainfo：散落视频直接探测；目录候选留给 organizeOne 探测首个视频
             try {
               if (!c.isDir && typeof drive.directUrl === 'function') {

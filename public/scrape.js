@@ -11,7 +11,7 @@
     { id: "video", label: "影视（电影 / 剧集）", icon: "i-movie", kinds: ["movie", "tv"], sources: ["tmdb"],
       fields: ["kindPick", "mode", "organizeMethod", "source", "dest", "folderTemplate", "fileTemplate", "secondary", "categoryRules", "libRootDriver", "libRootPath", "minSize", "generateStrm", "cleanupSource"] },
     { id: "av", label: "日系 AV", icon: "i-user", kinds: ["av"], sources: ["javstash"],
-      fields: ["mode", "organizeMethod", "source", "dest", "naming", "vr", "removeWords", "minSize", "exts", "stills", "skipNoAvatar", "generateStrm", "cleanupSource"] },
+      fields: ["mode", "organizeMethod", "source", "dest", "naming", "vr", "removeWords", "minSize", "exts", "stills", "skipNoAvatar", "generateStrm", "cleanupSource", "isVr"] },
     { id: "west", label: "欧美", icon: "i-user", kinds: ["west"], sources: ["stashdb", "tpdb"],
       fields: ["mode", "organizeMethod", "source", "dest", "naming", "removeWords", "minSize", "exts", "stills", "skipNoAvatar", "generateStrm", "cleanupSource"] },
   ];
@@ -38,6 +38,7 @@
     stills:        { label: "剧照张数", type: "num", ph: "0-20" },
     skipNoAvatar:  { label: "过滤无头像演员", type: "bool" },
     cleanupSource: { label: "整理后清理无视频的源目录", type: "bool" },
+    isVr: { label: "VR 路径（封面走官网/DMM兜底，不做 fanart 裁剪）", type: "bool" },
     generateStrm: { label: "同步生成 strm（免去整库 strm 同步）", type: "bool" },
     kindPick:      { label: "媒体类型", type: "select", options: [
       { v: "movie", t: "电影" },

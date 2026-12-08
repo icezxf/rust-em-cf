@@ -61,6 +61,7 @@ export interface ScrapePath {
   secondary?: boolean;       // 同上（面板字段名）
   generateStrm?: boolean;     // 整理后直接生成 strm（免去整库同步）
   cleanupSource?: boolean;    // 整理后清理空的源目录
+  isVr?: boolean;             // VR 路径（封面兜底/裁剪策略与普通不同）
   stillsMax?: number;
   stills?: number;           // 同上（面板字段名）
   enabled?: boolean;
