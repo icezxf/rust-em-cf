@@ -24,7 +24,7 @@ const toMin = (sec) => Math.max(0, Math.round((Number(sec) || 0) / 60));
  * @param {string} [opt.fanartFile]
  */
 export function buildNfo(m, opt = {}) {
-  const { posterFile = '', root = 'movie', dateAdded = '', namedSeasons = [] } = opt;
+  const { posterFile = '', fanartFile = '', root = 'movie', dateAdded = '', namedSeasons = [] } = opt;
   const genres = (m.tags || []).filter(Boolean);
   const actors = Array.isArray(m.cast) && m.cast.length
     ? m.cast.map((c) => ({ name: c.name || "", role: c.role || "", thumb: c.thumb || "" }))
@@ -36,12 +36,13 @@ export function buildNfo(m, opt = {}) {
   L.push(`<${root}>`);
   if (m.title) L.push(`  <title>${esc(m.title)}</title>`);
   if (m.originalTitle || m.title) L.push(`  <originaltitle>${esc(m.originalTitle || m.title)}</originaltitle>`);
-  const sortTitle = m.code ? `${m.code}${m.title ? " #(" + m.title + ")" : ""}` : (m.title || "");
+  // QMS nfo.go：sorttitle 直接用番号，Emby 里按番号排序
+  const sortTitle = m.code ? String(m.code) : (m.title || "");
   if (sortTitle) L.push(`  <sorttitle>${esc(sortTitle)}</sorttitle>`);
   // AV/欧美：番号字段（QMS AV NFO 同款）
   if (m.code) {
     L.push(`  <num>${esc(String(m.code))}</num>`);
-    L.push(`  <uniqueid type="num" default="false">${esc(String(m.code))}</uniqueid>`);
+    L.push(`  <uniqueid type="num" default="true">${esc(String(m.code))}</uniqueid>`);
   }
   const rateVal = Number(m.doubanRating || m.rating || 0);
   if (rateVal > 0) {
@@ -52,13 +53,19 @@ export function buildNfo(m, opt = {}) {
     if (!m.doubanRating && m.votes) L.push(`      <votes>${Number(m.votes)}</votes>`);
     L.push('    </rating>');
     L.push('  </ratings>');
-    L.push(`  <userrating>${rateVal.toFixed(1)}</userrating>`);
+    // 不写 <userrating>：那是「用户自己的评分」，写成源评分会让 Emby 误判
   }
   if (m.plot) {
     L.push(`  <outline>${cdata(m.plot)}</outline>`);
     L.push(`  <plot>${cdata(m.plot)}</plot>`);
   }
-  if (m.poster) L.push(`  <thumb aspect="poster">${esc(m.poster)}</thumb>`);
+  // runtime：MetaTube/TMDB 给的是分钟；也兼容秒
+  const rtMin = Number(m.runtime) > 0 ? (Number(m.runtime) > 600 ? toMin(m.runtime) : Math.round(Number(m.runtime))) : 0;
+  if (rtMin > 0) L.push(`  <runtime>${rtMin}</runtime>`);
+  if (m.poster) {
+    L.push(`  <thumb aspect="poster">${esc(m.poster)}</thumb>`);
+    L.push(`  <cover>${esc(m.poster)}</cover>`);
+  }
   if (m.fanart) {
     L.push(`  <thumb aspect="backdrop">${esc(m.fanart)}</thumb>`);
     L.push('  <fanart>');
@@ -70,7 +77,11 @@ export function buildNfo(m, opt = {}) {
   if (m.imdbId) L.push(`  <imdbid>${esc(m.imdbId)}</imdbid>`);
   if (m.imdbId) L.push(`  <uniqueid type="imdb" default="true">${esc(m.imdbId)}</uniqueid>`);
   if (m.tmdbId) L.push(`  <uniqueid type="tmdb">${esc(m.tmdbId)}</uniqueid>`);
-  for (const g of genres) L.push(`  <genre>${esc(g)}</genre>`);
+  // QMS：每个标签同时写 <genre> 与 <tag>
+  for (const g of genres) {
+    L.push(`  <genre>${esc(g)}</genre>`);
+    L.push(`  <tag>${esc(g)}</tag>`);
+  }
   // 合集：单个 collection 或 sets 数组（AV 的「共演」+ 每个演员，QMS 同款）
   if (m.collection) L.push(`  <set><name>${esc(m.collection)}</name></set>`);
   if (Array.isArray(m.sets)) {
@@ -85,7 +96,11 @@ export function buildNfo(m, opt = {}) {
   for (const dn of (Array.isArray(m.directors) && m.directors.length ? m.directors : String(m.director || '').split('/')).map((x) => String(x).trim()).filter(Boolean)) {
     L.push(`  <director>${esc(dn)}</director>`);
   }
-  if (m.date) L.push(`  <premiered>${esc(m.date)}</premiered>`);
+  if (m.date) {
+    const d10 = String(m.date).slice(0, 10);
+    L.push(`  <premiered>${esc(d10)}</premiered>`);
+    L.push(`  <releasedate>${esc(d10)}</releasedate>`);
+  }
   if (m.date || m.year) L.push(`  <year>${esc(String(m.year || m.date || '').slice(0, 4))}</year>`);
   actors.forEach((a, i) => {
     L.push('  <actor>');
@@ -95,6 +110,7 @@ export function buildNfo(m, opt = {}) {
     if (a.tmdbId) L.push(`    <tmdbid>${esc(a.tmdbId)}</tmdbid>`);
     L.push(`    <profile>${esc(a.profile || "")}</profile>`);
     L.push(`    <order>${i}</order>`);
+    L.push('    <type>Actor</type>');
     L.push('  </actor>');
   });
   // aired：首播日期（QMS 的 tvshow.nfo 里也有，补齐对齐）
@@ -112,7 +128,12 @@ export function buildNfo(m, opt = {}) {
   }
   // 本地图片文件名（我们自己的 scan-offline 靠它定位，QMS 不写这个标签）
   if (posterFile) L.push(`  <poster>${esc(posterFile)}</poster>`);
+  // 本地 fanart 文件名（同目录 fanart.jpg；QMS 写 URL，我们用文件名，Emby 认同目录图）
+  if (fanartFile && !m.fanart) {
+    L.push(`  <fanart>${esc(fanartFile)}</fanart>`);
+  }
   if (m.oshash) L.push(`  <uniqueid type="oshash" default="false">${esc(String(m.oshash))}</uniqueid>`);
+  if (m.series) L.push(`  <series>${esc(String(m.series))}</series>`);
   if (m.studio) L.push(`  <studio>${esc(String(m.studio))}</studio>`);
   if (m.label) L.push(`  <label>${esc(String(m.label))}</label>`);
   if (m.trailer) L.push(`  <trailer>${esc(String(m.trailer))}</trailer>`);

@@ -278,7 +278,6 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
           console.log(`     ⏸ 元数据致命缺失，跳过整理（QMS paused）`);
         } else if (mode === 'all') {
           try {
-            const xml2 = ctx.buildNfo(meta, {});
             const art2 = await ctx.downloadArtwork(meta, { stillsMax: pathCfg.stillsMax || 0 });
             // ===== QMS 图片分类：按宽高重挑 poster/fanart/thumb（覆盖 downloadArtwork 的粗分） =====
             try {
@@ -341,6 +340,11 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
                 }
               }
             } catch { /* ignore */ }
+            // NFO 必须在这里生成：此时 fanart/poster 兜底已跑完，能把 <fanart>/<poster> 写进去
+            const xml2 = ctx.buildNfo(meta, {
+              posterFile: art2.poster ? 'poster.jpg' : '',
+              fanartFile: art2.fanart ? 'fanart.jpg' : '',
+            });
             // 封面后处理（QMS 口径）：普通路径缺图时从 fanart 右侧裁 2:3；再叠分辨率/标签角标
             try {
               const { cropPosterFromFanart, addBadges, resolutionBadge, resizeToMin } = await import('./image-ops.mjs');
