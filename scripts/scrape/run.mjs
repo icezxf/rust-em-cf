@@ -797,6 +797,19 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
     // QMS 是直接覆盖的（它只对视频做 exists 判断）；我们之前一律跳过，
     // 导致旧算法生成的 poster/fanart 永远留着（比如旧的 551x750 糊图）。
     if (!overwrite && set.has(name.toLowerCase())) { console.log(`     · 已存在，跳过：${name}`); return false; }
+    if (overwrite && set.has(name.toLowerCase())) {
+      // 115 不做同名覆盖，直接上传会变成两个同名文件（旧图还在，Emby 可能挑到它）
+      // → 先把同名文件删掉再上传
+      try {
+        const list = await drive.listDir(dirId);
+        const olds = list.filter((x) => !x.isDir && x.name.toLowerCase() === name.toLowerCase() && x.id);
+        if (olds.length) {
+          await drive.remove(olds.map((x) => ({ id: x.id, parentCid: String(dirId) })));
+          invalidateDir(dirId);
+          console.log(`     · 覆盖前删除旧 ${name} ×${olds.length}`);
+        }
+      } catch (e) { console.log(`     ! 删除旧 ${name} 失败：${(e.message || '').slice(0, 50)}`); }
+    }
     try {
       await drive.upload(dirId, name, buf);
       set.add(name.toLowerCase());
