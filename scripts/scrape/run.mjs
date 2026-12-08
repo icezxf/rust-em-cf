@@ -1272,6 +1272,11 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCands = nul
               dbRow.status = row.status;
               if (!org.ok) dbRow.error = org.message;
               console.log(`     → 整理：${org.ok ? '✓ ' + org.destPath + (org.message ? '（' + org.message + '）' : '') : '✗ ' + org.message}`);
+            // AV 也走和影视一致的源目录清理（无视频即删，复用 lib/cleanup.mjs）
+            if (org.ok && pathCfg.cleanupSource && !DRY_RUN) {
+              const rootId = await sourceRootId(drive, pathCfg.source);
+              await removeSourceDirOnce(drive, c.handle || c.id, rootId, org.destPath);
+            }
               if (org.ok && pathCfg.cleanupSource && !DRY_RUN) {
                 const rootId = await sourceRootId(drive, pathCfg.source);
                 // 电影：删影片目录；剧集：删剧目录（整棵树都没视频就一起删）
@@ -1412,6 +1417,11 @@ async function scrapeAv(drive, _dirs, _direct, limit, pathCfg = {}, preCands = n
             row.destPath = org.destPath;
             if (org.message) row.message = org.message;
             console.log(`     → 整理：${org.ok ? '✓ ' + org.destPath + (org.message ? '（' + org.message + '）' : '') : '✗ ' + org.message}`);
+            // AV 也走和影视一致的源目录清理（无视频即删，复用 lib/cleanup.mjs）
+            if (org.ok && pathCfg.cleanupSource && !DRY_RUN) {
+              const rootId = await sourceRootId(drive, pathCfg.source);
+              await removeSourceDirOnce(drive, c.handle || c.id, rootId, org.destPath);
+            }
           } catch (e) { row.status = 'failed'; row.error = '整理失败: ' + e.message; }
         } else if (mode === 'scrape') {
           try {
