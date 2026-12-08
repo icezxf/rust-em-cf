@@ -11,7 +11,7 @@
     { id: "video", label: "影视（电影 / 剧集）", icon: "i-movie", kinds: ["movie", "tv"], sources: ["tmdb"],
       fields: ["kindPick", "mode", "organizeMethod", "source", "dest", "folderTemplate", "fileTemplate", "secondary", "categoryRules", "libRootDriver", "libRootPath", "minSize", "generateStrm", "cleanupSource"] },
     { id: "av", label: "日系 AV", icon: "i-user", kinds: ["av"], sources: ["javstash", "javdb", "jav8", "metatube"],
-      fields: ["mode", "organizeMethod", "source", "dest", "naming", "vr", "removeWords", "minSize", "exts", "stills", "skipNoAvatar", "generateStrm", "cleanupSource", "isVr"] },
+      fields: ["mode", "organizeMethod", "source", "dest", "naming", "removeWords", "minSize", "exts", "stills", "skipNoAvatar", "generateStrm", "cleanupSource", "isVr"] },
     { id: "west", label: "欧美", icon: "i-user", kinds: ["west"], sources: ["stashdb", "tpdb"],
       fields: ["mode", "organizeMethod", "source", "dest", "naming", "removeWords", "minSize", "exts", "stills", "skipNoAvatar", "generateStrm", "cleanupSource"] },
   ];
@@ -31,7 +31,6 @@
     ] },
     libRootPath:    { label: "媒体库根路径", type: "dirpick", ph: "该盘内的目录，如 strmcf（留空=该盘默认根）" },
     categoryRules:  { label: "二级分类规则（影视）", type: "area", ph: "每行一条，例如\n动画: 16\n日本动画: 16 | ja\n其他: *" },
-    vr:            { label: "VR 专用目录", type: "dir", ph: "留空表示不区分" },
     removeWords:   { label: "要删除的关键词", type: "text", ph: "中文字幕,无码,4K" },
     minSize:       { label: "最小体积 (MB)", type: "num", ph: "100" },
     exts:          { label: "视频扩展名", type: "text", ph: "mp4,mkv,ts（留空=默认）" },
