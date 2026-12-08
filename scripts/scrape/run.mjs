@@ -1485,6 +1485,10 @@ async function cmdKind() {
           probeAndBuild, organizeOne, scrapeInPlace, upsertItems, writeRecords,
           sourceRootId, removeSourceDirOnce,
         }, drive, LIMIT, p, preCands);
+        // AV 也要跑收尾清理（QMS 每次扫描都跑 cleanupSourceDir；之前 AV 分支直接 return 漏掉了）
+        if (p && p.cleanupSource !== false && !DRY_RUN) {
+          await sweepNoVideoDirs(drive, p.source).catch(() => 0);
+        }
         return;
       }
       if (KIND === 'west') {
@@ -1494,6 +1498,9 @@ async function cmdKind() {
           probeAndBuild, organizeOne, scrapeInPlace, upsertItems, writeRecords,
           sourceRootId, removeSourceDirOnce,
         }, drive, dirs, direct, LIMIT, p, preCands);
+        if (p && p.cleanupSource !== false && !DRY_RUN) {
+          await sweepNoVideoDirs(drive, p.source).catch(() => 0);
+        }
         return;
       }
       if (KIND === 'movie' || KIND === 'tv') {
