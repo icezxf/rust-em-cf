@@ -72,3 +72,61 @@ export async function resizeToMin(buf, minW = 500, minH = 750) {
   } catch { return buf; }
 }
 
+/* ---------- DMM 取图（QMS 口径：按尺寸判定，不按字节大小） ---------- */
+
+async function fetchDmmBuf(url) {
+  try {
+    const r = await fetch(url, {
+      headers: { 'User-Agent': 'Mozilla/5.0', Referer: 'https://www.dmm.co.jp/' },
+      signal: AbortSignal.timeout(20000),
+    });
+    if (!r.ok) return null;
+    const buf = Buffer.from(await r.arrayBuffer());
+    return buf.length > 1024 && buf[0] === 0xff && buf[1] === 0xd8 ? buf : null;
+  } catch { return null; }
+}
+
+async function jpegSize(buf) {
+  try {
+    const { default: sharp } = await import('sharp');
+    const m = await sharp(buf).metadata();
+    return { width: Number(m.width) || 0, height: Number(m.height) || 0 };
+  } catch { return null; }
+}
+
+/**
+ * DMM 取图：
+ *   ps.jpg / jp-1.jpg 竖版 → poster（要求 height>width 且 width>=500）
+ *   pl.jpg 横版 → fanart（实测 ps 只有 147x200，pl 是 800x538）
+ */
+export async function fetchDmmImage(code, want, isVr = false) {
+  const raw = String(code || '').toLowerCase().replace(/-/g, '');
+  if (!raw) return null;
+  const bases = [
+    `https://awsimgsrc.dmm.com/dig/digital/video/${raw}/${raw}`,
+    `https://awsimgsrc.dmm.com/dig/mono/movie/${raw}/${raw}`,
+  ];
+  const names = want === 'fanart'
+    ? ['pl.jpg']
+    : (isVr ? ['jp-1.jpg', 'ps.jpg', 'pl.jpg'] : ['ps.jpg', 'jp-1.jpg', 'pl.jpg']);
+  for (const b of bases) {
+    for (const n of names) {
+      const buf = await fetchDmmBuf(`${b}${n}`);
+      if (!buf) continue;
+      const dim = await jpegSize(buf);
+      if (!dim || !dim.width || !dim.height) continue;
+      if (want === 'fanart') { if (dim.width > dim.height) return buf; }
+      else if (dim.height > dim.width && dim.width >= 500) return buf;
+    }
+  }
+  return null;
+}
+
+export async function fetchDmmPoster(code, isVr = false) {
+  return fetchDmmImage(code, 'poster', isVr);
+}
+
+/** DMM pl.jpg 横版包装图当 fanart */
+export async function fetchDmmFanart(code) {
+  return fetchDmmImage(code, 'fanart');
+}

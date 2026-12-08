@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { VIDEO_EXT } from '../../lib/media-ext.mjs';
+import { fetchDmmPoster, fetchDmmFanart } from './image-ops.mjs';
 
 /** AV：厂商官网封面兜底（仅 VR，QMS 同策略）——排除聚合站，抓 og:image */
 async function fetchOfficialPoster(urls = []) {
@@ -28,30 +29,6 @@ async function fetchOfficialPoster(urls = []) {
 
 
 /** AV 封面兜底：DMM ps.jpg / jp-1.jpg（VR 优先竖版 jp-1） */
-async function fetchDmmPoster(code, isVr) {
-  const raw = String(code || '').toLowerCase().replace(/-/g, '');
-  if (!raw) return null;
-  const base = [`https://awsimgsrc.dmm.com/dig/digital/video/${raw}/${raw}`, `https://awsimgsrc.dmm.com/dig/mono/movie/${raw}/${raw}`];
-  const names = isVr ? ['jp-1.jpg', 'ps.jpg'] : ['ps.jpg', 'jp-1.jpg'];
-  for (const b of base) {
-    for (const n of names) {
-      const url = `${b}${n}`;
-      try {
-        const r = await fetch(url, {
-          headers: { 'User-Agent': 'Mozilla/5.0', Referer: 'https://www.dmm.co.jp/' },
-          signal: AbortSignal.timeout(20000),
-        });
-        if (!r.ok) continue;
-        const buf = Buffer.from(await r.arrayBuffer());
-        // 太小的多半是占位图；DMM 封面正常 >30KB
-        if (buf.length > 30 * 1024 && buf[0] === 0xff && buf[1] === 0xd8) return buf;
-      } catch { /* 换下一个 */ }
-    }
-  }
-  return null;
-}
-
-
 function previewFolder(cfg, meta) {
   const tpl = String(cfg.folderTemplate || cfg.naming || '{resolution}/{actors}/{code}').trim();
   const names = (meta.actors || []).map((a) => (typeof a === 'string' ? a : (a && a.name) || '')).filter(Boolean);
@@ -322,6 +299,15 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
             if (!art2.poster && meta.code) {
               const fb = await fetchDmmPoster(meta.code, pathCfg.isVr === true);
               if (fb) { art2.poster = fb; console.log(`     · poster 兜底：DMM（${pathCfg.isVr ? 'jp-1' : 'ps'}）`); }
+            }
+            // fanart 兜底：DMM pl.jpg（横版包装图）；thumb 跟着 fanart
+            if (!art2.fanart && meta.code) {
+              const ff = await fetchDmmFanart(meta.code);
+              if (ff) {
+                art2.fanart = ff;
+                if (!art2.thumb) art2.thumb = ff;
+                console.log('     · fanart 兜底：DMM pl.jpg');
+              }
             }
             // mediainfo：散落视频直接探测；目录候选留给 ctx.organizeOne 探测首个视频
             let probeHeight = 0;
