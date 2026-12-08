@@ -71,7 +71,7 @@
     { v: "openlist", label: "OpenList" },
   ];
 
-  const BUILD = "20261210f";   // 写进诊断信息：能确认手机上跑的是哪一版
+  const BUILD = "20261210g";   // 写进诊断信息：能确认手机上跑的是哪一版
   let cfg = { paths: [], sources: {}, gh: {} };
   let inited = false;
   let lastActed = 0;           // 最近一次「动作真的跑起来了」的时间戳（点按自检用）
@@ -124,6 +124,26 @@
   let watcherReady = false;
   let lastFiredAt = 0;
   const tapLog = [];          // 诊断用：最近几次点按判定过程
+  let seenCount = 0;          // 收到的点按次数
+  let claimedCount = 0;       // 真的触发动作的次数
+  let lastTargetDesc = "";
+
+  /** 页面上的实时状态行：手机上直接看得见，不必开控制台 */
+  function updateDiag(prefix) {
+    let el = document.getElementById("sc-diag");
+    if (!el) {
+      el = document.createElement("p");
+      el.id = "sc-diag";
+      el.className = "hint";
+      el.style.cssText = "font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;opacity:.85";
+      const st = $("sc-state");
+      if (st && st.parentNode) st.parentNode.insertBefore(el, st.nextSibling);
+      else document.body.appendChild(el);
+    }
+    el.textContent = (prefix ? prefix + " · " : "") + "[" + BUILD + "] 点按 " + seenCount +
+      " / 命中 " + claimedCount + " · 注册 " + WATCHERS.length +
+      (lastTargetDesc ? " · 最近 " + lastTargetDesc : "");
+  }
 
   function logTap(msg) {
     tapLog.push(msg);
@@ -133,6 +153,16 @@
   function wireTap(el, handler) {
     if (!el || typeof handler !== "function") return;
     WATCHERS.push({ el, fn: handler });
+    // 双保险：元素自身的原生 click（桌面端一直靠它工作）。
+    // 与捕获派发共用 lastFiredAt 去重，所以不会跑两遍；这样即使捕获派发在
+    // 某些内核上没生效，原生点击仍然能触发动作。
+    if (!el.__scClick) {
+      el.__scClick = true;
+      el.addEventListener("click", (e) => {
+        if (Date.now() - lastFiredAt < 150) return;
+        dispatchTap(e.target, e.clientX, e.clientY, "原生点击");
+      });
+    }
     if (WATCHERS.length > 240) {
       for (let i = WATCHERS.length - 1; i >= 0; i -= 1) {
         const e2 = WATCHERS[i].el;
@@ -169,7 +199,7 @@
       try {
         const r = w.fn(ev);
         if (r && typeof r.catch === "function") r.catch(reportErr);
-        if (r) { logTap(from + ":执行"); lastActed = Date.now(); return true; }
+        if (r) { logTap(from + ":执行"); lastActed = Date.now(); claimedCount += 1; updateDiag(); return true; }
       } catch (err) { reportErr(err); return false; }
     }
     logTap(from + ":无人认领");
@@ -191,6 +221,9 @@
     const begin = (x, y, target) => {
       clearHold();
       startEl = target || null; sx = x || 0; sy = y || 0; moved = false; consumed = false;
+      seenCount += 1;
+      lastTargetDesc = describeEl(target);
+      updateDiag();
     };
     const move = (x, y) => {
       if (!startEl) return;
@@ -321,6 +354,7 @@
         try { console.warn("[scrape tap]", msg); } catch { /* ignore */ }
       }, 700);
     }, true);
+    updateDiag("模块就绪");
   }
 
   async function api(path, opts) {

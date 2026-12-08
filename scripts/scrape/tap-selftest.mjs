@@ -196,6 +196,14 @@ if (wrap) {
 }
 check('点背景板 → 弹层关闭', !document.querySelector('.modal:not(#modal-root)'));
 
+// 11) 只有原生 click（模拟指针事件不可用的内核）→ 也必须生效
+await wait(320);
+const editBtn2 = document.querySelectorAll('#sc-kinds [data-edit]')[0];
+fire(editBtn2, 'click', 90, 90);
+await wait(120);
+check('仅原生 click → 打开编辑弹层', !!document.querySelector('.modal:not(#modal-root)'));
+document.querySelectorAll('.modal:not(#modal-root)').forEach((m) => m.remove());
+
 // 6) 自检不应在正常点按时报错（#sc-state 不该出现「却没触发动作」）
 const st = document.getElementById('sc-state');
 check('状态行无失败提示', !(st && st.textContent.includes('却没触发动作')), JSON.stringify(st && st.textContent));
