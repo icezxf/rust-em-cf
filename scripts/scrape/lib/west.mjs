@@ -22,7 +22,7 @@ export async function scrapeWest(ctx, drive, _dirs, _direct, limit, pathCfg = {}
 
   let cands = [];
   if (preCands) {
-    cands = preCands.slice(0, limit).map((c) => ({ name: c.name, id: c.id, fid: c.id, isDir: c.isDir, parentId: c.parentId, code: c.code || '' }));
+    cands = preCands.slice(0, limit).map((c) => ({ name: c.name, id: c.fid || c.id, fid: c.fid || c.id, isDir: c.isDir, handle: c.handle, parentId: c.parentId, code: c.code || '' }));
     console.log(`[west] 复用 plan 候选 ${cands.length} 个`);
   } else {
     const cid = await drive.resolveDir(pathCfg.source || ctx.sourceOverride);

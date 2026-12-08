@@ -123,7 +123,7 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
   fs.mkdirSync(previewDir, { recursive: true });
   let cands; let scanned = 0;
   if (preCands) {
-    cands = preCands.slice(0, limit).map((c) => ({ code: c.code || '', name: c.name, fid: c.id, id: c.id, isDir: c.isDir, parentId: c.parentId }));
+    cands = preCands.slice(0, limit).map((c) => ({ code: c.code || '', name: c.name, fid: c.fid || c.id, id: c.fid || c.id, isDir: c.isDir, handle: c.handle, parentId: c.parentId }));
     console.log(`[av] 复用 plan 候选 ${cands.length} 个（不列目录）`);
   } else {
     const cid = await drive.resolveDir(pathCfg.source || ctx.sourceOverride);
