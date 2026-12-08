@@ -74,6 +74,10 @@ export async function scrapeWest(ctx, drive, _dirs, _direct, limit, pathCfg = {}
 
       meta.year = String(meta.date || '').slice(0, 4);
       Object.assign(row, { matched: true, title: meta.title, date: meta.date, rating: meta.rating, actors: meta.actors.length, tags: meta.tags.length, poster: !!meta.poster });
+      if (pathCfg.actorSets && meta.actors && meta.actors.length) {
+        const names = meta.actors.map((a) => (typeof a === 'string' ? a : a && a.name)).filter(Boolean);
+        meta.sets = (names.length >= 2 ? ['共演'] : []).concat(names);
+      }
       const xml = ctx.buildNfo(meta, { root: 'movie', dateAdded: new Date().toISOString().replace('T', ' ').slice(0, 19) });
       fs.writeFileSync(path.join(previewDir, `${(meta.sceneId || meta.code || 'west').slice(0, 40)}.nfo`), xml);
       row.folderPreview = String(pathCfg.folderTemplate || '{title}').replace(/\{title\}/g, meta.title || '').replace(/\{year\}/g, String(meta.date || '').slice(0, 4)).replace(/\{studio\}/g, meta.studio || '');

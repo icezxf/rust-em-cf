@@ -214,6 +214,11 @@ export async function scrapeAv(ctx, drive, _dirs, _direct, limit, pathCfg = {}, 
             if (db && db.rating > 0) meta.doubanRating = db.rating;
           } catch { /* ignore */ }
         }
+        // 演员合集（QMS AV NFO 口径）：>=2 人加「共演」，再给每个演员一个同名合集
+        if (pathCfg.actorSets && meta.actors && meta.actors.length) {
+          const names = meta.actors.map((a) => (typeof a === 'string' ? a : a && a.name)).filter(Boolean);
+          meta.sets = (names.length >= 2 ? ['共演'] : []).concat(names);
+        }
         const xml = ctx.buildNfo(meta, { root: ctx.kind === 'tv' ? 'tvshow' : 'movie',
           dateAdded: new Date().toISOString().replace('T', ' ').slice(0, 19),
           namedSeasons: ctx.kind === 'tv' ? [{ number: Number(meta.season) || 1, name: `Season ${Number(meta.season) || 1}` }] : [] });
