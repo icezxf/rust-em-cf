@@ -72,6 +72,21 @@ export async function resizeToMin(buf, minW = 500, minH = 750) {
   } catch { return buf; }
 }
 
+/**
+ * 能不能当 poster：QMS minPosterWidth=500，且必须竖版。
+ * 用途：downloadArtwork 会先用 provider 的 meta.poster 填一个值（MetaTube 常常只有
+ * 147x200 的 thumb_url），如果不校验，它会「占位」把 DMM 兜底和 fanart 裁剪全挡掉，
+ * 最后被 resizeToMin 放大 3.75 倍 → 糊图。
+ */
+export async function isUsablePoster(buf, minW = 500) {
+  if (!buf) return false;
+  try {
+    const m = await sharp(buf).metadata();
+    const w = m.width || 0, h = m.height || 0;
+    return h > w && w >= minW;
+  } catch { return false; }
+}
+
 /* ---------- DMM 取图（QMS 口径：按尺寸判定，不按字节大小） ---------- */
 
 /**

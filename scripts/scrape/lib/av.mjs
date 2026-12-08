@@ -351,6 +351,16 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
             // ===== QMS 图片分类：按宽高重挑 poster/fanart/thumb（覆盖 downloadArtwork 的粗分） =====
             try {
               const avm = await import('./av-meta.mjs');
+              // 先校验 downloadArtwork 给的初始 poster：不满足「竖版且宽>=500」就丢掉，
+              // 否则它会挡住后面的 DMM 兜底与 fanart 裁剪，最后被放大成糊图
+              try {
+                const { isUsablePoster } = await import('./image-ops.mjs');
+                if (art2.poster && !(await isUsablePoster(art2.poster))) {
+                  const dim = await import('sharp').then((m) => m.default(art2.poster).metadata()).catch(() => null);
+                  console.log(`     · 初始 poster 不可用（${dim ? dim.width + 'x' + dim.height : '尺寸未知'}），丢弃后走兜底`);
+                  art2.poster = null;
+                }
+              } catch { /* 校验失败按可用处理 */ }
               // QMS ImageCandidates = 各源 Poster+Fanart 的并集（不跳过第一张；
               // 之前用 slice(1) 会把最好的那张候选丢掉）
               const pool = (meta.images && meta.images.length)
