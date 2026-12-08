@@ -143,6 +143,7 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
       let dirInside = null;   // 目录候选的列表，后面用来判断外挂字幕（不加额外请求）
       // 文件候选：直链只取一次；ffprobe 与 oshash 并行跑
       let probePromise = null;
+      let earlyProbeJson = '';   // 早期探测结果（分辨率/oshash），后面交给 art2.mediainfo
       let directUrl = '';
       if (!c.isDir && typeof drive.directUrl === 'function') {
         try { directUrl = await drive.directUrl(c.id || c.fid); } catch { directUrl = ''; }
@@ -266,7 +267,6 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
               if (filled) console.log(`     · 演员头像：gfriends 补 ${filled}/${meta.actors.length}`);
             }
           } catch (e) { console.log(`     ! gfriends 头像失败：${(e.message || '').slice(0, 60)}`); }
-          let earlyProbeJson = '';
           // 目录候选：整理阶段前先探测首个视频，QMS 的 {resolution} 与 oshash 都来自 ffprobe。
           // 结果写进 meta.resolution / meta.oshash，并把 mediainfo 缓存给 organizeOne（不重复探测）
           try {
