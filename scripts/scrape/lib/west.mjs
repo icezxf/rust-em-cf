@@ -48,11 +48,13 @@ export async function scrapeWest(ctx, drive, _dirs, _direct, limit, pathCfg = {}
         probePromise = ctx.probeAndBuild(drive, c.id || c.fid, c.name, directUrl).catch(() => null);
       }
       let oshash = '';
+      let dirInside = null;
       let meta = null;
       try {
         const { computeOshash } = await import('./oshash.mjs');
         if (c.isDir && typeof drive.listDir === 'function') {
-          const inside = await drive.listDir(c.handle || c.id).catch(() => []);
+          dirInside = await drive.listDir(c.handle || c.id).catch(() => []);
+          const inside = dirInside;
           const f = inside.find((x) => !x.isDir && /^oshash-([0-9a-f]{8,16})\.txt$/i.test(x.name));
           if (f) oshash = (f.name.match(/^oshash-([0-9a-f]+)\.txt$/i) || [])[1] || '';
           if (!oshash && typeof drive.directUrl === 'function') {

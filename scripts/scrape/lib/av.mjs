@@ -136,6 +136,7 @@ export async function scrapeAv(ctx, drive, _dirs, _direct, limit, pathCfg = {}, 
     try {
       let meta = null;
       let oshash = String(c.oshash || '');
+      let dirInside = null;   // 目录候选的列表，后面用来判断外挂字幕（不加额外请求）
       // 文件候选：直链只取一次；ffprobe 与 oshash 并行跑
       let probePromise = null;
       let directUrl = '';
@@ -151,7 +152,8 @@ export async function scrapeAv(ctx, drive, _dirs, _direct, limit, pathCfg = {}, 
         // 目录候选：先看目录里有没有 oshash-*.txt（QMS 同款快路径）
         if (!oshash && c.isDir && typeof drive.listDir === 'function') {
           try {
-            const inside = await drive.listDir(c.handle || c.id);
+            dirInside = await drive.listDir(c.handle || c.id);
+            const inside = dirInside;
             const f = inside.find((x) => !x.isDir && /^oshash-([0-9a-f]{8,16})\.txt$/i.test(x.name));
             if (f) oshash = (f.name.match(/^oshash-([0-9a-f]+)\.txt$/i) || [])[1] || '';
             // 没有旁挂文件：直接拿目录里的第一个视频算指纹（比按目录名猜番号准）
@@ -278,7 +280,14 @@ export async function scrapeAv(ctx, drive, _dirs, _direct, limit, pathCfg = {}, 
                 if (/流出/i.test(tagText)) labels.push('流出');
                 if (/破解/i.test(tagText)) labels.push('破解');
                 // 字幕角标：只看媒体信息里的字幕轨（有就是有，没有就是没有）
-                if (probeSubCount > 0) labels.push(probeSubZh ? '中文字幕' : '字幕');
+                let subCount = probeSubCount;
+                let subZh = probeSubZh;
+                if (!subCount && dirInside) {
+                  const subs = dirInside.filter((x) => !x.isDir && /\.(srt|ass|ssa|vtt|sup|idx|sub)$/i.test(x.name));
+                  subCount = subs.length;
+                  subZh = subs.some((x) => /中|chs|cht|chi|zh/i.test(x.name));
+                }
+                if (subCount > 0) labels.push(subZh ? '中文字幕' : '字幕');
                 if (labels.length) art2.poster = await addBadges(art2.poster, labels);
               }
             } catch { /* 图片处理失败不影响主流程 */ }
