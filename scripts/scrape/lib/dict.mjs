@@ -6,11 +6,14 @@
  * 未命中保留原值。加载一次后缓存。
  */
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 const DATA = path.resolve(import.meta.dirname, '../data');
 let actorMap = null, infoDict = null, titleMap = null;
 const jpMap = new Map();   // 中文名/别名/日文名 → 日文名（gfriends 头像按日文名索引）
+let csvMap = null;         // actor_dict.csv：别名/日文名 → {zh, jp}
+let csvText = null;        // 汇总字典原文（运行时下载，见 warmActorDict）
 
 function parseXml(file, attrNames) {
   const m = new Map();
@@ -38,6 +41,86 @@ function parseXml(file, attrNames) {
   } catch { /* 字典缺失保持空 */ }
   return m;
 }
+/**
+ * 预热演员汇总字典（actor-em 的 actor_dict.csv）。
+ * 字典 3.4MB 不适合放进仓库，所以运行时下载并缓存；
+ * 抓取流程开始前调用一次即可（调用方 await）。
+ */
+export async function warmActorDict() {
+  if (csvText !== null) return;
+  csvText = await ensureActorCsv();
+  csvMap = null;                      // 让下次 actorCsv() 重新构建
+}
+
+/** 极简 CSV 解析（支持双引号包裹与转义） */
+function parseCsvLine(line) {
+  const out = [];
+  let cur = '';
+  let q = false;
+  for (let i = 0; i < line.length; i += 1) {
+    const c = line[i];
+    if (q) {
+      if (c === '"' && line[i + 1] === '"') { cur += '"'; i += 1; }
+      else if (c === '"') q = false;
+      else cur += c;
+    } else if (c === '"') q = true;
+    else if (c === ',') { out.push(cur); cur = ''; }
+    else cur += c;
+  }
+  out.push(cur);
+  return out;
+}
+
+/**
+ * actor_dict.csv（来自 actor-em）：别名,日文名,中文名,来源
+ * QMS 用的是 **mdcx** 的中文名（如 伊賀まこ → 伊贺真子），
+ * 我们原来只用 mapping_actor.xml（amane → 伊贺まこ），所以名字对不上。
+ * 这里 amane 先、mdcx 后覆盖 → mdcx 胜出。
+ */
+/** actor-em 的汇总字典（mdcx+amane 合并，3.4MB）：不 vendored，运行时下载并缓存 7 天 */
+const ACTOR_CSV_URL = 'https://raw.githubusercontent.com/icezxf/actor-em/main/actor_dict.csv';
+const ACTOR_CSV_CACHE = path.join(os.tmpdir(), 'actor_dict.csv');
+const ACTOR_CSV_TTL_MS = 7 * 24 * 3600 * 1000;
+
+async function ensureActorCsv() {
+  const local = path.join(DATA, 'actor_dict.csv');
+  try { return fs.readFileSync(local, 'utf8'); } catch { /* 没有本地副本 */ }
+  try {
+    const st = fs.statSync(ACTOR_CSV_CACHE);
+    if (Date.now() - st.mtimeMs < ACTOR_CSV_TTL_MS) return fs.readFileSync(ACTOR_CSV_CACHE, 'utf8');
+  } catch { /* 没缓存 */ }
+  try {
+    const r = await fetch(ACTOR_CSV_URL, { signal: AbortSignal.timeout(60000) });
+    if (!r.ok) return '';
+    const text = await r.text();
+    try { fs.writeFileSync(ACTOR_CSV_CACHE, text); } catch { /* 写不进缓存不影响 */ }
+    return text;
+  } catch { return ''; }
+}
+
+function actorCsv() {
+  if (csvMap) return csvMap;
+  csvMap = new Map();
+  try {
+    const text = csvText || '';
+    const lines = text.split(/\r?\n/).filter(Boolean);
+    const rows = lines.slice(1).map(parseCsvLine);   // 跳过表头
+    for (const pass of ['amane', 'mdcx']) {
+      for (const r of rows) {
+        if (String(r[3] || '').trim() !== pass) continue;
+        const alias = String(r[0] || '').trim();
+        const jp = String(r[1] || '').trim();
+        const zh = String(r[2] || '').trim();
+        if (!zh) continue;
+        const val = { zh, jp: jp || alias };
+        if (alias) csvMap.set(alias, val);
+        if (jp) csvMap.set(jp, val);
+      }
+    }
+  } catch { /* 缺文件就当空 */ }
+  return csvMap;
+}
+
 const actors = () => (actorMap ||= parseXml('mapping_actor.xml', ['zh_cn', 'keyword']));
 const info = () => (infoDict ||= parseXml('mapping_info.xml', ['zh_cn', 'keyword']));
 const titles = () => {
@@ -51,7 +134,10 @@ const titles = () => {
 export function jpActor(name) {
   const n = String(name || '').trim();
   if (!n) return n;
-  actors();                       // 确保 jpMap 已填充
+  const c = actorCsv();
+  const hit = c.get(n) || c.get(n.replace(/\s+/g, ''));
+  if (hit && hit.jp) return hit.jp;               // CSV 直接给了日文名
+  actors();                                        // 确保 jpMap 已填充
   return jpMap.get(n) || jpMap.get(n.replace(/\s+/g, '')) || n;
 }
 
@@ -72,6 +158,9 @@ export function jpCandidates(name) {
 export function zhActor(name) {
   const n = String(name || '').trim();
   if (!n) return n;
+  const c = actorCsv();
+  const hit = c.get(n) || c.get(n.replace(/\s+/g, ''));
+  if (hit && hit.zh) return hit.zh;                 // mdcx 口径优先（QMS 同源）
   const d = actors();
   return d.get(n) || d.get(n.replace(/\s+/g, '')) || n;
 }

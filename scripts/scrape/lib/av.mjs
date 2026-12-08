@@ -248,6 +248,8 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
           // QMS 全字典：演员中文化 + 标题(c_number) + tag/series/director/studio(mapping_info) + 删除规则
           try {
             const dz = await import('./dict.mjs');
+            // 演员汇总字典（actor-em 的 actor_dict.csv）运行时下载；mdcx 口径优先
+            await dz.warmActorDict().catch(() => {});
             const logs = dz.applyDictionaries(meta);
             if (logs.length) console.log(`     · 字典：${logs.slice(0, 5).join('；')}`);
           } catch { /* ignore */ }

@@ -6,6 +6,21 @@ const norm = (s) => String(s || '').trim().replace(/[\s　]+/g, '').toLowerCase(
 const normTag = (s) => norm(s).replace(/[・·]/g, '、');
 const uniq = (arr) => [...new Set((arr || []).filter(Boolean))];
 
+/**
+ * QMS service.go:748 sourceImagePriority：候选图按来源优先级排序，
+ * JavStash（1）优先，其次 DMM/FANZA（2）、JAV321（3）、默认（5）、JavBus（10）。
+ * JavStash 的原始图常是 2184x1468，而 MetaTube/JavBus 往往只有 800x538；
+ * 不排序就会先拿到小图，poster 从小的裁出来自然糊。
+ */
+export function sourceImagePriority(source) {
+  const x = String(source || '').toLowerCase();
+  if (x.includes('javstash')) return 1;
+  if (x.includes('dmm') || x.includes('fanza')) return 2;
+  if (x.includes('jav321')) return 3;
+  if (x.includes('javbus')) return 10;
+  return 5;
+}
+
 export function completeness(r = {}) {
   let s = 0;
   if (r.plot) s += 10;
@@ -92,6 +107,26 @@ export function mergeResults(results = [], preferChinese = true) {
     }
     best.tags = uniq([...(best.tags || []), ...(r.tags || [])].map(normTag));
     best.urls = uniq([...(best.urls || []), ...(r.urls || [])]);
+  }
+  // QMS service.go:562-568：候选图按来源优先级稳定排序后去重
+  {
+    const imageList = [];
+    for (const item of sorted) {
+      const src = item.r;
+      const prio = sourceImagePriority(src.source);
+      if (src.poster) imageList.push({ url: src.poster, prio });
+      if (src.fanart) imageList.push({ url: src.fanart, prio });
+      for (const u of (src.images || [])) imageList.push({ url: u, prio });
+    }
+    imageList.sort((a, b) => a.prio - b.prio);   // Array#sort 稳定
+    const seen = new Set();
+    const ordered = [];
+    for (const c of imageList) {
+      if (!c.url || seen.has(c.url)) continue;
+      seen.add(c.url);
+      ordered.push(c.url);
+    }
+    if (ordered.length) best.images = ordered;
   }
   // QMS merge 后：演员≥2 加「共演」tag
   if (best.actors.length >= 2 && !best.tags.includes('共演')) best.tags.push('共演');
