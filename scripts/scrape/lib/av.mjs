@@ -317,7 +317,7 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
               const rootId = await ctx.sourceRootId(drive, pathCfg.source);
               await ctx.removeSourceDirOnce(drive, c.handle || c.id, rootId, org.destPath);
             }
-          } catch (e) { row.status = 'failed'; row.error = '整理失败: ' + e.message; }
+          } catch (e) { row.status = 'failed'; row.error = '整理失败: ' + e.message; console.log(`     ✗ 整理失败：${e.message}`); }
         } else if (mode === 'scrape') {
           try {
             const xml3 = ctx.buildNfo(meta, {});
@@ -329,7 +329,7 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
           } catch (e) { row.status = 'scraped'; row.message = '就地写入失败: ' + e.message; }
         } else row.status = 'scraped';
       }
-    } catch (e) { row.error = e.message; row.status = 'failed'; }
+    } catch (e) { row.error = e.message; row.status = 'failed'; console.log(`     ✗ 处理失败：${e.message}`); }
     report.push(row);
     console.log(`   ${row.matched ? '✓' : '✗'} ${row.code.padEnd(12)} ${row.name.slice(0, 34)}${row.matched ? ` | ${String(row.title).slice(0, 24)} | ${row.date} | ${row.actors} 演员` : ''}`);
   }
