@@ -372,7 +372,9 @@ const sized = (url, w) => String(url || '').replace(/\/t\/p\/original\//, `/t/p/
 async function downloadArtwork(meta, { stillsMax = 0, maxStills = 20 } = {}) {
   const out = { poster: null, fanart: null, logo: null, stills: [] };
   out.poster = await fetchImage(sized(meta.poster, 780));
-  const backs = (meta.backdrops && meta.backdrops.length ? meta.backdrops : (meta.fanart ? [meta.fanart] : []))
+  const backs = (meta.backdrops && meta.backdrops.length
+    ? meta.backdrops
+    : (meta.images && meta.images.length ? meta.images.slice(1) : (meta.fanart ? [meta.fanart] : [])))
     .filter(Boolean);
   out.fanart = backs.length ? await fetchImage(sized(backs[0], 1280)) : null;
   if (backs.length && !out.fanart) console.log('     ! fanart 下载失败: ' + backs[0].slice(0, 70));
@@ -789,6 +791,24 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
       await putIfMissing(finalId, `${names.fileBase}-fanart.jpg`, art.fanart);
       await putIfMissing(finalId, 'clearlogo.png', art.logo);
       await putIfMissing(finalId, `${names.fileBase}-mediainfo.json`, art.mediainfo ? Buffer.from(art.mediainfo, 'utf8') : null);
+      // 剧照：写 extrafanart/1.jpg、2.jpg…（Emby 会当 backdrop/stills 展示）
+      if (art.stills && art.stills.length && caps.upload) {
+        try {
+          let efId = null;
+          const kids = await drive.listDir(finalId).catch(() => []);
+          const hit = kids.find((x) => x.isDir && x.name.toLowerCase() === 'extrafanart');
+          efId = hit ? (hit.handle || hit.id) : await drive.mkdir(finalId, 'extrafanart');
+          let n = 0;
+          const have = new Set((await drive.listDir(efId).catch(() => [])).map((x) => x.name.toLowerCase()));
+          for (const buf of art.stills) {
+            n += 1;
+            const name = `${n}.jpg`;
+            if (have.has(name)) continue;
+            await drive.upload(efId, name, buf);
+          }
+          if (n) invalidateDir(finalId, efId);
+        } catch { /* 剧照失败不影响主流程 */ }
+      }
     }
   }
   // 同步生成 strm（勾选后才做）：把播放地址直接写进仓库，省掉整库 strm 同步

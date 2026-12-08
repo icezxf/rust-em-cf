@@ -99,6 +99,7 @@ export function buildNfo(m, opt = {}) {
   // 本地图片文件名（我们自己的 scan-offline 靠它定位，QMS 不写这个标签）
   if (posterFile) L.push(`  <poster>${esc(posterFile)}</poster>`);
   if (m.oshash) L.push(`  <uniqueid type="oshash" default="false">${esc(String(m.oshash))}</uniqueid>`);
+  if (m.trailer) L.push(`  <trailer>${esc(String(m.trailer))}</trailer>`);
   L.push(`</${root}>`);
   return L.join('\n') + '\n';
 }

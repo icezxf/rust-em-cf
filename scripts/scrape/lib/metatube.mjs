@@ -47,6 +47,7 @@ export async function metatubeFind(code, server, { minIntervalMs = 3000 } = {}) 
       poster,
       images: [poster, fanart].filter(Boolean),
       urls: Array.isArray(d.urls) ? d.urls : [],
+      trailer: pick(d.trailer, d.trailer_url),
       source: 'MetaTube',
     };
     cache.set(key, out);
