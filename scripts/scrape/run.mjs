@@ -79,7 +79,7 @@ const CONCURRENCY = Number(argEq('concurrency', arg('concurrency', '1')) || 1);
 const PATH_IDS = String(argEq('path-ids', arg('path-ids', '')) || '').split(',').map((s) => s.trim()).filter(Boolean);
 
 import { VIDEO_EXT } from '../lib/media-ext.mjs';
-import { buildSeasonNfo } from './lib/nfo.mjs';
+import { buildSeasonNfo, buildNfo } from './lib/nfo.mjs';
 import { removeSourceDirOnce, sweepNoVideoDirs } from '../lib/cleanup.mjs';
 import { showAssetEntries } from '../lib/show-art.mjs';
 import { scrapeAv } from './lib/av.mjs';

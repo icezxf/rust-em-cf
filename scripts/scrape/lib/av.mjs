@@ -330,7 +330,7 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
           } catch (e) { row.status = 'scraped'; row.message = '就地写入失败: ' + e.message; }
         } else row.status = 'scraped';
       }
-    } catch (e) { row.error = e.message; row.status = 'failed'; console.log(`     ✗ 处理失败：${e.message}`); }
+    } catch (e) { row.error = e.message; row.status = 'failed'; console.log(`     ✗ 处理失败：${e.message}\n${e.stack || ''}`); }
     report.push(row);
     console.log(`   ${row.matched ? '✓' : '✗'} ${row.code.padEnd(12)} ${row.name.slice(0, 34)}${row.matched ? ` | ${String(row.title).slice(0, 24)} | ${row.date} | ${row.actors} 演员` : ''}`);
   }
