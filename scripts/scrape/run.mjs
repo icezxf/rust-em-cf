@@ -350,6 +350,29 @@ async function probeAndBuild(drive, fileId, fileName) {
   return emby || null;
 }
 
+/** AV：厂商官网封面兜底（仅 VR，QMS 同策略）——排除聚合站，抓 og:image */
+async function fetchOfficialPoster(urls = []) {
+  const AGG = /(dmm\.co\.jp|r18\.dev|javdb|javbus|jav321|javlibrary|avmoo|supjav|searcherotic|metatube|av-wiki|javstash)/i;
+  const list = (urls || []).filter((u) => /^https?:\/\//i.test(u) && !AGG.test(u)).slice(0, 3);
+  for (const page of list) {
+    try {
+      const r = await fetch(page, { headers: { 'User-Agent': 'Mozilla/5.0', Referer: 'https://www.google.com/' }, signal: AbortSignal.timeout(20000), redirect: 'follow' });
+      if (!r.ok) continue;
+      const html = await r.text();
+      const m = html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i)
+        || html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i)
+        || html.match(/<meta[^>]+name=["']twitter:image["'][^>]+content=["']([^"']+)["']/i);
+      const img = m ? new URL(m[1], page).toString() : '';
+      if (!img) continue;
+      const ir = await fetch(img, { headers: { 'User-Agent': 'Mozilla/5.0', Referer: page }, signal: AbortSignal.timeout(20000) });
+      if (!ir.ok) continue;
+      const buf = Buffer.from(await ir.arrayBuffer());
+      if (buf.length > 30 * 1024 && buf[0] === 0xff && buf[1] === 0xd8) return buf;
+    } catch { /* 试下一个 */ }
+  }
+  return null;
+}
+
 /** AV 封面兜底：DMM ps.jpg / jp-1.jpg（VR 优先竖版 jp-1） */
 async function fetchDmmPoster(code, isVr) {
   const raw = String(code || '').toLowerCase().replace(/-/g, '');
@@ -1438,6 +1461,10 @@ async function scrapeAv(drive, _dirs, _direct, limit, pathCfg = {}, preCands = n
             const xml2 = buildNfo(meta, {});
             const art2 = await downloadArtwork(meta, { stillsMax: pathCfg.stillsMax || 0 });
             // 封面兜底：JavStash 没给 poster 时走 DMM（VR 优先竖版 jp-1）
+            if (!art2.poster && pathCfg.isVr === true && meta.urls && meta.urls.length) {
+              const off = await fetchOfficialPoster(meta.urls);
+              if (off) { art2.poster = off; console.log('     · poster 兜底：厂商官网'); }
+            }
             if (!art2.poster && meta.code) {
               const fb = await fetchDmmPoster(meta.code, pathCfg.isVr === true);
               if (fb) { art2.poster = fb; console.log(`     · poster 兜底：DMM（${pathCfg.isVr ? 'jp-1' : 'ps'}）`); }

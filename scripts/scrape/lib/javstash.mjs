@@ -19,7 +19,12 @@ const SCENE_FIELDS = `
   tags { name }
   performers { performer { name } }
   images { url }
+  urls
 `;
+
+// 老版本 / 精简 schema 可能没有 urls 字段：先试带 urls 的查询，失败再退回基础字段
+const SCENE_FIELDS_BASIC = SCENE_FIELDS.replace("\n  urls\n", "\n");
+let urlsSupported = true;
 
 function apiKey() {
   const k = String(process.env.JAVSTASH_API_KEY || '').trim();
@@ -52,11 +57,25 @@ async function gql(query, variables = {}, { retries = 3 } = {}) {
 
 /** 按关键词搜索，返回原始场景数组 */
 export async function searchScenes(term, perPage = 5) {
-  const data = await gql(
-    `query($term: String!, $per: Int) { searchScenes(term: $term, per_page: $per) { scenes { ${SCENE_FIELDS} } } }`,
-    { term, per: perPage },
-  );
-  return data.searchScenes?.scenes || [];
+  const fields = urlsSupported ? SCENE_FIELDS : SCENE_FIELDS_BASIC;
+  try {
+    const data = await gql(
+      `query($term: String!, $per: Int) { searchScenes(term: $term, per_page: $per) { scenes { ${fields} } } }`,
+      { term, per: perPage },
+    );
+    return data.searchScenes?.scenes || [];
+  } catch (e) {
+    if (urlsSupported) {
+      urlsSupported = false;
+      console.log('     · JavStash 不支持 urls 字段，改用基础查询');
+      const data = await gql(
+        `query($term: String!, $per: Int) { searchScenes(term: $term, per_page: $per) { scenes { ${SCENE_FIELDS_BASIC} } } }`,
+        { term, per: perPage },
+      );
+      return data.searchScenes?.scenes || [];
+    }
+    throw e;
+  }
 }
 
 /** 搜番号并挑最匹配的一条（code 必须一致），返回标准化对象或 null */
@@ -93,6 +112,7 @@ export function toMeta(s, fallbackCode = '') {
     actors,
     poster: images[0] || '',
     images,
+    urls: Array.isArray(s.urls) ? s.urls.filter(Boolean) : [],
     source: 'JavStash',
     sceneId: String(s.id || ''),
   };
