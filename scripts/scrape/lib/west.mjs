@@ -86,8 +86,12 @@ export async function scrapeWest(ctx, drive, _dirs, _direct, limit, pathCfg = {}
           if (mi) {
             art.mediainfo = JSON.stringify(mi, null, 2);
             const ms = (Array.isArray(mi) ? mi[0]?.MediaSourceInfo || mi[0] : mi) || {};
-            const v = (ms.MediaStreams || []).find((x) => String(x?.Type || '').toLowerCase() === 'video');
+            const streams = ms.MediaStreams || [];
+            const v = streams.find((x) => String(x?.Type || '').toLowerCase() === 'video');
             probeHeight = Number(v?.Height) || 0;
+            const subs = streams.filter((x) => String(x?.Type || '').toLowerCase() === 'subtitle');
+            probeSubCount = subs.length;
+            probeSubZh = subs.some((x) => /chi|zho|zh|\u4e2d/i.test(String(x?.Language || x?.DisplayLanguage || x?.Title || '')));
           }
         }
         try {

@@ -245,6 +245,8 @@ export async function scrapeAv(ctx, drive, _dirs, _direct, limit, pathCfg = {}, 
             }
             // mediainfo：散落视频直接探测；目录候选留给 ctx.organizeOne 探测首个视频
             let probeHeight = 0;
+            let probeSubCount = 0;
+            let probeSubZh = false;
             try {
               if (!c.isDir && probePromise) {
                 const mi = await probePromise;
@@ -254,6 +256,9 @@ export async function scrapeAv(ctx, drive, _dirs, _direct, limit, pathCfg = {}, 
                   const streams = ms.MediaStreams || [];
                   const v = streams.find((x) => String(x?.Type || '').toLowerCase() === 'video');
                   probeHeight = Number(v?.Height) || 0;
+                  const subs = streams.filter((x) => String(x?.Type || '').toLowerCase() === 'subtitle');
+                  probeSubCount = subs.length;
+                  probeSubZh = subs.some((x) => /chi|zho|zh|\u4e2d/i.test(String(x?.Language || x?.DisplayLanguage || x?.Title || '')));
                 }
               }
             } catch { /* ignore */ }
@@ -272,7 +277,8 @@ export async function scrapeAv(ctx, drive, _dirs, _direct, limit, pathCfg = {}, 
                 if (/无码|無碼/i.test(tagText)) labels.push('无码');
                 if (/流出/i.test(tagText)) labels.push('流出');
                 if (/破解/i.test(tagText)) labels.push('破解');
-                if (/字幕|中文/i.test(tagText)) labels.push('字幕');
+                // 字幕角标：优先用 ffprobe 探测到的字幕轨（含语言），标签只作兜底
+                if (probeSubCount > 0 || /字幕|中文/i.test(tagText)) labels.push(probeSubZh || /中文/i.test(tagText) ? '中文字幕' : '字幕');
                 if (labels.length) art2.poster = await addBadges(art2.poster, labels);
               }
             } catch { /* 图片处理失败不影响主流程 */ }
