@@ -24,11 +24,16 @@ export async function metatubeFind(code, server, { minIntervalMs = 3000 } = {}) 
     const hit = list.find((x) => norm(x.number) === norm(code)) || list[0];
     if (!hit) return null;
     let detail = null;
-    if (hit.id) {
-      const d = await fetch(`${base}/v1/movies/${encodeURIComponent(hit.id)}`, {
+    // QMS metatube.go:100 用 /v1/movies/{provider}/{id}（ProviderID = provider + "/" + id）。
+    // 只传 id 会 404，拿不到 preview_video_url / preview_images。
+    const detailPaths = [];
+    if (hit.provider && hit.id) detailPaths.push(`${encodeURIComponent(hit.provider)}/${encodeURIComponent(hit.id)}`);
+    if (hit.id) detailPaths.push(encodeURIComponent(hit.id));
+    for (const dp of detailPaths) {
+      const d = await fetch(`${base}/v1/movies/${dp}`, {
         headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(30000),
       }).catch(() => null);
-      if (d && d.ok) detail = (await d.json().catch(() => null))?.data || null;
+      if (d && d.ok) { detail = (await d.json().catch(() => null))?.data || null; break; }
     }
     const d = detail || {};
     const poster = pick(d.big_thumb_url, d.thumb_url, hit.big_thumb_url, hit.thumb_url);
@@ -45,9 +50,17 @@ export async function metatubeFind(code, server, { minIntervalMs = 3000 } = {}) 
       tags: Array.isArray(d.genres) ? d.genres : [],
       actors: (Array.isArray(d.actors) ? d.actors : []).map((n) => ({ name: String(n), thumb: '' })),
       poster,
-      images: [poster, fanart].filter(Boolean),
-      urls: Array.isArray(d.urls) ? d.urls : [],
-      trailer: pick(d.trailer, d.trailer_url),
+      // 剧照：QMS 用 preview_images 作为 extrafanart 来源
+      images: [
+        ...(Array.isArray(d.preview_images) ? d.preview_images : []),
+        ...(Array.isArray(hit.preview_images) ? hit.preview_images : []),
+        poster,
+        fanart,
+      ].filter(Boolean),
+      // 厂商官网（QMS: homepage；VR 封面兜底会用）
+      urls: [pick(d.homepage, hit.homepage)].filter(Boolean),
+      // 预告片：MetaTube 的字段是 preview_video_url（QMS metatube.go:53 同名字段）
+      trailer: pick(d.preview_video_url, d.preview_video, hit.preview_video_url, d.trailer, d.trailer_url),
       // 日系评分只用 JavDB（用户口径），MetaTube 的 score 不参与评分
       source: 'MetaTube',
     };
