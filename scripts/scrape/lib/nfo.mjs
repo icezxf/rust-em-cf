@@ -38,6 +38,11 @@ export function buildNfo(m, opt = {}) {
   if (m.originalTitle || m.title) L.push(`  <originaltitle>${esc(m.originalTitle || m.title)}</originaltitle>`);
   const sortTitle = m.code ? `${m.code}${m.title ? " #(" + m.title + ")" : ""}` : (m.title || "");
   if (sortTitle) L.push(`  <sorttitle>${esc(sortTitle)}</sorttitle>`);
+  // AV/欧美：番号字段（QMS AV NFO 同款）
+  if (m.code) {
+    L.push(`  <num>${esc(String(m.code))}</num>`);
+    L.push(`  <uniqueid type="num" default="false">${esc(String(m.code))}</uniqueid>`);
+  }
   const rateVal = Number(m.doubanRating || m.rating || 0);
   if (rateVal > 0) {
     const src = m.doubanRating ? 'douban' : (m.ratingSource || 'tmdb');
@@ -99,6 +104,8 @@ export function buildNfo(m, opt = {}) {
   // 本地图片文件名（我们自己的 scan-offline 靠它定位，QMS 不写这个标签）
   if (posterFile) L.push(`  <poster>${esc(posterFile)}</poster>`);
   if (m.oshash) L.push(`  <uniqueid type="oshash" default="false">${esc(String(m.oshash))}</uniqueid>`);
+  if (m.studio) L.push(`  <studio>${esc(String(m.studio))}</studio>`);
+  if (m.label) L.push(`  <label>${esc(String(m.label))}</label>`);
   if (m.trailer) L.push(`  <trailer>${esc(String(m.trailer))}</trailer>`);
   L.push(`</${root}>`);
   return L.join('\n') + '\n';

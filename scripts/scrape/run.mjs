@@ -851,6 +851,18 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
             await tree.write(`${dirRel}/clearlogo.png`, artBuf.logo);
           } catch { /* ignore */ }
         }
+        // AV/欧美：oshash 旁挂与剧照也要进媒体树（扫描器/客户端直接用）
+        if (kind !== 'tv') {
+          try {
+            const tree = await mediaTree(pathCfg);
+            const dirRel = [drive.kind, pathCfg.account || 'default', destRoot, ...destParts].filter(Boolean).join('/');
+            if (meta.oshash) await tree.write(`${dirRel}/oshash-${meta.oshash}.txt`, String(meta.oshash));
+            if (artBuf.stills && artBuf.stills.length) {
+              let i = 0;
+              for (const b of artBuf.stills) { i += 1; await tree.write(`${dirRel}/extrafanart/${i}.jpg`, b); }
+            }
+          } catch { /* ignore */ }
+        }
         // 剧集：海报/背景/logo 属于剧根，不能放在集目录里
         if (kind === 'tv' && destParts.length >= 2) {
           try {
