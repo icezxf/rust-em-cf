@@ -76,6 +76,8 @@ function toast(msg, tone = "info") {
   clearTimeout(toast._t);
   toast._t = setTimeout(() => { el.className = "toast"; }, 4500);
 }
+// 刮削子模块（scrape.js）通过 window.toast 显示提示；不挂出去它就只能 console.log
+window.toast = toast;
 
 let activeModalClose = null;
 
@@ -338,7 +340,7 @@ async function loadHistory() {
   }
 }
 
-const PANEL_VERSION = "20261209b";
+const PANEL_VERSION = "20261209c";
 
 async function loadSettings() {
   const verEl = $("panel-ver");
