@@ -65,7 +65,16 @@ export async function collectCandidates(drive, rootCid, { limit = 5, maxDepth = 
     for (const e of list) {
       if (e.isDir) {
         const code = extractCode(e.name);
-        if (code && out.length < limit) out.push({ code, name: e.name, fid: e.fid || e.id, id: e.fid || e.id, handle: e.handle || (e.fid || e.id), isDir: true, depth, parentId: cid, oshash: '' });
+        if (code && out.length < limit) {
+          // 目录候选也要找 oshash 旁挂（之前固定给空串，导致 NFO 缺 <uniqueid type=oshash>）
+          let dirSidecarHash = '';
+          try {
+            const kids = await drive.listDir(e.handle || e.fid || e.id);
+            const f = (kids || []).find((x2) => !x2.isDir && /^oshash-[0-9a-f]{8,16}\.txt$/i.test(x2.name));
+            if (f) dirSidecarHash = (f.name.match(/^oshash-([0-9a-f]+)\.txt$/i) || [])[1] || '';
+          } catch { /* 列失败就当没有 */ }
+          out.push({ code, name: e.name, fid: e.fid || e.id, id: e.fid || e.id, handle: e.handle || (e.fid || e.id), isDir: true, depth, parentId: cid, oshash: dirSidecarHash });
+        }
         continue;
       }
       if (!VIDEO_EXT.has(path.extname(e.name).toLowerCase())) continue;

@@ -35,7 +35,9 @@ export function buildNfo(m, opt = {}) {
   L.push('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>');
   L.push(`<${root}>`);
   if (m.title) L.push(`  <title>${esc(m.title)}</title>`);
-  if (m.originalTitle || m.title) L.push(`  <originaltitle>${esc(m.originalTitle || m.title)}</originaltitle>`);
+  // AV/欧美：QMS 的 originaltitle 直接用番号；影视用真实原始标题
+  const origTitle = m.code ? String(m.code) : (m.originalTitle || m.title || '');
+  if (origTitle) L.push(`  <originaltitle>${esc(origTitle)}</originaltitle>`);
   // QMS nfo.go：sorttitle 直接用番号，Emby 里按番号排序
   const sortTitle = m.code ? String(m.code) : (m.title || "");
   if (sortTitle) L.push(`  <sorttitle>${esc(sortTitle)}</sorttitle>`);
