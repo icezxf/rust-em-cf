@@ -49,31 +49,19 @@ export function buildNfo(m, opt = {}) {
   const rateVal = Number(m.doubanRating || m.rating || 0);
   if (rateVal > 0) {
     const src = m.doubanRating ? 'douban' : (m.ratingSource || 'tmdb');
-    L.push('  <ratings>');
-    L.push(`    <rating name="${src}" max="10">`);
-    L.push(`      <value>${rateVal.toFixed(1)}</value>`);
-    if (!m.doubanRating && m.votes) L.push(`      <votes>${Number(m.votes)}</votes>`);
-    L.push('    </rating>');
-    L.push('  </ratings>');
+    // QMS nfo.go：纯 <rating>（不带 <ratings> 块）
+    L.push(`  <rating>${rateVal.toFixed(2)}</rating>`);
     // 不写 <userrating>：那是「用户自己的评分」，写成源评分会让 Emby 误判
   }
   if (m.plot) {
-    L.push(`  <outline>${cdata(m.plot)}</outline>`);
+    // QMS 只有 <plot>，没有 <outline>
     L.push(`  <plot>${cdata(m.plot)}</plot>`);
   }
   // runtime：MetaTube/TMDB 给的是分钟；也兼容秒
   const rtMin = Number(m.runtime) > 0 ? (Number(m.runtime) > 600 ? toMin(m.runtime) : Math.round(Number(m.runtime))) : 0;
   if (rtMin > 0) L.push(`  <runtime>${rtMin}</runtime>`);
-  if (m.poster) {
-    L.push(`  <thumb aspect="poster">${esc(m.poster)}</thumb>`);
-    L.push(`  <cover>${esc(m.poster)}</cover>`);
-  }
-  if (m.fanart) {
-    L.push(`  <thumb aspect="backdrop">${esc(m.fanart)}</thumb>`);
-    L.push('  <fanart>');
-    L.push(`    <thumb aspect="fanart">${esc(m.fanart)}</thumb>`);
-    L.push('  </fanart>');
-  }
+  // QMS nfo.go：一律引用同目录的本地文件名（Emby 直接读文件，不抓 URL）
+  // <poster> / <cover> 都指向 poster.jpg，<fanart> 指向 fanart.jpg
   if (m.imdbId) L.push(`  <id>${esc(m.imdbId)}</id>`);
   if (m.tmdbId) L.push(`  <tmdbid>${esc(m.tmdbId)}</tmdbid>`);
   if (m.imdbId) L.push(`  <imdbid>${esc(m.imdbId)}</imdbid>`);
@@ -129,10 +117,22 @@ export function buildNfo(m, opt = {}) {
     L.push(`  <namedseason number="${n}">${esc(String(ns.name || `Season ${n}`))}</namedseason>`);
   }
   // 本地图片文件名（我们自己的 scan-offline 靠它定位，QMS 不写这个标签）
-  if (posterFile) L.push(`  <poster>${esc(posterFile)}</poster>`);
-  // 本地 fanart 文件名（同目录 fanart.jpg；QMS 写 URL，我们用文件名，Emby 认同目录图）
-  if (fanartFile && !m.fanart) {
+  // AV/欧美（QMS nfo.go）：引用同目录文件名 poster.jpg / fanart.jpg
+  // 影视剧没有固定文件名（<片名>-poster.jpg），沿用 URL 形式（thumb aspect）
+  if (posterFile) {
+    L.push(`  <poster>${esc(posterFile)}</poster>`);
+    L.push(`  <cover>${esc(posterFile)}</cover>`);
+  } else if (m.poster) {
+    L.push(`  <thumb aspect="poster">${esc(m.poster)}</thumb>`);
+    L.push(`  <cover>${esc(m.poster)}</cover>`);
+  }
+  if (fanartFile) {
     L.push(`  <fanart>${esc(fanartFile)}</fanart>`);
+  } else if (m.fanart) {
+    L.push(`  <thumb aspect="backdrop">${esc(m.fanart)}</thumb>`);
+    L.push('  <fanart>');
+    L.push(`    <thumb aspect="fanart">${esc(m.fanart)}</thumb>`);
+    L.push('  </fanart>');
   }
   if (m.oshash) L.push(`  <uniqueid type="oshash" default="false">${esc(String(m.oshash))}</uniqueid>`);
   if (m.series) L.push(`  <series>${esc(String(m.series))}</series>`);
