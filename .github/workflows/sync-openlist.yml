@@ -262,11 +262,7 @@ jobs:
 
       - name: Sync all shards
         env:
-          OPENLIST_URL: ${{ secrets.OPENLIST_URL }}
-          OPENLIST_TOKEN: ${{ secrets.OPENLIST_TOKEN }}
           ALIST_STRM_ROOT: ${{ secrets.ALIST_STRM_ROOT }}
-          OPENLIST_USER: ${{ secrets.OPENLIST_USER }}
-          OPENLIST_PASSWORD: ${{ secrets.OPENLIST_PASSWORD }}
         run: |
           EXTRA=""
           if [ "${{ github.event.inputs.full }}" = "true" ]; then EXTRA="$EXTRA --full"; fi
@@ -282,11 +278,7 @@ jobs:
 
       - name: Retry pending (5min loop, up to 4 rounds)
         env:
-          OPENLIST_URL: ${{ secrets.OPENLIST_URL }}
-          OPENLIST_TOKEN: ${{ secrets.OPENLIST_TOKEN }}
           ALIST_STRM_ROOT: ${{ secrets.ALIST_STRM_ROOT }}
-          OPENLIST_USER: ${{ secrets.OPENLIST_USER }}
-          OPENLIST_PASSWORD: ${{ secrets.OPENLIST_PASSWORD }}
         run: |
           for r in 1 2 3 4; do
             echo "==== pending 重试轮次 $r ===="
