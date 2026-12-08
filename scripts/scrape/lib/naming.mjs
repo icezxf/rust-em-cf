@@ -279,7 +279,7 @@ export function buildNames({ kind = 'movie', meta = {}, pathCfg = {}, sourceName
   };
 
   const folderTpl = String(pathCfg.folderTemplate || pathCfg.naming || '').trim()
-    || (isScreenMedia ? DEFAULT_FOLDER_TEMPLATE : '{code}');
+    || (isScreenMedia ? DEFAULT_FOLDER_TEMPLATE : (kind === 'west' ? '{resolution}/{actors}/{title}' : '{resolution}/{actors}/{code}'));
   const fileTplCfg = String(pathCfg.fileTemplate || '').trim();
   const fileTpl = fileTplCfg || (isScreenMedia ? (isTv ? DEFAULT_TV_FILE_TEMPLATE : DEFAULT_MOVIE_FILE_TEMPLATE) : '');
 
@@ -289,25 +289,40 @@ export function buildNames({ kind = 'movie', meta = {}, pathCfg = {}, sourceName
   // 模板里的 / 一律压成 _（我们只建单层目录）；变量值本身的分隔符也压掉，避免标题里的
   // 「A/B」被当成两级目录（QMS 靠分层模板建多级目录，这里不做）
   const sanitize = (s) => sanitizeName(String(s || '').replace(/[\\/]+/g, '_'));
+  // 多级目录：模板里允许用 / 分层（QMS 的模板也支持），逐段清洗
+  const splitSegs = (s) => String(s || '').split('/').map((x) => sanitizeName(x.trim())).filter(Boolean);
 
   // 目录名回退：源目录名 → 视频名 → 标题
   const hasName = Boolean(vars.title || vars.code);
   const folderRender = hasName ? tidy(cleaned(renderTemplate(folderTpl, vars))) : '';
-  const folderName = sanitize(folderRender)
+  // 只按【模板里的 /】分层；变量值里的 / 一律压成 _（标题里常有 A/B）
+  const renderedSegs = (() => {
+    if (!hasName) return [];
+    const segsTpl = folderTpl.split('/');
+    if (segsTpl.length === 1) return folderRender ? [sanitize(folderRender)] : [];
+    return segsTpl
+      .map((seg) => tidy(cleaned(renderTemplate(seg, vars))))
+      .map((seg) => sanitize(String(seg).replace(/[\\/]+/g, '_')))
+      .filter(Boolean);
+  })();
+  const folderName = (renderedSegs.length ? renderedSegs.join('/') : '')
     || sanitize(sourceDir)
     || sanitize(videoBase)
     || sanitize(m.title || '')
     || 'unnamed';
+  const folderSegs = renderedSegs.length ? renderedSegs : [folderName];
 
   // 文件名回退：源视频名（不含扩展名）；AV/欧美没配 fileTemplate 时与目录同名（沿用旧行为）
   const fileRender = fileTpl && hasName ? tidy(cleaned(renderTemplate(fileTpl, vars))) : '';
   const fileBase = sanitize(fileRender)
     || (fileTpl ? sanitize(videoBase) : '')
+    || folderSegs[folderSegs.length - 1]
     || folderName;
 
   const season = Number.isFinite(Number(m.season)) && m.season != null ? Number(m.season) : 1;
   return {
     folderName,
+    folderSegs,
     fileBase: fileBase || folderName,
     seasonDir: `Season ${season}`,
     seasonNfo: 'season.nfo',

@@ -108,13 +108,14 @@ export async function scrapeWest(ctx, drive, _dirs, _direct, limit, pathCfg = {}
           }
           if (art.poster) {
             const labels = [];
+            meta.resolution = resolutionBadge(probeHeight) || (probeHeight ? `${probeHeight}p` : '');
             const res = resolutionBadge(probeHeight);
             if (res) labels.push(res);
             if (labels.length) art.poster = await addBadges(art.poster, labels);
           }
         } catch { /* ignore */ }
         // QMS 欧美默认：目录/文件都用 Code（studio-日期 / 官方番号），不是标题
-        const pcfg = { ...pathCfg, folderTemplate: pathCfg.folderTemplate || '{code}', fileTemplate: pathCfg.fileTemplate || '{code}' };
+        const pcfg = { ...pathCfg, folderTemplate: pathCfg.folderTemplate || '{resolution}/{actors}/{title}', fileTemplate: pathCfg.fileTemplate || '{title}' };
         const org = await ctx.organizeOne(drive, pcfg, { ...c, kind: 'west' }, meta, xml, art.poster, art);
         row.status = org.ok ? 'moved' : 'failed';
         row.destPath = org.destPath;

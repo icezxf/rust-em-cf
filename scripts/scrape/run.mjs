@@ -615,10 +615,16 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
     finalId = season.id;
     destParts.push(show.name, season.name);
   } else {
-    const dir = await ensureDirSmart(drive, rootId, names.folderName, { kind, meta });
-    if (dir.reused) console.log(`     · 复用已有目录：${dir.name}（模板名 ${names.folderName}）`);
-    finalId = dir.id;
-    destParts.push(dir.name);
+    // 多级目录模板（如 {resolution}/{actors}/{code}）：逐级创建/复用
+    const segs = Array.isArray(names.folderSegs) && names.folderSegs.length ? names.folderSegs : [names.folderName];
+    let cur = rootId;
+    for (const seg of segs) {
+      const dir = await ensureDirSmart(drive, cur, seg, { kind, meta });
+      if (dir.reused) console.log(`     · 复用已有目录：${dir.name}（模板名 ${seg}）`);
+      cur = dir.id;
+      destParts.push(dir.name);
+    }
+    finalId = cur;
   }
 
   // 移动：只搬媒体文件（QMS 也是搬文件，源文件夹腾空后由清理开关删除）

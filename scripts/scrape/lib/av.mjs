@@ -272,12 +272,14 @@ export async function scrapeAv(ctx, drive, _dirs, _direct, limit, pathCfg = {}, 
             // 封面后处理（QMS 口径）：普通路径缺图时从 fanart 右侧裁 2:3；再叠分辨率/标签角标
             try {
               const { cropPosterFromFanart, addBadges, resolutionBadge } = await import('./image-ops.mjs');
+            const resLabel = (h) => resolutionBadge(h) || (Number(h) > 0 ? `${Number(h)}p` : '');
               if (!art2.poster && art2.fanart && pathCfg.isVr !== true) {
                 const cropped = await cropPosterFromFanart(art2.fanart);
                 if (cropped) { art2.poster = cropped; console.log('     · poster 从 fanart 右侧裁剪'); }
               }
               if (art2.poster) {
                 const labels = [];
+                meta.resolution = resLabel(probeHeight);
                 const res = resolutionBadge(probeHeight);
                 if (res) labels.push(res);
                 const tagText = (meta.tags || []).join(',');

@@ -19,7 +19,7 @@
   const FIELD = {
     source:        { label: "来源路径（待刮削）", type: "dir", ph: "/片片/未完成" },
     dest:          { label: "目标路径（整理后，可留空）", type: "dir", ph: "/片片/完成" },
-    naming:        { label: "命名模板", type: "text", ph: "{actor}/{code}" },
+    naming:        { label: "命名模板（可用 / 分层）", type: "text", ph: "日系默认 {resolution}/{actors}/{code}；欧美默认 {resolution}/{actors}/{title}" },
     folderTemplate: { label: "目录命名模板（影视）", type: "text", ph: "留空 = {title} ({year})；也支持 {{var}} 与 {% if year %}…{% endif %}" },
     fileTemplate:   { label: "文件命名模板（影视）", type: "text", ph: "留空 = 电影 {title} ({year})；剧集 {title} - {season_episode} - 第 {episode_number} 集" },
     secondary:      { label: "按类型建二级目录（影视）", type: "bool" },
