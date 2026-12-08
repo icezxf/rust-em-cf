@@ -641,6 +641,7 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
   let moveIds = groupedFiles ? groupedFiles.map((f) => f.id || f.fid) : [item.id];
   let firstVideoName = groupedFiles ? groupedFiles[0].name : (item.name || '');
   let firstVideoParentId = item.parentId || null;
+  let firstVideoPickcode = (groupedFiles && groupedFiles[0] && groupedFiles[0].pickcode) || item.pickcode || '';
   if (item.isDir && item.handle) {
     // 源目录可能是嵌套的（剧名/Season 1/xxx.mkv），递归找视频，最多 3 层
     const vids = [];
@@ -673,6 +674,7 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
     moveIds = vids.map((x) => x.id);
     firstVideoName = vids[0].name;
     firstVideoParentId = vids[0].parentId || null;
+    firstVideoPickcode = vids[0].pickcode || '';
     meta.sourceVideoName = firstVideoName;
   }
   // mediainfo：必须探测真实的视频文件（列表候选可能是文件夹）
@@ -682,7 +684,7 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
       if (typeof drive.directUrl !== 'function') {
         console.log('     ! 驱动没有 directUrl，跳过 mediainfo');
       } else {
-        const mi = await probeAndBuild(drive, moveIds[0], firstVideoName, '', (vids[0] && vids[0].pickcode) || '');
+        const mi = await probeAndBuild(drive, moveIds[0], firstVideoName, '', firstVideoPickcode);
         if (mi) extraArt.mediainfo = JSON.stringify(mi, null, 2);
         else console.log('     ! mediainfo 未生成');
       }
@@ -724,18 +726,27 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
   const ext = path.extname(firstVideoName) || '';
   const wantBase = (kind === 'av' || kind === 'west')
     ? `${names.fileBase}${names.nameSuffix || ''}` : names.fileBase;
-  // 多段视频（QMS cdPartRegex）：从原文件名提取 cdN，第一段主名，其余 -cdN
-  if (groupedFiles && groupedFiles.length > 1 && caps.rename) {
-    for (let i = 1; i < groupedFiles.length; i++) {
+  // 多段视频：统一按顺序编号 -cd1..-cdN（用户口径：cd1/cd2 必须成对出现）。
+  // QMS 只从原文件名提取碟号（scanner.go:659-677），源里若有一段没带标记就会漏号，
+  // 所以这里按「排序后的顺序」强制编号，保证多分片命名一致。
+  let partOrder = null;
+  if (groupedFiles && groupedFiles.length > 1) {
+    partOrder = groupedFiles.map((f, i) => ({ i, name: String(f.name || '') }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'en'));
+  }
+  if (partOrder && caps.rename) {
+    for (let k = 0; k < partOrder.length; k++) {
+      const idx = partOrder[k].i;
       try {
-        const m = /[-_]?(?:cd|part|disc|disk)(\d+)/i.exec(groupedFiles[i].name || '');
-        const cdNum = m ? m[1] : String(i + 1);
-        const partName = `${wantBase || names.fileBase}-cd${cdNum}${ext}`;
-        await drive.rename(moveIds[i], partName);
+        const partName = `${wantBase || names.fileBase}-cd${k + 1}${ext}`;
+        if (String(groupedFiles[idx].name || '').toLowerCase() !== partName.toLowerCase()) {
+          await drive.rename(moveIds[idx], partName);
+        }
       } catch { /* 单段失败不影响其它 */ }
     }
   }
   let wantName = wantBase ? `${wantBase}${ext}` : '';
+  if (partOrder) wantName = '';   // 多分片已按 cd1..cdN 统一改名，不再给首段用主名
   if (!reused && wantName && wantName !== firstVideoName && caps.rename) {
     // 重名：跳过改名（QMS 同款，不加 (2)/(3) 后缀）
     try {
@@ -1417,7 +1428,9 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCands = nul
 
   const ok = report.filter((r) => r.matched).length;
   upsertItems((pathCfg && pathCfg.driver) || '115', (pathCfg && pathCfg.id) || '', KIND, dbRows);
-  if (pathCfg && pathCfg.cleanupSource && !DRY_RUN) {
+  // QMS 每次扫描都会跑 cleanupSourceDir（scanner.go:137/256），不依赖开关。
+  // 这里改成默认开启，只有面板里明确关掉（cleanupSource === false）才跳过。
+  if (pathCfg && pathCfg.cleanupSource !== false && !DRY_RUN) {
     await sweepNoVideoDirs(drive, pathCfg.source).catch(() => 0);
   }
   console.log(`\n[${KIND}] 抓取结果：${ok}/${report.length} 命中（TMDB）`);

@@ -15,16 +15,21 @@ export async function sweepNoVideoDirs(drive, sourcePath) {
   let list = [];
   try { list = await drive.listDir(rootId); } catch { return 0; }
   let n = 0;
+  let scanned = 0;
+  const skipped = [];
   for (const e of list) {
     if (!e.isDir) continue;
     const id = e.handle || e.id;
     if (!id) continue;
+    scanned += 1;
     if (n >= CLEANUP_MAX_DELETES) { console.log(`   收尾清理：已达单次上限 ${CLEANUP_MAX_DELETES}，剩余留待下次`); break; }
-    if (await hasVideoDeep(drive, id)) continue;
+    if (await hasVideoDeep(drive, id)) { skipped.push(e.name); continue; }
     try { await drive.remove([id]); n++; }
     catch { if (await purgeThenRemove(drive, id, e.name)) n++; }
   }
-  if (n) console.log(`   收尾清理：删除 ${n} 个已无视频的源目录`);
+  // 打日志：扫了几个、删了几个、因「还有视频」跳过哪些，避免清理静默
+  console.log(`   收尾清理：扫描 ${scanned} 个子目录，删除 ${n} 个` +
+    (skipped.length ? `，保留（仍有视频）：${skipped.slice(0, 5).join('、')}${skipped.length > 5 ? '…' : ''}` : ''));
   return n;
 }
 
