@@ -679,9 +679,14 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
   if (!extraArt) extraArt = {};
   if (!extraArt.mediainfo && caps.upload) {
     try {
-      const mi = await probeAndBuild(drive, moveIds[0], firstVideoName, '', (vids[0] && vids[0].pickcode) || '');
-      if (mi) extraArt.mediainfo = JSON.stringify(mi, null, 2);
-    } catch { /* ignore */ }
+      if (typeof drive.directUrl !== 'function') {
+        console.log('     ! 驱动没有 directUrl，跳过 mediainfo');
+      } else {
+        const mi = await probeAndBuild(drive, moveIds[0], firstVideoName, '', (vids[0] && vids[0].pickcode) || '');
+        if (mi) extraArt.mediainfo = JSON.stringify(mi, null, 2);
+        else console.log('     ! mediainfo 未生成');
+      }
+    } catch (e) { console.log(`     ! mediainfo 异常：${e.message}`); }
   }
 
   // 目标已存在同名文件 → 跳过移动/改名，复用已有文件（QMS rename_115.go:47-82 同款，

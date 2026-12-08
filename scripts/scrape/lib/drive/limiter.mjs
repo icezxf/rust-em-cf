@@ -76,6 +76,8 @@ export function wrapDrive(drive, opts = {}) {
   const wrapped = {
     kind: drive.kind,
     capabilities: drive.capabilities,
+    // 115 的直链与 UA 绑定：探测/下载必须沿用同一个 UA，所以要把适配器的 userAgent 透传出去
+    userAgent: drive.userAgent || '',
     limiter: lim,
     close: () => drive.close && drive.close(),
   };
