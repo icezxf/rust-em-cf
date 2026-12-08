@@ -284,8 +284,44 @@ function switchPage(page) {
 
   if (page === "movies" || page === "tvshows") openFirstLib(page);
   else if (page === "actors") initActors().catch((e) => toast(e.message, "err"));
-  else if (page === "scrape") { if (typeof initScrape === "function") initScrape(); }
+  else if (page === "scrape") openScrape();
   else if (page === "settings") loadSettings().catch((e) => toast(e.message, "err"));
+}
+
+/**
+ * 刮削页入口：initScrape 由 scrape.js 提供。
+ * 手机网络抖动时 <script src="/scrape.js"> 会加载失败（且是最后一个请求，最容易被丢），
+ * 以前这里只写 `if (typeof initScrape === "function")` —— 加载失败就静默跳过，
+ * 页面看着正常但模块内所有按钮都没绑事件，表现为「点什么都没反应」。
+ * 现在：发现没就绪就动态补加载一次，失败给明确提示。
+ */
+let scrapeLoading = false;
+function openScrape() {
+  const run = () => {
+    try { initScrape(); } catch (e) {
+      const st = $("sc-state");
+      if (st) st.textContent = "刮削模块初始化失败：" + (e.message || e);
+      toast("刮削模块初始化失败：" + (e.message || e), "err");
+    }
+  };
+  if (typeof initScrape === "function") { run(); return; }
+  if (scrapeLoading) return;
+  scrapeLoading = true;
+  const st = $("sc-state");
+  if (st) st.textContent = "刮削脚本没加载上，正在重新加载…";
+  const tag = document.createElement("script");
+  tag.src = "/scrape.js?v=" + PANEL_VERSION + "&retry=" + Date.now();
+  tag.onload = () => {
+    scrapeLoading = false;
+    if (typeof initScrape === "function") { if (st) st.textContent = ""; run(); }
+    else if (st) st.textContent = "刮削脚本加载完了但仍不可用，请刷新页面";
+  };
+  tag.onerror = () => {
+    scrapeLoading = false;
+    if (st) st.textContent = "刮削脚本加载失败（网络问题），请下拉刷新重试";
+    toast("刮削脚本加载失败，请刷新重试", "err");
+  };
+  document.body.appendChild(tag);
 }
 
 // ---------- 播放历史 ----------
@@ -340,7 +376,7 @@ async function loadHistory() {
   }
 }
 
-const PANEL_VERSION = "20261210a";
+const PANEL_VERSION = "20261210b";
 
 async function loadSettings() {
   const verEl = $("panel-ver");
