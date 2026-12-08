@@ -29,8 +29,17 @@ export function templateVars(meta = {}, kind = 'movie') {
   const year = String(m.date || m.year || '').slice(0, 4);
   const rawActors = Array.isArray(m.actors) ? m.actors : (m.actors ? String(m.actors).split(/[\/,]/) : []);
   const names = rawActors.map((a) => (typeof a === 'string' ? a : (a && (a.name || a.Name)) || '')).filter(Boolean);
-  // QMS：1-2 位用「, 」连接，3 位及以上写「多人演员」
-  const actorText = names.length >= 3 ? '多人演员' : names.join(', ');
+  // QMS renderTemplate：{actor}=≤3人用逗号连接, >3人「多人作品」；
+  // {actors}=1人名字, 2-5人「多人作品/名, 名」, >5人「多人作品/前5人, …等N人」
+  const actorDir = names.length === 0 ? '未知演员' : (names.length <= 3 ? names.join(',') : '多人作品');
+  let allActorsPath;
+  if (names.length === 0) allActorsPath = '未知演员';
+  else if (names.length === 1) allActorsPath = names[0];
+  else {
+    const head = names.slice(0, 5);
+    const suffix = names.length > 5 ? `等${names.length}人` : '';
+    allActorsPath = `多人作品/${head.join(', ')}${suffix}`;
+  }
 
   const season = m.season == null ? null : Number(m.season);
   const episode = m.episode == null ? null : Number(m.episode);
@@ -45,10 +54,10 @@ export function templateVars(meta = {}, kind = 'movie') {
     num: m.code || '',
     studio: m.studio || '',
     label: m.label || '',
-    actors: actorText,
-    actor: actorText,
+    actors: allActorsPath,
+    actor: actorDir,
     tmdb_id: m.tmdbId ? `{tmdbid-${m.tmdbId}}` : '',
-    resolution: m.resolution || '',
+    resolution: String(m.resolution || '').replace(/^-/, ''),
     resolution_level: m.resolutionLevel || '',
     season_number: Number.isFinite(season) && season !== null ? String(season) : '',
     episode_number: Number.isFinite(episode) && episode !== null ? String(episode) : '',
@@ -320,9 +329,12 @@ export function buildNames({ kind = 'movie', meta = {}, pathCfg = {}, sourceName
     if (!hasName) return [];
     const segsTpl = folderTpl.split('/');
     if (segsTpl.length === 1) return folderRender ? [sanitize(folderRender)] : [];
+    // 先把 {actors}/{actor} 这类自带子结构的变量替换成占位符，避免被压平
+    const MARK = '\u0000SUBPATH\u0000';
+    const safeVars = { ...vars, actors: String(vars.actors).replace(/\//g, MARK), actor: String(vars.actor).replace(/\//g, MARK) };
     return segsTpl
-      .map((seg) => tidy(cleaned(renderTemplate(seg, vars))))
-      .map((seg) => sanitize(String(seg).replace(/[\\/]+/g, '_')))
+      .map((seg) => tidy(cleaned(renderTemplate(seg, safeVars))))
+      .flatMap((seg) => String(seg).split('/').map((x) => x.split(MARK).map((y) => sanitize(y.trim())).filter(Boolean)).flat())
       .filter(Boolean);
   })();
   const folderName = (renderedSegs.length ? renderedSegs.join('/') : '')

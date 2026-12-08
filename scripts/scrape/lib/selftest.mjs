@@ -146,8 +146,8 @@ eq('naming 双花括号模板', names('movie', { title: '寒战', date: '2012-11
   { folderName: '寒战 (2012)' });
 
 // AV/欧美：旧行为不变（{code} 默认、文件名跟目录、/ 压成 _）
-eq('naming av 默认 {code}', names('av', { code: 'ABC-123' }, {}, 'ABC-123.mp4'),
-  { folderName: 'ABC-123', fileBase: 'ABC-123' });
+eq('naming av 默认模板（无演员）', names('av', { code: 'ABC-123' }, {}, 'ABC-123.mp4'),
+  { folderName: '未知演员/ABC-123', fileBase: 'ABC-123' });
 eq('naming av 多层模板分层', names('av', { code: 'ABC-123', actors: ['某演员'] }, { folderTemplate: '{actor}/{code}' }, 'ABC-123.mp4'),
   { folderName: '某演员/ABC-123', fileBase: 'ABC-123' });
 
