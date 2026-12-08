@@ -124,8 +124,8 @@ export async function exchangeToken(uid: string, verifier: string, appId: string
 /** 4. 刷新 token */
 export async function refreshToken(refreshTokenValue: string, appId: string, uid: string, opts: { attempts?: number; delayMs?: number } = {}): Promise<V115Token> {
   // QMS 同款：刷新请求本身重试 5 次、每次间隔 10s（可在调用处覆盖）
-  const attempts = Math.max(1, Number(opts.attempts) || 3);
-  const delayMs = Math.max(0, Number(opts.delayMs ?? 3000));
+  const attempts = Math.max(1, Number(opts.attempts) || 2);
+  const delayMs = Math.max(0, Number(opts.delayMs ?? 2000));
   let lastErr: unknown = null;
   // formPost 的返回可能是成功结构，也可能是 {state,code,message} 错误结构
   let j: any = null;
@@ -218,7 +218,7 @@ async function releaseRefreshLock(env: Env, key: string): Promise<void> {
   } catch { /* ignore */ }
 }
 
-async function refreshTokenOnce(env: Env, account: string, stale: V115Token): Promise<V115Token | null> {
+async function refreshTokenOnce(env: Env, account: string, stale: V115Token, opts: { attempts?: number; delayMs?: number } = {}): Promise<V115Token | null> {
   const key = account || "default";
   const running = refreshInFlight.get(key);
   if (running) return running;   // 已有刷新在跑，直接复用结果
@@ -246,8 +246,8 @@ async function refreshTokenOnce(env: Env, account: string, stale: V115Token): Pr
       }
       // 刷新给 10 秒：passportapi 偶尔慢，3 秒会误判成"需要重新授权"
       const fresh = await withTimeout(
-        refreshToken(stale.refresh_token, stale.app_id || DEFAULT_115_APPID, stale.uid),
-        10000, "115 刷新令牌",
+        refreshToken(stale.refresh_token, stale.app_id || DEFAULT_115_APPID, stale.uid, opts),
+        300000, "115 刷新令牌",
       );
       await saveToken(env, fresh, account);
       return fresh;
@@ -276,7 +276,8 @@ export async function refreshDue115(env: Env, marginSec = 1800): Promise<{ refre
     try { tok = JSON.parse(row.credentials || "{}"); } catch { tok = null; }
     if (!tok || !tok.refresh_token) { out.skipped++; continue; }
     if (Number(tok.expires_at || 0) - marginSec > now) { out.skipped++; continue; }
-    const fresh = await refreshTokenOnce(env, row.name || "default", tok);
+    // 定时任务按 QMS 节奏：5 次 × 10s
+    const fresh = await refreshTokenOnce(env, row.name || "default", tok, { attempts: 5, delayMs: 10000 });
     if (fresh) out.refreshed++; else out.failed++;
   }
   return out;
