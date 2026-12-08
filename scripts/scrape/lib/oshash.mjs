@@ -51,9 +51,9 @@ export function oshashFromBuffers(first, last, size) {
 }
 
 /** 从直链计算 oshash；失败返回空字符串 */
-export async function computeOshash(url) {
+export async function computeOshash(url, sizeHint = 0) {
   if (!url) return '';
-  const size = await headSize(url);
+  const size = Number(sizeHint) > 0 ? Number(sizeHint) : await headSize(url);
   if (!size || size < 128 * 1024) return '';
   const first = await fetchRange(url, 0, 65535);
   const last = await fetchRange(url, size - 65536, size - 1);

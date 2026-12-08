@@ -136,6 +136,15 @@ export async function scrapeAv(ctx, drive, _dirs, _direct, limit, pathCfg = {}, 
     try {
       let meta = null;
       let oshash = String(c.oshash || '');
+      // 文件候选：直链只取一次；ffprobe 与 oshash 并行跑
+      let probePromise = null;
+      let directUrl = '';
+      if (!c.isDir && typeof drive.directUrl === 'function') {
+        try { directUrl = await drive.directUrl(c.id || c.fid); } catch { directUrl = ''; }
+      }
+      if (!c.isDir && directUrl && typeof ctx.probeAndBuild === 'function') {
+        try { probePromise = ctx.probeAndBuild(drive, c.id || c.fid, c.name, directUrl).catch(() => null); } catch { probePromise = null; }
+      }
       try {
         const { computeOshash } = await import('./oshash.mjs');
         const { findByOshash } = await import('./javstash.mjs');
@@ -156,8 +165,8 @@ export async function scrapeAv(ctx, drive, _dirs, _direct, limit, pathCfg = {}, 
           } catch { /* 忽略 */ }
         }
         if (!oshash && !c.isDir && typeof drive.directUrl === 'function') {
-          const url = await drive.directUrl(c.fid || c.id);
-          oshash = await computeOshash(url);
+          const url = directUrl || await drive.directUrl(c.fid || c.id);
+          oshash = await computeOshash(url, Number(c.size) || 0);
         }
         if (oshash) {
           meta = await findByOshash(oshash);
@@ -237,8 +246,8 @@ export async function scrapeAv(ctx, drive, _dirs, _direct, limit, pathCfg = {}, 
             // mediainfo：散落视频直接探测；目录候选留给 ctx.organizeOne 探测首个视频
             let probeHeight = 0;
             try {
-              if (!c.isDir && typeof drive.directUrl === 'function') {
-                const mi = await ctx.probeAndBuild(drive, c.id || c.fid, c.name);
+              if (!c.isDir && probePromise) {
+                const mi = await probePromise;
                 if (mi) {
                   art2.mediainfo = JSON.stringify(mi, null, 2);
                   const ms = (Array.isArray(mi) ? mi[0]?.MediaSourceInfo || mi[0] : mi) || {};

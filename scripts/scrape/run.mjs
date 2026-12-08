@@ -339,10 +339,11 @@ async function scrapeInPlace(drive, parentId, itemId, itemName, xml, artwork) {
 }
 
 /* ---------- 探测 ---------- */
-async function probeAndBuild(drive, fileId, fileName) {
+async function probeAndBuild(drive, fileId, fileName, urlHint = '') {
   const mi = await import('./lib/mediainfo.mjs');
   if (!(await mi.hasFfprobe())) { console.log('     ! 环境没有 ffprobe，跳过 mediainfo'); return null; }
-  const url = await drive.directUrl(fileId);
+  // urlHint：同一文件已经取过直链时复用，少一次网盘请求
+  const url = urlHint || await drive.directUrl(fileId);
   if (!url) { console.log('     ! 取不到直链，跳过 mediainfo'); return null; }
   const raw = await mi.probeUrl(url);
   if (!raw) { console.log('     ! ffprobe 探测失败，跳过 mediainfo'); return null; }
