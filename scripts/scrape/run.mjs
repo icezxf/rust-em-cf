@@ -1412,6 +1412,13 @@ async function scrapeAv(drive, _dirs, _direct, limit, pathCfg = {}, preCands = n
           try {
             const xml2 = buildNfo(meta, {});
             const art2 = await downloadArtwork(meta, { stillsMax: pathCfg.stillsMax || 0 });
+            // mediainfo：散落视频直接探测；目录候选留给 organizeOne 探测首个视频
+            try {
+              if (!c.isDir && typeof drive.directUrl === 'function') {
+                const mi = await probeAndBuild(drive, c.id || c.fid, c.name);
+                if (mi) art2.mediainfo = JSON.stringify(mi, null, 2);
+              }
+            } catch { /* ignore */ }
             const org = await organizeOne(drive, pathCfg, { ...c, kind: KIND }, meta, xml2, art2.poster, art2);
             row.status = org.ok ? 'moved' : 'failed';
             row.destPath = org.destPath;
