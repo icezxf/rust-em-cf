@@ -71,7 +71,7 @@
     { v: "openlist", label: "OpenList" },
   ];
 
-  const BUILD = "20261210e";   // 写进诊断信息：能确认手机上跑的是哪一版
+  const BUILD = "20261210f";   // 写进诊断信息：能确认手机上跑的是哪一版
   let cfg = { paths: [], sources: {}, gh: {} };
   let inited = false;
   let lastActed = 0;           // 最近一次「动作真的跑起来了」的时间戳（点按自检用）
@@ -297,8 +297,14 @@
       if (!r.width || x < r.left || x > r.right || y < r.top || y > r.bottom) return;
       const t = e.target;
       const inside = !!(t && sec.contains(t));
-      const isAct = !!(inside && t.closest && t.closest(ACT_SEL));
-      if (inside && !isAct) return;              // 点在空白处，不吵
+      const inModal = !!(t && t.closest && t.closest(".modal"));
+      const isAct = !!(t && t.closest && t.closest(ACT_SEL));
+      // 只对「本来就该有动作的元素」自检：
+      // 空白处、表单字段、弹层背景板（点它关闭弹层是正常行为）都不该报错
+      if (!isAct) {
+        if (inside || inModal) return;
+        // 落在刮削区之外、又不是弹层 —— 才说明有东西挡住/根本不是这页
+      }
       const seen = evs.join(">");
       const mark = lastActed;
       setTimeout(() => {
@@ -306,9 +312,10 @@
         let hit = null;
         try { hit = document.elementFromPoint(x, y); } catch { /* ignore */ }
         const trail = tapLog.length ? "；判定 " + tapLog.join("→") : "；判定（空：派发入口都没进）";
+        const modalOpen = document.querySelectorAll(".modal:not(#modal-root)").length;
         const msg = !inside
           ? "[" + BUILD + "] 点按没打到按钮：落到了 " + describeEl(t) + "；命中 " + describeEl(hit) + trail
-          : "[" + BUILD + "] 点到了 " + describeEl(t) + " 却没触发动作；事件 " + seen + "；命中 " + describeEl(hit) + trail;
+          : "[" + BUILD + "] 点到了 " + describeEl(t) + " 却没触发动作；事件 " + seen + "；命中 " + describeEl(hit) + trail + "；弹层 " + modalOpen;
         const st = $("sc-state");
         if (st) st.textContent = msg;
         try { console.warn("[scrape tap]", msg); } catch { /* ignore */ }
@@ -429,6 +436,11 @@
     html += '<div class="field chk-row"><label><input id="pf-enabled" type="checkbox"' + (p.enabled === false ? "" : " checked") + '> 启用</label></div>' +
       '<div class="btn-row"><button class="btn-primary small" id="pf-save" type="button">保存</button></div>';
     M.body.innerHTML = html;
+    if (!M.body.children.length) {
+      const st = $("sc-state");
+      if (st) st.textContent = "弹层没渲染出内容（字段模板为空）";
+      toast("弹层没渲染出内容", "err");
+    }
 
     // 按驱动加载已授权账号
     const loadAccounts = async () => {

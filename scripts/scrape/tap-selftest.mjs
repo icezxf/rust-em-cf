@@ -182,6 +182,20 @@ await wait(320);
 const pathsAfter = window.__dbg().paths;
 check('删除 → cfg.paths 减少 1', pathsAfter === pathsBefore - 1, pathsBefore + '→' + pathsAfter + ' ' + JSON.stringify(window.__dbg().tapLog));
 
+// 10) 点弹层背景板 → 关闭弹层（正常行为，自检不该报错）
+await wait(320);
+fire(kinds.querySelector('[data-add]'), 'pointerdown', 90, 90);
+await wait(240);
+const wrap = document.querySelector('.modal:not(#modal-root)');
+check('重新打开弹层', !!wrap);
+await wait(320);   // 模拟人手间隔，避开 150ms 去重
+if (wrap) {
+  fire(wrap, 'pointerdown', 5, 5);
+  fire(wrap, 'pointerup', 5, 5);
+  await wait(120);
+}
+check('点背景板 → 弹层关闭', !document.querySelector('.modal:not(#modal-root)'));
+
 // 6) 自检不应在正常点按时报错（#sc-state 不该出现「却没触发动作」）
 const st = document.getElementById('sc-state');
 check('状态行无失败提示', !(st && st.textContent.includes('却没触发动作')), JSON.stringify(st && st.textContent));

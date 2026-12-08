@@ -417,7 +417,7 @@ async function loadHistory() {
   }
 }
 
-const PANEL_VERSION = "20261210e";
+const PANEL_VERSION = "20261210f";
 
 async function loadSettings() {
   const verEl = $("panel-ver");
