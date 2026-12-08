@@ -87,8 +87,8 @@ export async function collectCandidates(drive, rootCid, { limit = 5, maxDepth = 
       if (out.length >= limit) return;
       const code = extractCode(e.name);
       if (!code) continue;
-      if (e.isDir) out.push({ code, name: e.name, fid: e.id, handle: e.handle, isDir: true, depth, parentId: cid, oshash: '' });
-      else if (VIDEO_EXT.has(path.extname(e.name).toLowerCase())) out.push({ code, name: e.name, fid: e.id, isDir: false, depth, parentId: cid, oshash: dirHash });
+      if (e.isDir) out.push({ code, name: e.name, fid: e.fid || e.id, handle: e.handle || (e.fid || e.id), isDir: true, depth, parentId: cid, oshash: '' });
+      else if (VIDEO_EXT.has(path.extname(e.name).toLowerCase())) out.push({ code, name: e.name, fid: e.fid || e.id, isDir: false, depth, parentId: cid, oshash: dirHash });
     }
     if (out.length >= limit) return;
 
