@@ -28,7 +28,7 @@ export function buildNfo(m, opt = {}) {
   const genres = (m.tags || []).filter(Boolean);
   const actors = Array.isArray(m.cast) && m.cast.length
     ? m.cast.map((c) => ({ name: c.name || "", role: c.role || "", thumb: c.thumb || "" }))
-    : (m.actors || []).map((name) => ({ name }));
+    : (m.actors || []).map((a) => (typeof a === 'string' ? { name: a, role: '', thumb: '' } : { name: a?.name || '', role: a?.role || '', thumb: a?.thumb || '' }));
   const cdata = (v) => `<![CDATA[${String(v || "").replace(/\]\]>/g, "]]&gt;")}]]>`;
   const L = [];
   L.push('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>');

@@ -1448,11 +1448,11 @@ async function scrapeAv(drive, _dirs, _direct, limit, pathCfg = {}, preCands = n
         row.folderPreview = previewFolder(pathCfg, meta);
         dbRowsAv.push({ srcId: c.fid || c.id, name: c.name, srcPath: pathCfg.source, meta, folderName: row.folderPreview });
 
-        if (pathCfg.skipNoAvatar && (!meta.actors || !meta.actors.length)) {
+        if (pathCfg.skipNoAvatar && (!meta.actors || !meta.actors.length || !meta.actors.some((a) => (typeof a === 'string' ? false : Boolean(a && a.thumb))))) {
           skippedNoActor++;
           row.error = '无演员信息，按设置跳过';
           report.push(row);
-          console.log(`   - 跳过 ${c.code}：无演员信息（过滤无头像演员）`);
+          console.log(`   - 跳过 ${c.code}：没有演员头像（过滤无头像演员）`);
           continue;
         }
         const mode = String(pathCfg.mode || MODE || 'all').toLowerCase();

@@ -7,7 +7,7 @@
 
 const ENDPOINT = process.env.JAVSTASH_ENDPOINT || 'https://javstash.org/graphql';
 
-const SCENE_FIELDS = `
+const BASE_FIELDS = `
   id
   code
   title
@@ -17,14 +17,25 @@ const SCENE_FIELDS = `
   director
   studio { name }
   tags { name }
-  performers { performer { name } }
   images { url }
-  urls
 `;
 
-// 老版本 / 精简 schema 可能没有 urls 字段：先试带 urls 的查询，失败再退回基础字段
-const SCENE_FIELDS_BASIC = SCENE_FIELDS.replace("\n  urls\n", "\n");
-let urlsSupported = true;
+// JavStash 不同版本 schema 字段不完全一致：按能力从强到弱尝试，成功一次后记住
+const VARIANTS = [
+  BASE_FIELDS + `  urls
+  performers { performer { name image_path } }
+`,
+  BASE_FIELDS + `  urls
+  performers { performer { name image } }
+`,
+  BASE_FIELDS + `  urls
+  performers { performer { name } }
+`,
+  BASE_FIELDS + `  performers { performer { name } }
+`,
+];
+let variantIdx = 0;
+const SCENE_FIELDS = () => VARIANTS[variantIdx];
 
 function apiKey() {
   const k = String(process.env.JAVSTASH_API_KEY || '').trim();
@@ -57,25 +68,18 @@ async function gql(query, variables = {}, { retries = 3 } = {}) {
 
 /** 按关键词搜索，返回原始场景数组 */
 export async function searchScenes(term, perPage = 5) {
-  const fields = urlsSupported ? SCENE_FIELDS : SCENE_FIELDS_BASIC;
-  try {
-    const data = await gql(
-      `query($term: String!, $per: Int) { searchScenes(term: $term, per_page: $per) { scenes { ${fields} } } }`,
-      { term, per: perPage },
-    );
-    return data.searchScenes?.scenes || [];
-  } catch (e) {
-    if (urlsSupported) {
-      urlsSupported = false;
-      console.log('     · JavStash 不支持 urls 字段，改用基础查询');
+  let lastErr = null;
+  for (let i = variantIdx; i < VARIANTS.length; i++) {
+    try {
       const data = await gql(
-        `query($term: String!, $per: Int) { searchScenes(term: $term, per_page: $per) { scenes { ${SCENE_FIELDS_BASIC} } } }`,
+        `query($term: String!, $per: Int) { searchScenes(term: $term, per_page: $per) { scenes { ${VARIANTS[i]} } } }`,
         { term, per: perPage },
       );
+      if (i !== variantIdx) { variantIdx = i; console.log(`     · JavStash 字段降级到变体 ${i + 1}`); }
       return data.searchScenes?.scenes || [];
-    }
-    throw e;
+    } catch (e) { lastErr = e; }
   }
+  throw lastErr || new Error('JavStash 查询失败');
 }
 
 /** 搜番号并挑最匹配的一条（code 必须一致），返回标准化对象或 null */
@@ -95,8 +99,15 @@ function normalizeCode(c) {
 
 /** stash-box 场景 → 我们 NFO 需要的字段 */
 export function toMeta(s, fallbackCode = '') {
+  const actorThumb = (perf) => {
+    const v = String(perf?.image_path || perf?.image || '').trim();
+    if (!v) return '';
+    if (/^https?:\/\//i.test(v)) return v;
+    return `https://javstash.org/image/${v.replace(/^\/+/, '')}`;
+  };
   const actors = (s.performers || [])
-    .map((p) => (p?.performer?.name || '').trim())
+    .map((p) => ({ name: (p?.performer?.name || '').trim(), thumb: actorThumb(p?.performer) }))
+    .filter((a) => a.name)
     .filter(Boolean);
   const images = (s.images || []).map((i) => i?.url).filter(Boolean);
   return {
