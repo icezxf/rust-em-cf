@@ -78,6 +78,8 @@ export async function scrapeWest(ctx, drive, _dirs, _direct, limit, pathCfg = {}
         {
           const avm = await import('./av-meta.mjs');
           meta.actors = avm.filterFemaleActors(meta.actors);
+          // QMS 字典中文化（本地精简映射，未命中保留原名）
+          try { const az = await import('./actor-zh.mjs'); meta.actors = az.zhActors(meta.actors); } catch { /* ignore */ }
           avm.applyEnsembleTag(meta);
           avm.detectExtraTags(meta, pathCfg.source || '');
           const missing = avm.checkMetadataMissing(meta);

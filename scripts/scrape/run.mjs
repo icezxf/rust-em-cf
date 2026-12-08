@@ -634,8 +634,10 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
   if (!caps.move) {
     return { ok: false, destPath: plannedDest, message: `${drive.kind} 不支持移动` };
   }
-  let moveIds = [item.id];
-  let firstVideoName = item.name || '';
+  // 多段文件（QMS 分组）：item.files=[{id,fid,name}] 一次全部移动
+  const groupedFiles = Array.isArray(item.files) && item.files.length ? item.files : null;
+  let moveIds = groupedFiles ? groupedFiles.map((f) => f.id || f.fid) : [item.id];
+  let firstVideoName = groupedFiles ? groupedFiles[0].name : (item.name || '');
   let firstVideoParentId = item.parentId || null;
   if (item.isDir && item.handle) {
     // 源目录可能是嵌套的（剧名/Season 1/xxx.mkv），递归找视频，最多 3 层
@@ -713,17 +715,19 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
   invalidateDir(finalId);
   // 视频改名：电影 = 片名 (年份)；剧集 = 剧名 - S01E02 - 第 2 集（QMS 默认模板口径）
   const ext = path.extname(firstVideoName) || '';
-  // 多段视频（cd1/cd2）：第一段用主名，其余补 -cdN，扫描端按 base 合并成一个条目
-  if (moveIds.length > 1 && caps.rename) {
-    for (let i = 1; i < moveIds.length; i++) {
+  const wantBase = (kind === 'av' || kind === 'west')
+    ? `${names.fileBase}${names.nameSuffix || ''}` : names.fileBase;
+  // 多段视频（QMS cdPartRegex）：从原文件名提取 cdN，第一段主名，其余 -cdN
+  if (groupedFiles && groupedFiles.length > 1 && caps.rename) {
+    for (let i = 1; i < groupedFiles.length; i++) {
       try {
-        const partName = `${names.fileBase}-cd${i + 1}${ext}`;
+        const m = /[-_]?(?:cd|part|disc|disk)(\d+)/i.exec(groupedFiles[i].name || '');
+        const cdNum = m ? m[1] : String(i + 1);
+        const partName = `${wantBase || names.fileBase}-cd${cdNum}${ext}`;
         await drive.rename(moveIds[i], partName);
       } catch { /* 单段失败不影响其它 */ }
     }
   }
-  const wantBase = (kind === 'av' || kind === 'west')
-    ? `${names.fileBase}${names.nameSuffix || ''}` : names.fileBase;
   let wantName = wantBase ? `${wantBase}${ext}` : '';
   if (!reused && wantName && wantName !== firstVideoName && caps.rename) {
     // 重名：跳过改名（QMS 同款，不加 (2)/(3) 后缀）

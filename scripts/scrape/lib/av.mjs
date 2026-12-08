@@ -83,12 +83,25 @@ export async function collectCandidates(drive, rootCid, { limit = 5, maxDepth = 
     const dirHash = oshFile ? (oshFile.name.match(/^oshash-([0-9a-f]+)\.txt$/i) || [])[1] || '' : '';
 
     // 先看目录名 / 文件名里有没有番号
+    // QMS 分组：同一父目录、同一番号的多段文件（cd1/cd2）合成一个候选
+    const grouped = new Map();
     for (const e of list) {
-      if (out.length >= limit) return;
+      if (e.isDir) {
+        const code = extractCode(e.name);
+        if (code && out.length < limit) out.push({ code, name: e.name, fid: e.fid || e.id, id: e.fid || e.id, handle: e.handle || (e.fid || e.id), isDir: true, depth, parentId: cid, oshash: '' });
+        continue;
+      }
+      if (!VIDEO_EXT.has(path.extname(e.name).toLowerCase())) continue;
       const code = extractCode(e.name);
       if (!code) continue;
-      if (e.isDir) out.push({ code, name: e.name, fid: e.fid || e.id, id: e.fid || e.id, handle: e.handle || (e.fid || e.id), isDir: true, depth, parentId: cid, oshash: '' });
-      else if (VIDEO_EXT.has(path.extname(e.name).toLowerCase())) out.push({ code, name: e.name, fid: e.fid || e.id, id: e.fid || e.id, isDir: false, depth, parentId: cid, oshash: dirHash });
+      const key = `${cid}|${code}`;
+      if (!grouped.has(key)) grouped.set(key, { code, name: e.name, fid: e.fid || e.id, id: e.fid || e.id, isDir: false, depth, parentId: cid, oshash: dirHash, files: [] });
+      grouped.get(key).files.push({ id: e.fid || e.id, fid: e.fid || e.id, name: e.name });
+    }
+    for (const g of grouped.values()) {
+      if (out.length >= limit) break;
+      if (g.files.length > 1) g.files.sort((a, b) => a.name.localeCompare(b.name));
+      out.push(g);
     }
     if (out.length >= limit) return;
 
@@ -223,6 +236,8 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
         {
           const avm = await import('./av-meta.mjs');
           meta.actors = avm.filterFemaleActors(meta.actors);
+          // QMS 字典中文化（本地精简映射，未命中保留原名）
+          try { const az = await import('./actor-zh.mjs'); meta.actors = az.zhActors(meta.actors); } catch { /* ignore */ }
           avm.applyEnsembleTag(meta);
           avm.detectExtraTags(meta, pathCfg.source || '');
           const missing = avm.checkMetadataMissing(meta);
