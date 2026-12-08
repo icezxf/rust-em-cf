@@ -128,7 +128,21 @@ export async function scrapeAv(ctx, drive, _dirs, _direct, limit, pathCfg = {}, 
   for (const c of cands) {
     const row = { kind: 'av', name: c.name, fid: c.fid, isDir: c.isDir, depth: c.depth, code: c.code, matched: false };
     try {
-      let meta = await findByCode(c.code);
+      let meta = null;
+      // oshash 精确匹配：内容指纹一致就无需猜番号（QMS EnableOshashMatch 口径）
+      try {
+        if (!c.isDir && typeof drive.directUrl === 'function') {
+          const { computeOshash } = await import('./oshash.mjs');
+          const { findByOshash } = await import('./javstash.mjs');
+          const url = await drive.directUrl(c.fid || c.id);
+          const hash = await computeOshash(url);
+          if (hash) {
+            meta = await findByOshash(hash);
+            if (meta) { meta.oshash = hash; console.log(`     · oshash 命中：${hash}`); }
+          }
+        }
+      } catch { /* 忽略 */ }
+      if (!meta) meta = await findByCode(c.code);
       // JavStash 未命中 → MetaTube（面板填地址才启用）
       if (!meta && (sources.metatube || {}).server) {
         try {

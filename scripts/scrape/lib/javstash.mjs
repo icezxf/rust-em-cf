@@ -82,6 +82,19 @@ export async function searchScenes(term, perPage = 5) {
   throw lastErr || new Error('JavStash 查询失败');
 }
 
+/** 用 oshash（OpenSubtitles hash）精确查场景（QMS SearchByOshash 同款 GraphQL） */
+export async function findByOshash(hash) {
+  const h = String(hash || '').trim();
+  if (!h) return null;
+  const query = `query($hash:FingerprintHash!){findScenesBySceneFingerprints(fingerprints:[[{hash:$hash,algorithm:OSHASH}]]){${SCENE_FIELDS()}}}`;
+  try {
+    const data = await gql(query, { hash: h });
+    const raw = data.findScenesBySceneFingerprints;
+    const scene = Array.isArray(raw) ? (Array.isArray(raw[0]) ? raw[0][0] : raw[0]) : raw?.scenes?.[0];
+    return scene ? toMeta(scene) : null;
+  } catch { return null; }
+}
+
 /** 搜番号并挑最匹配的一条（code 必须一致），返回标准化对象或 null */
 export async function findByCode(code, { perPage = 5 } = {}) {
   if (!code) return null;

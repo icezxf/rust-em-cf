@@ -31,6 +31,7 @@ export function buildNfo(m, opt = {}) {
     : (m.actors || []).map((a) => (typeof a === 'string' ? { name: a, role: '', thumb: '' } : { name: a?.name || '', role: a?.role || '', thumb: a?.thumb || '' }));
   const cdata = (v) => `<![CDATA[${String(v || "").replace(/\]\]>/g, "]]&gt;")}]]>`;
   const L = [];
+  // oshash：内容指纹，写进 <uniqueid type="oshash">（QMS 同款）
   L.push('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>');
   L.push(`<${root}>`);
   if (m.title) L.push(`  <title>${esc(m.title)}</title>`);
@@ -97,6 +98,7 @@ export function buildNfo(m, opt = {}) {
   }
   // 本地图片文件名（我们自己的 scan-offline 靠它定位，QMS 不写这个标签）
   if (posterFile) L.push(`  <poster>${esc(posterFile)}</poster>`);
+  if (m.oshash) L.push(`  <uniqueid type="oshash" default="false">${esc(String(m.oshash))}</uniqueid>`);
   L.push(`</${root}>`);
   return L.join('\n') + '\n';
 }
