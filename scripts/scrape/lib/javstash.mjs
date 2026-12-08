@@ -54,6 +54,10 @@ async function gql(query, variables = {}, { retries = 3 } = {}) {
         signal: AbortSignal.timeout(30000),
       });
       const text = await res.text();
+      if (res.status === 401 || res.status === 403) {
+        lastErr = `JavStash 鉴权失败 HTTP ${res.status}：API Key 无效或过期，请在面板「日系 AV → 数据源 → JavStash」更新`;
+        break;   // 鉴权错误重试也没用，直接失败
+      }
       if (!text.trim()) { lastErr = `空响应 HTTP ${res.status}`; continue; }
       const j = JSON.parse(text);
       if (j.errors?.length) { lastErr = j.errors[0].message || 'GraphQL 错误'; continue; }
