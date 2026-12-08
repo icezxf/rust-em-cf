@@ -106,7 +106,7 @@ export async function collectCandidates(drive, rootCid, { limit = 5, maxDepth = 
 }
 
 
-export async function scrapeAv(ctx, drive, _dirs, _direct, limit, pathCfg = {}, preCands = null) {
+export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null) {
   // JavStash 密钥优先用页面里存的那份（scrape_config.sources.javstash），不依赖仓库 secret
   let sources = {};
   try {
