@@ -1,6 +1,11 @@
 import path from 'node:path';
 import { VIDEO_EXT } from '../lib/media-ext.mjs';
 
+// QMS cleanup.go 的口径：≥1G 才算「有效视频」，小体积视频（预告/样片）视为残留
+const CLEANUP_MIN_VIDEO = 1 << 30;
+// QMS cleanupMaxDeletesPerScan：单次扫描最多删 100 棵残留子树
+const CLEANUP_MAX_DELETES = 100;
+
 /** 收尾清扫：来源根下所有「含子目录都没有视频」的目录整批删掉 */
 export async function sweepNoVideoDirs(drive, sourcePath) {
   const caps = drive.capabilities || {};
@@ -14,6 +19,7 @@ export async function sweepNoVideoDirs(drive, sourcePath) {
     if (!e.isDir) continue;
     const id = e.handle || e.id;
     if (!id) continue;
+    if (n >= CLEANUP_MAX_DELETES) { console.log(`   收尾清理：已达单次上限 ${CLEANUP_MAX_DELETES}，剩余留待下次`); break; }
     if (await hasVideoDeep(drive, id)) continue;
     try { await drive.remove([id]); n++; }
     catch { if (await purgeThenRemove(drive, id, e.name)) n++; }
@@ -53,7 +59,11 @@ export async function hasVideoDeep(drive, dirId, depth = 0) {
   for (const e of list) {
     if (e.isDir) {
       if (e.handle && await hasVideoDeep(drive, e.handle, depth + 1)) return true;
-    } else if (VIDEO_EXT.has(path.extname(e.name).toLowerCase())) return true;
+    } else if (VIDEO_EXT.has(path.extname(e.name).toLowerCase())) {
+      // QMS 口径：≥1G 才算有效视频；体积未知时保守当作有效视频（不删）
+      const size = Number(e.size || 0);
+      if (!size || size >= CLEANUP_MIN_VIDEO) return true;
+    }
   }
   return false;
 }

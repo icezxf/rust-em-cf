@@ -73,7 +73,10 @@ export async function make115Driver({ env = process.env, qps = 1, logger = conso
     /** 建目录，返回新目录 cid */
     async mkdir(parentCid, name) {
       const data = await d.api('/open/folder/add', { pid: String(parentCid), file_name: String(name) }, 'POST');
-      return String(data?.cid || data?.file_id || '');
+      const cid = String(data?.cid || data?.file_id || '');
+      // 记住父子关系：删除 /open/ufile/delete 必须带 parent_id
+      if (cid) parentByCid.set(cid, String(parentCid));
+      return cid;
     },
 
     /** 上传文件到目录 cid，返回 { fileId, mode } */
