@@ -292,7 +292,7 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
                   const { classifyResolution } = await import('./naming.mjs');
                   const res = classifyResolution(v.Width, v.Height);
                   if (res && !meta.resolution) { meta.resolution = res; console.log(`     · 分辨率（实测）：${res}`); }
-                  if (v.Width && v.Height) meta.videoWidth = v.Width, meta.videoHeight = v.Height;
+                  if (v.Width && v.Height) { meta.videoWidth = v.Width; meta.videoHeight = v.Height; }
                   // HDR：QMS isHDRPixelFormat（10/12bit 或 smpte2084/arib-std-b67）
                   const pix = String(v.PixelFormat || '') + ' ' + String(v.ColorTransfer || '');
                   if (/10le|12le|smpte2084|arib-std-b67/i.test(pix)) meta.isHDR = true;
@@ -441,8 +441,11 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
               if (art2.poster) {
                 art2.poster = await resizeToMin(art2.poster);
                 const labels = [];
-                meta.resolution = resLabel(probeHeight);
-                const res = resolutionBadge(probeHeight);
+                // 别把早期探测好的分辨率清掉：probeHeight 只对散落文件有值，
+                // 目录候选要靠 meta.videoHeight（早期探测写入）
+                const videoH = probeHeight || Number(meta.videoHeight) || 0;
+                if (videoH > 0) meta.resolution = resLabel(videoH) || meta.resolution;
+                const res = resolutionBadge(videoH);
                 if (res) labels.push(res);
                 const tagText = (meta.tags || []).join(',');
                 if (/无码|無碼/i.test(tagText)) labels.push('无码');
