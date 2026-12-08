@@ -24,7 +24,7 @@ const toMin = (sec) => Math.max(0, Math.round((Number(sec) || 0) / 60));
  * @param {string} [opt.fanartFile]
  */
 export function buildNfo(m, opt = {}) {
-  const { posterFile = '', root = 'movie', dateAdded = '', namedSeasons = [], fileInfo = null } = opt;
+  const { posterFile = '', root = 'movie', dateAdded = '', namedSeasons = [] } = opt;
   const genres = (m.tags || []).filter(Boolean);
   const actors = Array.isArray(m.cast) && m.cast.length
     ? m.cast.map((c) => ({ name: c.name || "", role: c.role || "", thumb: c.thumb || "" }))
@@ -118,101 +118,6 @@ export function buildNfo(m, opt = {}) {
   if (m.trailer) L.push(`  <trailer>${esc(String(m.trailer))}</trailer>`);
   // QMS：每个来源 URL 写一个 <website>
   for (const u of (m.urls || []).filter(Boolean)) L.push(`  <website>${esc(String(u))}</website>`);
-  // QMS：<fileinfo><streamdetails>（从 ffprobe/Emby MediaSourceInfo 生成）
-  if (fileInfo) {
-    const block = buildFileInfo(fileInfo);
-    if (block) L.push(block);
-  }
   L.push(`</${root}>`);
   return L.join('\n') + '\n';
-}
-
-/**
- * 生成 <fileinfo><streamdetails> 块（QMS internal/helpers/nfo_movie.go 的做法）。
- * 数据来自 ffprobe 探测结果。
- */
-export function buildFileInfo(mi) {
-  if (!mi) return '';
-  const L = [];
-  const num = (v) => Number(v) || 0;
-  const v = mi.video || {};
-  const a = mi.audio || {};
-  const streams = Array.isArray(mi.streams) ? mi.streams : [];
-  const audios = streams.filter((s) => s.type === 'audio');
-  const subs = streams.filter((s) => s.type === 'subtitle');
-  L.push('  <fileinfo>');
-  L.push('    <streamdetails>');
-  if (v.codec || num(v.width)) {
-    L.push('      <video>');
-    if (v.codec) { L.push(`        <codec>${esc(v.codec)}</codec>`); L.push(`        <micodec>${esc(v.codec)}</micodec>`); }
-    if (num(v.bitrate)) L.push(`        <bitrate>${num(v.bitrate)}</bitrate>`);
-    if (num(v.width)) L.push(`        <width>${num(v.width)}</width>`);
-    if (num(v.height)) L.push(`        <height>${num(v.height)}</height>`);
-    if (num(v.width) && num(v.height)) L.push(`        <aspectratio>${(num(v.width) / num(v.height)).toFixed(3)}</aspectratio>`);
-    if (mi.file && num(mi.file.durationSec)) L.push(`        <durationinseconds>${num(mi.file.durationSec)}</durationinseconds>`);
-    L.push('      </video>');
-  }
-  const audioList = audios.length ? audios : (a.codec ? [a] : []);
-  for (const au of audioList) {
-    L.push('      <audio>');
-    if (au.codec) { L.push(`        <codec>${esc(au.codec)}</codec>`); L.push(`        <micodec>${esc(au.codec)}</micodec>`); }
-    if (au.lang || a.language) L.push(`        <language>${esc(au.lang || a.language)}</language>`);
-    if (num(au.channels) || num(a.channels)) L.push(`        <channels>${num(au.channels || a.channels)}</channels>`);
-    if (num(au.sampleRate) || num(a.sampleRate)) L.push(`        <samplingrate>${num(au.sampleRate || a.sampleRate)}</samplingrate>`);
-    if (num(au.bitrate) || num(a.bitrate)) L.push(`        <bitrate>${num(au.bitrate || a.bitrate)}</bitrate>`);
-    L.push('      </audio>');
-  }
-  for (const sub of subs) {
-    L.push('      <subtitle>');
-    if (sub.codec) L.push(`        <codec>${esc(sub.codec)}</codec>`);
-    if (sub.lang) L.push(`        <language>${esc(sub.lang)}</language>`);
-    L.push('      </subtitle>');
-  }
-  L.push('    </streamdetails>');
-  L.push('  </fileinfo>');
-  return L.join('\n');
-}
-
-/** 季 NFO（QMS 口径：季评分/简介/播出日期） */
-export function buildSeasonNfo(meta, sn, extra = {}) {
-  const year = String(meta.date || '').slice(0, 4);
-  const plot = String(extra.plot || '').trim();
-  const rating = Number(extra.rating) || 0;
-  const air = String(extra.airDate || '').slice(0, 10) || (meta.date ? String(meta.date).slice(0, 10) : '');
-  const esc = (v) => String(v || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  return `<?xml version="1.0" encoding="utf-8" standalone="yes"?>
-<season>
-  <seasonnumber>${sn}</seasonnumber>
-  <title>Season ${sn}</title>
-  <seasonname>Season ${sn}</seasonname>${air ? `\n  <premiered>${air}</premiered>` : ''}${year ? `\n  <year>${year}</year>` : ''}${plot ? `\n  <plot><![CDATA[${plot}]]></plot>\n  <outline><![CDATA[${plot}]]></outline>` : ''}${rating > 0 ? `\n  <ratings><rating name="${extra.ratingName || 'tmdb'}" max="10"><value>${rating}</value></rating></ratings>` : ''}
-</season>
-`;
-}
-
-/**
- * 把 Emby 风格 mediainfo（[{MediaSourceInfo:{MediaStreams}}] 或 ffprobe raw）转成 buildFileInfo 输入。
- */
-export function fileInfoFromMediaInfo(raw) {
-  try {
-    let mi = raw;
-    if (typeof mi === 'string') mi = JSON.parse(mi);
-    let ms = Array.isArray(mi) ? (mi[0]?.MediaSourceInfo || mi[0]) : (mi?.MediaSourceInfo || mi);
-    if (!ms) return null;
-    const streams = Array.isArray(ms.MediaStreams) ? ms.MediaStreams : [];
-    const vs = streams.find((x) => String(x?.Type || '').toLowerCase() === 'video');
-    const au = streams.find((x) => String(x?.Type || '').toLowerCase() === 'audio');
-    const out = {
-      video: vs ? {
-        codec: vs.Codec || '', width: Number(vs.Width) || 0, height: Number(vs.Height) || 0,
-        bitrate: Number(vs.BitRate) || 0,
-      } : {},
-      audio: au ? { codec: au.Codec || '', channels: Number(au.Channels) || 0, bitrate: Number(au.BitRate) || 0, sampleRate: Number(au.SampleRate) || 0 } : {},
-      streams: streams.map((x) => ({
-        type: String(x?.Type || '').toLowerCase(),
-        codec: x?.Codec || '',
-      })),
-      file: { durationSec: Math.round((Number(ms.RunTimeTicks) || 0) / 1e7) },
-    };
-    return out;
-  } catch { return null; }
 }

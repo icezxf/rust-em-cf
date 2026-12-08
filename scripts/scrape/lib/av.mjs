@@ -373,12 +373,6 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
               }
             } catch { /* 图片处理失败不影响主流程 */ }
             if (meta && oshash) meta.oshash = oshash;
-            // 探测完成后重建 NFO，带上 <fileinfo><streamdetails>（QMS 同款）
-            try {
-              const { fileInfoFromMediaInfo } = await import('./nfo.mjs');
-              const fi = fileInfoFromMediaInfo(art2.mediainfo || '');
-              if (fi) xml2 = ctx.buildNfo(meta, { fileInfo: fi });
-            } catch { /* ignore */ }
             const org = await ctx.organizeOne(drive, pathCfg, { ...c, kind: ctx.kind }, meta, xml2, art2.poster, art2);
             // 把 oshash 写成源目录旁挂文件，下次直接复用（QMS scanner.go 同款）
             if (org.ok && org.finalId && meta && meta.oshash && (drive.capabilities || {}).upload) {

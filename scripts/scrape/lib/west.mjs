@@ -156,11 +156,6 @@ export async function scrapeWest(ctx, drive, _dirs, _direct, limit, pathCfg = {}
         } catch { /* ignore */ }
         // QMS 欧美默认：目录/文件都用 Code（studio-日期 / 官方番号），不是标题
         const pcfg = { ...pathCfg, folderTemplate: pathCfg.folderTemplate || '{resolution}/{actors}/{title}', fileTemplate: pathCfg.fileTemplate || '{title}' };
-        try {
-          const { fileInfoFromMediaInfo } = await import('./nfo.mjs');
-          const fi = fileInfoFromMediaInfo(art.mediainfo || '');
-          if (fi) xml = ctx.buildNfo(meta, { root: 'movie', dateAdded: new Date().toISOString().replace('T', ' ').slice(0, 19), fileInfo: fi });
-        } catch { /* ignore */ }
         const org = await ctx.organizeOne(drive, pcfg, { ...c, kind: 'west' }, meta, xml, art.poster, art);
         row.status = org.ok ? 'moved' : 'failed';
         row.destPath = org.destPath;
