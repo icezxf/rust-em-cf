@@ -43,7 +43,8 @@ const STATE_FILE = path.join(ROOT, `.sync-139-${ACCOUNT}-state.json`);
 const ROUTE_URL = 'https://user-njs.yun.139.com/user/route/qryRoutePolicy';
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
 import { VIDEO_EXT } from './lib/media-ext.mjs';
-import { isFreshLocal, MAX_SIDECAR_BYTES, shouldCopySidecar, strmNameFor } from './lib/sync-shared.mjs';
+import { MAX_SIDECAR_BYTES } from './lib/sync-shared.mjs';
+import { runSync } from './lib/sync-engine.mjs';
 // 旁挂文件：原样复制（含 .strm —— 网盘里本来就是 strm 的保持内容不变）
 const SIDECAR_EXT = ['.nfo', '.strm', '.jpg', '.jpeg', '.png', '.webp', '.srt', '.ass', '.ssa', '.vtt', '.json'];
 const MAX_FILE_SIZE = MAX_SIDECAR_BYTES;
@@ -266,71 +267,6 @@ function safeUnlink(rel) {
   try { if (fs.existsSync(target)) fs.unlinkSync(target); } catch { /* ignore */ }
 }
 
-async function walk(fileId, relDir, depth = 0) {
-  if (depth > MAX_DEPTH) { console.warn(`  跳过过深目录 ${relDir}`); return; }
-  let entries;
-  try { entries = await listDirRemote(fileId); }
-  catch (e) { console.warn(`  列目录失败 ${relDir || '/'}: ${e.message}`); failed++; return; }
-
-  // 先处理文件
-  for (const e of entries.filter((x) => !x.isDir)) {
-    const ext = path.extname(e.name).toLowerCase();
-
-    // 非媒体文件：旁挂件（nfo/jpg/png/srt/ass/json 等）以及网盘里原本就是 .strm 的文件，
-    // 全部原样下载复制，不改写内容（与 115 脚本行为一致）。
-    if (!VIDEO_EXT.has(ext)) {
-      // 媒体库根要和源盘一一对应：非视频文件全复制（原来只认白名单，字幕/其它 json 会漏）
-      if (!shouldCopySidecar(e.name, e.size)) continue;
-      if (Number(e.size) > MAX_FILE_SIZE) { skipped++; continue; }
-      const localRelS = path.join(relDir, e.name).split(path.sep).join('/');
-      const localFileS = path.join(OUT_ROOT, localRelS);
-      if (isFreshLocal(localFileS, FULL)) { skipped++; continue; }
-      try {
-        const buf = await downloadFile(e.id);
-        if (!buf) { failed++; continue; }
-        await writeMedia139(localFileS, buf);
-        copied++;
-      } catch (err) { console.warn(`  复制失败 ${localRelS}: ${err.message}`); failed++; }
-      await new Promise((r) => setTimeout(r, 150));
-      continue;
-    }
-
-    const videoPath = `${relDir}/${e.name}`.replace(/^\/+/, '');
-    const strmName = strmNameFor(e.name);
-    const localRel = path.join(relDir, strmName).split(path.sep).join('/');
-    const localFile = path.join(OUT_ROOT, localRel);
-    const prevRel = state[e.id];
-
-    // 增量：状态里记录过同一相对路径且本地文件非空，直接跳过
-    if (prevRel === localRel && isFreshLocal(localFile, FULL)) {
-      skipped++;
-      continue;
-    }
-    if (CHECK_URL) {
-      try {
-        const url = await getDownloadUrl(e.id);
-        if (!url) { console.warn(`  直链为空，跳过 ${videoPath}`); failed++; continue; }
-      } catch (err) { console.warn(`  直链获取失败 ${videoPath}: ${err.message}`); failed++; continue; }
-    }
-
-    const playUrl = `${PLAY_ORIGIN}/139/url/video?fileId=${encodeURIComponent(e.id)}&path=${encodeURIComponent(videoPath)}&acct=${encodeURIComponent(ACCOUNT)}`;
-    try {
-      await writeMedia139(localFile, playUrl);
-    } catch (err) { console.warn(`  写入失败 ${localRel}: ${err.message}`); failed++; continue; }
-    if (prevRel && prevRel !== localRel) safeUnlink(prevRel);
-    stateNext[e.id] = localRel;
-    generated++;
-  }
-
-  // 再递归子目录
-  for (const d of entries.filter((x) => x.isDir)) {
-    if (SKIP_DIRS.test(d.name)) { console.log(`  跳过非媒体目录 ${relDir}/${d.name}`); skipped++; continue; }
-    const subRel = path.join(relDir, d.name).split(path.sep).join('/');
-    await walk(d.id, subRel, depth + 1);
-    await sleep(300);
-  }
-}
-
 async function main() {
   console.log(`139 同步 -> strm/139/${ACCOUNT}/ （${FULL ? '全量' : '增量'}）`);
   if (SYNC_DIRS.length) console.log(`同步目录（页面配置）：${SYNC_DIRS.join(', ')}`);
@@ -344,7 +280,30 @@ async function main() {
     try { target = dir ? await pathToFileId(dir) : { id: '/', rel: '' }; }
     catch (e) { console.error(`定位目录失败 ${dir || '/'}: ${e.message}`); failed++; continue; }
     console.log(`遍历 ${dir || '/'}${dir ? ` (fileId=${target.id})` : ''}`);
-    await walk(target.id, target.rel);
+    const adapter = {
+      list: async (ref) => (await listDirRemote(ref)).map((e) => ({ ...e, ref: e.id ?? e.handle })),
+      isVideo: (_e, ext) => VIDEO_EXT.has(ext),
+      download: async (e) => downloadFile(e.id),
+      playUrl: async (e, rel) => {
+        if (CHECK_URL) {
+          const u = await getDownloadUrl(e.id);
+          if (!u) throw new Error(`直链为空：${rel}`);
+        }
+        return `${PLAY_ORIGIN}/139/url/video?fileId=${encodeURIComponent(e.id)}&path=${encodeURIComponent(rel)}&acct=${encodeURIComponent(ACCOUNT)}`;
+      },
+      write: async (rel, content) => writeMedia139(path.join(OUT_ROOT, rel), content),
+      remove: async (rel) => safeUnlink(rel),
+    };
+    const res = await runSync(adapter, {
+      rootRef: target.id, rootRel: target.rel, outRoot: OUT_ROOT,
+      full: FULL, maxDepth: MAX_DEPTH, skipDirPattern: SKIP_DIRS,
+      delayMs: 300, fileDelayMs: 150, state,
+    });
+    generated += res.stats.downloaded;
+    copied += res.stats.copied;
+    skipped += res.stats.skipped;
+    failed += res.stats.failed;
+    Object.assign(stateNext, res.stateNext);
   }
 
   // 清理指向已不存在 strm 的状态项，避免状态文件无限膨胀

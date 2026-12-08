@@ -30,7 +30,8 @@ import { openTreeAsync } from './lib/tree.mjs';
 import { strmAbs } from './lib/paths.mjs';
 import path from 'node:path';
 import { VIDEO_EXT } from './lib/media-ext.mjs';
-import { isFreshLocal, MAX_SIDECAR_BYTES, shouldCopySidecar, strmNameFor } from './lib/sync-shared.mjs';
+import { MAX_SIDECAR_BYTES } from './lib/sync-shared.mjs';
+import { runSync } from './lib/sync-engine.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 // 账号名由 Actions 传入 SYNC_ACCOUNT，缺省 default；输出根加上账号层
@@ -210,75 +211,29 @@ async function downloadFile(pickcode) {
 }
 
 // ---- 主流程 ----
-const seen = new Map();   // localRel -> { remoteDir, pickcode }
 let downloaded = 0, skipped = 0, failed = 0, cacheHits = 0, apiCalls = 0;
 
-async function walk(fid, relDir, depth = 0) {
-  if (depth > 12) { console.warn(`  跳过过深目录 ${relDir}`); return; }
-  let entries;
-  try { entries = await listDir(fid); }
-  catch (e) { console.warn(`  列目录失败 ${relDir}: ${e.message}`); failed++; return; }
-
-  // 先处理文件
-  for (const e of entries.filter((x) => !x.is_dir)) {
-    const ext = path.extname(e.name).toLowerCase();
-    if (VIDEO_EXT.has(ext)) {
-      const videoPath = `${relDir}/${e.name}`.replace(/^\/+/, '');
-      const origin = process.env.PLAY_ORIGIN || 'https://re.icefire000.eu.org';
-      const playUrl = `${origin}/115/url/video?pickcode=${encodeURIComponent(e.pickcode || '')}&path=${encodeURIComponent(videoPath)}&acct=${encodeURIComponent(ACCOUNT)}`;
-      const strmName = strmNameFor(e.name);
-      const localRel2 = path.join(relDir, strmName).split(path.sep).join('/');
-      const localFile2 = path.join(OUT_ROOT, localRel2);
-      if (isFreshLocal(localFile2, FULL)) { skipped++; }
-      else {
-        await writeMedia115(localFile2, playUrl);
-        seen.set(localRel2, { remoteDir: fid, pickcode: e.pickcode || '' });
-        downloaded++;
-      }
-      continue;
-    }
-    // 媒体库根要和源盘一一对应：非视频文件全复制（不再按后缀白名单/图片命名过滤）
-    if (!shouldCopySidecar(e.name, e.size)) continue;
-    const localRel = path.join(relDir, e.name).split(path.sep).join('/');
-    const localFile = path.join(OUT_ROOT, localRel);
-    if (isFreshLocal(localFile, FULL)) { skipped++; continue; }
-
-    // strm 文件：网盘里原本就是 strm（如 trailer.strm，内容是外链），
-    // 必须原样下载保留，不改写成 115 播放地址 —— 只有媒体文件(mkv/mp4...)才生成播放 strm。
-    if (ext === '.strm') {
-      fs.mkdirSync(path.dirname(localFile), { recursive: true });
-      const buf = await downloadFile(e.pickcode);
-      if (buf) { await writeMedia115(localFile, buf); downloaded++; }
-      else { failed++; }
-      await sleep(FILE_DELAY);
-      continue;
-    }
-
-    // 其他 sidecar：从 115 下载原始内容
-    try {
-      const buf = await downloadFile(e.pickcode);
-      if (!buf) { failed++; continue; }
-      await writeMedia115(localFile, buf);
-      downloaded++;
-    } catch (err) { console.warn(`  下载失败 ${localRel}: ${err.message}`); failed++; }
-    await sleep(FILE_DELAY);   // 限速：1 QPS
-  }
-
-  // 再递归子目录
-  for (const d of entries.filter((x) => x.is_dir)) {
-    if (SKIP_DIRS.test(d.name)) { console.log(`  跳过非媒体目录 ${d.name}`); continue; }
-    const subRel = path.join(relDir, d.name).split(path.sep).join('/');
-    // 页面配置了同步目录时：只进入在这些目录下的分支
-    if (SYNC_DIRS.length && depth === 0 && !SYNC_DIRS.some((p) => p === d.name || p.startsWith(d.name + '/'))) {
-      continue;
-    }
-    await walk(d.fid, subRel, depth + 1);
-    await sleep(FILE_DELAY);   // 目录间限速
-  }
-}
-
 console.log(`115 OAuth 同步 -> strm/115/${ACCOUNT}/ （${FULL ? '全量' : '增量'}）`);
-await walk(ROOT_CID, ROOT_REL);
+{
+  const adapter = {
+    list: async (ref) => (await listDir(ref)).map((e) => ({ ...e, isDir: !!e.is_dir, ref: e.fid ?? e.pickcode ?? e.id })),
+    isVideo: (_e, ext) => VIDEO_EXT.has(ext),
+    download: async (e) => downloadFile(e.pickcode),
+    playUrl: async (e, rel) => {
+      const origin = process.env.PLAY_ORIGIN || 'https://re.icefire000.eu.org';
+      return `${origin}/115/url/video?pickcode=${encodeURIComponent(e.pickcode || '')}&path=${encodeURIComponent(rel)}&acct=${encodeURIComponent(ACCOUNT)}`;
+    },
+    write: async (rel, content) => writeMedia115(path.join(OUT_ROOT, rel), content),
+  };
+  const res = await runSync(adapter, {
+    rootRef: ROOT_CID, rootRel: ROOT_REL, outRoot: OUT_ROOT,
+    full: FULL, maxDepth: 12, skipDirPattern: SKIP_DIRS, syncDirs: SYNC_DIRS,
+    delayMs: FILE_DELAY, fileDelayMs: FILE_DELAY,
+  });
+  downloaded += res.stats.downloaded;
+  skipped += res.stats.skipped;
+  failed += res.stats.failed;
+}
 console.log(`完成：下载 ${downloaded}，跳过 ${skipped}，失败 ${failed}，目录缓存命中 ${cacheHits}，API 调用 ${apiCalls}`);
 // 只在有结果时写回缓存（避免异常运行把缓存清空）
 if (Object.keys(dirCacheNext).length) {
