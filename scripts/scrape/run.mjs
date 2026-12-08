@@ -642,6 +642,8 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
   let firstVideoName = groupedFiles ? groupedFiles[0].name : (item.name || '');
   let firstVideoParentId = item.parentId || null;
   let firstVideoPickcode = (groupedFiles && groupedFiles[0] && groupedFiles[0].pickcode) || item.pickcode || '';
+  // 多分片清单：散落视频用 item.files，目录候选里发现的多个视频在下面补上
+  let multiPartFiles = (groupedFiles && groupedFiles.length > 1) ? groupedFiles : null;
   if (item.isDir && item.handle) {
     // 源目录可能是嵌套的（剧名/Season 1/xxx.mkv），递归找视频，最多 3 层
     const vids = [];
@@ -675,6 +677,7 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
     firstVideoName = vids[0].name;
     firstVideoParentId = vids[0].parentId || null;
     firstVideoPickcode = vids[0].pickcode || '';
+    if (vids.length > 1) multiPartFiles = vids.map((x) => ({ id: x.id, name: x.name }));
     meta.sourceVideoName = firstVideoName;
   }
   // mediainfo：必须探测真实的视频文件（列表候选可能是文件夹）
@@ -730,8 +733,8 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
   // QMS 只从原文件名提取碟号（scanner.go:659-677），源里若有一段没带标记就会漏号，
   // 所以这里按「排序后的顺序」强制编号，保证多分片命名一致。
   let partOrder = null;
-  if (groupedFiles && groupedFiles.length > 1) {
-    partOrder = groupedFiles.map((f, i) => ({ i, name: String(f.name || '') }))
+  if (multiPartFiles && multiPartFiles.length > 1) {
+    partOrder = multiPartFiles.map((f, i) => ({ i, name: String(f.name || '') }))
       .sort((a, b) => a.name.localeCompare(b.name, 'en'));
   }
   if (partOrder && caps.rename) {
@@ -739,7 +742,7 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
       const idx = partOrder[k].i;
       try {
         const partName = `${wantBase || names.fileBase}-cd${k + 1}${ext}`;
-        if (String(groupedFiles[idx].name || '').toLowerCase() !== partName.toLowerCase()) {
+        if (String(multiPartFiles[idx].name || '').toLowerCase() !== partName.toLowerCase()) {
           await drive.rename(moveIds[idx], partName);
         }
       } catch { /* 单段失败不影响其它 */ }
