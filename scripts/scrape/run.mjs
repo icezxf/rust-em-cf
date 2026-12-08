@@ -827,7 +827,7 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
   const parts = [];
   if (uploaded.length) parts.push(`已上传 ${uploaded.join('/')}`);
   if (strmNote) parts.push(strmNote.replace(/^ \+ /, ''));
-  return { ok: true, destPath: destParts.join('/'), message: parts.join(' + '), srcDirId: firstVideoParentId || null, srcTopId: item.topId || (item.isDir ? item.id : item.parentId) || null };
+  return { ok: true, destPath: destParts.join('/'), message: parts.join(' + '), srcDirId: firstVideoParentId || null, srcTopId: item.topId || (item.isDir ? item.id : item.parentId) || null, finalId };
 }
 
 /**

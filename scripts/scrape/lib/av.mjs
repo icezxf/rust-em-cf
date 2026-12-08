@@ -74,14 +74,17 @@ async function collectCandidates(drive, rootCid, { limit = 5, maxDepth = 4 } = {
     if (out.length >= limit || depth > maxDepth) return;
     const list = await drive.listDir(cid);
     scanned += list.length;
+    // QMS 同款：源目录里可能有 oshash-<hash>.txt，直接用它，省掉重新读文件
+    const oshFile = list.find((x) => !x.isDir && /^oshash-[0-9a-f]{8,16}\.txt$/i.test(x.name));
+    const dirHash = oshFile ? (oshFile.name.match(/^oshash-([0-9a-f]+)\.txt$/i) || [])[1] || '' : '';
 
     // 先看目录名 / 文件名里有没有番号
     for (const e of list) {
       if (out.length >= limit) return;
       const code = extractCode(e.name);
       if (!code) continue;
-      if (e.isDir) out.push({ code, name: e.name, fid: e.id, handle: e.handle, isDir: true, depth, parentId: cid });
-      else if (VIDEO_EXT.has(path.extname(e.name).toLowerCase())) out.push({ code, name: e.name, fid: e.id, isDir: false, depth, parentId: cid });
+      if (e.isDir) out.push({ code, name: e.name, fid: e.id, handle: e.handle, isDir: true, depth, parentId: cid, oshash: '' });
+      else if (VIDEO_EXT.has(path.extname(e.name).toLowerCase())) out.push({ code, name: e.name, fid: e.id, isDir: false, depth, parentId: cid, oshash: dirHash });
     }
     if (out.length >= limit) return;
 
@@ -132,17 +135,25 @@ export async function scrapeAv(ctx, drive, _dirs, _direct, limit, pathCfg = {}, 
     const row = { kind: 'av', name: c.name, fid: c.fid, isDir: c.isDir, depth: c.depth, code: c.code, matched: false };
     try {
       let meta = null;
-      // oshash 精确匹配：内容指纹一致就无需猜番号（QMS EnableOshashMatch 口径）
+      let oshash = String(c.oshash || '');
       try {
-        if (!c.isDir && typeof drive.directUrl === 'function') {
-          const { computeOshash } = await import('./oshash.mjs');
-          const { findByOshash } = await import('./javstash.mjs');
+        const { computeOshash } = await import('./oshash.mjs');
+        const { findByOshash } = await import('./javstash.mjs');
+        // 目录候选：先看目录里有没有 oshash-*.txt（QMS 同款快路径）
+        if (!oshash && c.isDir && typeof drive.listDir === 'function') {
+          try {
+            const inside = await drive.listDir(c.handle || c.id);
+            const f = inside.find((x) => !x.isDir && /^oshash-([0-9a-f]{8,16})\.txt$/i.test(x.name));
+            if (f) oshash = (f.name.match(/^oshash-([0-9a-f]+)\.txt$/i) || [])[1] || '';
+          } catch { /* 忽略 */ }
+        }
+        if (!oshash && !c.isDir && typeof drive.directUrl === 'function') {
           const url = await drive.directUrl(c.fid || c.id);
-          const hash = await computeOshash(url);
-          if (hash) {
-            meta = await findByOshash(hash);
-            if (meta) { meta.oshash = hash; console.log(`     · oshash 命中：${hash}`); }
-          }
+          oshash = await computeOshash(url);
+        }
+        if (oshash) {
+          meta = await findByOshash(oshash);
+          if (meta) { meta.oshash = oshash; console.log(`     · oshash 命中：${oshash}`); }
         }
       } catch { /* 忽略 */ }
       if (!meta) meta = await findByCode(c.code);
@@ -248,7 +259,12 @@ export async function scrapeAv(ctx, drive, _dirs, _direct, limit, pathCfg = {}, 
                 if (labels.length) art2.poster = await addBadges(art2.poster, labels);
               }
             } catch { /* 图片处理失败不影响主流程 */ }
+            if (meta && oshash) meta.oshash = oshash;
             const org = await ctx.organizeOne(drive, pathCfg, { ...c, kind: ctx.kind }, meta, xml2, art2.poster, art2);
+            // 把 oshash 写成源目录旁挂文件，下次直接复用（QMS scanner.go 同款）
+            if (org.ok && org.finalId && meta && meta.oshash && (drive.capabilities || {}).upload) {
+              try { await drive.upload(org.finalId, `oshash-${meta.oshash}.txt`, Buffer.from(meta.oshash, 'utf8')); } catch { /* 忽略 */ }
+            }
             row.status = org.ok ? 'moved' : 'failed';
             row.destPath = org.destPath;
             if (org.message) row.message = org.message;
