@@ -125,7 +125,24 @@ jobs:
         with:
           name: scrape-plan
       - name: Install ffmpeg (ffprobe for mediainfo)
-        run: which ffprobe || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
+        run: |
+          if command -v ffprobe >/dev/null 2>&1; then echo "ffprobe 已存在：$(ffprobe -version | head -1)"; exit 0; fi
+          APT="sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20"
+          if timeout 300 $APT update -qq && timeout 300 $APT install -y -qq ffmpeg; then
+            echo "apt 安装成功：$(ffprobe -version | head -1)"
+            exit 0
+          fi
+          # apt 源偶尔会挂住（之前卡 9 分钟不动）→ 退回静态构建
+          echo "apt 失败，改用静态 ffmpeg"
+          curl -fsSL --retry 3 --max-time 420 -o /tmp/ff.tar.xz \
+            https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-linux64-gpl.tar.xz
+          tar -xf /tmp/ff.tar.xz -C /tmp
+          mkdir -p "$HOME/bin"
+          cp /tmp/ffmpeg-master-latest-linux64-gpl/bin/ffprobe "$HOME/bin/"
+          cp /tmp/ffmpeg-master-latest-linux64-gpl/bin/ffmpeg "$HOME/bin/"
+          chmod +x "$HOME/bin/"*
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+          "$HOME/bin/ffprobe" -version | head -1
       - name: Load 115 token from D1
         run: node scripts/scrape/lib/load-115-env.mjs
       - name: Scrape ${{ matrix.kind }}
