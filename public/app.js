@@ -79,6 +79,47 @@ function toast(msg, tone = "info") {
 // 刮削子模块（scrape.js）通过 window.toast 显示提示；不挂出去它就只能 console.log
 window.toast = toast;
 
+/**
+ * 手机端问题排查用：任何未捕获的 JS 错误都直接画在屏幕顶部。
+ * 以前这类错误只进控制台，手机上根本看不到，表现就是「点了没反应」。
+ * 提示可点关闭；同一条只报一次，避免刷屏。
+ */
+const errSeen = new Set();
+function showFatal(msg) {
+  const text = String(msg || "").slice(0, 300);
+  if (!text || errSeen.has(text)) return;
+  errSeen.add(text);
+  let box = document.getElementById("js-err");
+  if (!box) {
+    box = document.createElement("div");
+    box.id = "js-err";
+    box.style.cssText = "position:fixed;left:8px;right:8px;top:8px;z-index:9999;background:#3a1113;color:#ffd9d9;" +
+      "border:1px solid #f87171;border-radius:10px;padding:10px 12px;font-size:13px;line-height:1.5;" +
+      "box-shadow:0 8px 24px rgba(0,0,0,.5)";
+    box.addEventListener("click", () => box.remove());
+    document.body.appendChild(box);
+  }
+  const line = document.createElement("div");
+  line.textContent = "脚本报错：" + text;
+  line.style.marginBottom = "6px";
+  box.appendChild(line);
+  const tip = document.createElement("div");
+  let ver = "?";
+  try { ver = PANEL_VERSION; } catch { ver = "?"; }   // 早期错误时 PANEL_VERSION 还没初始化
+  tip.textContent = "（点这里关闭）面板版本 " + ver;
+  tip.style.cssText = "opacity:.7;font-size:12px";
+  box.appendChild(tip);
+}
+window.showFatal = showFatal;
+window.addEventListener("error", (ev) => {
+  const f = String((ev && ev.filename) || "").split("/").pop();
+  showFatal((ev && ev.message) || "未知错误" + (f ? " @" + f + ":" + (ev.lineno || 0) : ""));
+});
+window.addEventListener("unhandledrejection", (ev) => {
+  const r = ev && ev.reason;
+  showFatal("未处理的异步异常：" + ((r && r.message) || r || ""));
+});
+
 let activeModalClose = null;
 
 /** 统一弹层：头部/内容/底部 + Esc + 遮罩 + 关闭按钮 */
@@ -376,7 +417,7 @@ async function loadHistory() {
   }
 }
 
-const PANEL_VERSION = "20261210b";
+const PANEL_VERSION = "20261210c";
 
 async function loadSettings() {
   const verEl = $("panel-ver");

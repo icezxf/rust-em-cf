@@ -71,8 +71,10 @@
     { v: "openlist", label: "OpenList" },
   ];
 
+  const BUILD = "20261210c";   // 写进诊断信息：能确认手机上跑的是哪一版
   let cfg = { paths: [], sources: {}, gh: {} };
   let inited = false;
+  let lastActed = 0;           // 最近一次「动作真的跑起来了」的时间戳（点按自检用）
 
   const $ = (id) => document.getElementById(id);
   const esc = (v) => String(v == null ? "" : v)
@@ -117,6 +119,7 @@
       done = now;
       try {
         const r = handler(e);
+        lastActed = Date.now();
         if (r && typeof r.catch === "function") r.catch(reportErr);
       } catch (err) { reportErr(err); }
     };
@@ -143,8 +146,66 @@
       const t = e.target;
       const el = t && t.closest ? t.closest("[" + attr + "]") : null;
       if (!el || !box.contains(el)) return;
+      lastActed = Date.now();
       fn(el, e);
     });
+  }
+
+  /* ---------- 点按自检：只在「点了却没生效」时把真相写到状态行 ---------- */
+  const ACT_SEL = "[data-edit],[data-runone],[data-del],[data-add],[data-src],[data-edit-rec],[data-st]," +
+    "#sc-run,#sc-save,#sc-rec-reload";
+
+  function describeEl(el) {
+    if (!el || !el.tagName) return String(el == null ? "(空)" : el);
+    let s = el.tagName.toLowerCase();
+    if (el.id) s += "#" + el.id;
+    const cls = String(el.className || "").trim().split(/\s+/).filter(Boolean).slice(0, 2);
+    if (cls.length) s += "." + cls.join(".");
+    for (const a of Array.from(el.attributes || [])) {
+      if (a.name.indexOf("data-") === 0) { s += "[" + a.name.slice(5) + "=" + a.value + "]"; break; }
+    }
+    const txt = String(el.textContent || "").replace(/\s+/g, "").slice(0, 6);
+    return s + (txt ? "「" + txt + "」" : "");
+  }
+
+  /**
+   * 手机上「刮削模块里按钮点了没反应」的自检。
+   * 只在点按没有产生任何动作时说话，判断三件事：
+   *   1) 事件是不是根本没落到刮削区（被别的元素挡住）
+   *   2) 落到了按钮上但动作没跑（事件链缺 click / 被吞）
+   *   3) elementFromPoint 命中谁（挡板现形）
+   */
+  function installTapWatch() {
+    const sec = document.querySelector('section[data-page="scrape"]');
+    if (!sec) return;
+    const evs = [];
+    document.addEventListener("pointerdown", () => { evs.length = 0; evs.push("down"); }, true);
+    document.addEventListener("pointercancel", () => { evs.push("cancel"); }, true);
+    document.addEventListener("click", () => { evs.push("click"); }, true);
+    document.addEventListener("pointerup", (e) => {
+      evs.push("up");
+      const x = e.clientX || 0, y = e.clientY || 0;
+      let r;
+      try { r = sec.getBoundingClientRect(); } catch { return; }
+      if (!r.width || x < r.left || x > r.right || y < r.top || y > r.bottom) return;
+      const t = e.target;
+      const inside = !!(t && sec.contains(t));
+      const isAct = !!(inside && t.closest && t.closest(ACT_SEL));
+      if (inside && !isAct) return;              // 点在空白处，不吵
+      const seen = evs.join(">");
+      const mark = lastActed;
+      setTimeout(() => {
+        if (lastActed !== mark) return;          // 动作跑起来了，正常
+        let hit = null;
+        try { hit = document.elementFromPoint(x, y); } catch { /* ignore */ }
+        const msg = !inside
+          ? "[" + BUILD + "] 点按没打到按钮：落到了 " + describeEl(t) + "；命中 " + describeEl(hit)
+          : "[" + BUILD + "] 点到了 " + describeEl(t) + " 却没触发动作；事件 " + seen + "；命中 " + describeEl(hit);
+        const st = $("sc-state");
+        if (st) st.textContent = msg;
+        try { console.warn("[scrape tap]", msg); } catch { /* ignore */ }
+      }, 700);
+    }, true);
   }
 
   async function api(path, opts) {
@@ -596,6 +657,7 @@
       const q = $("sc-q");
       if (q) q.addEventListener("input", () => { clearTimeout(window.__recT); window.__recT = setTimeout(loadRecords, 350); });
       bindScrapeUI();
+      installTapWatch();
     }
     loadConfig();
     loadRecords();
