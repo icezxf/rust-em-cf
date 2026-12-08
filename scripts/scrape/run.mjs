@@ -80,7 +80,7 @@ const PATH_IDS = String(argEq('path-ids', arg('path-ids', '')) || '').split(',')
 
 import { VIDEO_EXT } from '../lib/media-ext.mjs';
 import { buildSeasonNfo } from './lib/nfo.mjs';
-import { hasVideoDeep, removeSourceDirOnce, sweepNoVideoDirs } from '../lib/cleanup.mjs';
+import { removeSourceDirOnce, sweepNoVideoDirs } from '../lib/cleanup.mjs';
 import { showAssetEntries } from '../lib/show-art.mjs';
 // 外挂字幕（QMS scrapepath.go:60 SubtitleExtArr）——搬视频时一起带走并跟着改名
 const SUB_EXT = new Set(['.ass', '.srt', '.ssa', '.vtt', '.sup', '.idx', '.sub']);

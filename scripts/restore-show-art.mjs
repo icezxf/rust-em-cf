@@ -73,7 +73,10 @@ for (const lib of libs) {
     try { srcId = await drive.resolveDir(srcShow); } catch { continue; }
     const srcFiles = (await drive.listDir(srcId)).filter((f) => !f.isDir);
     const have = new Set((await kids(showRel)).filter((e) => !e.folder).map((e) => e.name));
+    // 只补「剧根该有的文件」（与 lib/show-art.mjs 的清单一致），不再把源目录里的杂项全拷过来
+    const wanted = /^(?:tvshow\.nfo|poster\.jpg|fanart\.jpg|clearlogo\.png|season\.nfo|season\d{2}-poster\.jpg)$/i;
     for (const f of srcFiles) {
+      if (!wanted.test(f.name)) continue;
       if (have.has(f.name)) continue;
       if ((f.size || 0) > 25 * 1024 * 1024) continue;
       try {
