@@ -263,11 +263,31 @@ export function sanitizeName(name) {
  * @param {boolean} o.isDir      候选是不是目录
  * @returns {{folderName:string, fileBase:string, seasonDir:string, seasonNfo:string}}
  */
+/** QMS 同款：分辨率后缀（-4K）与特殊后缀（- [无码破解]） */
+export function resolutionSuffix(res) {
+  const r = String(res || '').toUpperCase();
+  return ['4K','5K','6K','7K','8K'].includes(r) ? `-${r}` : '';
+}
+export function mediaSpecialSuffix(meta = {}) {
+  const tags = [...(meta.tags || []), ...(meta.extraTags || [])].map((x) => String(x || ''));
+  const unc = tags.some((t) => /无码|無碼/.test(t)) || meta.isUncensored === true;
+  const leak = tags.some((t) => /流出/.test(t));
+  const crack = tags.some((t) => /破解/.test(t));
+  let s = '';
+  if (unc) s = crack ? '无码破解' : (leak ? '无码流出' : '无码');
+  else if (leak) s = '流出';
+  else if (crack) s = '破解';
+  return s ? `-[${s}]` : '';
+}
+
 export function buildNames({ kind = 'movie', meta = {}, pathCfg = {}, sourceName = '', isDir = false } = {}) {
   const isTv = kind === 'tv';
   const isScreenMedia = isTv || kind === 'movie';
   const m = meta || {};
   const vars = templateVars(m, kind);
+  // AV/欧美：QMS 同款命名后缀（分辨率 + 无码/流出/破解），影视不加
+  const nameSuffix = (kind === 'av' || kind === 'west')
+    ? resolutionSuffix(m.resolution) + mediaSpecialSuffix(m) : '';
 
   // removeWords：先把配置里的噪声词按空格切掉（沿用旧行为）
   const cleaned = (v) => {
@@ -323,6 +343,7 @@ export function buildNames({ kind = 'movie', meta = {}, pathCfg = {}, sourceName
   return {
     folderName,
     folderSegs,
+    nameSuffix,
     fileBase: fileBase || folderName,
     seasonDir: `Season ${season}`,
     seasonNfo: 'season.nfo',

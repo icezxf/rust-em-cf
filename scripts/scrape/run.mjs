@@ -459,7 +459,9 @@ async function writeStrmFile(pathCfg, driver, account, relPath, url, sidecars = 
   // 元数据旁挂文件：扫描器 scan-offline 依赖它们读 year/genres/plot/流信息
   for (const [suffix, content] of Object.entries(sidecars)) {
     if (!content) continue;
-    try { await tree.write([safeDriver, account || 'default', base + suffix].join('/'), content); } catch { /* ignore */ }
+    // suffix 以 "=" 开头表示固定文件名（AV 的 poster.jpg/fanart.jpg），不走 base 拼接
+    const relFile = suffix.startsWith('=') ? suffix.slice(1) : base + suffix;
+    try { await tree.write([safeDriver, account || 'default', relFile].join('/'), content); } catch { /* ignore */ }
   }
   return `${tree.kind === 'onedrive' ? 'onedrive:' : ''}${tree.root}/${rel}`;
 }
@@ -719,7 +721,8 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
       } catch { /* 单段失败不影响其它 */ }
     }
   }
-  const wantBase = names.fileBase;
+  const wantBase = (kind === 'av' || kind === 'west')
+    ? `${names.fileBase}${names.nameSuffix || ''}` : names.fileBase;
   let wantName = wantBase ? `${wantBase}${ext}` : '';
   if (!reused && wantName && wantName !== firstVideoName && caps.rename) {
     // 重名：跳过改名（QMS 同款，不加 (2)/(3) 后缀）
@@ -793,9 +796,12 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
       }
     } else if (finalId) {
       // 电影：全部以「片名 (年份)」为基名
-      await putIfMissing(finalId, `${names.fileBase}.nfo`, nfoXml ? Buffer.from(nfoXml, 'utf8') : null);
-      await putIfMissing(finalId, `${names.fileBase}-poster.jpg`, art.poster);
-      await putIfMissing(finalId, `${names.fileBase}-fanart.jpg`, art.fanart);
+      const isAvKind = kind === 'av' || kind === 'west';
+      const baseName = isAvKind ? `${names.fileBase}${names.nameSuffix || ''}` : names.fileBase;
+      await putIfMissing(finalId, `${baseName}.nfo`, nfoXml ? Buffer.from(nfoXml, 'utf8') : null);
+      // AV/欧美按 QMS 用固定图片名；影视保留 <片名>-poster.jpg
+      await putIfMissing(finalId, isAvKind ? 'poster.jpg' : `${names.fileBase}-poster.jpg`, art.poster);
+      await putIfMissing(finalId, isAvKind ? 'fanart.jpg' : `${names.fileBase}-fanart.jpg`, art.fanart);
       await putIfMissing(finalId, 'clearlogo.png', art.logo);
       await putIfMissing(finalId, `${names.fileBase}-mediainfo.json`, art.mediainfo ? Buffer.from(art.mediainfo, 'utf8') : null);
       // 剧照：写 extrafanart/1.jpg、2.jpg…（Emby 会当 backdrop/stills 展示）
@@ -838,10 +844,13 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
             ? (artBuf.episodeNfo ? Buffer.from(artBuf.episodeNfo, 'utf8') : null)
             : (nfoXml ? Buffer.from(nfoXml, 'utf8') : null),
           // 电影封面类也要写进媒体树（以前只传到源盘，媒体根里没有图 → 扫描出来 poster 为空）
-          ...(kind === 'tv' ? {} : {
+          ...(kind === 'tv' ? {} : (kind === 'av' || kind === 'west' ? {
+            '=poster.jpg': artBuf.poster || null,
+            '=fanart.jpg': artBuf.fanart || null,
+          } : {
             '-poster.jpg': artBuf.poster || null,
             '-fanart.jpg': artBuf.fanart || null,
-          }),
+          })),
           // 电影用 mediainfo，剧集单集用 episodeMediainfo（之前只接了前者，剧集一直没写）
           '-mediainfo.json': (artBuf.mediainfo || artBuf.episodeMediainfo)
             ? Buffer.from(artBuf.mediainfo || artBuf.episodeMediainfo, 'utf8') : null,
