@@ -10,6 +10,7 @@ import path from 'node:path';
 
 const DATA = path.resolve(import.meta.dirname, '../data');
 let actorMap = null, infoDict = null, titleMap = null;
+const jpMap = new Map();   // 中文名/别名/日文名 → 日文名（gfriends 头像按日文名索引）
 
 function parseXml(file, attrNames) {
   const m = new Map();
@@ -19,16 +20,19 @@ function parseXml(file, attrNames) {
     for (const hit of xml.matchAll(re)) {
       const tag = hit[0];
       const attrs = {};
-      for (const a of attrNames) {
+      for (const a of attrNames.concat(['jp'])) {
         const mm = tag.match(new RegExp(`${a}="([^"]*)"`));
         attrs[a] = mm ? mm[1] : '';
       }
       const zh = (attrs.zh_cn || '').trim();
       const kw = (attrs.keyword || '').trim();
       if (!zh || !kw) continue;
+      const jp = (attrs.jp || '').trim();
+      if (jp) { if (!jpMap.has(zh)) jpMap.set(zh, jp); if (!jpMap.has(jp)) jpMap.set(jp, jp); }
       for (const k of kw.split(',')) {
         const key = k.trim();
         if (key && !m.has(key)) m.set(key, zh);
+        if (key && jp && !jpMap.has(key)) jpMap.set(key, jp);
       }
     }
   } catch { /* 字典缺失保持空 */ }
@@ -42,6 +46,27 @@ const titles = () => {
   try { titleMap = new Map(Object.entries(JSON.parse(fs.readFileSync(path.join(DATA, 'c_number.json'), 'utf8')))); } catch {}
   return titleMap;
 };
+
+/** 中文名 → 日文名（未命中返回原名）。gfriends 头像索引用的是日文名 */
+export function jpActor(name) {
+  const n = String(name || '').trim();
+  if (!n) return n;
+  actors();                       // 确保 jpMap 已填充
+  return jpMap.get(n) || jpMap.get(n.replace(/\s+/g, '')) || n;
+}
+
+/** 一个演员可能的所有日文候选名（日文名 + 原名 + 去空格） */
+export function jpCandidates(name) {
+  const n = String(name || '').trim();
+  if (!n) return [];
+  actors();
+  const out = new Set();
+  const jp = jpMap.get(n) || jpMap.get(n.replace(/\s+/g, ''));
+  if (jp) out.add(jp);
+  out.add(n);
+  out.add(n.replace(/\s+/g, ''));
+  return [...out].filter(Boolean);
+}
 
 /** 演员名中文化（精确 → 去空格），未命中保留原名 */
 export function zhActor(name) {

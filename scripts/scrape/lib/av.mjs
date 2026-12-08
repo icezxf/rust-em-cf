@@ -251,6 +251,19 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
             const logs = dz.applyDictionaries(meta);
             if (logs.length) console.log(`     · 字典：${logs.slice(0, 5).join('；')}`);
           } catch { /* ignore */ }
+          // 演员头像兜底：JavStash 没给时用 gfriends（按日文名索引，中文名先经字典转日文）
+          try {
+            if (Array.isArray(meta.actors) && meta.actors.some((a) => !a.thumb)) {
+              const [gf, dz2] = await Promise.all([import('./gfriends.mjs'), import('./dict.mjs')]);
+              let filled = 0;
+              for (const a of meta.actors) {
+                if (a.thumb) continue;
+                const url = await gf.avatarFor(dz2.jpCandidates(a.name));
+                if (url) { a.thumb = url; filled += 1; }
+              }
+              if (filled) console.log(`     · 演员头像：gfriends 补 ${filled}/${meta.actors.length}`);
+            }
+          } catch (e) { console.log(`     ! gfriends 头像失败：${(e.message || '').slice(0, 60)}`); }
           const missing = avm.checkMetadataMissing(meta);
           if (missing.soft.length) console.log(`     ! 元数据软缺失：${missing.soft.join(',')}（可用 TPDB/JavDB 补）`);
           if (missing.fatal.length) {
