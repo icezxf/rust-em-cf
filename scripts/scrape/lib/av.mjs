@@ -217,6 +217,7 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
             const { javdbRating } = await import('./javdb.mjs');
             const r = await javdbRating(meta.code || c.code, { cookie: (sources.javdb || {}).cookie || '' });
             if (r && r.rating > 0) { meta.rating = r.rating; meta.votes = r.votes; meta.ratingSource = 'javdb'; console.log(`     · JavDB 评分 ${r.rating.toFixed(1)}（${r.votes} 人）`); }
+            else console.log('     ! JavDB 未取到评分（多半是 IP 被限流/需要 Cookie，NFO 会缺 <rating>）');
           } catch { /* 忽略 */ }
         }
         // 中文标题/简介：Jav8 兜底（地址固定）
@@ -425,11 +426,6 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
                 }
               }
             } catch { /* ignore */ }
-            // NFO 必须在这里生成：此时 fanart/poster 兜底已跑完，能把 <fanart>/<poster> 写进去
-            const xml2 = ctx.buildNfo(meta, {
-              posterFile: art2.poster ? 'poster.jpg' : '',
-              fanartFile: art2.fanart ? 'fanart.jpg' : '',
-            });
             // 封面后处理（QMS 口径）：普通路径缺图时从 fanart 右侧裁 2:3；再叠分辨率/标签角标
             try {
               const { cropPosterFromFanart, addBadges, resolutionBadge, resizeToMin } = await import('./image-ops.mjs');
@@ -464,6 +460,12 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
               }
             } catch { /* 图片处理失败不影响主流程 */ }
             if (meta && oshash) meta.oshash = oshash;
+            // NFO 必须在**取图 + 裁剪 + 放大 + 角标全部跑完**之后生成，
+            // 否则 art2.poster 还是空的 → <poster>/<cover> 写不出来（QMS 的产物里一定有）
+            const xml2 = ctx.buildNfo(meta, {
+              posterFile: art2.poster ? 'poster.jpg' : '',
+              fanartFile: art2.fanart ? 'fanart.jpg' : '',
+            });
             const org = await ctx.organizeOne(drive, pathCfg, { ...c, kind: ctx.kind }, meta, xml2, art2.poster, art2);
             // 把 oshash 写成源目录旁挂文件，下次直接复用（QMS scanner.go 同款）
             if (org.ok && org.finalId && meta && meta.oshash && (drive.capabilities || {}).upload) {

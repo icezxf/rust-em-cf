@@ -86,6 +86,9 @@ export function computeOshash(head, tail, fileSize) {
   };
   add(head);
   add(tail);
+  // 必须按 64 位回绕（Go 的 uint64 加法天然如此）。之前没截断，
+  // 数值超过 2^64 后 toString(16) 会变成 20 位，跟 QMS 的 16 位对不上。
+  hash &= 0xFFFFFFFFFFFFFFFFn;
   return hash.toString(16).padStart(16, '0');
 }
 
