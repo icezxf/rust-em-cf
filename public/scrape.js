@@ -78,7 +78,74 @@
   const esc = (v) => String(v == null ? "" : v)
     .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
-  const toast = (m, k) => (typeof window.toast === "function" ? window.toast(m, k) : console.log(m));
+  // 自定义 toast 兜底：主脚本没挂 window.toast（旧版本/加载失败）时也不能「点了没反应」
+  function toast(m, k) {
+    if (typeof window.toast === "function") { window.toast(m, k); return; }
+    let el = document.getElementById("sc-toast");
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "sc-toast";
+      el.className = "toast";
+      document.body.appendChild(el);
+    }
+    el.textContent = String(m == null ? "" : m);
+    el.className = "toast show " + (k === "err" ? "err" : k === "ok" ? "ok" : "");
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => { el.className = "toast"; }, 4000);
+  }
+
+  /** 任何点按里的异常都必须可见：写进状态行 + toast + 控制台，绝不静默 */
+  function reportErr(err) {
+    const msg = (err && err.message) || String(err);
+    const st = $("sc-state");
+    if (st) st.textContent = "出错了：" + msg;
+    toast("出错了：" + msg, "err");
+    try { console.error(err); } catch { /* ignore */ }
+  }
+
+  /**
+   * 统一「点按」绑定：同时听 click 与 pointerup。
+   * 移动端 WebView 偶尔不派发 click（触摸被当作滚动/长按），只靠 onclick 会表现为「点了没反应」；
+   * pointerup 先于 click 触发，用 300ms 去重避免一次点按跑两遍；位移超过 12px 视为滑动，不算点按。
+   */
+  function wireTap(target, handler) {
+    if (!target) return;
+    let sx = 0, sy = 0, armed = false, done = 0;
+    const fire = (e) => {
+      const now = Date.now();
+      if (now - done < 300) return;
+      done = now;
+      try {
+        const r = handler(e);
+        if (r && typeof r.catch === "function") r.catch(reportErr);
+      } catch (err) { reportErr(err); }
+    };
+    target.addEventListener("pointerdown", (e) => {
+      armed = true; sx = e.clientX || 0; sy = e.clientY || 0;
+    }, { passive: true });
+    target.addEventListener("pointerup", (e) => {
+      if (!armed) return;
+      armed = false;
+      if (Math.abs((e.clientX || 0) - sx) > 12 || Math.abs((e.clientY || 0) - sy) > 12) return;
+      fire(e);
+    });
+    target.addEventListener("pointercancel", () => { armed = false; });
+    target.addEventListener("click", fire);
+  }
+
+  /** 单个元素点按 */
+  const onTap = (el, fn) => wireTap(el, fn);
+
+  /** 容器内事件委托：[attr] 元素被点时回调 fn(el, ev)，重渲染后依然有效 */
+  function onTapBox(box, attr, fn) {
+    if (!box) return;
+    wireTap(box, (e) => {
+      const t = e.target;
+      const el = t && t.closest ? t.closest("[" + attr + "]") : null;
+      if (!el || !box.contains(el)) return;
+      fn(el, e);
+    });
+  }
 
   async function api(path, opts) {
     if (typeof window.japi === "function") return window.japi(path, opts || {});
@@ -96,12 +163,14 @@
   function makeModal(title) {
     const wrap = document.createElement("div");
     wrap.className = "modal";
+    // 内联兜底：即使 style.css 没加载（或缓存了旧样式），弹层也必须压在页面之上
+    wrap.style.cssText = "position:fixed;inset:0;z-index:1000;display:flex;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.62);overflow-y:auto";
     wrap.innerHTML = '<div class="modal-box"><div class="modal-head"><b>' + esc(title) + '</b>' +
       '<button class="btn-ghost small" type="button" data-x>关闭</button></div><div class="modal-content"></div></div>';
     document.body.appendChild(wrap);
     const close = () => wrap.remove();
-    wrap.addEventListener("click", (e) => { if (e.target === wrap) close(); });
-    wrap.querySelector("[data-x]").onclick = close;
+    onTap(wrap, (e) => { if (e.target === wrap) close(); });
+    onTap(wrap.querySelector("[data-x]"), close);
     return { body: wrap.querySelector(".modal-content"), close };
   }
 
@@ -126,11 +195,11 @@
         '<div class="btn-row" style="margin-top:var(--s3)">' +
         '<button class="btn-ghost small" id="dp-up" type="button">上一级</button>' +
         '<button class="btn-primary small" id="dp-ok" type="button">选这个目录</button></div>';
-      M.body.querySelector("#dp-ok").onclick = () => { M.close(); onPick(cur.path === "/" ? "/" : crumb.join("")); };
-      M.body.querySelector("#dp-up").onclick = () => {
+      onTap(M.body.querySelector("#dp-ok"), () => { M.close(); onPick(cur.path === "/" ? "/" : crumb.join("")); });
+      onTap(M.body.querySelector("#dp-up"), () => {
         if (crumb.length <= 1) return;
         crumb.pop(); cur.path = crumb.join("") || "/"; cur.cid = cur.path === "/" ? "0" : cur.path; render();
-      };
+      });
       try {
         const items = await listDirs(driver, cur);
         const box = M.body.querySelector("#dp-list");
@@ -138,12 +207,11 @@
           '<button class="erow sc-diritem" data-i="' + i + '" type="button">' +
           '<svg class="ico"><use href="#i-folder"/></svg> ' + esc(x.name) + '</button>').join("")
           : '<div class="hint">（没有子目录）</div>';
-        box.querySelectorAll("[data-i]").forEach((b) => {
-          b.onclick = () => {
-            const x = items[Number(b.dataset.i)];
-            crumb.push("/" + x.name); cur.path = crumb.join("");
-            cur.cid = x.next.cid || cur.path; render();
-          };
+        onTapBox(box, "data-i", (b) => {
+          const x = items[Number(b.dataset.i)];
+          if (!x) return;
+          crumb.push("/" + x.name); cur.path = crumb.join("");
+          cur.cid = x.next.cid || cur.path; render();
         });
       } catch (e) {
         M.body.querySelector("#dp-list").innerHTML = '<div class="hint">列目录失败：' + esc(e.message) + '</div>';
@@ -208,7 +276,7 @@
     M.body.querySelector("#pf-driver").onchange = loadAccounts;
 
     M.body.querySelectorAll("[data-dirpick]").forEach((b) => {
-      b.onclick = () => {
+      onTap(b, () => {
         // 按这条路径选的媒体库根驱动浏览（继承全局时跟全局后端）
         let driver = (M.body.querySelector("#pf-libRootDriver") || {}).value || "";
         if (!driver) driver = (typeof libraryRoot !== "undefined" && libraryRoot.backend) || "repo";
@@ -217,32 +285,37 @@
         let cur = (inp.value || "").trim();
         const box = document.createElement("div");
         box.className = "modal-inner";
+        const mm = makeModal("选择目录 · " + (LABEL[driver] || driver));
+        mm.body.appendChild(box);
         const render = async () => {
           let d = {};
-          try { d = await api("/api/library-root/browse?driver=" + encodeURIComponent(driver) + "&path=" + encodeURIComponent(cur)).then((r) => r.json()); }
-          catch (e) { d = { error: e.message }; }
+          try {
+            // api() 直接返回已解析的 JSON（主脚本 japi），不能再 .json()
+            d = await api("/api/library-root/browse?driver=" + encodeURIComponent(driver) + (cur ? "&path=" + encodeURIComponent(cur) : ""));
+          } catch (e) { d = { error: e.message }; }
+          const ents = (d.entries || []).map((e) => ({
+            name: e.name,
+            path: e.path != null ? e.path : ((cur || "").replace(/\/$/, "") + "/" + e.name),
+          }));
           box.innerHTML = '<div class="hint">' + esc(LABEL[driver] || driver) + "：" + esc(cur || "/") + "</div>" +
-            (d.entries || []).map((e) => '<button class="acc-row" data-go="' + esc(e.path) + '" type="button">📁 ' + esc(e.name) + "</button>").join("") +
-            (d.entries && !d.entries.length ? '<p class="hint">（没有子目录）</p>' : "") +
+            (ents.length ? ents.map((e) => '<button class="acc-row" data-go="' + esc(e.path) + '" type="button">📁 ' + esc(e.name) + "</button>").join("") : "") +
+            (d.entries && !ents.length ? '<p class="hint">（没有子目录）</p>' : "") +
             '<div class="btn-row"><button class="btn-ghost small" data-up type="button">上一级</button>' +
             '<button class="btn-primary small" data-ok type="button">选当前目录</button></div>' +
             (d.error ? '<p class="error">' + esc(d.error) + "</p>" : "");
-          box.querySelectorAll("[data-go]").forEach((el) => { el.onclick = () => { cur = el.dataset.go; render(); }; });
-          const up = box.querySelector("[data-up]"); if (up) up.onclick = () => { const a = cur.split("/").filter(Boolean); a.pop(); cur = a.join("/"); render(); };
-          const ok = box.querySelector("[data-ok]"); if (ok) ok.onclick = () => { if (inp) inp.value = cur; mm.close(); };
+          onTapBox(box, "data-go", (el) => { cur = el.dataset.go || ""; render(); });
+          onTap(box.querySelector("[data-up]"), () => { const a = cur.split("/").filter(Boolean); a.pop(); cur = a.join("/"); render(); });
+          onTap(box.querySelector("[data-ok]"), () => { if (inp) inp.value = cur; mm.close(); });
         };
-        const mm = makeModal ? makeModal("选择目录", "") : null;
-        if (!mm) { alert("无法打开选择器"); return; }
-        mm.body.appendChild(box);
         render();
-      };
+      });
     });
     M.body.querySelectorAll("[data-pick]").forEach((b) => {
-      b.onclick = () => openDirPicker(M.body.querySelector("#pf-driver").value,
+      onTap(b, () => openDirPicker(M.body.querySelector("#pf-driver").value,
         M.body.querySelector("#pf-" + b.dataset.pick).value || "/",
-        (picked) => { M.body.querySelector("#pf-" + b.dataset.pick).value = picked; });
+        (picked) => { M.body.querySelector("#pf-" + b.dataset.pick).value = picked; }));
     });
-    M.body.querySelector("#pf-save").onclick = () => {
+    onTap(M.body.querySelector("#pf-save"), () => {
       p.name = M.body.querySelector("#pf-name").value.trim();
       if (kinds.length > 1) p.kind = M.body.querySelector("#pf-kindPick").value;
       p.driver = M.body.querySelector("#pf-driver").value;
@@ -252,7 +325,7 @@
         if (!el) continue;
         if (el.tagName === "SELECT") p[f] = el.value;
         else if (el.type === "checkbox") p[f] = el.checked;
-        else if (FIELD[f].type === "num") p[f] = Number(el.value) || 0;
+        else if ((FIELD[f] || {}).type === "num") p[f] = Number(el.value) || 0;
         else p[f] = el.value.trim();
       }
       // 媒体库根：选了驱动才写 libraryRoot，否则删除=继承全局
@@ -260,7 +333,7 @@
       else delete p.libraryRoot;
       p.enabled = M.body.querySelector("#pf-enabled").checked;
       M.close(); renderAll(); autoSave();
-    };
+    });
   }
 
   /* ---------- 数据源配置（按类型） ---------- */
@@ -284,7 +357,7 @@
         '<p class="hint' + (on ? " ok" : "") + '">' + (on ? "已启用" : "未启用") + '</p></div>';
     }).join("");
     M.body.innerHTML = rows + '<div class="btn-row"><button class="btn-primary small" id="ks-save" type="button">保存</button></div>';
-    M.body.querySelector("#ks-save").onclick = async () => {
+    onTap(M.body.querySelector("#ks-save"), async () => {
       const sources = JSON.parse(JSON.stringify(cfg.sources || {}));
       let changed = false;
       for (const s of meta.sources) {
@@ -306,7 +379,7 @@
         await api("/api/scrape/config", { method: "POST", body: JSON.stringify({ patch: { sources } }) });
         toast("已保存", "ok"); M.close(); loadConfig();
       } catch (e) { toast(e.message, "err"); }
-    };
+    });
   }
 
   /* ---------- 渲染 ---------- */
@@ -343,46 +416,60 @@
         '<div class="entity-list">' + (idxs.length ? idxs.map((i) => pathCard(i)).join("") : '<div class="hint">还没有路径</div>') + '</div>' +
         '</details>';
     }).join("");
+    // 点按处理统一在 initScrape 里用事件委托绑一次（见 bindScrapeUI），
+    // 这样每次重渲染都不用重新挂 listener，也不会出现「渲染成功但按钮没绑上」
+  }
 
-    box.querySelectorAll("[data-add]").forEach((b) => {
-      b.onclick = () => {
-        const g = GROUPS.find((x) => x.id === b.dataset.add);
-        const kind = g.kinds[0];
-        const defaults = { id: "p" + Date.now(), kind, driver: "115", name: "", source: "", dest: "", mode: "all", enabled: true };
-        if (g.id === "av") { defaults.stillsMax = 20; defaults.naming = "{resolution}/{actors}/{code}"; }
-        if (g.id === "west") { defaults.stillsMax = 20; defaults.naming = "{resolution}/{actors}/{title}"; }
-        cfg.paths.push(defaults);
-        editPath(g.kinds, cfg.paths.length - 1, g);
-      };
+  /** 卡片区 + 记录区 + 顶部按钮的点按绑定：只在首次进入刮削页时绑一次 */
+  function bindScrapeUI() {
+    const kinds = $("sc-kinds");
+    onTapBox(kinds, "data-add", (b) => {
+      const g = GROUPS.find((x) => x.id === b.dataset.add);
+      if (!g) return;
+      const kind = g.kinds[0];
+      const defaults = { id: "p" + Date.now(), kind, driver: "115", name: "", source: "", dest: "", mode: "all", enabled: true };
+      if (g.id === "av") { defaults.stillsMax = 20; defaults.naming = "{resolution}/{actors}/{code}"; }
+      if (g.id === "west") { defaults.stillsMax = 20; defaults.naming = "{resolution}/{actors}/{title}"; }
+      cfg.paths.push(defaults);
+      editPath(g.kinds, cfg.paths.length - 1, g);
     });
-    box.querySelectorAll("[data-src]").forEach((b) => {
+    onTapBox(kinds, "data-src", (b) => {
       const g = GROUPS.find((x) => x.id === b.dataset.src);
-      b.onclick = () => editSources(g);
+      if (g) editSources(g);
     });
-    box.querySelectorAll("[data-edit]").forEach((b) => {
-      b.onclick = () => {
-        const i = Number(b.dataset.edit);
-        const pk = cfg.paths[i].kind || "movie";
-        const g = GROUPS.find((x) => x.kinds.indexOf(pk) >= 0) || GROUPS[0];
-        editPath(g.kinds, i, g);
-      };
+    onTapBox(kinds, "data-edit", (b) => {
+      const i = Number(b.dataset.edit);
+      const p = cfg.paths[i];
+      if (!p) return;
+      const pk = p.kind || "movie";
+      const g = GROUPS.find((x) => x.kinds.indexOf(pk) >= 0) || GROUPS[0];
+      editPath(g.kinds, i, g);
     });
-    box.querySelectorAll("[data-del]").forEach((b) => {
-      b.onclick = () => { cfg.paths.splice(Number(b.dataset.del), 1); renderAll(); autoSave(); };
+    onTapBox(kinds, "data-del", (b) => {
+      cfg.paths.splice(Number(b.dataset.del), 1); renderAll(); autoSave();
     });
-    box.querySelectorAll("[data-runone]").forEach((b) => {
-      b.onclick = async () => {
-        const p = cfg.paths[Number(b.dataset.runone)];
-        const st = $("sc-state");
-        if (!p || !p.source) { toast("这条路径还没选源目录", "err"); return; }
-        if (st) st.textContent = "正在触发：" + (p.name || p.source);
-        try {
-          await api("/api/scrape/config", { method: "POST", body: JSON.stringify({ patch: { paths: cfg.paths } }) });
-          await api("/api/scrape/trigger", { method: "POST", body: JSON.stringify({ kind: p.kind || "movie", pathIds: [p.id], dryRun: false, limit: 20 }) });
-          if (st) st.textContent = "已触发：" + (p.name || p.source);
-          toast("已触发", "ok");
-        } catch (e) { if (st) st.textContent = "触发失败：" + e.message; }
-      };
+    onTapBox(kinds, "data-runone", async (b) => {
+      const p = cfg.paths[Number(b.dataset.runone)];
+      const st = $("sc-state");
+      if (!p) return;
+      if (!p.source) { if (st) st.textContent = "这条路径还没选源目录"; toast("这条路径还没选源目录", "err"); return; }
+      if (st) st.textContent = "正在触发：" + (p.name || p.source);
+      try {
+        await api("/api/scrape/config", { method: "POST", body: JSON.stringify({ patch: { paths: cfg.paths } }) });
+        await api("/api/scrape/trigger", { method: "POST", body: JSON.stringify({ kind: p.kind || "movie", pathIds: [p.id], dryRun: false, limit: 20 }) });
+        if (st) st.textContent = "已触发：" + (p.name || p.source);
+        toast("已触发", "ok");
+      } catch (e) {
+        if (st) st.textContent = "触发失败：" + e.message;
+        toast("触发失败：" + e.message, "err");
+      }
+    });
+
+    onTapBox($("sc-rec-filter"), "data-st", (b) => { curStatus = b.dataset.st; loadRecords(); });
+    onTapBox($("sc-records"), "data-edit-rec", (b) => {
+      const i = Number(b.dataset.editRec);
+      const r = curRecords[i];
+      if (r) editRecord(r);
     });
   }
 
@@ -421,7 +508,7 @@
       await api("/api/scrape/config", { method: "POST", body: JSON.stringify({ patch: { paths: cfg.paths } }) });
       if (st) st.textContent = "已保存 " + cfg.paths.length + " 条路径";
       toast("已保存", "ok");
-    } catch (e) { if (st) st.textContent = "保存失败：" + e.message; }
+    } catch (e) { if (st) st.textContent = "保存失败：" + e.message; toast("保存失败：" + e.message, "err"); }
   }
 
   async function trigger() {
@@ -434,12 +521,13 @@
       await api("/api/scrape/trigger", { method: "POST", body: JSON.stringify({ kind: "all", dryRun: false, limit: 20 }) });
       if (st) st.textContent = "已触发，去 Actions 看进度";
       toast("已触发", "ok");
-    } catch (e) { if (st) st.textContent = "触发失败：" + e.message; }
+    } catch (e) { if (st) st.textContent = "触发失败：" + e.message; toast("触发失败：" + e.message, "err"); }
   }
 
   /* ---------- 刮削记录（可人工修正识别结果） ---------- */
   const STATUS_LABEL = { all: "全部", pending: "待处理", no_match: "无匹配", scraped: "已刮削", incomplete: "缺件", moved: "已整理", failed: "失败" };
   let curStatus = "all";
+  let curRecords = [];   // 当前列表快照：修正按钮靠下标取记录，委托绑定要用它
 
   function renderFilter(counts) {
     const box = $("sc-rec-filter");
@@ -452,7 +540,7 @@
       return '<button type="button" class="chip' + (curStatus === k ? " active" : "") + '" data-st="' + k + '">' +
         STATUS_LABEL[k] + (n ? " " + n : "") + '</button>';
     }).join("");
-    box.querySelectorAll("[data-st]").forEach((b) => { b.onclick = () => { curStatus = b.dataset.st; loadRecords(); }; });
+    // 点按由 bindScrapeUI 的委托处理，这里只负责画
   }
 
   function editRecord(r) {
@@ -465,18 +553,16 @@
       '</select></div>' +
       '<p class="hint">保存后会重置为「待处理」，下次运行按修正后的信息重跑。</p>' +
       '<div class="btn-row"><button class="btn-primary small" id="rc-save" type="button">保存并重试</button></div>';
-    M.body.querySelector("#rc-save").onclick = async () => {
-      try {
-        await api("/api/scrape/records/update", { method: "POST", body: JSON.stringify({
-          id: r.id,
-          title: M.body.querySelector("#rc-title").value.trim(),
-          year: M.body.querySelector("#rc-year").value.trim(),
-          kind: M.body.querySelector("#rc-kind").value,
-          status: "pending",
-        }) });
-        toast("已保存，下次运行生效", "ok"); M.close(); loadRecords();
-      } catch (e) { toast(e.message, "err"); }
-    };
+    onTap(M.body.querySelector("#rc-save"), async () => {
+      await api("/api/scrape/records/update", { method: "POST", body: JSON.stringify({
+        id: r.id,
+        title: M.body.querySelector("#rc-title").value.trim(),
+        year: M.body.querySelector("#rc-year").value.trim(),
+        kind: M.body.querySelector("#rc-kind").value,
+        status: "pending",
+      }) });
+      toast("已保存，下次运行生效", "ok"); M.close(); loadRecords();
+    });
   }
 
   async function loadRecords() {
@@ -487,6 +573,7 @@
       const d = await api("/api/scrape/records?status=" + encodeURIComponent(curStatus) + "&q=" + encodeURIComponent(q) + "&limit=50");
       renderFilter(d.counts);
       const rows = d.records || [];
+      curRecords = rows;
       box.innerHTML = rows.length ? rows.map((r, i) =>
         '<div class="erow"><div class="e-head"><span class="e-name">' + esc(r.title || r.src_name || r.code) + '</span>' +
         '<span class="estate ' + ((r.status === "failed" || r.status === "no_match") ? "warn" : "neutral") + '">' + esc(STATUS_LABEL[r.status] || r.status) + '</span></div>' +
@@ -496,19 +583,19 @@
         (r.message ? '<div class="e-meta"><span>' + esc(r.message) + '</span></div>' : "") +
         '<div class="e-act"><button class="btn-ghost small" data-edit-rec="' + i + '" type="button">修正</button></div></div>').join("")
         : '<div class="hint">' + esc(d.note || "还没有记录（跑一次刮削后这里会出现）") + '</div>';
-      box.querySelectorAll("[data-edit-rec]").forEach((b) => { b.onclick = () => editRecord(rows[Number(b.dataset.editRec)]); });
     } catch (e) { box.innerHTML = '<div class="hint">读取失败：' + esc(e.message) + '</div>'; }
   }
 
   window.initScrape = function () {
     if (!inited) {
       inited = true;
-      const bind = (id, fn) => { const el = $(id); if (el) el.onclick = fn; };
+      const bind = (id, fn) => onTap($(id), fn);
       bind("sc-save", saveConfig);
       bind("sc-run", trigger);
       bind("sc-rec-reload", loadRecords);
       const q = $("sc-q");
       if (q) q.addEventListener("input", () => { clearTimeout(window.__recT); window.__recT = setTimeout(loadRecords, 350); });
+      bindScrapeUI();
     }
     loadConfig();
     loadRecords();

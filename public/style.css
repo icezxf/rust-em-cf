@@ -92,6 +92,11 @@ p { margin: var(--s2) 0; }
 a { color: var(--brand); }
 button, input, select { font: inherit; color: inherit; }
 button { cursor: pointer; }
+/* 移动端：去掉 300ms 点按延迟与双击缩放干扰，点按立即生效（否则连点会被当成双击缩放） */
+button, .chip, .fchip, .erow, [data-edit], [data-runone], [data-del], [data-add], [data-src], [data-edit-rec], [data-st] {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
 :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 /* 工具类：必须压过任意组件的 display，唯一保留 !important */
 .hidden { display: none !important; }
@@ -340,11 +345,12 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .sidebar-logout { padding: var(--s3) 0 var(--s5); text-align: right; }
 
 /* ---------- 弹层 ---------- */
-.modal { position: fixed; inset: 0; z-index: var(--z-modal); display: flex; align-items: flex-end; justify-content: center; background: var(--scrim); overflow-y: auto; }
+.modal { position: fixed; top: 0; right: 0; bottom: 0; left: 0; inset: 0; z-index: var(--z-modal); display: flex; align-items: flex-end; justify-content: center; background: var(--scrim); overflow-y: auto; }
 .modal.hidden { display: none; }
 .modal-box {
   width: 100%;
   max-width: 560px;
+  max-height: 92vh;      /* 老内核不认 dvh，留 vh 兜底 */
   max-height: 92dvh;
   overflow-y: auto;
   background: var(--surface);
