@@ -14,5 +14,8 @@
     "tweetnacl-sealedbox-js": "^1.2.0",
     "typescript": "^5.0.0",
     "wrangler": "^4.0.0"
+  },
+  "dependencies": {
+    "ali-oss": "^6.23.0"
   }
 }

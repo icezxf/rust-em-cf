@@ -315,7 +315,7 @@ export class Drive115 {
    * 返回 { fileId, status, mode }，mode ∈ 'instant' | 'oss'
    *
    * 秒传（status=2）：115 已有同 sha1 文件，直接返回 file_id，不需要传字节。
-   * 普通上传（status=1）：需要 OSS。**这条路径依赖 ali-oss，且未在真实账号验证**。
+   * 普通上传（status=1）：需要 OSS（依赖 ali-oss，已在真实 115 账号验证通过）。
    */
   async uploadFile({ filePath, parentCid, pickCode = '' }) {
     const { data, buf, fileName } = await this.uploadInit({ filePath, parentCid, pickCode });
@@ -392,10 +392,14 @@ function pickFileId(res) {
   if (!res) return '';
   const cand = [res.file_id, res.fileId, res.fid, res.data && res.data.file_id];
   for (const c of cand) if (c) return String(c);
-  // OSS callback 的返回体里通常带 state/file_id
+  // OSS callback 的返回体是 Buffer（形如 {state,data:{file_id,pick_code}}），需要先解析
   try {
-    const body = res.res && res.res.data ? res.res.data : null;
-    if (body && body.file_id) return String(body.file_id);
+    let body = res.res && res.res.data ? res.res.data : null;
+    if (body && (Buffer.isBuffer(body) || body instanceof Uint8Array)) body = JSON.parse(Buffer.from(body).toString('utf8'));
+    if (typeof body === 'string') body = JSON.parse(body);
+    const d = (body && (body.data || body)) || {};
+    const id = d.file_id || d.fileId || d.pick_code;
+    if (id) return String(id);
   } catch { /* ignore */ }
   return '';
 }
