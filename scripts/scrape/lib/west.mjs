@@ -143,7 +143,7 @@ export async function scrapeWest(ctx, drive, _dirs, _direct, limit, pathCfg = {}
         row.destPath = org.destPath;
         row.message = org.message;
         console.log(`     → 整理：${org.ok ? '✓ ' + org.destPath : '✗ ' + org.message}`);
-        if (org.ok && pathCfg.cleanupSource && !ctx.dryRun) {
+        if (org.ok && pathCfg.cleanupSource && !ctx.dryRun && c.isDir && (c.handle || c.id)) {
           const rootId = await ctx.sourceRootId(drive, pathCfg.source);
           await ctx.removeSourceDirOnce(drive, c.handle || c.id, rootId, org.destPath);
         }

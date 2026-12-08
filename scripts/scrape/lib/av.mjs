@@ -350,8 +350,11 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
             console.log(`     → 整理：${org.ok ? '✓ ' + org.destPath + (org.message ? '（' + org.message + '）' : '') : '✗ ' + org.message}`);
             // AV 也走和影视一致的源目录清理（无视频即删，复用 lib/cleanup.mjs）
             if (org.ok && pathCfg.cleanupSource && !ctx.dryRun) {
-              const rootId = await ctx.sourceRootId(drive, pathCfg.source);
-              await ctx.removeSourceDirOnce(drive, c.handle || c.id, rootId, org.destPath);
+              // 只有目录型候选才删「它自己的源目录」；散落视频的父目录是来源根，不能删
+              if (c.isDir && (c.handle || c.id)) {
+                const rootId = await ctx.sourceRootId(drive, pathCfg.source);
+                await ctx.removeSourceDirOnce(drive, c.handle || c.id, rootId, org.destPath);
+              }
             }
           } catch (e) { row.status = 'failed'; row.error = '整理失败: ' + e.message; console.log(`     ✗ 整理失败：${e.message}`); }
         } else if (mode === 'scrape') {
