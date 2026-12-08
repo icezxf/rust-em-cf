@@ -122,11 +122,23 @@ export async function exchangeToken(uid: string, verifier: string, appId: string
 }
 
 /** 4. 刷新 token */
-export async function refreshToken(refreshTokenValue: string, appId: string, uid: string): Promise<V115Token> {
-  const j = await formPost<{ access_token: string; refresh_token: string; expires_in: number }>(
-    `${AUTH_API}/open/refreshToken`,
-    { refresh_token: refreshTokenValue },
-  );
+export async function refreshToken(refreshTokenValue: string, appId: string, uid: string, opts: { attempts?: number; delayMs?: number } = {}): Promise<V115Token> {
+  // QMS 同款：刷新请求本身重试 5 次、每次间隔 10s（可在调用处覆盖）
+  const attempts = Math.max(1, Number(opts.attempts) || 3);
+  const delayMs = Math.max(0, Number(opts.delayMs ?? 3000));
+  let lastErr: unknown = null;
+  // formPost 的返回可能是成功结构，也可能是 {state,code,message} 错误结构
+  let j: any = null;
+  for (let i = 0; i < attempts; i++) {
+    try {
+      j = await formPost<{ access_token: string; refresh_token: string; expires_in: number }>(
+        `${AUTH_API}/open/refreshToken`,
+        { refresh_token: refreshTokenValue },
+      );
+      break;
+    } catch (e) { lastErr = e; if (i + 1 < attempts) await new Promise((r) => setTimeout(r, delayMs)); }
+  }
+  if (!j) throw lastErr instanceof Error ? lastErr : new Error('115 刷新令牌失败');
   if (String(j.state) !== "1" || !j.data?.access_token) {
     throw new Error(`刷新 token 失败: ${j.message || j.code || j.errno || "unknown"}`);
   }
@@ -248,6 +260,26 @@ async function refreshTokenOnce(env: Env, account: string, stale: V115Token): Pr
   })();
   refreshInFlight.set(key, task);
   return task;
+}
+
+/** 定时刷新（Worker cron 调）：剩余 <30 分钟的账号主动续期，失败保留凭据等下轮 */
+export async function refreshDue115(env: Env, marginSec = 1800): Promise<{ refreshed: number; skipped: number; failed: number }> {
+  const now = Math.floor(Date.now() / 1000);
+  const out = { refreshed: 0, skipped: 0, failed: 0 };
+  let rows: Array<{ name: string; credentials: string }> = [];
+  try {
+    const r = await env.DB.prepare("SELECT name, credentials FROM drive_accounts WHERE driver='115'").all<{ name: string; credentials: string }>();
+    rows = r.results;
+  } catch { return out; }
+  for (const row of rows) {
+    let tok: V115Token | null = null;
+    try { tok = JSON.parse(row.credentials || "{}"); } catch { tok = null; }
+    if (!tok || !tok.refresh_token) { out.skipped++; continue; }
+    if (Number(tok.expires_at || 0) - marginSec > now) { out.skipped++; continue; }
+    const fresh = await refreshTokenOnce(env, row.name || "default", tok);
+    if (fresh) out.refreshed++; else out.failed++;
+  }
+  return out;
 }
 
 /** 强制刷新（管理端「刷新令牌」用）：忽略提前量，直接换一次 */

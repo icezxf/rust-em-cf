@@ -17,3 +17,7 @@ REQ_LOG = "1"
 
 [observability]
 enabled = true
+
+# 每 5 分钟检查 115 token：剩余 <30 分钟就提前刷新（QMS 同款节奏）
+[triggers]
+crons = ["*/5 * * * *"]

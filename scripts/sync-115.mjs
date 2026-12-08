@@ -31,6 +31,7 @@ import { strmAbs } from './lib/paths.mjs';
 import path from 'node:path';
 import { VIDEO_EXT } from './lib/media-ext.mjs';
 import { MAX_SIDECAR_BYTES } from './lib/sync-shared.mjs';
+import { throttle115 } from './lib/throttle.mjs';
 import { runSync } from './lib/sync-engine.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -97,6 +98,7 @@ async function api(endpoint, params = {}, method = 'GET') {
       signal: AbortSignal.timeout(30000),
     };
     if (!isGet) init.body = q.toString();
+    await throttle115.take();
     const r = await fetch(url, init);
     apiCalls++;
     return r.json();
@@ -104,23 +106,13 @@ async function api(endpoint, params = {}, method = 'GET') {
   let j;
   for (let attempt = 0; attempt <= RETRY_MAX; attempt++) {
     j = await doFetch(token);
-    // 限流/服务异常：退避后重试
-    // token 失效：尝试用 refresh_token 自动刷新后重试
+    // 限流/服务异常：退避后重试；token 失效交给 Worker 刷新
     if (j.code === 40140123 || j.code === 40140124 || j.code === 40140125 || j.code === 40140126) {
-      if (!refreshToken) throw new Error(`115 token 失效(${j.code})且无 refresh_token，请重新授权`);
-      console.log('  token 失效，尝试自动刷新…');
-      const rr = await fetch('https://passportapi.115.com/open/refreshToken', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': UA },
-        body: new URLSearchParams({ refresh_token: refreshToken }).toString(),
-        signal: AbortSignal.timeout(30000),
-      });
-      const rj = await rr.json();
-      if (!rj.data?.access_token) throw new Error(`115 token 刷新失败，请在管理页重新授权`);
-      token = rj.data.access_token;
-      refreshToken = rj.data.refresh_token || refreshToken;
-      fs.writeFileSync(STATE_FILE, JSON.stringify({ token, refreshToken, uid: UID, appid: APPID }));
-      continue;   // 用新 token 重试
+      // 刷新只由 Worker 负责（提前刷新 + 条件落库）；脚本不再自己刷，避免烧掉一次性 refresh_token
+      throw new Error(`115 token 已失效(${j.code})：等 Worker 定时刷新后再跑，或在面板重新授权`);
+    }
+    if (j.code === 770004 || j.code === 406 || j.code === 590031 || j.code === 429) {
+      await throttle115.cooldown(60000);
     }
     if (j.code === 770004 || j.code === 406 || j.code === 590031 || j.code >= 500) {
       if (attempt < RETRY_MAX) {
@@ -133,18 +125,7 @@ async function api(endpoint, params = {}, method = 'GET') {
     }
     break;
   }
-  if (j.code === 40140126 || j.code === 40140125 || j.code === 40140124 || j.code === 40140123) {
-    if (!refreshToken) throw new Error('115 token 已过期且无 refresh_token，请重新授权');
-    const rr = await fetch('https://passportapi.115.com/open/refreshToken', {
-      method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': UA },
-      body: new URLSearchParams({ refresh_token: refreshToken }).toString(), signal: AbortSignal.timeout(30000),
-    });
-    const rj = await rr.json();
-    if (String(rj.state) !== '1' || !rj.data?.access_token) throw new Error('115 refresh_token 已失效，请重新授权');
-    token = rj.data.access_token; refreshToken = rj.data.refresh_token || refreshToken;
-    fs.writeFileSync(STATE_FILE, JSON.stringify({ token, refreshToken, uid: UID, appid: APPID }));
-    j = await doFetch(token);
-  }
+  // 兜底不再自动刷新：见上面的说明
   if (j.state !== true && j.state !== 1 && j.code !== 200) {
     if (j.code === 770004 || j.code === 406) { await sleep(5000); throw new Error(`115 限流 ${j.code}`); }
     throw new Error(`115 API ${endpoint} 失败: ${j.code} ${j.message || j.errno || ''}`);
