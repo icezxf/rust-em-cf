@@ -145,6 +145,14 @@ export async function scrapeAv(ctx, drive, _dirs, _direct, limit, pathCfg = {}, 
             const inside = await drive.listDir(c.handle || c.id);
             const f = inside.find((x) => !x.isDir && /^oshash-([0-9a-f]{8,16})\.txt$/i.test(x.name));
             if (f) oshash = (f.name.match(/^oshash-([0-9a-f]+)\.txt$/i) || [])[1] || '';
+            // 没有旁挂文件：直接拿目录里的第一个视频算指纹（比按目录名猜番号准）
+            if (!oshash && typeof drive.directUrl === 'function') {
+              const vid = inside.find((x) => !x.isDir && VIDEO_EXT.has(path.extname(x.name).toLowerCase()));
+              if (vid) {
+                const url = await drive.directUrl(vid.id || vid.fid);
+                oshash = await computeOshash(url);
+              }
+            }
           } catch { /* 忽略 */ }
         }
         if (!oshash && !c.isDir && typeof drive.directUrl === 'function') {
