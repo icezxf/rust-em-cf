@@ -457,10 +457,11 @@ async function writeStrmFile(pathCfg, driver, account, relPath, url, sidecars = 
   const rel = [safeDriver, account || 'default', base + '.strm'].join('/');
   await tree.write(rel, url + '\n');
   // 元数据旁挂文件：扫描器 scan-offline 依赖它们读 year/genres/plot/流信息
+  const baseDir = base.includes('/') ? base.slice(0, base.lastIndexOf('/') + 1) : '';
   for (const [suffix, content] of Object.entries(sidecars)) {
     if (!content) continue;
-    // suffix 以 "=" 开头表示固定文件名（AV 的 poster.jpg/fanart.jpg），不走 base 拼接
-    const relFile = suffix.startsWith('=') ? suffix.slice(1) : base + suffix;
+    // suffix 以 "=" 开头表示固定文件名（AV 的 poster.jpg/fanart.jpg），仍写在影片所在目录
+    const relFile = suffix.startsWith('=') ? baseDir + suffix.slice(1) : base + suffix;
     try { await tree.write([safeDriver, account || 'default', relFile].join('/'), content); } catch { /* ignore */ }
   }
   return `${tree.kind === 'onedrive' ? 'onedrive:' : ''}${tree.root}/${rel}`;
