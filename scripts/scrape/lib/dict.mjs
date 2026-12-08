@@ -50,6 +50,10 @@ export async function warmActorDict() {
   if (csvText !== null) return;
   csvText = await ensureActorCsv();
   csvMap = null;                      // 让下次 actorCsv() 重新构建
+  // 打日志：确认汇总字典到底有没有加载（拿不到就只能退回 amane，名字会不一致）
+  const rows = csvText ? csvText.split('\n').length : 0;
+  if (rows > 1000) console.log(`     · 演员汇总字典：actor-em actor_dict.csv（${rows} 行，mdcx 优先）`);
+  else console.log('     ! 演员汇总字典未加载（回退 mapping_actor.xml / amane 口径）');
 }
 
 /** 极简 CSV 解析（支持双引号包裹与转义） */
@@ -89,13 +93,17 @@ async function ensureActorCsv() {
     const st = fs.statSync(ACTOR_CSV_CACHE);
     if (Date.now() - st.mtimeMs < ACTOR_CSV_TTL_MS) return fs.readFileSync(ACTOR_CSV_CACHE, 'utf8');
   } catch { /* 没缓存 */ }
-  try {
-    const r = await fetch(ACTOR_CSV_URL, { signal: AbortSignal.timeout(60000) });
-    if (!r.ok) return '';
-    const text = await r.text();
-    try { fs.writeFileSync(ACTOR_CSV_CACHE, text); } catch { /* 写不进缓存不影响 */ }
-    return text;
-  } catch { return ''; }
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      const r = await fetch(ACTOR_CSV_URL, { signal: AbortSignal.timeout(90000) });
+      if (!r.ok) { await new Promise((res) => setTimeout(res, 2000)); continue; }
+      const text = await r.text();
+      if (text.length < 1024 * 100) continue;      // 明显不完整
+      try { fs.writeFileSync(ACTOR_CSV_CACHE, text); } catch { /* 写不进缓存不影响 */ }
+      return text;
+    } catch { await new Promise((res) => setTimeout(res, 2000)); }
+  }
+  return '';
 }
 
 function actorCsv() {
