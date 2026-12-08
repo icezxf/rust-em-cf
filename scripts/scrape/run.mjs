@@ -830,7 +830,30 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
       await putIfMissing(finalId, isAvKind ? 'fanart.jpg' : `${names.fileBase}-fanart.jpg`, art.fanart);
       if (isAvKind && art.thumb) await putIfMissing(finalId, 'thumb.jpg', art.thumb);
       await putIfMissing(finalId, 'clearlogo.png', art.logo);
-      await putIfMissing(finalId, `${names.fileBase}-mediainfo.json`, art.mediainfo ? Buffer.from(art.mediainfo, 'utf8') : null);
+      // 多分片：Emby 把 cd1/cd2 当作同一个 Item 的多个 MediaSource，
+      // 每个分片都要有自己那份 <分片名>-mediainfo.json（首段复用上面探测好的结果）
+      if (partOrder && partOrder.length > 1) {
+        const partBaseDefs = partOrder.map((_, k) => `${wantBase || names.fileBase}-cd${k + 1}`);
+        for (let k = 0; k < partBaseDefs.length; k += 1) {
+          const base = partBaseDefs[k];
+          if (k === 0) {
+            await putIfMissing(finalId, `${base}-mediainfo.json`, art.mediainfo ? Buffer.from(art.mediainfo, 'utf8') : null);
+            continue;
+          }
+          const idx = partOrder[k].i;
+          const src = multiPartFiles[idx] || {};
+          try {
+            const json = await probeAndBuild(drive, src.id || src.fid, base + ext, '', src.pickcode || '');
+            if (json) {
+              await putIfMissing(finalId, `${base}-mediainfo.json`, Buffer.from(JSON.stringify(json), 'utf8'));
+            } else {
+              console.log(`     ! ${base} 的 mediainfo 未生成`);
+            }
+          } catch (e) { console.log(`     ! ${base} 的 mediainfo 失败：${(e.message || '').slice(0, 60)}`); }
+        }
+      } else {
+        await putIfMissing(finalId, `${names.fileBase}-mediainfo.json`, art.mediainfo ? Buffer.from(art.mediainfo, 'utf8') : null);
+      }
       // 剧照：写 extrafanart/fanart1.jpg…（QMS 同名，Emby 会当 backdrop/stills 展示）
       if (art.stills && art.stills.length && caps.upload) {
         try {
