@@ -688,6 +688,15 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
   }
   // 视频改名：电影 = 片名 (年份)；剧集 = 剧名 - S01E02 - 第 2 集（QMS 默认模板口径）
   const ext = path.extname(firstVideoName) || '';
+  // 多段视频（cd1/cd2）：第一段用主名，其余补 -cdN，扫描端按 base 合并成一个条目
+  if (moveIds.length > 1 && caps.rename) {
+    for (let i = 1; i < moveIds.length; i++) {
+      try {
+        const partName = `${names.fileBase}-cd${i + 1}${ext}`;
+        await drive.rename(moveIds[i], partName);
+      } catch { /* 单段失败不影响其它 */ }
+    }
+  }
   const wantBase = names.fileBase;
   let wantName = wantBase ? `${wantBase}${ext}` : '';
   if (!reused && wantName && wantName !== firstVideoName && caps.rename) {

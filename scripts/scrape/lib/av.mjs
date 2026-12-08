@@ -199,12 +199,38 @@ export async function scrapeAv(ctx, drive, _dirs, _direct, limit, pathCfg = {}, 
               if (fb) { art2.poster = fb; console.log(`     · poster 兜底：DMM（${pathCfg.isVr ? 'jp-1' : 'ps'}）`); }
             }
             // mediainfo：散落视频直接探测；目录候选留给 ctx.organizeOne 探测首个视频
+            let probeHeight = 0;
             try {
               if (!c.isDir && typeof drive.directUrl === 'function') {
                 const mi = await ctx.probeAndBuild(drive, c.id || c.fid, c.name);
-                if (mi) art2.mediainfo = JSON.stringify(mi, null, 2);
+                if (mi) {
+                  art2.mediainfo = JSON.stringify(mi, null, 2);
+                  const ms = (Array.isArray(mi) ? mi[0]?.MediaSourceInfo || mi[0] : mi) || {};
+                  const streams = ms.MediaStreams || [];
+                  const v = streams.find((x) => String(x?.Type || '').toLowerCase() === 'video');
+                  probeHeight = Number(v?.Height) || 0;
+                }
               }
             } catch { /* ignore */ }
+            // 封面后处理（QMS 口径）：普通路径缺图时从 fanart 右侧裁 2:3；再叠分辨率/标签角标
+            try {
+              const { cropPosterFromFanart, addBadges, resolutionBadge } = await import('./image-ops.mjs');
+              if (!art2.poster && art2.fanart && pathCfg.isVr !== true) {
+                const cropped = await cropPosterFromFanart(art2.fanart);
+                if (cropped) { art2.poster = cropped; console.log('     · poster 从 fanart 右侧裁剪'); }
+              }
+              if (art2.poster) {
+                const labels = [];
+                const res = resolutionBadge(probeHeight);
+                if (res) labels.push(res);
+                const tagText = (meta.tags || []).join(',');
+                if (/无码|無碼/i.test(tagText)) labels.push('无码');
+                if (/流出/i.test(tagText)) labels.push('流出');
+                if (/破解/i.test(tagText)) labels.push('破解');
+                if (/字幕|中文/i.test(tagText)) labels.push('字幕');
+                if (labels.length) art2.poster = await addBadges(art2.poster, labels);
+              }
+            } catch { /* 图片处理失败不影响主流程 */ }
             const org = await ctx.organizeOne(drive, pathCfg, { ...c, kind: ctx.kind }, meta, xml2, art2.poster, art2);
             row.status = org.ok ? 'moved' : 'failed';
             row.destPath = org.destPath;
