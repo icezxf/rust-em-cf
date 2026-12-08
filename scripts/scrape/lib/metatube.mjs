@@ -48,6 +48,7 @@ export async function metatubeFind(code, server, { minIntervalMs = 3000 } = {}) 
       images: [poster, fanart].filter(Boolean),
       urls: Array.isArray(d.urls) ? d.urls : [],
       trailer: pick(d.trailer, d.trailer_url),
+      // 日系评分只用 JavDB（用户口径），MetaTube 的 score 不参与评分
       source: 'MetaTube',
     };
     cache.set(key, out);

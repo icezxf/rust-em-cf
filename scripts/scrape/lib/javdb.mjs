@@ -16,9 +16,11 @@ export async function javdbRating(code, { cookie = '', minIntervalMs = 15000 } =
   const wait = Math.max(0, minIntervalMs - (Date.now() - lastReq));
   if (wait > 0) await sleep(wait);
   lastReq = Date.now();
-  // 实测 javdb.com 会间歇性返回空响应/连接重置（同一 URL 5 次里挂 2 次），所以带重试
+  // 实测 javdb.com 会间歇性 403（IP 限流）/空响应/连接重置，所以带退避重试。
+  // 无 Cookie 也能拿到，但不如带 Cookie 稳定。
   let html = '';
-  for (let attempt = 0; attempt < 3; attempt += 1) {
+  const backoff = [2000, 4000, 8000];
+  for (let attempt = 0; attempt < backoff.length + 1; attempt += 1) {
     try {
       const r = await fetch(`https://javdb.com/search?f=all&q=${encodeURIComponent(code)}`, {
         headers: {
@@ -34,7 +36,7 @@ export async function javdbRating(code, { cookie = '', minIntervalMs = 15000 } =
         if (html && html.includes('class="item"')) break;
       }
     } catch { /* 网络抖动，退避重试 */ }
-    if (attempt < 2) await sleep(1500 * (attempt + 1));
+    if (attempt < backoff.length) await sleep(backoff[attempt]);
   }
   if (!html) return null;
   {
