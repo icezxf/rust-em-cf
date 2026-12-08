@@ -53,15 +53,19 @@ async function fetchDmmPoster(code, isVr) {
 
 
 function previewFolder(cfg, meta) {
-  const tpl = cfg.folderTemplate || '{code}';
+  const tpl = String(cfg.folderTemplate || cfg.naming || '{resolution}/{actors}/{code}').trim();
+  const names = (meta.actors || []).map((a) => (typeof a === 'string' ? a : (a && a.name) || '')).filter(Boolean);
+  const actorText = names.length >= 3 ? '多人演员' : names.join(', ');
   return tpl
+    .replace(/\{resolution\}/g, meta.resolution || '')
+    .replace(/\{actors?\}/g, actorText)
     .replace(/\{code\}/g, meta.code || '')
     .replace(/\{title\}/g, meta.title || '')
     .replace(/\{year\}/g, meta.date ? String(meta.date).slice(0, 4) : '')
     .replace(/\{studio\}/g, meta.studio || '')
-    .replace(/\{actor\}/g, (meta.actors && meta.actors[0]) || '')
-    .replace(/[\\/:*?"<>|]/g, '_')
-    .replace(/\s+/g, ' ').trim() || meta.code || '';
+    .replace(/[\\:*?"<>|]/g, '_')
+    .replace(/\s+/g, ' ')
+    .trim() || meta.code || '';
 }
 
 

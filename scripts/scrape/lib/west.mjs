@@ -80,7 +80,7 @@ export async function scrapeWest(ctx, drive, _dirs, _direct, limit, pathCfg = {}
       }
       const xml = ctx.buildNfo(meta, { root: 'movie', dateAdded: new Date().toISOString().replace('T', ' ').slice(0, 19) });
       fs.writeFileSync(path.join(previewDir, `${(meta.sceneId || meta.code || 'west').slice(0, 40)}.nfo`), xml);
-      row.folderPreview = String(pathCfg.folderTemplate || '{code}').replace(/\{code\}/g, meta.code || '').replace(/\{title\}/g, meta.title || '').replace(/\{year\}/g, String(meta.date || '').slice(0, 4)).replace(/\{studio\}/g, meta.studio || '');
+      row.folderPreview = String(pathCfg.folderTemplate || '{resolution}/{actors}/{title}').replace(/\{resolution\}/g, meta.resolution || '').replace(/\{actors?\}/g, (meta.actors||[]).map(a=>typeof a==='string'?a:(a&&a.name)||'').filter(Boolean).slice(0,3).join(', ')).replace(/\{code\}/g, meta.code || '').replace(/\{title\}/g, meta.title || '').replace(/\{year\}/g, String(meta.date || '').slice(0, 4)).replace(/\{studio\}/g, meta.studio || '');
       dbRows.push({ srcId: c.fid || c.id, name: c.name, srcPath: pathCfg.source, meta, folderName: row.folderPreview });
 
       const mode = String(pathCfg.mode || ctx.mode || 'all').toLowerCase();
