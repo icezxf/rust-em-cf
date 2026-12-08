@@ -469,7 +469,12 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
             const org = await ctx.organizeOne(drive, pathCfg, { ...c, kind: ctx.kind }, meta, xml2, art2.poster, art2);
             // 把 oshash 写成源目录旁挂文件，下次直接复用（QMS scanner.go 同款）
             if (org.ok && org.finalId && meta && meta.oshash && (drive.capabilities || {}).upload) {
-              try { await drive.upload(org.finalId, `oshash-${meta.oshash}.txt`, Buffer.from(meta.oshash, 'utf8')); } catch { /* 忽略 */ }
+              try {
+                // 先清掉旧的 oshash-*.txt（算法修正/重算后 hash 会变，否则目录里会堆多份）
+                const olds = (await drive.listDir(org.finalId)).filter((x) => !x.isDir && /^oshash-[0-9a-f]+\.txt$/i.test(x.name) && x.name.toLowerCase() !== `oshash-${meta.oshash}.txt`.toLowerCase());
+                if (olds.length) await drive.remove(olds.map((x) => ({ id: x.id, parentCid: String(org.finalId) }))).catch(() => {});
+                await drive.upload(org.finalId, `oshash-${meta.oshash}.txt`, Buffer.from(meta.oshash, 'utf8'));
+              } catch { /* 忽略 */ }
             }
             row.status = org.ok ? 'moved' : 'failed';
             row.destPath = org.destPath;
