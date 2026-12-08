@@ -546,6 +546,17 @@ function loadCachedMeta(driver, srcId) {
 async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraArt) {
   const caps = drive.capabilities || {};
   const kind = item.kind;
+  // 单条目内的目录列表缓存：同一目录只列一次；移动/改名/上传后失效（避免看到旧列表）
+  const dirListCache = new Map();
+  const listCached = async (dirId) => {
+    const key = String(dirId);
+    if (dirListCache.has(key)) return dirListCache.get(key);
+    let list = [];
+    try { list = await drive.listDir(dirId); } catch { return []; }
+    if (list.length) dirListCache.set(key, list);   // 空结果不缓存（115 偶发返回空）
+    return list;
+  };
+  const invalidateDir = (...ids) => { for (const id of ids) dirListCache.delete(String(id)); };
   const names = buildNames({ kind, meta, pathCfg, sourceName: item.name, isDir: item.isDir });
   const sub = secondaryDir(pathCfg, meta, kind);
 
@@ -663,7 +674,7 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
   let reused = false;
   if (caps.list) {
     try {
-      const exists = (await drive.listDir(finalId)).find((x) => !x.isDir && x.name.toLowerCase() === plannedName.toLowerCase());
+      const exists = (await listCached(finalId)).find((x) => !x.isDir && x.name.toLowerCase() === plannedName.toLowerCase());
       if (exists) {
         reused = true;
         console.log(`     · 目标已存在 ${plannedName}，跳过移动/改名（复用已有文件）`);
@@ -687,6 +698,7 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
   } else {
     await drive.move(moveIds, finalId);
   }
+  invalidateDir(finalId);
   // 视频改名：电影 = 片名 (年份)；剧集 = 剧名 - S01E02 - 第 2 集（QMS 默认模板口径）
   const ext = path.extname(firstVideoName) || '';
   // 多段视频（cd1/cd2）：第一段用主名，其余补 -cdN，扫描端按 base 合并成一个条目
@@ -703,11 +715,12 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
   if (!reused && wantName && wantName !== firstVideoName && caps.rename) {
     // 重名：跳过改名（QMS 同款，不加 (2)/(3) 后缀）
     try {
-      const existing = new Set((await drive.listDir(finalId)).map((x) => x.name.toLowerCase()));
+      const existing = new Set((await listCached(finalId)).map((x) => x.name.toLowerCase()));
       if (existing.has(wantName.toLowerCase())) {
         console.log(`     · 目标已存在 ${wantName}，跳过改名`);
       } else {
         await drive.rename(moveIds[0], wantName);
+        invalidateDir(finalId);
         console.log(`     → 视频改名：${firstVideoName} → ${wantName}`);
       }
     } catch (e) { console.log(`     ! 视频改名失败：${e.message}`); }
@@ -716,6 +729,7 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
   // 外挂字幕跟着走（QMS rename_115.go:84-120）：不管有没有改名，只要视频搬了就跟着搬
   if (!reused) {
     const subs = await moveSubtitles(drive, caps, firstVideoName, firstVideoParentId, finalId, wantBase || names.fileBase);
+    invalidateDir(finalId);
     if (subs.length) console.log(`     → 字幕随片：${subs.join('、')}`);
   }
 
@@ -743,6 +757,7 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
     try {
       await drive.upload(dirId, name, buf);
       set.add(name.toLowerCase());
+      invalidateDir(dirId);
       uploaded.push(label || name);
       return true;
     } catch (e) { console.log(`     ! 上传失败 ${name}：${e.message}`); return false; }
@@ -780,7 +795,7 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
   let strmNote = '';
   if (pathCfg.generateStrm !== false) {
     try {
-      const after = await drive.listDir(finalId);
+      const after = await listCached(finalId);
       const moved = after.find((x) => !x.isDir && (x.name === wantName || x.name === firstVideoName));
       if (moved) {
         // strm 路径必须和网盘里的真实目录一致：目标根路径 + 子目录 + 文件名
