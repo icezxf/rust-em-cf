@@ -4,7 +4,7 @@
  *
  * 认证：Azure AD 应用 + client_credentials（应用权限 Files.ReadWrite.All）
  *   ONEDRIVE_TENANT_ID / ONEDRIVE_CLIENT_ID / ONEDRIVE_CLIENT_SECRET
- *   ONEDRIVE_USER  要写入的账号，如 ice@icezxf.onmicrosoft.com
+ *   ONEDRIVE_USER  要写入的账号，如 you@example.onmicrosoft.com
  *   ONEDRIVE_DEST  目标目录名，默认 cf-strm（建在该账号 OneDrive 根下）
  *
  * 行为：

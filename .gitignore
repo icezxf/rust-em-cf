@@ -5,3 +5,6 @@ dist/
 *.log
 .sync-state.json
 .sync-115-state.json
+.env
+.env.*
+!.env.example
