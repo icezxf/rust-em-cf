@@ -71,7 +71,7 @@
     { v: "openlist", label: "OpenList" },
   ];
 
-  const BUILD = "20261210g";   // 写进诊断信息：能确认手机上跑的是哪一版
+  const BUILD = "20261210i";   // 写进诊断信息：能确认手机上跑的是哪一版
   let cfg = { paths: [], sources: {}, gh: {} };
   let inited = false;
   let lastActed = 0;           // 最近一次「动作真的跑起来了」的时间戳（点按自检用）
@@ -373,12 +373,35 @@
   function makeModal(title) {
     const wrap = document.createElement("div");
     wrap.className = "modal";
-    // 内联兜底：即使 style.css 没加载（或缓存了旧样式），弹层也必须压在页面之上
-    wrap.style.cssText = "position:fixed;inset:0;z-index:1000;display:flex;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.62);overflow-y:auto";
+    // 贴顶 + 外层滚动。手机上「布局视口 ≠ 可视视口」（缩放 / WebView）时，
+    // inset:0 + align-items:flex-end 会把弹层推到可视区之外——用户看着像「没反应」。
+    wrap.style.cssText = "position:fixed;top:0;left:0;right:0;bottom:0;z-index:1000;display:block;" +
+      "background:rgba(0,0,0,.62);overflow-y:auto;padding:8px 8px calc(8px + env(safe-area-inset-bottom,0px))";
     wrap.innerHTML = '<div class="modal-box"><div class="modal-head"><b>' + esc(title) + '</b>' +
       '<button class="btn-ghost small" type="button" data-x>关闭</button></div><div class="modal-content"></div></div>';
     document.body.appendChild(wrap);
-    const close = () => wrap.remove();
+
+    // 关键：把遮罩锚到「可视视口」而不是布局视口，弹层就一定能出现在屏幕上
+    const vv = window.visualViewport || null;
+    const fit = () => {
+      if (!vv) return;
+      wrap.style.top = (vv.offsetTop || 0) + "px";
+      wrap.style.left = (vv.offsetLeft || 0) + "px";
+      wrap.style.width = vv.width + "px";
+      wrap.style.height = vv.height + "px";
+      wrap.style.right = "auto";
+      wrap.style.bottom = "auto";
+    };
+    fit();
+    if (vv) {
+      vv.addEventListener("resize", fit);
+      vv.addEventListener("scroll", fit);
+    }
+    wrap.scrollTop = 0;
+    const close = () => {
+      if (vv) { vv.removeEventListener("resize", fit); vv.removeEventListener("scroll", fit); }
+      wrap.remove();
+    };
     onTap(wrap, (e) => { if (e.target === wrap) close(); });
     onTap(wrap.querySelector("[data-x]"), close);
     return { body: wrap.querySelector(".modal-content"), close };

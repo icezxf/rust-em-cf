@@ -345,21 +345,20 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .sidebar-logout { padding: var(--s3) 0 var(--s5); text-align: right; }
 
 /* ---------- 弹层 ---------- */
-.modal { position: fixed; top: 0; right: 0; bottom: 0; left: 0; inset: 0; z-index: var(--z-modal); display: flex; align-items: flex-end; justify-content: center; background: var(--scrim); overflow-y: auto; }
+/* 弹层：外壳负责滚动，内容贴顶排布。
+   手机上「布局视口 ≠ 可视视口」（缩放 / WebView / 地址栏收缩）时，
+   flex + align-items:flex-end 会把内容推到可视区之外，看起来就像「点了没反应」 */
+.modal { position: fixed; top: 0; right: 0; bottom: 0; left: 0; inset: 0; z-index: var(--z-modal); display: block; background: var(--scrim); overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 8px 8px calc(8px + var(--safe-b)); }
 .modal.hidden { display: none; }
 .modal-box {
   width: 100%;
   max-width: 560px;
-  max-height: 92vh;      /* 老内核不认 dvh，留 vh 兜底 */
-  max-height: 92dvh;
-  overflow-y: auto;
+  margin: 0 auto;        /* 贴顶居中：不依赖视口高度，任何缩放状态下都在屏幕内 */
   background: var(--surface);
   border: 1px solid var(--line);
-  border-bottom: 0;
-  border-radius: var(--r-lg) var(--r-lg) 0 0;
+  border-radius: var(--r-lg);
   padding: var(--s4);
-  padding-bottom: calc(var(--s4) + var(--safe-b));
-  box-shadow: 0 -16px 48px var(--scrim-soft);
+  box-shadow: 0 16px 48px var(--scrim-soft);
 }
 .modal-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); margin-bottom: var(--s4); }
 .modal-head b { flex: 1 1 auto; font-size: var(--fs-body); }
@@ -451,8 +450,8 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 /* ---------- 响应式 4 档：手机默认 / >=640 / >=1024 侧栏 / >=1440 ---------- */
 @media (min-width: 640px) {
   .main-scroll { padding: var(--s5); padding-bottom: calc(var(--s6) + var(--safe-b)); }
-  .modal { align-items: center; padding: var(--s5); }
-  .modal-box { border-radius: var(--r-lg); border-bottom: 1px solid var(--line); padding-bottom: var(--s5); }
+  .modal { padding: var(--s5); }
+  .modal-box { padding-bottom: var(--s5); }
   .actor-grid { grid-template-columns: repeat(auto-fill, minmax(clamp(120px, 11vw, 170px), 1fr)); }
 }
 @media (min-width: 1024px) {
