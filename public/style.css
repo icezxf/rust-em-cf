@@ -360,6 +360,18 @@ button:disabled { opacity: .45; cursor: not-allowed; }
   padding: var(--s4);
   box-shadow: 0 16px 48px var(--scrim-soft);
 }
+/* 弹层底部操作条：粘在滚动容器底部，手机上不用滚到底就能点保存 */
+.modal-actions {
+  position: sticky;
+  bottom: calc(-1 * var(--s1));
+  z-index: 1;
+  margin-top: var(--s4);
+  padding: var(--s2) 0 calc(var(--s2) + var(--safe-b));
+  background: linear-gradient(to top, var(--surface) 70%, transparent);
+}
+.modal-actions > button { flex: 1 1 auto; min-height: 44px; }
+/* 长路径/长报错在窄屏换行，别把行撑出屏幕 */
+.erow .e-meta > span, .hint, .error { overflow-wrap: anywhere; }
 .modal-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); margin-bottom: var(--s4); }
 .modal-head b { flex: 1 1 auto; font-size: var(--fs-body); }
 .modal-foot { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s4); }

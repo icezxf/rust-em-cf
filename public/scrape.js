@@ -71,7 +71,7 @@
     { v: "openlist", label: "OpenList" },
   ];
 
-  const BUILD = "20261210i";   // 写进诊断信息：能确认手机上跑的是哪一版
+  const BUILD = "20261210j";   // 写进诊断信息：能确认手机上跑的是哪一版
   let cfg = { paths: [], sources: {}, gh: {} };
   let inited = false;
   let lastActed = 0;           // 最近一次「动作真的跑起来了」的时间戳（点按自检用）
@@ -491,7 +491,7 @@
       }
     }
     html += '<div class="field chk-row"><label><input id="pf-enabled" type="checkbox"' + (p.enabled === false ? "" : " checked") + '> 启用</label></div>' +
-      '<div class="btn-row"><button class="btn-primary small" id="pf-save" type="button">保存</button></div>';
+      '<div class="btn-row modal-actions"><button class="btn-primary small" id="pf-save" type="button">保存</button></div>';
     M.body.innerHTML = html;
     if (!M.body.children.length) {
       const st = $("sc-state");
@@ -594,7 +594,7 @@
       return '<div class="field"><label class="flabel">' + (SOURCE_LABEL[s] || s) + '</label>' + inputs + toggle + note +
         '<p class="hint' + (on ? " ok" : "") + '">' + (on ? "已启用" : "未启用") + '</p></div>';
     }).join("");
-    M.body.innerHTML = rows + '<div class="btn-row"><button class="btn-primary small" id="ks-save" type="button">保存</button></div>';
+    M.body.innerHTML = rows + '<div class="btn-row modal-actions"><button class="btn-primary small" id="ks-save" type="button">保存</button></div>';
     onTap(M.body.querySelector("#ks-save"), async () => {
       const sources = JSON.parse(JSON.stringify(cfg.sources || {}));
       let changed = false;
@@ -643,7 +643,8 @@
       const idxs = cfg.paths.map((p, i) => ({ p, i })).filter((x) => g.kinds.indexOf(x.p.kind || "movie") >= 0).map((x) => x.i);
       const srcState = g.sources.map((s) => {
         const st = (cfg.sources || {})[s] || {};
-        return (SOURCE_LABEL[s] || s) + (st.configured ? " ✓" + (st.key ? " " + st.key : "") : " ✗");
+        // 不要明文打印 key/cookie（编辑弹层里回填就够了，列表里截图会外泄）
+        return (SOURCE_LABEL[s] || s) + (st.configured ? " ✓ 已配置" : " ✗ 未配置");
       }).join(" · ");
       return '<details class="card admin-panel" data-group="' + g.id + '"' + (idxs.length ? " open" : "") + '>' +
         '<summary><svg class="ico"><use href="#' + g.icon + '"/></svg><span class="sum-title">' + g.label + '</span>' +
@@ -790,7 +791,7 @@
       ["movie", "tv", "av", "west"].map((k) => '<option value="' + k + '"' + ((r.kind || "movie") === k ? " selected" : "") + '>' + (KIND_LABEL(k)) + '</option>').join("") +
       '</select></div>' +
       '<p class="hint">保存后会重置为「待处理」，下次运行按修正后的信息重跑。</p>' +
-      '<div class="btn-row"><button class="btn-primary small" id="rc-save" type="button">保存并重试</button></div>';
+      '<div class="btn-row modal-actions"><button class="btn-primary small" id="rc-save" type="button">保存并重试</button></div>';
     onTap(M.body.querySelector("#rc-save"), async () => {
       await api("/api/scrape/records/update", { method: "POST", body: JSON.stringify({
         id: r.id,
