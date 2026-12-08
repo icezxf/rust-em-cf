@@ -268,26 +268,30 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
               if (filled) console.log(`     · 演员头像：gfriends 补 ${filled}/${meta.actors.length}`);
             }
           } catch (e) { console.log(`     ! gfriends 头像失败：${(e.message || '').slice(0, 60)}`); }
-          // 日文 → 中文翻译（词典型翻译之后仍像日文的才翻；QMS 的成品标题/简介都是中文）
+          // 中文标题/简介：QMS service.go:355-370 的顺序 —— 先 jav8 抓中文，资料仍是日文才考虑机翻
           try {
+            const tr = await import('./translate.mjs');
+            const needTitle = !meta.title || tr.looksJapanese(meta.title);
+            const needPlot = !meta.plot || tr.looksJapanese(meta.plot);
+            if (needTitle || needPlot) {
+              const { fetchJav8 } = await import('./jav8.mjs');
+              const j = await fetchJav8(meta.code || c.code);
+              if (needTitle && j.title) { meta.title = j.title; console.log('     · jav8 中文标题：' + j.title.slice(0, 36)); }
+              if (needPlot && j.plot) { meta.plot = j.plot; console.log(`     · jav8 中文简介（${[...j.plot].length} 字）`); }
+              else if (needPlot) console.log('     ! jav8 未取到中文简介');
+            }
+            // jav8 拿不到时才机翻（翻译默认开，可用 translate=false 关掉）
             if (pathCfg.translate !== false && pathCfg.translate !== '0') {
-              const tr = await import('./translate.mjs');
-              if (tr.looksJapanese(meta.title)) {
-                const zh = await tr.translateToZh(meta.title);
-                if (zh && zh !== meta.title) { meta.titleOriginal = meta.titleOriginal || meta.title; meta.title = zh; console.log('     · 标题已翻译：' + zh.slice(0, 40)); }
-              }
-              if (tr.looksJapanese(meta.plot)) {
+              if (meta.plot && tr.looksJapanese(meta.plot)) {
                 const zh = await tr.translateToZh(meta.plot);
-                if (zh && zh !== meta.plot) { meta.plot = zh; console.log('     · 简介已翻译（' + zh.length + ' 字）'); }
+                if (zh && zh !== meta.plot) { meta.plot = zh; console.log(`     · 简介机翻兜底（${zh.length} 字）`); }
               }
-              // 标签默认不机翻（实测 ハイビジョン→「高视力」这类误译反而更糟），
-              // 只有路径配置显式 translateTags=true 才翻
-              if (pathCfg.translateTags === true && Array.isArray(meta.tags) && meta.tags.length) {
-                const zh = await tr.translateTags(meta.tags);
-                if (zh.join('|') !== meta.tags.join('|')) { meta.tags = zh; console.log('     · 标签已翻译'); }
+              if (meta.title && tr.looksJapanese(meta.title)) {
+                const zh = await tr.translateToZh(meta.title);
+                if (zh && zh !== meta.title) { meta.title = zh; console.log('     · 标题机翻兜底：' + zh.slice(0, 32)); }
               }
             }
-          } catch (e) { console.log('     ! 翻译失败（保留原文）：' + (e.message || '').slice(0, 50)); }
+          } catch (e) { console.log('     ! 中文标题/简介失败（保留原文）：' + (e.message || '').slice(0, 50)); }
           // 目录候选：整理阶段前先探测首个视频，QMS 的 {resolution} 与 oshash 都来自 ffprobe。
           // 结果写进 meta.resolution / meta.oshash，并把 mediainfo 缓存给 organizeOne（不重复探测）
           try {

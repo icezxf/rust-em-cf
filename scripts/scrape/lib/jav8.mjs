@@ -1,34 +1,75 @@
-/** Jav8：只补中文标题/中文简介（地址固定 jav8.me，QMS 同源） */
-const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36';
-const cache = new Map();
-const decode = (s) => String(s || '')
-  .replace(/<[^>]+>/g, '')
-  .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
-  .replace(/&quot;/g, '"').replace(/&#39;/g, "'")
-  .replace(/\s+/g, ' ').trim();
+/**
+ * jav8 中文标题 / 中文简介（QMS internal/avscrape/jav8.go 逐行移植）
+ *
+ *   search: https://jav8.me/search?type=id&q=<番号>   → 取第一个 href="/v/<数字>"
+ *   detail: https://jav8.me/v/<数字>
+ *     title: <title>番号 中文标题 - JAV8</title>（校验含番号，去掉番号前缀）
+ *     plot : <div class="…text-zh…"><p class="…intro-text…">…</p>
+ *
+ * 任何一步失败都返回空串，不抛错（静默兜底）。
+ */
+const BASE = 'https://jav8.me';
+const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36';
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-export async function jav8Info(code) {
-  const key = String(code || '').toUpperCase();
-  if (!key) return null;
-  if (cache.has(key)) return cache.get(key);
+const DETAIL_RE = /href="(\/v\/\d+)"/;
+const TITLE_RE = /<title>([^<]+)<\/title>/;
+const PLOT_RE = /<div[^>]*class="[^"]*text-zh[^"]*"[^>]*>\s*<p[^>]*class="[^"]*intro-text[^"]*"[^>]*>([\s\S]*?)<\/p>/;
+
+/** 最小 HTML 实体解码（QMS 用 html.UnescapeString，这里覆盖常见实体） */
+export function unescapeHtml(s) {
+  const named = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', '#39': "'" };
+  return String(s || '')
+    .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d)))
+    .replace(/&([a-z]+|#39);/gi, (m, name) => (named[String(name).toLowerCase()] !== undefined ? named[String(name).toLowerCase()] : m));
+}
+
+async function get(url, timeoutMs = 15000) {
+  const r = await fetch(url, {
+    headers: { 'User-Agent': UA, 'Accept-Language': 'zh-CN,zh;q=0.9' },
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  const buf = Buffer.from(await r.arrayBuffer());
+  if (buf.length > 4 << 20) throw new Error('响应过大');
+  return buf.toString('utf8');
+}
+
+function extractTitle(htmlStr, code) {
+  const m = String(htmlStr).match(TITLE_RE);
+  if (!m) return '';
+  let raw = unescapeHtml(m[1]).trim();
+  raw = raw.replace(/\s*-\s*JAV8\s*$/i, '').trim();
+  const upperCode = String(code || '').toUpperCase();
+  if (upperCode && !raw.toUpperCase().includes(upperCode)) return '';   // 防搜错片
+  if (upperCode && raw.toUpperCase().startsWith(upperCode)) raw = raw.slice(String(code).length).trim();
+  return raw;
+}
+
+function extractPlot(htmlStr) {
+  const m = String(htmlStr).match(PLOT_RE);
+  if (!m) return '';
+  const text = unescapeHtml(m[1].replace(/<[^>]+>/g, '')).trim();
+  // 至少 15 个字符才算有效（QMS 同款过滤空壳）
+  return [...text].length >= 15 ? text : '';
+}
+
+/**
+ * 抓取 jav8 的中文标题与中文简介。
+ * @returns {Promise<{title:string, plot:string}>} 失败时对应字段为空串
+ */
+export async function fetchJav8(code) {
+  const c = String(code || '').trim();
+  if (!c) return { title: '', plot: '' };
   try {
-    const s = await fetch(`https://jav8.me/search?type=id&q=${encodeURIComponent(code)}`, {
-      headers: { 'User-Agent': UA, Referer: 'https://jav8.me/' }, signal: AbortSignal.timeout(15000),
-    });
-    if (!s.ok) return null;
-    const html = await s.text();
-    const link = html.match(/href="(\/v\/\d+)"/);
-    if (!link) return null;
-    const d = await fetch(`https://jav8.me${link[1]}`, {
-      headers: { 'User-Agent': UA, Referer: 'https://jav8.me/' }, signal: AbortSignal.timeout(15000),
-    });
-    if (!d.ok) return null;
-    const page = await d.text();
-    const title = decode((page.match(/<title>([^<]+)<\/title>/) || [])[1] || '');
-    const plotM = page.match(/class="[^"]*text-zh[^"]*"[\s\S]*?<p[^>]*class="[^"]*intro-text[^"]*"[^>]*>([\s\S]*?)<\/p>/);
-    const plot = plotM ? decode(plotM[1]) : '';
-    const out = { title: title.replace(/^[\s\S]*?[-|]/, '').trim(), plot };
-    cache.set(key, out);
-    return out;
-  } catch { return null; }
+    const list = await get(`${BASE}/search?type=id&q=${encodeURIComponent(c)}`);
+    const m = list.match(DETAIL_RE);
+    if (!m) return { title: '', plot: '' };
+    await sleep(200);                       // QMS 同样限速，避免连续请求
+    const detail = await get(BASE + m[1]);
+    return { title: extractTitle(detail, c), plot: extractPlot(detail) };
+  } catch {
+    return { title: '', plot: '' };
+  }
 }
