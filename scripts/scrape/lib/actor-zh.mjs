@@ -1,26 +1,40 @@
-/** 常见 JAV 演员日文名 → 中文名（QMS 本地字典的精简版，未命中保留原名） */
-const MAP = {
-  '葵つかさ': '葵司', '葵司': '葵司',
-  '三上悠亜': '三上悠亚', '三上悠亚': '三上悠亚',
-  'ひなたまりん': '日向真凛', '日向真凛': '日向真凛',
-  '伊賀まこ': '伊贺真子', '伊贺真子': '伊贺真子',
-  '天使もえ': '天使萌', '天使萌': '天使萌',
-  '新有菜': '新有菜', '橋本ありな': '桥本有菜',
-  '白石茉莉奈': '白石茉莉奈', '川村まや': '川村麻耶',
-  '小島みなみ': '小岛美奈', '小島南': '小岛南',
-  '明日花キラリ': '明日花绮罗', '明日花綺羅': '明日花绮罗',
-  '佐倉絆': '佐仓绊', '桜木瞳': '樱木瞳',
-  '麻倉憂': '麻仓忧', '篠田ゆう': '筱田优',
-  '鈴村あいり': '铃村爱里', '鈴村愛梨': '铃村爱里',
-  '星野ナミ': '星野奈美', '森田美咲': '森田美咲',
-  '藤田こずえ': '藤田梢', '木下凛々子': '木下凛凛子',
-  '白桃はな': '白桃hana', '桃乃木かな': '桃乃木香奈',
-  '上原亜衣': '上原亚衣', '互动': '互动',
-};
+/**
+ * 演员名中文化：QMS 同源的 amane 完整字典（mapping_actor.xml，约 860KB）。
+ * 字典在 GHA 运行时从仓库读取并解析成 Map（别名匹配）；未命中保留原名。
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+
+const DICT = path.resolve(import.meta.dirname, '../data/mapping_actor.xml');
+let map = null;
+
+function load() {
+  if (map) return map;
+  map = new Map();
+  try {
+    const xml = fs.readFileSync(DICT, 'utf8');
+    // <a zh_cn="中文" zh_tw="..." jp="..." keyword=",别名1,别名2," ... />
+    const re = /<a\s+[^>]*zh_cn="([^"]*)"[^>]*keyword="([^"]*)"[^>]*\/>/g;
+    for (const m of xml.matchAll(re)) {
+      const zh = m[1].trim();
+      if (!zh) continue;
+      for (const k of m[2].split(',')) {
+        const key = k.trim();
+        if (key && !map.has(key)) map.set(key, zh);
+      }
+    }
+  } catch { /* 字典缺失时保持空 map */ }
+  return map;
+}
+
+/** 单个名字中文化（精确匹配，其次去空格） */
 export function zhActor(name) {
   const n = String(name || '').trim();
-  return MAP[n] || n;
+  if (!n) return n;
+  const d = load();
+  return d.get(n) || d.get(n.replace(/\s+/g, '')) || n;
 }
+
 export function zhActors(actors = []) {
   return (actors || []).map((a) => {
     if (typeof a === 'string') return zhActor(a);

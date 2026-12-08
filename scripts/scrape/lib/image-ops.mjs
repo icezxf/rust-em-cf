@@ -57,3 +57,18 @@ export function resolutionBadge(height) {
   if (h >= 2000) return '4K';
   return '';
 }
+
+/** QMS resizePosterToMin：等比放大到 >=minW x minH（默认 500x750），已够则不处理 */
+export async function resizeToMin(buf, minW = 500, minH = 750) {
+  try {
+    const m = await sharp(buf).metadata();
+    const w = m.width || 0, h = m.height || 0;
+    if (!w || !h || (w >= minW && h >= minH)) return buf;
+    const scale = Math.max(minW / w, minH / h);
+    return await sharp(buf)
+      .resize(Math.round(w * scale), Math.round(h * scale), { kernel: sharp.kernel.lanczos3 })
+      .jpeg({ quality: 92 })
+      .toBuffer();
+  } catch { return buf; }
+}
+

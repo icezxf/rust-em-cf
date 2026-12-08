@@ -193,14 +193,35 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
           if (meta) { meta.oshash = oshash; console.log(`     · oshash 命中：${oshash}`); }
         }
       } catch { /* 忽略 */ }
-      if (!meta) meta = await findByCode(c.code);
-      // JavStash 未命中 → MetaTube（面板填地址才启用）
-      if (!meta && (sources.metatube || {}).server && (sources.metatube || {}).enabled !== '0') {
+      // QMS 多源：JavStash 番号 + MetaTube 都查，按 completeness/中文优先 merge 互补
+      const effectiveCode = (meta && meta.code) || c.code;
+      const results = [];
+      if (meta) results.push(meta);
+      let jMeta = null;
+      try { jMeta = await findByCode(effectiveCode); } catch { /* ignore */ }
+      if (jMeta) results.push(jMeta);
+      if ((sources.metatube || {}).server && (sources.metatube || {}).enabled !== '0') {
         try {
           const { metatubeFind } = await import('./metatube.mjs');
-          meta = await metatubeFind(c.code, sources.metatube.server);
-          if (meta) console.log(`     · 来源：MetaTube（${meta.title || c.code}）`);
-        } catch { /* 忽略 */ }
+          const mt = await metatubeFind(effectiveCode, sources.metatube.server);
+          if (mt) { results.push(mt); console.log(`     · 来源：MetaTube（${mt.title || effectiveCode}）`); }
+        } catch { /* ignore */ }
+      }
+      if (results.length > 1) {
+        try {
+          const { mergeResults } = await import('./merge.mjs');
+          meta = mergeResults(results, true);
+          console.log(`     · 多源合并：${results.length} 个来源`);
+        } catch { meta = results[0]; }
+      } else {
+        meta = results[0] || null;
+      }
+      if (!meta) {
+        // 番号去前导零再查一次（QMS stripNumberLeadingZeros 备用）
+        const alt = String(effectiveCode).replace(/^0+/, '');
+        if (alt && alt !== effectiveCode) {
+          try { meta = await findByCode(alt); } catch { /* ignore */ }
+        }
       }
       if (meta) {
         // 评分：JavDB（只补评分/票数；需面板填 Cookie）
@@ -236,12 +257,22 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
         {
           const avm = await import('./av-meta.mjs');
           meta.actors = avm.filterFemaleActors(meta.actors);
-          // QMS 字典中文化（本地精简映射，未命中保留原名）
-          try { const az = await import('./actor-zh.mjs'); meta.actors = az.zhActors(meta.actors); } catch { /* ignore */ }
           avm.applyEnsembleTag(meta);
           avm.detectExtraTags(meta, pathCfg.source || '');
+          // QMS 全字典：演员中文化 + 标题(c_number) + tag/series/director/studio(mapping_info) + 删除规则
+          try {
+            const dz = await import('./dict.mjs');
+            const logs = dz.applyDictionaries(meta);
+            if (logs.length) console.log(`     · 字典：${logs.slice(0, 5).join('；')}`);
+          } catch { /* ignore */ }
           const missing = avm.checkMetadataMissing(meta);
-          if (missing.length) console.log(`     ! 元数据缺失：${missing.join(',')}（QMS 会暂停，我们放行）`);
+          if (missing.soft.length) console.log(`     ! 元数据软缺失：${missing.soft.join(',')}（可用 TPDB/JavDB 补）`);
+          if (missing.fatal.length) {
+            // QMS pauseMediaWithWarnings：致命缺失 → paused 不整理
+            row.paused = true;
+            row.missingFields = missing.fatal.join(',') + (missing.soft.length ? ` (+${missing.soft.join(',')})` : '');
+            console.log(`     ! 元数据缺失：${missing.all.join(',')}（标记 paused 并跳过整理）`);
+          }
         }
         // 演员合集（QMS AV NFO 口径）：>=2 人加「共演」，再给每个演员一个同名合集
         if (pathCfg.actorSets && meta.actors && meta.actors.length) {
@@ -266,7 +297,9 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
           continue;
         }
         const mode = String(pathCfg.mode || ctx.mode || 'all').toLowerCase();
-        if (mode === 'all') {
+        if (row.paused) {
+          console.log(`     ⏸ 元数据致命缺失，跳过整理（QMS paused）`);
+        } else if (mode === 'all') {
           try {
             const xml2 = ctx.buildNfo(meta, {});
             const art2 = await ctx.downloadArtwork(meta, { stillsMax: pathCfg.stillsMax || 0 });
@@ -311,13 +344,14 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
             } catch { /* ignore */ }
             // 封面后处理（QMS 口径）：普通路径缺图时从 fanart 右侧裁 2:3；再叠分辨率/标签角标
             try {
-              const { cropPosterFromFanart, addBadges, resolutionBadge } = await import('./image-ops.mjs');
+              const { cropPosterFromFanart, addBadges, resolutionBadge, resizeToMin } = await import('./image-ops.mjs');
             const resLabel = (h) => resolutionBadge(h) || (Number(h) > 0 ? `${Number(h)}p` : '');
               if (!art2.poster && art2.fanart && pathCfg.isVr !== true) {
                 const cropped = await cropPosterFromFanart(art2.fanart);
                 if (cropped) { art2.poster = cropped; console.log('     · poster 从 fanart 右侧裁剪'); }
               }
               if (art2.poster) {
+                art2.poster = await resizeToMin(art2.poster);
                 const labels = [];
                 meta.resolution = resLabel(probeHeight);
                 const res = resolutionBadge(probeHeight);
@@ -339,6 +373,12 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
               }
             } catch { /* 图片处理失败不影响主流程 */ }
             if (meta && oshash) meta.oshash = oshash;
+            // 探测完成后重建 NFO，带上 <fileinfo><streamdetails>（QMS 同款）
+            try {
+              const { fileInfoFromMediaInfo } = await import('./nfo.mjs');
+              const fi = fileInfoFromMediaInfo(art2.mediainfo || '');
+              if (fi) xml2 = ctx.buildNfo(meta, { fileInfo: fi });
+            } catch { /* ignore */ }
             const org = await ctx.organizeOne(drive, pathCfg, { ...c, kind: ctx.kind }, meta, xml2, art2.poster, art2);
             // 把 oshash 写成源目录旁挂文件，下次直接复用（QMS scanner.go 同款）
             if (org.ok && org.finalId && meta && meta.oshash && (drive.capabilities || {}).upload) {

@@ -72,18 +72,33 @@ export async function scrapeWest(ctx, drive, _dirs, _direct, limit, pathCfg = {}
       if (!meta) meta = await findByName(cleanTitle(c.name)).catch(() => null);
       if (!meta) { row.error = '识别失败（指纹/标题均未命中）'; report.push(row); console.log(`   ✗ ${c.name}`); continue; }
 
+      // QMS：StashDB 命中后用 TPDB 补 poster/rating/plot/studio（面板配 key 才启用）
+      const tpdbCfg = sources.tpdb || {};
+      if (tpdbCfg.key && oshash) {
+        try {
+          const { tpdbPatch, applyPatch } = await import('./tpdb.mjs');
+          const patch = await tpdbPatch(oshash, { key: tpdbCfg.key, endpoint: tpdbCfg.endpoint });
+          if (patch) { applyPatch(meta, patch); console.log('     · TPDB 补丁已应用'); }
+        } catch { /* 失败只告警不中断 */ }
+      }
+
       meta.year = String(meta.date || '').slice(0, 4);
       Object.assign(row, { matched: true, title: meta.title, date: meta.date, rating: meta.rating, actors: meta.actors.length, tags: meta.tags.length, poster: !!meta.poster });
         // ===== QMS 后处理：演员过滤 → 共演进 genres/series → 特殊标签 → 缺失检查 =====
         {
           const avm = await import('./av-meta.mjs');
           meta.actors = avm.filterFemaleActors(meta.actors);
-          // QMS 字典中文化（本地精简映射，未命中保留原名）
-          try { const az = await import('./actor-zh.mjs'); meta.actors = az.zhActors(meta.actors); } catch { /* ignore */ }
           avm.applyEnsembleTag(meta);
           avm.detectExtraTags(meta, pathCfg.source || '');
+          // QMS 欧美不走日文字典；翻译默认关闭（按用户取舍）
           const missing = avm.checkMetadataMissing(meta);
-          if (missing.length) console.log(`     ! 元数据缺失：${missing.join(',')}（QMS 会暂停，我们放行）`);
+          if (missing.soft.length) console.log(`     ! 元数据软缺失：${missing.soft.join(',')}（可用 TPDB/JavDB 补）`);
+          if (missing.fatal.length) {
+            // QMS pauseMediaWithWarnings：致命缺失 → paused 不整理
+            row.paused = true;
+            row.missingFields = missing.fatal.join(',') + (missing.soft.length ? ` (+${missing.soft.join(',')})` : '');
+            console.log(`     ! 元数据缺失：${missing.all.join(',')}（标记 paused 并跳过整理）`);
+          }
         }
       if (pathCfg.actorSets && meta.actors && meta.actors.length) {
         const names = meta.actors.map((a) => (typeof a === 'string' ? a : a && a.name)).filter(Boolean);
@@ -123,12 +138,13 @@ export async function scrapeWest(ctx, drive, _dirs, _direct, limit, pathCfg = {}
           }
         }
         try {
-          const { cropPosterFromFanart, addBadges, resolutionBadge } = await import('./image-ops.mjs');
+          const { cropPosterFromFanart, addBadges, resolutionBadge, resizeToMin } = await import('./image-ops.mjs');
           if (!art.poster && art.fanart) {
             const cropped = await cropPosterFromFanart(art.fanart);
             if (cropped) art.poster = cropped;
           }
           if (art.poster) {
+            art.poster = await resizeToMin(art.poster);
             const labels = [];
             meta.resolution = resolutionBadge(probeHeight) || (probeHeight ? `${probeHeight}p` : '');
             const res = resolutionBadge(probeHeight);
@@ -138,6 +154,11 @@ export async function scrapeWest(ctx, drive, _dirs, _direct, limit, pathCfg = {}
         } catch { /* ignore */ }
         // QMS 欧美默认：目录/文件都用 Code（studio-日期 / 官方番号），不是标题
         const pcfg = { ...pathCfg, folderTemplate: pathCfg.folderTemplate || '{resolution}/{actors}/{title}', fileTemplate: pathCfg.fileTemplate || '{title}' };
+        try {
+          const { fileInfoFromMediaInfo } = await import('./nfo.mjs');
+          const fi = fileInfoFromMediaInfo(art.mediainfo || '');
+          if (fi) xml = ctx.buildNfo(meta, { root: 'movie', dateAdded: new Date().toISOString().replace('T', ' ').slice(0, 19), fileInfo: fi });
+        } catch { /* ignore */ }
         const org = await ctx.organizeOne(drive, pcfg, { ...c, kind: 'west' }, meta, xml, art.poster, art);
         row.status = org.ok ? 'moved' : 'failed';
         row.destPath = org.destPath;

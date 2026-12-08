@@ -64,13 +64,14 @@ export async function classifyImages(candidates = [], fetchImage) {
 }
 
 /** QMS checkMetadataMissing：缺关键字段返回原因列表 */
+/** QMS checkMetadataMissing：fatal=缺了不整理（Title/Plot/Poster/Actors）；soft=Fanart/Rating 只告警 */
 export function checkMetadataMissing(meta = {}) {
-  const missing = [];
-  if (!meta.title) missing.push('Title');
-  if (!meta.plot) missing.push('Plot');
-  if (!meta.poster) missing.push('Poster');
-  if (!meta.fanart) missing.push('Fanart');
-  if (!Array.isArray(meta.actors) || !meta.actors.length) missing.push('Actors');
-  if (!Number(meta.rating)) missing.push('Rating');
-  return missing;
+  const fatal = [], soft = [];
+  if (!meta.title) fatal.push('Title');
+  if (!meta.plot) fatal.push('Plot');
+  if (!meta.poster) fatal.push('Poster');
+  if (!meta.fanart) soft.push('Fanart');
+  if (!Array.isArray(meta.actors) || !meta.actors.length) fatal.push('Actors');
+  if (!Number(meta.rating)) soft.push('Rating');
+  return { fatal, soft, all: [...fatal, ...soft] };
 }

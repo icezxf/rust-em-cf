@@ -24,7 +24,7 @@ const toMin = (sec) => Math.max(0, Math.round((Number(sec) || 0) / 60));
  * @param {string} [opt.fanartFile]
  */
 export function buildNfo(m, opt = {}) {
-  const { posterFile = '', root = 'movie', dateAdded = '', namedSeasons = [] } = opt;
+  const { posterFile = '', root = 'movie', dateAdded = '', namedSeasons = [], fileInfo = null } = opt;
   const genres = (m.tags || []).filter(Boolean);
   const actors = Array.isArray(m.cast) && m.cast.length
     ? m.cast.map((c) => ({ name: c.name || "", role: c.role || "", thumb: c.thumb || "" }))
@@ -116,6 +116,13 @@ export function buildNfo(m, opt = {}) {
   if (m.studio) L.push(`  <studio>${esc(String(m.studio))}</studio>`);
   if (m.label) L.push(`  <label>${esc(String(m.label))}</label>`);
   if (m.trailer) L.push(`  <trailer>${esc(String(m.trailer))}</trailer>`);
+  // QMS：每个来源 URL 写一个 <website>
+  for (const u of (m.urls || []).filter(Boolean)) L.push(`  <website>${esc(String(u))}</website>`);
+  // QMS：<fileinfo><streamdetails>（从 ffprobe/Emby MediaSourceInfo 生成）
+  if (fileInfo) {
+    const block = buildFileInfo(fileInfo);
+    if (block) L.push(block);
+  }
   L.push(`</${root}>`);
   return L.join('\n') + '\n';
 }
@@ -180,4 +187,32 @@ export function buildSeasonNfo(meta, sn, extra = {}) {
   <seasonname>Season ${sn}</seasonname>${air ? `\n  <premiered>${air}</premiered>` : ''}${year ? `\n  <year>${year}</year>` : ''}${plot ? `\n  <plot><![CDATA[${plot}]]></plot>\n  <outline><![CDATA[${plot}]]></outline>` : ''}${rating > 0 ? `\n  <ratings><rating name="${extra.ratingName || 'tmdb'}" max="10"><value>${rating}</value></rating></ratings>` : ''}
 </season>
 `;
+}
+
+/**
+ * 把 Emby 风格 mediainfo（[{MediaSourceInfo:{MediaStreams}}] 或 ffprobe raw）转成 buildFileInfo 输入。
+ */
+export function fileInfoFromMediaInfo(raw) {
+  try {
+    let mi = raw;
+    if (typeof mi === 'string') mi = JSON.parse(mi);
+    let ms = Array.isArray(mi) ? (mi[0]?.MediaSourceInfo || mi[0]) : (mi?.MediaSourceInfo || mi);
+    if (!ms) return null;
+    const streams = Array.isArray(ms.MediaStreams) ? ms.MediaStreams : [];
+    const vs = streams.find((x) => String(x?.Type || '').toLowerCase() === 'video');
+    const au = streams.find((x) => String(x?.Type || '').toLowerCase() === 'audio');
+    const out = {
+      video: vs ? {
+        codec: vs.Codec || '', width: Number(vs.Width) || 0, height: Number(vs.Height) || 0,
+        bitrate: Number(vs.BitRate) || 0,
+      } : {},
+      audio: au ? { codec: au.Codec || '', channels: Number(au.Channels) || 0, bitrate: Number(au.BitRate) || 0, sampleRate: Number(au.SampleRate) || 0 } : {},
+      streams: streams.map((x) => ({
+        type: String(x?.Type || '').toLowerCase(),
+        codec: x?.Codec || '',
+      })),
+      file: { durationSec: Math.round((Number(ms.RunTimeTicks) || 0) / 1e7) },
+    };
+    return out;
+  } catch { return null; }
 }
