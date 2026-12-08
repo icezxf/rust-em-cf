@@ -309,6 +309,7 @@ function upsertItem(libId, v) {
     // 元数据字段也必须进门控：NFO 后补了 year/genres/plot 时，
     // 即使 mtime 没变也要重写，否则首页年份/详情页类型/剧情永远空（旧记录不会被修复）
     `OR IFNULL(items.rating,0) != IFNULL(excluded.rating,0) ` +
+    `OR IFNULL(items.set_name,'') != IFNULL(excluded.set_name,'') ` +
     `OR IFNULL(items.year,'') != IFNULL(excluded.year,'') ` +
     `OR IFNULL(items.genres,'') != IFNULL(excluded.genres,'') ` +
     `OR IFNULL(items.tags,'') != IFNULL(excluded.tags,'') ` +
