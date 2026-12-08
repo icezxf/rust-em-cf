@@ -14,6 +14,7 @@ let actorMap = null, infoDict = null, titleMap = null;
 const jpMap = new Map();   // 中文名/别名/日文名 → 日文名（gfriends 头像按日文名索引）
 let csvMap = null;         // actor_dict.csv：别名/日文名 → {zh, jp}
 let csvText = null;        // 汇总字典原文（运行时下载，见 warmActorDict）
+let mdcxByJp = null;       // mdcx 行的「日文名 → 中文名」，作为最终中文名裁决
 
 function parseXml(file, attrNames) {
   const m = new Map();
@@ -109,6 +110,7 @@ async function ensureActorCsv() {
 function actorCsv() {
   if (csvMap) return csvMap;
   csvMap = new Map();
+  mdcxByJp = new Map();
   try {
     const text = csvText || '';
     const lines = text.split(/\r?\n/).filter(Boolean);
@@ -123,6 +125,8 @@ function actorCsv() {
         const val = { zh, jp: jp || alias };
         if (alias) csvMap.set(alias, val);
         if (jp) csvMap.set(jp, val);
+        // mdcx 行额外记录：日文名 → 中文名（QMS 口径，用它做最终裁决）
+        if (pass === 'mdcx' && jp) mdcxByJp.set(jp, zh);
       }
     }
   } catch { /* 缺文件就当空 */ }
@@ -168,7 +172,13 @@ export function zhActor(name) {
   if (!n) return n;
   const c = actorCsv();
   const hit = c.get(n) || c.get(n.replace(/\s+/g, ''));
-  if (hit && hit.zh) return hit.zh;                 // mdcx 口径优先（QMS 同源）
+  if (hit) {
+    // 还要过一道 mdcx 裁决：同一个人可能有 amane 的「伊贺まこ」和 mdcx 的「伊贺真子」，
+    // 拿到日文名后用 mdcx 表统一成 QMS 口径
+    const final = (mdcxByJp && hit.jp) ? mdcxByJp.get(hit.jp) : '';
+    if (final) return final;
+    if (hit.zh) return hit.zh;
+  }
   const d = actors();
   return d.get(n) || d.get(n.replace(/\s+/g, '')) || n;
 }
