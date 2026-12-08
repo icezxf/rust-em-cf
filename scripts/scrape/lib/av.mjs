@@ -268,6 +268,26 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
               if (filled) console.log(`     · 演员头像：gfriends 补 ${filled}/${meta.actors.length}`);
             }
           } catch (e) { console.log(`     ! gfriends 头像失败：${(e.message || '').slice(0, 60)}`); }
+          // 日文 → 中文翻译（词典型翻译之后仍像日文的才翻；QMS 的成品标题/简介都是中文）
+          try {
+            if (pathCfg.translate !== false && pathCfg.translate !== '0') {
+              const tr = await import('./translate.mjs');
+              if (tr.looksJapanese(meta.title)) {
+                const zh = await tr.translateToZh(meta.title);
+                if (zh && zh !== meta.title) { meta.titleOriginal = meta.titleOriginal || meta.title; meta.title = zh; console.log('     · 标题已翻译：' + zh.slice(0, 40)); }
+              }
+              if (tr.looksJapanese(meta.plot)) {
+                const zh = await tr.translateToZh(meta.plot);
+                if (zh && zh !== meta.plot) { meta.plot = zh; console.log('     · 简介已翻译（' + zh.length + ' 字）'); }
+              }
+              // 标签默认不机翻（实测 ハイビジョン→「高视力」这类误译反而更糟），
+              // 只有路径配置显式 translateTags=true 才翻
+              if (pathCfg.translateTags === true && Array.isArray(meta.tags) && meta.tags.length) {
+                const zh = await tr.translateTags(meta.tags);
+                if (zh.join('|') !== meta.tags.join('|')) { meta.tags = zh; console.log('     · 标签已翻译'); }
+              }
+            }
+          } catch (e) { console.log('     ! 翻译失败（保留原文）：' + (e.message || '').slice(0, 50)); }
           // 目录候选：整理阶段前先探测首个视频，QMS 的 {resolution} 与 oshash 都来自 ffprobe。
           // 结果写进 meta.resolution / meta.oshash，并把 mediainfo 缓存给 organizeOne（不重复探测）
           try {
