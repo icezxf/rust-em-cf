@@ -110,7 +110,9 @@ export async function scrapeWest(ctx, drive, _dirs, _direct, limit, pathCfg = {}
       dbRows.push({ srcId: c.fid || c.id, name: c.name, srcPath: pathCfg.source, meta, folderName: row.folderPreview });
 
       const mode = String(pathCfg.mode || ctx.mode || 'all').toLowerCase();
-      if (mode === 'all') {
+      if (row.paused) {
+        console.log(`     ⏸ 元数据致命缺失，跳过整理（QMS paused）`);
+      } else if (mode === 'all') {
         const art = await ctx.downloadArtwork(meta, { stillsMax: pathCfg.stillsMax || 0 });
             // ===== QMS 图片分类：按宽高重挑 poster/fanart/thumb（覆盖 downloadArtwork 的粗分） =====
             try {
