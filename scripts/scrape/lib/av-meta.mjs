@@ -63,6 +63,23 @@ export async function classifyImages(candidates = [], fetchImage) {
   return out;
 }
 
+/**
+ * QMS probe.go:545 buildExtraTags：
+ *   分辨率 + HDR（ExtraTagResolution）/ 有码·无码（ExtraTagUncensored）/ 中文字幕（ExtraTagChineseSub）
+ * 三个开关默认都开，可由路径配置覆盖。
+ */
+export function buildExtraTags(meta = {}, cfg = {}) {
+  const on = (k) => (cfg[k] === undefined ? true : !(cfg[k] === false || cfg[k] === '0' || cfg[k] === 0));
+  const out = [];
+  if (on('extraTagResolution') && meta.resolution) {
+    out.push(String(meta.resolution));
+    if (meta.isHDR) out.push('HDR');
+  }
+  if (on('extraTagUncensored')) out.push(meta.isUncensored ? '无码' : '有码');
+  if (on('extraTagChineseSub') && meta.hasChineseSub) out.push('中文字幕');
+  return out;
+}
+
 /** QMS checkMetadataMissing：缺关键字段返回原因列表 */
 /** QMS checkMetadataMissing：fatal=缺了不整理（Title/Plot/Poster/Actors）；soft=Fanart/Rating 只告警 */
 export function checkMetadataMissing(meta = {}) {

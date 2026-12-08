@@ -273,6 +273,27 @@ export function sanitizeName(name) {
  * @returns {{folderName:string, fileBase:string, seasonDir:string, seasonNfo:string}}
  */
 /** QMS 同款：分辨率后缀（-4K）与特殊后缀（- [无码破解]） */
+/**
+ * QMS probe.go:502 classifyResolution：按 max(w,h) 分级，每部片都有值。
+ * {resolution} 路径层与文件名后缀都用它（之前只认文件名里的 4K/8K，1080p 会变空）。
+ */
+export function classifyResolution(w, h) {
+  const W = Number(w) || 0;
+  const H = Number(h) || 0;
+  if (!W && !H) return '';
+  const base = H > W ? H : W;
+  if (base >= 7680) return '8K';
+  if (base >= 7168) return '7K';
+  if (base >= 5760) return '6K';
+  if (base >= 4800) return '5K';
+  if (base >= 3840) return '4K';
+  if (base >= 2560) return '2K';
+  if (base >= 1920) return '1080p';
+  if (base >= 1280) return '720p';
+  if (base >= 854) return '480p';
+  return `${base}p`;
+}
+
 export function resolutionSuffix(res) {
   const r = String(res || '').toUpperCase();
   return ['4K','5K','6K','7K','8K'].includes(r) ? `-${r}` : '';

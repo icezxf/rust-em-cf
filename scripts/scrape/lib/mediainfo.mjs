@@ -64,11 +64,30 @@ async function probeOnce(url, { probe, analyze }, timeoutMs, userAgent = '') {
   }
 }
 
-/* ---------- 直链失败时的 Range 兜底（QMS probe.go 方案 2） ---------- */
+/* ---------- 直链失败时的 Range 兜底（QMS probe.go 方案 2）+ oshash ---------- */
 
 const PROBE_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36';
 const HEAD_BYTES = 2 * 1024 * 1024;
 const TAIL_BYTES = 64 * 1024;
+const OSHASH_CHUNK = 64 * 1024;
+
+/**
+ * OpenSubtitles Hash（QMS probe.go:275 computeOshash 同款）：
+ *   hash = fileSize + Σ(头 64KB 的 LE uint64) + Σ(尾 64KB 的 LE uint64)
+ * 小于 128KB 的文件不算（QMS 也返回空）。
+ */
+export function computeOshash(head, tail, fileSize) {
+  const size = Number(fileSize) || 0;
+  if (size < 2 * OSHASH_CHUNK) return '';
+  let hash = BigInt(size);
+  const add = (buf) => {
+    if (!buf || !buf.length) return;
+    for (let i = 0; i + 8 <= buf.length && i < OSHASH_CHUNK; i += 8) hash += buf.readBigUInt64LE(i);
+  };
+  add(head);
+  add(tail);
+  return hash.toString(16).padStart(16, '0');
+}
 
 async function fetchRange(url, range, timeoutMs = 60000, userAgent = '') {
   try {
@@ -85,6 +104,19 @@ async function fetchRange(url, range, timeoutMs = 60000, userAgent = '') {
   } catch { return null; }
 }
 
+/** 取「头 2MB + 尾 64KB」：ffprobe 兜底和 oshash 都用这份数据（QMS 同款） */
+async function fetchHeadTail(url, userAgent = '') {
+  const head = await fetchRange(url, `bytes=0-${HEAD_BYTES - 1}`, 60000, userAgent);
+  if (!head) return null;
+  const total = head.total || 0;
+  let tailBuf = Buffer.alloc(0);
+  if (total > HEAD_BYTES) {
+    const tail = await fetchRange(url, `bytes=${Math.max(0, total - TAIL_BYTES)}-${total - 1}`, 60000, userAgent);
+    if (tail) tailBuf = tail.buf;
+  }
+  return { headBuf: head.buf, tailBuf, total };
+}
+
 /** 截断文件探测时把 size/bit_rate 修正成真实值 */
 function fixRealSize(info, realSize) {
   if (!info || !realSize) return info;
@@ -95,34 +127,43 @@ function fixRealSize(info, realSize) {
   return info;
 }
 
-/** 头 2MB + 尾 64KB → 临时文件 → 本地 ffprobe */
-export async function probeByRange(url, { timeoutMs = 90000, userAgent = '' } = {}) {
-  if (!url) return null;
-  const head = await fetchRange(url, `bytes=0-${HEAD_BYTES - 1}`, 60000, userAgent);
-  if (!head) return null;
-  let blob = head.buf;
-  const total = head.total;
-  if (total > blob.length) {
-    const tail = await fetchRange(url, `bytes=${Math.max(0, total - TAIL_BYTES)}-${total - 1}`, 60000, userAgent);
-    if (tail) blob = Buffer.concat([blob, tail.buf]);
-  }
+/** 用「头 2MB + 尾 64KB」本地探测（QMS 方案 2） */
+async function probeFromHeadTail(ht, timeoutMs, userAgent = '') {
+  if (!ht || !ht.headBuf || !ht.headBuf.length) return null;
+  const blob = ht.tailBuf && ht.tailBuf.length ? Buffer.concat([ht.headBuf, ht.tailBuf]) : ht.headBuf;
   const tmp = path.join(os.tmpdir(), `mi-${process.pid}-${Date.now()}.bin`);
   fs.writeFileSync(tmp, blob);
   try {
     const info = await probeOnce(tmp, { probe: '20M', analyze: '20M' }, timeoutMs, userAgent);
     if (!info || !hasVideo(info)) return null;
-    return fixRealSize(info, total);
+    return fixRealSize(info, ht.total);
   } finally {
     try { fs.unlinkSync(tmp); } catch { /* ignore */ }
   }
 }
 
-/** 统一入口：先直链探测，失败再 Range 兜底 */
+/** 头 2MB + 尾 64KB → 本地 ffprobe（对外保留） */
+export async function probeByRange(url, { timeoutMs = 90000, userAgent = '' } = {}) {
+  if (!url) return null;
+  const ht = await fetchHeadTail(url, userAgent);
+  if (!ht) return null;
+  return probeFromHeadTail(ht, timeoutMs, userAgent);
+}
+
+/**
+ * 统一入口：直链探测 → Range 兜底，**同时算 oshash**。
+ * 返回 { info, oshash }；两者都可能为空，但 info 为空时调用方应视为探测失败。
+ */
 export async function probeWithFallback(url, { timeoutMs = 90000, userAgent = '' } = {}) {
-  const direct = await probeUrl(url, { timeoutMs, userAgent });
-  if (direct) return direct;
+  if (!url) return { info: null, oshash: '' };
+  const info = await probeUrl(url, { timeoutMs, userAgent });
+  // oshash 需要文件头尾字节：无论直链探测成功与否都要取（QMS probe.go:327 也是单独取头尾算 hash）
+  const ht = await fetchHeadTail(url, userAgent);
+  const oshash = ht ? computeOshash(ht.headBuf, ht.tailBuf, ht.total) : '';
+  if (info) return { info, oshash };
   console.log('     ! 直链探测失败，改用 Range 头2MB+尾64KB 本地探测');
-  return probeByRange(url, { timeoutMs, userAgent });
+  const fallback = ht ? await probeFromHeadTail(ht, timeoutMs, userAgent) : null;
+  return { info: fallback, oshash };
 }
 
 /** 生成 JSON 文本（文件名规则与 scan-offline 的 mediainfoMap 对齐） */

@@ -348,11 +348,12 @@ async function probeAndBuild(drive, fileId, fileName, urlHint = '', pickCode = '
   const url = urlHint || await drive.directUrl(pickCode || fileId);
   if (!url) { console.log('     ! 取不到直链，跳过 mediainfo'); return null; }
   // 直链探测失败时自动走 Range 头2MB+尾64KB 兜底（QMS probe.go 方案 2）
-  const raw = await mi.probeWithFallback(url, { userAgent: drive.userAgent || '' });
+  // 返回 { info, oshash }：oshash 用的是同一份头尾字节（QMS 也是这么算的）
+  const { info: raw, oshash } = await mi.probeWithFallback(url, { userAgent: drive.userAgent || '' });
   if (!raw) { console.log('     ! ffprobe 探测失败（含 Range 兜底），跳过 mediainfo'); return null; }
   // 输出 Emby 结构 [{MediaSourceInfo:{...}}]，scan-offline 正是按这个读
   const emby = mi.toEmbyMediaInfo(raw, { name: fileName || '' });
-  return emby || null;
+  return emby ? { info: emby, oshash: oshash || '' } : null;
 }
 
 /* ---------- 图片下载 ---------- */
@@ -687,9 +688,11 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
       if (typeof drive.directUrl !== 'function') {
         console.log('     ! 驱动没有 directUrl，跳过 mediainfo');
       } else {
-        const mi = await probeAndBuild(drive, moveIds[0], firstVideoName, '', firstVideoPickcode);
-        if (mi) extraArt.mediainfo = JSON.stringify(mi, null, 2);
-        else console.log('     ! mediainfo 未生成');
+                const pr = await probeAndBuild(drive, moveIds[0], firstVideoName, '', firstVideoPickcode);
+        if (pr) {
+          extraArt.mediainfo = JSON.stringify(pr.info, null, 2);
+          if (pr.oshash && !meta.oshash) { meta.oshash = pr.oshash; console.log(`     · oshash：${pr.oshash}`); }
+        } else console.log('     ! mediainfo 未生成');
       }
     } catch (e) { console.log(`     ! mediainfo 异常：${e.message}`); }
   }
@@ -843,9 +846,10 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
           const idx = partOrder[k].i;
           const src = multiPartFiles[idx] || {};
           try {
-            const json = await probeAndBuild(drive, src.id || src.fid, base + ext, '', src.pickcode || '');
-            if (json) {
-              await putIfMissing(finalId, `${base}-mediainfo.json`, Buffer.from(JSON.stringify(json), 'utf8'));
+            const pr = await probeAndBuild(drive, src.id || src.fid, base + ext, '', src.pickcode || '');
+            if (pr) {
+              await putIfMissing(finalId, `${base}-mediainfo.json`, Buffer.from(JSON.stringify(pr.info, null, 2), 'utf8'));
+              if (pr.oshash && !meta.oshash) meta.oshash = pr.oshash;
             } else {
               console.log(`     ! ${base} 的 mediainfo 未生成`);
             }
@@ -1378,8 +1382,8 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCands = nul
                   try {
                     if (typeof drive.directUrl === 'function') {
                       // 探测失败返回 null，JSON.stringify(null) 是 "null" 字符串，会往网盘写个假文件
-                      const mi = await probeAndBuild(drive, ep.id, ep.name);
-                      if (mi) epArt.episodeMediainfo = JSON.stringify(mi, null, 2);
+                      const pr = await probeAndBuild(drive, ep.id, ep.name);
+                      if (pr) epArt.episodeMediainfo = JSON.stringify(pr.info, null, 2);
                     }
                   } catch { /* ignore */ }
                   const org = await organizeOne(drive, pathCfg,
@@ -1410,8 +1414,8 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCands = nul
                 art.episodeExt = path.extname(c.name || '') || '.mkv';
                 try {
                   if (typeof drive.directUrl === 'function') {
-                    const mi = await probeAndBuild(drive, c.id, c.name);
-                    if (mi) art.episodeMediainfo = JSON.stringify(mi, null, 2);
+                    const pr = await probeAndBuild(drive, c.id, c.name);
+                    if (pr) art.episodeMediainfo = JSON.stringify(pr.info, null, 2);
                   }
                 } catch { /* ignore */ }
               }

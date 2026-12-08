@@ -264,6 +264,51 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
               if (filled) console.log(`     · 演员头像：gfriends 补 ${filled}/${meta.actors.length}`);
             }
           } catch (e) { console.log(`     ! gfriends 头像失败：${(e.message || '').slice(0, 60)}`); }
+          // 目录候选：整理阶段前先探测首个视频，QMS 的 {resolution} 与 oshash 都来自 ffprobe。
+          // 结果写进 meta.resolution / meta.oshash，并把 mediainfo 缓存给 organizeOne（不重复探测）
+          try {
+            if (c.isDir && !art2.mediainfo && typeof ctx.probeAndBuild === 'function') {
+              let vid = null;
+              let dirId = c.handle || c.id;
+              for (let depth = 0; depth < 3 && !vid; depth += 1) {
+                const kids = await drive.listDir(dirId).catch(() => []);
+                vid = kids.find((x) => !x.isDir && SOURCE_VIDEO_EXT.has(path.extname(x.name).toLowerCase()));
+                if (vid) break;
+                const sub2 = kids.find((x) => x.isDir && (x.handle || x.id));
+                if (!sub2) break;
+                dirId = sub2.handle || sub2.id;
+              }
+              if (vid) {
+                const pr = await ctx.probeAndBuild(drive, vid.id || vid.fid, vid.name, '', vid.pickcode || '');
+                if (pr) {
+                  art2.mediainfo = JSON.stringify(pr.info, null, 2);
+                  if (pr.oshash && !meta.oshash) meta.oshash = pr.oshash;
+                  const ms = (Array.isArray(pr.info) ? pr.info[0] : pr.info) || {};
+                  const streams = ms.MediaStreams || (ms.MediaSourceInfo && ms.MediaSourceInfo.MediaStreams) || [];
+                  const v = streams.find((x) => String(x.Type || '').toLowerCase() === 'video') || {};
+                  const { classifyResolution } = await import('./naming.mjs');
+                  const res = classifyResolution(v.Width, v.Height);
+                  if (res && !meta.resolution) { meta.resolution = res; console.log(`     · 分辨率（实测）：${res}`); }
+                  if (v.Width && v.Height) meta.videoWidth = v.Width, meta.videoHeight = v.Height;
+                  // HDR：QMS isHDRPixelFormat（10/12bit 或 smpte2084/arib-std-b67）
+                  const pix = String(v.PixelFormat || '') + ' ' + String(v.ColorTransfer || '');
+                  if (/10le|12le|smpte2084|arib-std-b67/i.test(pix)) meta.isHDR = true;
+                  const subs = streams.filter((x) => String(x.Type || '').toLowerCase() === 'subtitle');
+                  if (subs.length) meta.hasSubtitle = true;
+                  if (subs.some((x) => /chi|zho|zh|中/i.test(String(x.Language || x.DisplayLanguage || x.Title || '')))) meta.hasChineseSub = true;
+                  console.log(`     · oshash：${meta.oshash || '(空)'} | 字幕：${subs.length} 轨${meta.hasChineseSub ? '（含中文）' : ''}`);
+                }
+              }
+            }
+          } catch (e) { console.log(`     ! 早期探测失败：${(e.message || '').slice(0, 60)}`); }
+          // QMS buildExtraTags：分辨率 / HDR / 有码·无码 / 中文字幕
+          try {
+            const extra = avm.buildExtraTags(meta, pathCfg);
+            if (extra.length) {
+              meta.tags = [...new Set([...(meta.tags || []), ...extra])];
+              console.log(`     · 附加标签：${extra.join('、')}`);
+            }
+          } catch { /* ignore */ }
           const missing = avm.checkMetadataMissing(meta);
           if (missing.soft.length) console.log(`     ! 元数据软缺失：${missing.soft.join(',')}（可用 TPDB/JavDB 补）`);
           if (missing.fatal.length) {
@@ -350,7 +395,9 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
             let probeSubZh = false;
             try {
               if (!c.isDir && probePromise) {
-                const mi = await probePromise;
+                const probed = await probePromise;
+                const mi = probed && probed.info;
+                if (probed && probed.oshash && !meta.oshash) meta.oshash = probed.oshash;
                 if (mi) {
                   art2.mediainfo = JSON.stringify(mi, null, 2);
                   const ms = (Array.isArray(mi) ? mi[0]?.MediaSourceInfo || mi[0] : mi) || {};
