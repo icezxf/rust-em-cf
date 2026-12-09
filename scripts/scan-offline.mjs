@@ -245,6 +245,8 @@ const seriesRatingFixup = new Set();
 // 本次扫描实际生成的剧集类 strm_path（Series/Season/Episode）。
 // 全量模式下据此删除已不存在的旧条目（比如 ID 规则变更后遗留的孤儿）。
 const keptTvPaths = new Map(); // libId -> Set<strm_path>
+// 被合并进「多分片条目」的非首片路径：这些 strm_path 不该再单独占一行，扫描后要删掉
+const mergedAway = new Map(); // libId -> Set<strm_path>
 const coverItems = [];
 const coverSeen = new Set();
 function esc(v) {
@@ -540,6 +542,12 @@ async function scanLibrary(lib, existing) {
       // 按碟号数字排序：字符串排序会把 cd10 排到 cd2 前面
       groupPaths.sort((a, b) => cdPartNum(path.basename(a)) - cdPartNum(path.basename(b)) || a.localeCompare(b));
       const partsList = groupPaths.map((pp) => webPath(pp));
+      if (partsList.length > 1) {
+        let set = mergedAway.get(lib.id);
+        if (!set) { set = new Set(); mergedAway.set(lib.id, set); }
+        // 首片保留（它就是这条 item 的 strm_path），其余都是「被合并」的
+        for (const p of partsList.slice(1)) set.add(p);
+      }
       const abs = groupPaths[0];
       const web = webPath(abs);
       const st = statSync(abs);
@@ -818,6 +826,21 @@ async function scanLibrary(lib, existing) {
       `WHERE id = ${sid} AND (rating IS NULL OR rating = 0) ` +
       `AND EXISTS (SELECT 1 FROM items x WHERE x.type='Season' AND x.series_id = ${sid} AND x.rating > 0)`,
     );
+  }
+
+  // 多分片：把「被合并进首片」的路径从 items 里删掉（否则面板会看到 cd1、cd2 两个条目）
+  if (mergedAway.size) {
+    let total = 0;
+    for (const [libId, set] of mergedAway) {
+      const paths = [...set];
+      for (let i = 0; i < paths.length; i += 200) {
+        const chunk = paths.slice(i, i + 200).map((x) => esc(x)).join(',');
+        if (!chunk) continue;
+        statements.push(`DELETE FROM items WHERE library_id = ${libId} AND strm_path IN (${chunk})`);
+        total += Math.min(200, paths.length - i);
+      }
+    }
+    if (total) console.log(`  多分片：清理 ${total} 条被合并的旧条目（cd2/cd3… 不再单独成行）`);
   }
 
   // 全量模式：删掉本次扫描没再出现的剧集类条目（孤儿 Series/Season/Episode）。

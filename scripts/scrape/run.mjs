@@ -453,10 +453,11 @@ function buildPlayUrl(kind, { fileId, pickcode, relPath }) {
 }
 
 /** 写 strm/<driver>/<account>/<相对路径>.strm，并把 NFO/mediainfo 一起写进仓库供扫描器读 */
-async function writeStrmFile(pathCfg, driver, account, relPath, url, sidecars = {}) {
+async function writeStrmFile(pathCfg, driver, account, relPath, url, sidecars = {}, baseOverride = '') {
   const safeDriver = driver === 'openlist' ? 'openlist' : driver;
   const tree = await mediaTree(pathCfg);
-  const base = relPath.replace(/\.[a-z0-9]+$/i, '');
+  // baseOverride：多分片时 strm 用分片名（cd1/cd2），但旁挂（nfo/poster/mediainfo）必须用条目基名
+  const base = baseOverride || relPath.replace(/\.[a-z0-9]+$/i, '');
   const rel = [safeDriver, account || 'default', base + '.strm'].join('/');
   await tree.write(rel, url + '\n');
   // 元数据旁挂文件：扫描器 scan-offline 依赖它们读 year/genres/plot/流信息
@@ -948,7 +949,22 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
           // QMS 集目录只放 strm/nfo/mediainfo/集截图，封面类只在剧根写一次
           '.jpg': artBuf.episodeStill || null,
         };
-        strmNote = ' + strm(' + (await writeStrmFile(pathCfg, drive.kind, pathCfg.account || '', rel, url, sidecars)) + ')';
+        const itemBase = [destRoot, ...destParts, names.fileBase].filter(Boolean).join('/').replace(/^\/+/, '');
+        const strmRels = [];
+        if (partOrder && partOrder.length > 1) {
+          // 多分片：网盘里是 <基名>-cd1/-cd2…，strm 也一 片一个（Emby 靠这个识别多 MediaSource）
+          for (let k = 0; k < partOrder.length; k += 1) {
+            const pn = `${names.fileBase}-cd${k + 1}${ext}`;
+            const f = after.find((x) => !x.isDir && x.name.toLowerCase() === pn.toLowerCase());
+            if (!f) continue;
+            const r = [destRoot, ...destParts, f.name].filter(Boolean).join('/').replace(/^\/+/, '');
+            const u = buildPlayUrl(drive.kind, { fileId: f.id, pickcode: f.pickcode, relPath: r });
+            strmRels.push(await writeStrmFile(pathCfg, drive.kind, pathCfg.account || '', r, u, k === 0 ? sidecars : {}, itemBase));
+          }
+        } else {
+          strmRels.push(await writeStrmFile(pathCfg, drive.kind, pathCfg.account || '', rel, url, sidecars, itemBase));
+        }
+        strmNote = ' + strm(' + strmRels.filter(Boolean).join(', ') + ')';
         // 电影 clearlogo：Emby 认目录级 clearlogo.png（不能拼在片名后面）
         if (kind !== 'tv' && artBuf.logo) {
           try {
