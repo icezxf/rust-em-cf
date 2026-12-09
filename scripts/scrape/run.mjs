@@ -401,7 +401,18 @@ async function downloadArtwork(meta, { stillsMax = 0, maxStills = 20 } = {}) {
   ]);
   out.poster = posterBuf;
   out.fanart = fanartBuf;
-  if (backs.length && !out.fanart) console.log('     ! fanart 下载失败: ' + backs[0].slice(0, 70));
+  if (backs.length && !out.fanart) {
+    // javbus/部分站点缩略图有防盗链（403），换下一个候选再试；都不行就退回海报，
+    // 否则成品目录会缺 fanart.jpg（客户端详情页背景空白）
+    for (const alt of backs.slice(1, 4)) {
+      out.fanart = await fetchImage(sized(alt, 1280));
+      if (out.fanart) break;
+    }
+    if (!out.fanart) {
+      out.fanart = out.poster;
+      console.log('     · fanart 取不到，退回海报（' + backs[0].slice(0, 50) + '）');
+    }
+  }
   const logoUrl = (meta.logos && meta.logos[0]) || "";
   if (logoUrl) {
     // TMDB logo 不是所有尺寸都支持；先试 w500，失败退回原图，仍失败要打日志（之前是静默的）
@@ -580,6 +591,10 @@ function loadCachedMeta(driver, srcId) {
  * 返回 { ok, destPath, message }
  */
 async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraArt) {
+  // 这两个容器要跨「旁挂上传」和「strm 写入」两个块使用，必须在函数作用域声明
+  // （曾经在后面的块里声明，导致 mediainfo 阶段报 partMediainfo is not defined）
+  const partMediainfo = {};
+  const subBuffers = {};
   const caps = drive.capabilities || {};
   const kind = item.kind;
   // 单条目内的目录列表缓存：同一目录只列一次；移动/改名/上传后失效（避免看到旧列表）
@@ -978,8 +993,7 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
         // 刮削时下载的外挂字幕：上传到成品目录 + 写进媒体树（与 strm 同名，Emby 才认）
         // 多分片挂到首片（字幕时间轴只对第一段有效）
         let subNote = '';
-        const subBuffers = {};   // 与 strm 同一次写入的额外文件（外挂字幕）
-        const partMediainfo = {}; // 每个分片自己的 mediainfo，也写进媒体树供扫描器聚合
+
         if (meta.subtitle && meta.subtitle.buf && meta.subtitle.buf.length) {
           const subBase = partOrder && partOrder.length > 1 ? `${realBase}-cd1` : realBase;
           const subExt = String(meta.subtitle.ext || 'srt').toLowerCase();
