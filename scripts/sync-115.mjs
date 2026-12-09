@@ -191,7 +191,8 @@ async function downloadFile(pickcode) {
 }
 
 // ---- 主流程 ----
-let downloaded = 0, skipped = 0, failed = 0, cacheHits = 0, apiCalls = 0;
+let downloaded = 0, skipped = 0, failed = 0, cacheHits = 0, apiCalls = 0
+let pruned = 0;
 
 console.log(`115 OAuth 同步 -> strm/115/${ACCOUNT}/ （${FULL ? '全量' : '增量'}）`);
 {
@@ -209,12 +210,17 @@ console.log(`115 OAuth 同步 -> strm/115/${ACCOUNT}/ （${FULL ? '全量' : '�
     rootRef: ROOT_CID, rootRel: ROOT_REL, outRoot: OUT_ROOT,
     full: FULL, maxDepth: 12, skipDirPattern: SKIP_DIRS, syncDirs: SYNC_DIRS,
     delayMs: FILE_DELAY, fileDelayMs: FILE_DELAY,
+    // 网盘删除 → 镜像 strm 同步删除（SYNC_PRUNE=0 可关；SYNC_PRUNE_DRY=1 只打印）
+    prune: process.env.SYNC_PRUNE !== '0',
+    pruneDry: process.env.SYNC_PRUNE_DRY === '1',
+
   });
   downloaded += res.stats.downloaded;
+  pruned += res.stats.pruned || 0;
   skipped += res.stats.skipped;
   failed += res.stats.failed;
 }
-console.log(`完成：下载 ${downloaded}，跳过 ${skipped}，失败 ${failed}，目录缓存命中 ${cacheHits}，API 调用 ${apiCalls}`);
+console.log(`完成：下载 ${downloaded}，跳过 ${skipped}，失败 ${failed}，清理孤儿 strm ${pruned}，目录缓存命中 ${cacheHits}，API 调用 ${apiCalls}`);
 // 只在有结果时写回缓存（避免异常运行把缓存清空）
 if (Object.keys(dirCacheNext).length) {
   try { fs.writeFileSync(DIR_CACHE_FILE, JSON.stringify(dirCacheNext)); } catch { /* ignore */ }

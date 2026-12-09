@@ -297,7 +297,11 @@ async function main() {
     const res = await runSync(adapter, {
       rootRef: target.id, rootRel: target.rel, outRoot: OUT_ROOT,
       full: FULL, maxDepth: MAX_DEPTH, skipDirPattern: SKIP_DIRS,
-      delayMs: 300, fileDelayMs: 150, state,
+      delayMs: 300, fileDelayMs: 150,
+    // 网盘删除 → 镜像 strm 同步删除（SYNC_PRUNE=0 可关；SYNC_PRUNE_DRY=1 只打印）
+    prune: process.env.SYNC_PRUNE !== '0',
+    pruneDry: process.env.SYNC_PRUNE_DRY === '1',
+ state,
     });
     generated += res.stats.downloaded;
     copied += res.stats.copied;

@@ -43,5 +43,49 @@ ok(r2.stats.skipped === 3, `二次应跳过 3 个（两集 + 字幕），实际 
 const r3 = await runSync(adapter, { rootRef: '/', outRoot: out, full: false, state: { f1: 'old/a.strm' } });
 ok(removed.includes('old/a.strm'), '改名后应删除旧 strm');
 
+// ===== prune（网盘删除 → 镜像 strm 同步删除）=====
+const out2 = fs.mkdtempSync(path.join(os.tmpdir(), 'sync-prune-'));
+fs.mkdirSync(path.join(out2, 'd'), { recursive: true });
+fs.writeFileSync(path.join(out2, 'd', 'keep.strm'), 'u1');
+fs.writeFileSync(path.join(out2, 'd', 'gone.strm'), 'u2');
+const removed2 = [];
+const tree2 = { '/': [{ name: 'd', isDir: true, ref: 'd1' }], d1: [{ name: 'keep.mkv', isDir: false, size: 10, ref: 'k1' }] };
+const ad2 = {
+  list: async (ref) => tree2[ref] || [],
+  download: async () => Buffer.from('x'),
+  playUrl: async () => 'u',
+  write: async (rel, content) => { fs.mkdirSync(path.dirname(path.join(out2, rel)), { recursive: true }); fs.writeFileSync(path.join(out2, rel), String(content)); },
+  remove: async (rel) => { removed2.push(rel); try { fs.unlinkSync(path.join(out2, rel)); } catch {} },
+  isVideo: (_e, ext) => ext === '.mkv',
+};
+const p1 = await runSync(ad2, { rootRef: '/', outRoot: out2, full: true, prune: true });
+ok(removed2.includes('d/gone.strm'), 'prune 应删除网盘上已不存在的 gone.strm');
+ok(p1.stats.pruned === 1, `prune 计数应为 1，实际 ${p1.stats.pruned}`);
+ok(!removed2.includes('d/keep.strm'), 'keep.strm 不应被删');
+
+// dry-run 只打印不删
+fs.writeFileSync(path.join(out2, 'd', 'gone.strm'), 'u2');
+const removed3 = [];
+const ad3 = { ...ad2, remove: async (rel) => { removed3.push(rel); } };
+const p2 = await runSync(ad3, { rootRef: '/', outRoot: out2, full: true, prune: true, pruneDry: true });
+ok(removed3.length === 0 && p2.stats.pruned === 1, 'pruneDry 不应真删，但应计数');
+
+// 空列表（115 偶发返回空）→ 一律不删
+const tree3 = { '/': [{ name: 'd', isDir: true, ref: 'd1' }], d1: [] };
+const removed4 = [];
+const ad4 = { ...ad2, list: async (ref) => tree3[ref] || [], remove: async (rel) => { removed4.push(rel); } };
+await runSync(ad4, { rootRef: '/', outRoot: out2, full: true, prune: true });
+ok(removed4.length === 0, '目录列为空时绝不 prune');
+
+// 安全阀：待删超过一半且 ≥3 → 跳过
+const out3 = fs.mkdtempSync(path.join(os.tmpdir(), 'sync-valve-'));
+fs.mkdirSync(path.join(out3, 'd'), { recursive: true });
+for (const n of ['a', 'b', 'c', 'd', 'keep']) fs.writeFileSync(path.join(out3, 'd', `${n}.strm`), 'u');
+const removed5 = [];
+const tree4 = { '/': [{ name: 'd', isDir: true, ref: 'd1' }], d1: [{ name: 'keep.mkv', isDir: false, size: 10, ref: 'k1' }] };
+const ad5 = { ...ad2, list: async (ref) => tree4[ref] || [], remove: async (rel) => { removed5.push(rel); } };
+await runSync(ad5, { rootRef: '/', outRoot: out3, full: true, prune: true });
+ok(removed5.length === 0, '待删 >50% 且 ≥3 时应触发安全阀跳过');
+
 console.log(`sync-engine 自检：${pass} 通过 / ${fail} 失败`);
 process.exit(fail ? 1 : 0);
