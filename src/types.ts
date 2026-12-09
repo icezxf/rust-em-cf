@@ -1,4 +1,6 @@
 export interface Env {
+  // 固定在亚太的抓取器（javdb / jav50 地区封锁用，见 src/fetcher.ts）
+  FETCHER: DurableObjectNamespace;
   DB: D1Database;
   ASSETS: Fetcher;
   ADMIN_PASSWORD?: string;

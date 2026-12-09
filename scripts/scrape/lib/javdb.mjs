@@ -16,6 +16,7 @@ export async function javdbRating(code, { cookie = '', minIntervalMs = 15000, pr
 
   // ① 先走我们自己的 Worker 代理：Actions 的 IP 访问 javdb 一律 403，
   //    但 Worker 的出口在 Cloudflare 自家网络里，实测能正常拿到（rating/votes）。
+
   const proxyBase = proxy || process.env.JAVDB_PROXY || 'https://rust-em-cf.2435817633.workers.dev';
   if (proxyBase) {
     const purl = `${String(proxyBase).replace(/\/+$/, '')}/javdb/search?q=${encodeURIComponent(code)}`;

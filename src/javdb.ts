@@ -12,6 +12,8 @@
  * 只代理「按番号搜索」这一个固定路径，不接受任意 URL（避免变成开放代理）。
  */
 
+export type FetchVia = (url: string, headers?: Record<string, string>) => Promise<{ status: number; text: string }>;
+
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
 
 function json(body: unknown, status = 200): Response {
@@ -28,7 +30,11 @@ export function parseJavdbScore(html: string): { rating: number; votes: number }
   return { rating: Number(m[1]) || 0, votes: Number(m[2]) || 0 };
 }
 
-export async function handleJavdb(request: Request, segments: string[]): Promise<Response> {
+export async function handleJavdb(
+  request: Request,
+  segments: string[],
+  via?: FetchVia,
+): Promise<Response> {
   if (segments[1] !== 'search') return json({ error: 'not found' }, 404);
   const q = (new URL(request.url).searchParams.get('q') || '').trim();
   if (!q) return json({ error: 'missing q' }, 400);
@@ -43,20 +49,18 @@ export async function handleJavdb(request: Request, segments: string[]): Promise
     if (hit) return hit;
   }
 
+  const target = `https://javdb.com/search?f=all&q=${encodeURIComponent(q)}`;
   let upstream = 0;
   try {
-    const r = await fetch(`https://javdb.com/search?f=all&q=${encodeURIComponent(q)}`, {
-      headers: {
-        'User-Agent': UA,
-        Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-        'Accept-Language': 'zh-CN,zh;q=0.9',
-        Referer: 'https://javdb.com/',
-      },
-      cf: { cacheTtl: 0 },
-    });
-    upstream = r.status;
-    if (r.ok) {
-      const html = await r.text();
+    // 优先走固定在亚太的 Durable Object（出口不在美国，绕开 javdb 的地区封锁）
+    const out = via
+      ? await via(target, { Referer: 'https://javdb.com/' })
+      : await (await fetch(target, {
+        headers: { 'User-Agent': UA, Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8', 'Accept-Language': 'zh-CN,zh;q=0.9', Referer: 'https://javdb.com/' },
+      })).text().then((t) => ({ status: 200, text: t }));
+    upstream = out.status;
+    if (out.status === 200) {
+      const html = out.text;
       const { rating, votes } = parseJavdbScore(html);
       const res = json({ code: q, rating, votes, upstream });
       if (cache && rating > 0 && !nocache) {

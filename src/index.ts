@@ -1,4 +1,6 @@
 import { handleJavdb } from "./javdb";
+import { Fetcher } from "./fetcher";
+export { Fetcher };
 import { handleJav50Sub, handleJav50Work, handleJavzimuSub } from "./subtitles";
 import { refreshDue115 } from "./v115";
 import { scrapeGetConfig, scrapeSaveConfig, scrapeTrigger, scrapeRuns, scrapeRecords, scrapeBrowse, scrapeUpdateRecord, scrapeAccounts } from "./scrape";
@@ -789,7 +791,24 @@ export default {
 async function dispatch(request: Request, env: Env, segments: string[], ctx?: ExecutionContext): Promise<Response> {
   if (segments[0] === "api") return handleWeb(request, env, segments);
   // JavDB 评分代理：Actions 的 IP 被 javdb 403，Worker 出口能过（详见 src/javdb.ts）
-  if (segments[0] === "javdb") return handleJavdb(request, segments);
+  if (segments[0] === "javdb") {
+    // Durable Object 钉在亚太：Actions（美国）调用时，出口仍然是亚太，javdb 才不会 403
+    const via = async (url: string, headers?: Record<string, string>) => {
+      try {
+        const id = env.FETCHER.idFromName("apac-fetch");
+        const stub = env.FETCHER.get(id, { locationHint: "apac" });
+        const r = await stub.fetch("https://do.local/fetch", {
+          method: "POST",
+          body: JSON.stringify({ url, headers }),
+        });
+        const j = (await r.json()) as { status?: number; text?: string };
+        return { status: Number(j.status) || 0, text: String(j.text || "") };
+      } catch (e) {
+        return { status: 0, text: String(e) };
+      }
+    };
+    return handleJavdb(request, segments, via);
+  }
   // 字幕代理：jav50 对 Actions 451、javzimu 对 Actions 是 CF 挑战，Worker 出口都能过
   if (segments[0] === "sub") {
     const u = new URL(request.url);

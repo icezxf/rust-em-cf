@@ -27,3 +27,12 @@ crons = ["*/5 * * * *"]
 # Smart Placement 会把执行位置挪到源站附近，绕开地区封锁。
 [placement]
 mode = "smart"
+
+# 区域固定的抓取器：把执行位置钉在亚太（apac），让出口绕开地区封锁
+[[durable_objects.bindings]]
+name = "FETCHER"
+class_name = "Fetcher"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Fetcher"]
