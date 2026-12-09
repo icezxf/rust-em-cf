@@ -8,11 +8,34 @@ const norm = (c) => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** 返回 { rating(10 分制), votes } 或 null；失败静默 */
-export async function javdbRating(code, { cookie = '', minIntervalMs = 15000 } = {}) {
+export async function javdbRating(code, { cookie = '', minIntervalMs = 15000, proxy = '' } = {}) {
   const want = norm(code);
   if (!want) return null;
   const hit = cache.get(want);
   if (hit && Date.now() - hit.at < 24 * 3600 * 1000) return hit.value;   // QMS javdb.go:53 缓存 24h
+
+  // ① 先走我们自己的 Worker 代理：Actions 的 IP 访问 javdb 一律 403，
+  //    但 Worker 的出口在 Cloudflare 自家网络里，实测能正常拿到（rating/votes）。
+  const proxyBase = proxy || process.env.JAVDB_PROXY || 'https://rust-em-cf.2435817633.workers.dev';
+  if (proxyBase) {
+    const purl = `${String(proxyBase).replace(/\/+$/, '')}/javdb/search?q=${encodeURIComponent(code)}`;
+    for (let i = 0; i < 2; i += 1) {
+      try {
+        const r = await fetch(purl, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(25000) });
+        if (r.ok) {
+          const j = await r.json();
+          if (j && Number(j.rating) > 0) {
+            // Worker 返回 javdb 原始的 5 分制，×2 转 10 分制（QMS javdb.go:140 同口径）
+            const value = { rating: Number(j.rating) * 2, votes: Number(j.votes) || 0 };
+            cache.set(want, { value, at: Date.now() });
+            return value;
+          }
+          break;   // 代理通了但这条没评分，不必重试
+        }
+      } catch { /* 网络抖动，重试一次 */ }
+      await sleep(1200);
+    }
+  }
   const wait = Math.max(0, minIntervalMs - (Date.now() - lastReq));
   if (wait > 0) await sleep(wait);
   lastReq = Date.now();

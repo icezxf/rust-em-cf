@@ -295,8 +295,8 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
       if (identifiedCode && meta) meta.code = identifiedCode;
 
       if (meta) {
-        // 评分：JavDB 优先（0~10 制），拿不到再用 MetaTube(FANZA) 的 score 兜底
-        // （QMS service.go:374 先 JavDB，service.go:592 用其它源的 Rating 补）
+        // 评分：只认 JavDB（用户口径）。Actions 直连会被 403，所以走我们自己的
+        // Worker 代理 /javdb/search（src/javdb.ts），返回的 5 分制在 javdb.mjs 里 ×2 成 10 分制
         if ((sources.javdb || {}).enabled !== '0') {   // Cookie 可选：没有也尝试（QMS 同口径）
           try {
             const { javdbRating } = await import('./javdb.mjs');
@@ -304,15 +304,6 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
             if (r && r.rating > 0) { meta.rating = r.rating; meta.votes = r.votes; meta.ratingSource = 'javdb'; console.log(`     · JavDB 评分 ${r.rating.toFixed(1)}（${r.votes} 人）`); }
             else console.log('     ! JavDB 未取到评分（Actions 的 IP 常被 403，可用面板 Cookie）');
           } catch { /* 忽略 */ }
-        }
-        // FANZA 评分是 0~5 制，×2 对齐 JavDB 的 0~10 制
-        if (!meta.rating) {
-          const fb = Math.max(...results.map((r) => Number(r && r.score) || 0), 0);
-          if (fb > 0) {
-            meta.rating = Math.round(fb * 2 * 10) / 10;
-            meta.ratingSource = 'metatube';
-            console.log(`     · 评分：MetaTube ${fb.toFixed(1)}/5 → ${meta.rating.toFixed(1)}/10（JavDB 不可用，兜底）`);
-          }
         }
         // 中文标题/简介：Jav8 兜底（地址固定）
         if ((!meta.plot || !meta.title) && (sources.jav8 || {}).enabled !== '0') {

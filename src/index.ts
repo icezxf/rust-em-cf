@@ -1,3 +1,4 @@
+import { handleJavdb } from "./javdb";
 import { refreshDue115 } from "./v115";
 import { scrapeGetConfig, scrapeSaveConfig, scrapeTrigger, scrapeRuns, scrapeRecords, scrapeBrowse, scrapeUpdateRecord, scrapeAccounts } from "./scrape";
 import {
@@ -786,6 +787,8 @@ export default {
 
 async function dispatch(request: Request, env: Env, segments: string[], ctx?: ExecutionContext): Promise<Response> {
   if (segments[0] === "api") return handleWeb(request, env, segments);
+  // JavDB 评分代理：Actions 的 IP 被 javdb 403，Worker 出口能过（详见 src/javdb.ts）
+  if (segments[0] === "javdb") return handleJavdb(request, segments);
   if (segments[0] === "emby") return handleEmby(request, env, segments.slice(1), ctx);
   // 这份白名单必须覆盖 handleEmby 里所有根路径路由：之前漏了 Persons / Movies /
   // Trailer / Sync / Search / UserViews / Branding / web，导致 /Persons/x、
