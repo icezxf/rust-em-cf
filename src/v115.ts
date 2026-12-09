@@ -410,13 +410,14 @@ export async function listDir(token: V115Token, cid: string): Promise<V115Entry[
  * 背景：115 open API 屏蔽了 Cloudflare 的出口 IP（Worker / DO 一律 code=590031 服务异常），
  * 但 EdgeOne（腾讯边缘）的出口能正常拿到。实测同一 token：CF 590031 / EdgeOne state:true。
  */
-async function getDirectUrlViaRelay(relay: string, token: V115Token, pickcode: string): Promise<string | null> {
+async function getDirectUrlViaRelay(relay: string, token: V115Token, pickcode: string, ua: string): Promise<string | null> {
   const base = String(relay || "").replace(/\/+$/, "");
   if (!base) return null;
   const r = await fetch(`${base}/115`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ access_token: token.access_token, pick_code: pickcode }),
+    // ua 必须透传：EdgeOne 用这个 UA 去 115 签链，客户端再用同一个 UA 取流
+    body: JSON.stringify({ access_token: token.access_token, pick_code: pickcode, ua }),
     signal: AbortSignal.timeout(30000),
   });
   if (!r.ok) throw new Error(`relay HTTP ${r.status}`);
@@ -444,7 +445,7 @@ export async function getDirectUrl(
   // ① 先走 EdgeOne 中继（Cloudflare 出口被 115 拉黑，只有它能拿到）
   if (relay) {
     try {
-      const viaRelay = await getDirectUrlViaRelay(relay, token, pickcode);
+      const viaRelay = await getDirectUrlViaRelay(relay, token, pickcode, ua);
       if (viaRelay) return viaRelay;
     } catch { /* 中继失败再试直连 */ }
   }
