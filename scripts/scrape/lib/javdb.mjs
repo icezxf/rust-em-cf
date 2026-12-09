@@ -14,27 +14,35 @@ export async function javdbRating(code, { cookie = '', minIntervalMs = 15000, pr
   const hit = cache.get(want);
   if (hit && Date.now() - hit.at < 24 * 3600 * 1000) return hit.value;   // QMS javdb.go:53 缓存 24h
 
+  // 番号变体：javdb 里 VR 片常登记成 DSVR-1572（不带前导 3），
+  // 用 3DSVR-1572 查不到评分 → 逐个试，命中即止
+  const variants = [code];
+  const noLead = String(code).replace(/^\d+/, '');
+  if (noLead && noLead !== code) variants.push(noLead);
+
   // ① 先走我们自己的 Worker 代理：Actions 的 IP 访问 javdb 一律 403，
   //    但 Worker 的出口在 Cloudflare 自家网络里，实测能正常拿到（rating/votes）。
 
   const proxyBase = proxy || process.env.JAVDB_PROXY || 'https://rust-em-cf.2435817633.workers.dev';
   if (proxyBase) {
-    const purl = `${String(proxyBase).replace(/\/+$/, '')}/javdb/search?q=${encodeURIComponent(code)}`;
-    for (let i = 0; i < 2; i += 1) {
-      try {
-        const r = await fetch(purl, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(25000) });
-        if (r.ok) {
-          const j = await r.json();
-          if (j && Number(j.rating) > 0) {
-            // Worker 返回 javdb 原始的 5 分制，×2 转 10 分制（QMS javdb.go:140 同口径）
-            const value = { rating: Number(j.rating) * 2, votes: Number(j.votes) || 0 };
-            cache.set(want, { value, at: Date.now() });
-            return value;
+    for (const tryCode of variants) {
+      const purl = `${String(proxyBase).replace(/\/+$/, '')}/javdb/search?q=${encodeURIComponent(tryCode)}`;
+      for (let i = 0; i < 2; i += 1) {
+        try {
+          const r = await fetch(purl, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(25000) });
+          if (r.ok) {
+            const j = await r.json();
+            if (j && Number(j.rating) > 0) {
+              // Worker 返回 javdb 原始的 5 分制，×2 转 10 分制（QMS javdb.go:140 同口径）
+              const value = { rating: Number(j.rating) * 2, votes: Number(j.votes) || 0 };
+              cache.set(want, { value, at: Date.now() });
+              return value;
+            }
+            break;   // 这条变体没评分，换下一个变体
           }
-          break;   // 代理通了但这条没评分，不必重试
-        }
-      } catch { /* 网络抖动，重试一次 */ }
-      await sleep(1200);
+        } catch { /* 网络抖动，重试一次 */ }
+        await sleep(1200);
+      }
     }
   }
   const wait = Math.max(0, minIntervalMs - (Date.now() - lastReq));

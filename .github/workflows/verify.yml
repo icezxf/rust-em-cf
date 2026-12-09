@@ -1,4 +1,4 @@
-name: probe
+name: verify
 on:
   workflow_dispatch:
 jobs:
@@ -10,5 +10,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      # 手动验收：检查 javdb 评分 / jav50 字幕 / subtitlecat 在我们自己的 Worker 上是否可用
       - name: verify worker endpoints
         run: node scripts/scrape/probe7.mjs
