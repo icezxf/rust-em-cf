@@ -1048,7 +1048,20 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
           try {
             const tree = await mediaTree(pathCfg);
             const dirRel = [drive.kind, pathCfg.account || 'default', destRoot, ...destParts].filter(Boolean).join('/');
-            if (meta.oshash) await tree.write(`${dirRel}/oshash-${meta.oshash}.txt`, String(meta.oshash));
+            if (meta.oshash) {
+              await tree.write(`${dirRel}/oshash-${meta.oshash}.txt`, String(meta.oshash));
+              // 清掉旧的 oshash 旁挂（来源站修正后哈希会变，旧文件名会一直残留，
+              // 目录里出现两个 oshash-*.txt，扫描器会读到过期值）
+              try {
+                for (const e of await tree.list(dirRel)) {
+                  if (e.dir) continue;
+                  const mm = e.name.match(/^oshash-([0-9a-f]+)\.txt$/i);
+                  if (mm && mm[1].toLowerCase() !== String(meta.oshash).toLowerCase()) {
+                    await tree.remove(`${dirRel}/${e.name}`);
+                  }
+                }
+              } catch { /* 清理失败不影响主流程 */ }
+            }
             if (artBuf.stills && artBuf.stills.length) {
               let i = 0;
               for (const b of artBuf.stills) { i += 1; await tree.write(`${dirRel}/extrafanart/${i}.jpg`, b); }

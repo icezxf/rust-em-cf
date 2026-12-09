@@ -38,7 +38,15 @@ export async function javdbRating(code, { cookie = '', minIntervalMs = 15000, pr
               cache.set(want, { value, at: Date.now() });
               return value;
             }
-            break;   // 这条变体没评分，换下一个变体
+            // upstream 200 但没解析到评分：javdb 限流时也回 200（页面里没有「X分, 由N人」）。
+            // 这种情况重试一次代理（带 nocache 避开边缘缓存），不要直接掉到直连——
+            // Actions 直连 javdb 必 403，反而把「瞬时限流」变成「彻底拿不到」。
+            if (i === 0 && j && Number(j.upstream) === 200) {
+              console.log(`     · JavDB 页面无评分（可能被限流），2 秒后重试代理`);
+              await sleep(2000);
+              continue;
+            }
+            break;   // 这条变体确实没评分，换下一个变体
           }
         } catch { /* 网络抖动，重试一次 */ }
         await sleep(1200);
