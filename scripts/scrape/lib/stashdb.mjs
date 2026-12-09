@@ -1,60 +1,108 @@
-/**
- * StashDB（stashdb.org）指纹倒查 —— 作为 JavStash 的第二指纹源。
- *
- * 实测（2026-12）：同一份文件的 OSHASH，
- *   SSNI-658  cd1 = e3c858a6464d0884 → JavStash 无、**StashDB 有**
- *   IPX-398       = 7505680c1e6432b5 → **StashDB 有**
- *   3DSVR-1572    = 96df5c343be73650 → JavStash 有、StashDB 无
- * 两个库互补，所以两边都查。
- *
- * StashDB 的 JAV 场景元数据很薄（标题常常就是番号、没有简介），
- * 因此这里只用来拿**权威番号 + 片商 + 演员**，其余字段仍走 JavStash/MetaTube/jav8。
- */
-const ENDPOINT = process.env.STASHDB_ENDPOINT || 'https://stashdb.org/graphql';
+/** StashDB（stash-box）客户端：欧美刮削主数据源（QMS aven/stashdb.go 同口径） */
+const DEFAULT_ENDPOINT = 'https://stashdb.org/graphql';
+const FIELDS = `
+  id
+  code
+  title
+  details
+  date
+  duration
+  rating100
+  studio { name }
+  performers { performer { name image_path images { url } } }
+  tags { name }
+  images { url }
+  urls
+`;
+let endpoint = DEFAULT_ENDPOINT;
+let apiKey = '';
+export function configureStashDB({ endpoint: ep, key } = {}) {
+  if (ep) endpoint = String(ep).replace(/\/+$/, '');
+  if (key) apiKey = String(key);
+}
+export const stashDbReady = () => Boolean(apiKey);
 
-function apiKey() {
-  const k = String(process.env.STASHDB_API_KEY || '').trim();
-  if (!k) return '';
-  return k;
+async function gql(query, variables = {}, retries = 2) {
+  let last = '';
+  for (let i = 0; i <= retries; i++) {
+    try {
+      const r = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...(apiKey ? { ApiKey: apiKey } : {}) },
+        body: JSON.stringify({ query, variables }),
+        signal: AbortSignal.timeout(30000),
+      });
+      const text = await r.text();
+      if (!text.trim()) { last = `空响应 HTTP ${r.status}`; continue; }
+      const j = JSON.parse(text);
+      if (j.errors?.length) { last = j.errors[0].message || 'GraphQL 错误'; continue; }
+      return j.data || {};
+    } catch (e) { last = e instanceof Error ? e.message : String(e); }
+    await new Promise((r) => setTimeout(r, 1000 * (i + 1)));
+  }
+  throw new Error(`StashDB 请求失败: ${last}`);
 }
 
-async function gql(query, variables) {
-  const key = apiKey();
-  if (!key) throw new Error('缺少 STASHDB_API_KEY');
-  const r = await fetch(ENDPOINT, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ApiKey: key },
-    body: JSON.stringify({ query, variables }),
-    signal: AbortSignal.timeout(25000),
-  });
-  if (!r.ok) throw new Error(`StashDB HTTP ${r.status}`);
-  const j = await r.json();
-  if (j.errors && j.errors.length) throw new Error(`StashDB GraphQL: ${j.errors[0].message}`);
-  return j.data || {};
-}
-
-/**
- * 按 OSHASH 查场景。
- * @returns {Promise<{code:string, title:string, studio:string, actors:{name:string}[], images:string[]}|null>}
- */
-export async function findByOshash(hash) {
-  const h = String(hash || '').trim();
-  if (!h) return null;
-  const query = `query($h:FingerprintHash!){findScenesBySceneFingerprints(fingerprints:[[{hash:$h,algorithm:OSHASH}]]){id code title studio{name} performers{performer{name}} images{url}}}`;
-  const data = await gql(query, { h });
-  const raw = data.findScenesBySceneFingerprints;
-  const flat = Array.isArray(raw) ? raw.flat().filter(Boolean) : [];
-  const s = flat[0];
-  if (!s) return null;
+export function toMeta(s) {
+  const images = (s.images || []).map((i) => i?.url).filter(Boolean);
+  const actors = (s.performers || []).map((p) => {
+    const pf = p?.performer || {};
+    const img = String(pf.image_path || (pf.images && pf.images[0]?.url) || '');
+    return { name: pf.name || '', thumb: /^https?:/i.test(img) ? img : (img ? `${endpoint.replace(/\/graphql$/, '')}/image/${img.replace(/^\/+/, '')}` : '') };
+  }).filter((a) => a.name);
   return {
-    code: String(s.code || '').trim(),
-    title: String(s.title || '').trim(),
-    studio: String(s.studio?.name || '').trim(),
-    actors: (s.performers || []).map((p) => ({ name: String(p?.performer?.name || '').trim() })).filter((a) => a.name),
-    images: (s.images || []).map((i) => i?.url).filter(Boolean),
+    code: (() => {
+      const c = String(s.code || '').trim();
+      if (c) return c;
+      const st = String(s.studio?.name || '').trim();
+      const d = String(s.date || '').replace(/-/g, '');
+      if (st && d) return `${st}-${d}`;
+      if (d) return d;
+      return String(s.id || '');
+    })(),
+    title: String(s.title || ''),
+    plot: String(s.details || ''),
+    date: String(s.date || ''),
+    runtime: Number(s.duration) || 0,
+    studio: String(s.studio?.name || ''),
+    label: String(s.studio?.name || ''),
+    tags: (s.tags || []).map((t) => t?.name).filter(Boolean),
+    actors,
+    poster: images[0] || '',
+    fanart: images[1] || '',
+    images,
+    urls: Array.isArray(s.urls) ? s.urls : [],
+    rating: Number(s.rating100) > 0 ? Number(s.rating100) / 10 : 0,
+    ratingSource: 'stashdb',
+    source: 'StashDB',
+    sceneId: String(s.id || ''),
   };
 }
 
-export function hasKey() {
-  return Boolean(apiKey());
+export async function searchScenes(term, perPage = 5) {
+  const data = await gql(
+    `query($term:String!,$per:Int){searchScenes(term:$term,per_page:$per){${FIELDS}}}`,
+    { term, per: perPage },
+  );
+  return data.searchScenes || [];
+}
+
+export async function findByName(term) {
+  if (!term) return null;
+  const scenes = await searchScenes(term, 5);
+  return scenes.length ? toMeta(scenes[0]) : null;
+}
+
+export async function findByOshash(hash) {
+  const h = String(hash || '').trim();
+  if (!h) return null;
+  try {
+    const data = await gql(
+      `query($hash:FingerprintHash!){findScenesBySceneFingerprints(fingerprints:[[{hash:$hash,algorithm:OSHASH}]]){${FIELDS}}}`,
+      { hash: h },
+    );
+    const raw = data.findScenesBySceneFingerprints;
+    const scene = Array.isArray(raw) ? (Array.isArray(raw[0]) ? raw[0][0] : raw[0]) : raw?.scenes?.[0];
+    return scene ? toMeta(scene) : null;
+  } catch { return null; }
 }

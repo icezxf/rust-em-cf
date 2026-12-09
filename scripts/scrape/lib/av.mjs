@@ -114,11 +114,7 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
     sources = all.sources || {};
     const jk = (sources.javstash || {}).key || '';
     if (jk) process.env.JAVSTASH_API_KEY = jk;
-    // StashDB 同理：面板里配的 key / 服务地址优先（第二指纹源）
-    const sk = (sources.stashdb || {}).key || '';
-    if (sk) process.env.STASHDB_API_KEY = sk;
-    const se = (sources.stashdb || {}).endpoint || '';
-    if (se) process.env.STASHDB_ENDPOINT = se;
+    // StashDB 的 key/endpoint 通过 configureStashDB 传（模块内部保存，不读 env）
   } catch { /* 忽略 */ }
   const { buildNfo } = await import('./nfo.mjs');
   // 样本/预告片不当作正片候选（QMS 同样过滤）
@@ -233,12 +229,14 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
           }
         } catch { /* ignore */ }
         try {
-          const { findByOshash: sdbFind, hasKey } = await import('./stashdb.mjs');
-          if (!hasKey()) return;
+          const { findByOshash: sdbFind, stashDbReady, configureStashDB } = await import('./stashdb.mjs');
+          const st = sources.stashdb || {};
+          configureStashDB({ endpoint: st.endpoint || process.env.STASHDB_ENDPOINT || '', key: st.key || process.env.STASHDB_API_KEY || '' });
+          if (!stashDbReady()) return;
           const s = await sdbFind(h);
           if (s && s.code) {
             oshashHit = true; identifiedCode = s.code;
-            meta = { code: s.code, title: '', plot: '', tags: [], actors: s.actors, images: s.images, studio: s.studio, source: 'stashdb', oshash: h };
+            meta = { ...s, source: 'stashdb', oshash: h };
             console.log(`     · oshash 命中 StashDB：${h} → ${s.code}（片商 ${s.studio || '-'}）`);
           }
         } catch { /* ignore */ }
