@@ -47,10 +47,25 @@ function extractTitle(htmlStr, code) {
   return raw;
 }
 
-function extractPlot(htmlStr) {
-  const m = String(htmlStr).match(PLOT_RE);
-  if (!m) return '';
-  const text = unescapeHtml(m[1].replace(/<[^>]+>/g, '')).trim();
+export function extractPlot(htmlStr) {
+  const html = String(htmlStr);
+  let raw = '';
+  // ① QMS 原式：<div class="…text-zh…"><p class="…intro-text…">
+  const m = html.match(PLOT_RE);
+  if (m) raw = m[1];
+  // ② VR 等页面结构不同：剧情在 <div class="intro …"> 里的若干 <p>，末尾跟 zh-tip
+  if (!raw) {
+    const idx = html.search(/<div[^>]*class="[^"]*\bintro\b[^"]*"/);
+    if (idx >= 0) {
+      const seg = html.slice(idx, idx + 12000);
+      const cut = seg.search(/class="zh-tip"|class="article-more"/);
+      const body = cut > 0 ? seg.slice(0, cut) : seg;
+      const paras = [...body.matchAll(/<p[^>]*>([\s\S]*?)<\/p>/g)].map((x) => x[1]);
+      raw = paras.join('\n');
+    }
+  }
+  if (!raw) return '';
+  const text = unescapeHtml(raw.replace(/<[^>]+>/g, '')).replace(/\n{3,}/g, '\n\n').trim();
   // 至少 15 个字符才算有效（QMS 同款过滤空壳）
   return [...text].length >= 15 ? text : '';
 }

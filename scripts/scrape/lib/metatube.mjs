@@ -3,6 +3,8 @@ const cache = new Map();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let lastReq = 0;
 
+import { isJapanese, containsChinese } from './av-meta.mjs';
+
 const norm = (c) => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 const pick = (...v) => v.find((x) => x && String(x).trim()) || '';
 
@@ -39,6 +41,8 @@ export async function metatubeFind(code, server, { minIntervalMs = 3000 } = {}) 
     const poster = pick(d.big_thumb_url, d.thumb_url, hit.big_thumb_url, hit.thumb_url);
     const fanart = pick(d.big_cover_url, d.cover_url, d.backdrop_url, hit.big_cover_url, hit.cover_url);
     const out = {
+      // QMS metatube.go:143：HasChinese = 标题非日文且含中文 —— merge 的中文优先排序靠它
+      hasChinese: !isJapanese(String(pick(d.title, hit.title) || '')) && containsChinese(String(pick(d.title, hit.title) || '')),
       code: pick(d.number, hit.number),
       title: pick(d.title, hit.title),
       plot: pick(d.summary, d.plot),

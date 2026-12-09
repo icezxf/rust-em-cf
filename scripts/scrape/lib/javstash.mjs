@@ -139,6 +139,8 @@ export function toMeta(s, fallbackCode = '') {
     .filter(Boolean);
   const images = (s.images || []).map((i) => i?.url).filter(Boolean);
   return {
+    // QMS javstash.go:117：HasChinese = 标题非日文且含中文
+    hasChinese: !isJapanese(String(s.title || '')) && containsChinese(String(s.title || '')),
     code: String(s.code || fallbackCode || ''),
     title: String(s.title || ''),
     plot: String(s.details || ''),
