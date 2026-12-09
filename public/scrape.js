@@ -10,7 +10,7 @@
   const GROUPS = [
     { id: "video", label: "影视（电影 / 剧集）", icon: "i-movie", kinds: ["movie", "tv"], sources: ["tmdb"],
       fields: ["kindPick", "mode", "organizeMethod", "source", "dest", "folderTemplate", "fileTemplate", "secondary", "categoryRules", "libRootDriver", "libRootPath", "minSize", "generateStrm", "cleanupSource"] },
-    { id: "av", label: "日系 AV", icon: "i-user", kinds: ["av"], sources: ["javstash", "javdb", "jav8", "metatube"],
+    { id: "av", label: "日系 AV", icon: "i-user", kinds: ["av"], sources: ["javstash", "javdb", "jav8", "hbook", "metatube"],
       fields: ["mode", "organizeMethod", "source", "dest", "naming", "removeWords", "minSize", "exts", "stills", "skipNoAvatar", "generateStrm", "cleanupSource", "isVr", "actorSets"] },
     { id: "west", label: "欧美", icon: "i-user", kinds: ["west"], sources: ["stashdb", "tpdb"],
       fields: ["mode", "organizeMethod", "source", "dest", "naming", "removeWords", "minSize", "exts", "stills", "skipNoAvatar", "generateStrm", "cleanupSource", "actorSets"] },
@@ -61,6 +61,7 @@
     javstash: { fields: { key: { label: "API Key", ph: "JavStash / stash-box API Key" } } },
     javdb: { fields: { cookie: { label: "Cookie（可选）", ph: "不填也会尝试；被 Cloudflare 拦时再填" } }, toggle: true, defaultOn: true },
     jav8: { fields: {}, toggle: true, defaultOn: true, note: "固定地址 jav8.me，无需配置" },
+    hbook: { fields: {}, toggle: true, defaultOn: true, note: "hbook.tv 中文标题兜底（人工翻译，比 jav8 机翻准；没有简介）" },
     metatube: { fields: { server: { label: "服务器地址", ph: "https://metatube.example.com" } }, toggle: true, defaultOn: false },
     stashdb: { fields: { key: { label: "API Key", ph: "stash-box API Key" }, endpoint: { label: "服务地址", ph: "https://stashdb.org/graphql" } } },
     tpdb: { fields: { key: { label: "API Key", ph: "TPDB API Key" }, endpoint: { label: "服务地址", ph: "" } } },

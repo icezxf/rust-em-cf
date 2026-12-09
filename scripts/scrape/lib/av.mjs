@@ -350,10 +350,23 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
               if (filled) console.log(`     · 演员头像：gfriends 补 ${filled}/${meta.actors.length}`);
             }
           } catch (e) { console.log(`     ! gfriends 头像失败：${(e.message || '').slice(0, 60)}`); }
-          // 中文标题/简介：QMS service.go:355-370 —— 只有 jav8 这一条中文来源（不做机翻）
+          // 中文标题/简介：先 hbook（人工翻译，与 c_number 同源、库里更新），再 jav8（机翻）
+          let needTitle = !meta.title || avm.isJapanese(meta.title);
+          const needPlot = !meta.plot || avm.isJapanese(meta.plot);
+          if (needTitle && (sources.hbook || {}).enabled !== '0') {
+            try {
+              const { titleByCode } = await import('./hbook.mjs');
+              const hb = await titleByCode(meta.code || c.code, {
+                actors: (meta.actors || []).map((a) => (typeof a === 'string' ? a : a.name)),
+              });
+              if (hb && hb.title) {
+                meta.title = hb.title;
+                needTitle = false;
+                console.log('     · hbook 中文标题：' + hb.title.slice(0, 36));
+              }
+            } catch { /* 兜底源失败不影响主流程 */ }
+          }
           try {
-            const needTitle = !meta.title || avm.isJapanese(meta.title);
-            const needPlot = !meta.plot || avm.isJapanese(meta.plot);
             if (needTitle || needPlot) {
               const { fetchJav8 } = await import('./jav8.mjs');
               const j = await fetchJav8(meta.code || c.code);
