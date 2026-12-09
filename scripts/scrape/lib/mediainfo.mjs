@@ -369,7 +369,9 @@ export function toEmbyMediaInfo(raw, { name = '' } = {}) {
       // 与 QMS 一致：4K HDR 10 HEVC / 1080p H264
       // QMS 按宽度定档：1920x800 也算 1080p；640x360 算 SD
       const w = num(st.width);
-      const res = w >= 3800 ? '4K' : w >= 1900 ? '1080p' : w >= 1200 ? '720p' : 'SD';
+      // 按宽度分档（VR 的 8192 宽会落到 8K；单眼 4096 的 VR 片仍是 4K 语义，靠是否 8K 由宽度决定）
+      const res = w >= 7680 ? '8K' : w >= 5760 ? '6K' : w >= 4800 ? '5K'
+        : w >= 3800 ? '4K' : w >= 2560 ? '2K' : w >= 1900 ? '1080p' : w >= 1200 ? '720p' : 'SD';
       // 显示规则以 Emby 标准为准，不跟 QMS：杜比视界标 DV，HDR10+ 标 HDR10+
       // 自包含判定（不能引用后面作用域的 vrt，否则 TDZ 报错导致整个 mediainfo 生成失败）
       const sdJ = JSON.stringify(st.side_data_list || []);

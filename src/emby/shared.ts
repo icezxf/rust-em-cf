@@ -279,6 +279,45 @@ export function wantsMediaStreams(url: URL | null | undefined): boolean {
 }
 
 /** 条目有几个分片（parts 数组长度），没有 parts 时为 1 */
+/**
+ * 取第 partIdx 个分片的「已存 MediaSourceInfo + 流」。
+ * 扫描器会把每片的 mediainfo 存进 items.parts_media（数组），
+ * 没有时（老数据/单片）退回条目级 media_source —— 否则客户端里所有分片显示同一份媒体信息。
+ */
+export function partStoredSource(
+  row: ItemRow,
+  partIdx: number,
+): { source: Record<string, unknown>; streams: string; size: number; runtimeTicks: number } {
+  const fallback = (() => {
+    let src: Record<string, unknown> = {};
+    try {
+      const p = row.media_source ? JSON.parse(String(row.media_source)) : null;
+      if (p && typeof p === "object" && !Array.isArray(p)) src = p as Record<string, unknown>;
+    } catch { /* ignore */ }
+    return { source: src, streams: String(row.media_streams || ""), size: Number(row.size) || 0, runtimeTicks: Math.max(0, Number(row.runtime) || 0) * 10_000_000 };
+  })();
+  let list: Array<Record<string, unknown> | null> = [];
+  try {
+    list = row.parts_media ? (JSON.parse(String(row.parts_media)) as Array<Record<string, unknown> | null>) : [];
+  } catch { list = []; }
+  const pm = Array.isArray(list) ? list[partIdx] : null;
+  if (!pm) return fallback;
+  let src: Record<string, unknown> = {};
+  try {
+    const parsed = typeof pm.mediaSource === "string" ? JSON.parse(pm.mediaSource) : pm.mediaSource;
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) src = parsed as Record<string, unknown>;
+  } catch { src = {}; }
+  const streams = typeof pm.mediaStreams === "string" ? pm.mediaStreams : JSON.stringify(pm.mediaStreams || []);
+  const size = Number(pm.size) || fallback.size;
+  const runtimeTicks = Number(pm.runtime) > 0 ? Number(pm.runtime) * 10_000_000 : fallback.runtimeTicks;
+  return {
+    source: Object.keys(src).length ? src : fallback.source,
+    streams: streams || fallback.streams,
+    size,
+    runtimeTicks,
+  };
+}
+
 export function itemPartCount(row: ItemRow): number {
   try {
     const a = row.parts ? JSON.parse(String(row.parts)) : [];
@@ -301,48 +340,50 @@ export function partStemOf(row: ItemRow, i: number): string {
 /** 详情接口用的 MediaSources：每个分片一条，Id 规则与 PlaybackInfo 完全一致 */
 export function itemPartSources(row: ItemRow, ticks: number, withStreams?: boolean): Record<string, unknown>[] {
   const n = itemPartCount(row);
-  const streams = withStreams && row.media_streams ? normalizeStreams(row.media_streams, 0, ticks) : undefined;
   const container = containerFromUrl(row.strm_url);
-  // 扫描时已把完整 MediaSourceInfo 存进 D1（media_source），这里直接作为基底，
-  // 后面用 Id/Path/分片等条目相关信息覆盖——避免每部片现算一遍
-  let savedSource: Record<string, unknown> = {};
-  try {
-    const p = row.media_source ? JSON.parse(String(row.media_source)) : null;
-    if (p && typeof p === "object" && !Array.isArray(p)) savedSource = p as Record<string, unknown>;
-  } catch { /* ignore */ }
-  return Array.from({ length: n }, (_, i) => ({
-    ...savedSource,
-    Id: i > 0 ? `${row.id}_cd${i}` : String(row.id),
-    ItemId: String(row.id),
-    Protocol: "Http",
-    SupportsDirectPlay: true,
-    SupportsDirectStream: true,
-    SupportsProbing: true,
-    SupportsTranscoding: false,
-    AddApiKeyToDirectStreamUrl: false,
-    RequiresClosing: false,
-    RequiresOpening: false,
-    RequiresLooping: false,
-    HasSegments: false,
-    UseMostCompatibleTranscodingProfile: false,
-    IsRemote: true,
-    IsInfiniteStream: false,
-    ReadAtNativeFramerate: false,
-    RequiredHttpHeaders: {},
-    MediaAttachments: [],
-    // 容器以扫描时 ffprobe 的真实值为准（strm URL 里常没有扩展名，会误判成 mp4）
-    Container: String(savedSource.Container || container || ""),
-    VideoType: "VideoFile",
-    Bitrate: (row.size && row.runtime) ? Math.floor((row.size * 8) / row.runtime) : 0,
-    ...(savedSource.Formats ? {} : { Formats: [...new Set([String(container || ""), ...(streams || []).map((x) => String(x.Codec || ""))].filter(Boolean))] }),
-    ...(savedSource.DefaultAudioStreamIndex !== undefined ? {} : { DefaultAudioStreamIndex: (() => { const a = (streams || []).find((x) => x.Type === "Audio" && x.IsDefault) || (streams || []).find((x) => x.Type === "Audio"); return a ? Number(a.Index) : -1; })() }),
-    ...(savedSource.DefaultSubtitleStreamIndex !== undefined ? {} : { DefaultSubtitleStreamIndex: (() => { const b2 = (streams || []).find((x) => x.Type === "Subtitle" && x.IsDefault); return b2 ? Number(b2.Index) : -1; })() }),
-    Size: row.size || 0,
-    Type: "Default",
-    Name: n > 1 ? partStemOf(row, i) : row.title,
-    RunTimeTicks: ticks,
-    ...(streams ? { MediaStreams: streams } : {}),
-  }));
+  const baseTicks = Math.max(0, Number(row.runtime) || 0) * 10_000_000;
+  return Array.from({ length: n }, (_, i) => {
+    // 每个分片用自己的 mediainfo（扫描器存在 parts_media），没有才退回条目级
+    const per = partStoredSource(row, i);
+    const streams = withStreams && per.streams ? normalizeStreams(per.streams, 0, per.runtimeTicks || ticks) : undefined;
+    const src = per.source;
+    const containerVal = String(src.Container || container || "");
+    const partTicks = per.runtimeTicks || baseTicks || ticks;
+    const partSize = per.size || Number(row.size) || 0;
+    return {
+      ...src,
+      Id: i > 0 ? `${row.id}_cd${i}` : String(row.id),
+      ItemId: String(row.id),
+      Protocol: "Http",
+      SupportsDirectPlay: true,
+      SupportsDirectStream: true,
+      SupportsProbing: true,
+      SupportsTranscoding: false,
+      AddApiKeyToDirectStreamUrl: false,
+      RequiresClosing: false,
+      RequiresOpening: false,
+      RequiresLooping: false,
+      HasSegments: false,
+      UseMostCompatibleTranscodingProfile: false,
+      IsRemote: true,
+      IsInfiniteStream: false,
+      ReadAtNativeFramerate: false,
+      RequiredHttpHeaders: {},
+      MediaAttachments: [],
+      // 容器以扫描时 ffprobe 的真实值为准（strm URL 里常没有扩展名，会误判成 mp4）
+      Container: containerVal,
+      VideoType: "VideoFile",
+      Bitrate: partSize && partTicks ? Math.floor((partSize * 8) / (partTicks / 10_000_000)) : 0,
+      ...(src.Formats ? {} : { Formats: [...new Set([containerVal, ...(streams || []).map((x) => String(x.Codec || ""))].filter(Boolean))] }),
+      ...(src.DefaultAudioStreamIndex !== undefined ? {} : { DefaultAudioStreamIndex: (() => { const a = (streams || []).find((x) => x.Type === "Audio" && x.IsDefault) || (streams || []).find((x) => x.Type === "Audio"); return a ? Number(a.Index) : -1; })() }),
+      ...(src.DefaultSubtitleStreamIndex !== undefined ? {} : { DefaultSubtitleStreamIndex: (() => { const b2 = (streams || []).find((x) => x.Type === "Subtitle" && x.IsDefault); return b2 ? Number(b2.Index) : -1; })() }),
+      Size: partSize,
+      Type: "Default",
+      Name: n > 1 ? partStemOf(row, i) : row.title,
+      RunTimeTicks: partTicks,
+      ...(streams ? { MediaStreams: streams } : {}),
+    };
+  });
 }
 
 /** 预告片能否由本 Worker 代理取到：DMM 地域封锁，直接判死 */

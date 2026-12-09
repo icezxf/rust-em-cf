@@ -90,6 +90,8 @@ export interface ItemRow {
   strm_content?: string | null;
   stills?: string | null;
   parts?: string | null;
+  /** 每个分片各自的 mediainfo（JSON 数组：size/runtime/mediaSource/mediaStreams） */
+  parts_media?: string | null;
   original_title?: string | null;
   sort_title?: string | null;
   country?: string | null;

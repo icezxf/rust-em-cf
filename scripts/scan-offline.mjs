@@ -278,10 +278,10 @@ function upsertItem(libId, v) {
   }
   const cols = ['library_id','title','type','strm_path','strm_url','strm_content','pick_code','poster','fanart','plot','year','genres','tags','runtime','size','mtime','series_id','season_number','episode_number','parent_id','updated_at',
     'logo_path','thumb_path','banner_path','rating','mpaa','directors','actors','num','premiered','tagline','studios','tmdb_id','imdb_id','series','label','set_name',
-    'original_title','sort_title','country','language','writers','trailer','releasedate','media_streams','media_source','date_created','primary_image_aspect_ratio','stills','parts'];
+    'original_title','sort_title','country','language','writers','trailer','releasedate','media_streams','media_source','date_created','primary_image_aspect_ratio','stills','parts','parts_media'];
   const base = [libId, v.title, v.type, v.strmPath, v.strmUrl || '', v.strmContent || '', v.pickCode || '', v.poster || '', v.fanart || '', v.plot || '', v.year || '', v.genres || '', v.tags || '', v.runtime || 0, v.size || 0, v.mtime || 0, v.seriesId || '', v.seasonNumber || '', v.episodeNumber || '', v.parentId || '', v.mtime || 0,
     v.logo || '', v.thumb || '', v.banner || '', v.rating || 0, v.mpaa || '', v.directors || '', v.actors || '', v.num || '', v.premiered || '', v.tagline || '', v.studios || '', v.tmdbId || '', v.imdbId || '', v.series || '', v.label || '', v.setName || '',
-    v.originalTitle || '', v.sortTitle || '', v.country || '', v.language || '', v.writers || '', v.trailer || '', v.releasedate || '', v.mediaStreams || '', v.mediaSource || '', v.dateCreated || v.mtime || 0, v.aspectRatio || 0, v.stills || '', v.parts || ''];
+    v.originalTitle || '', v.sortTitle || '', v.country || '', v.language || '', v.writers || '', v.trailer || '', v.releasedate || '', v.mediaStreams || '', v.mediaSource || '', v.dateCreated || v.mtime || 0, v.aspectRatio || 0, v.stills || '', v.parts || '', v.partsMedia || ''];
   const colList = v.id ? ['id', ...cols] : cols;
   const vals = v.id ? [v.id, ...base] : base;
   // 只更新"新值非空"的字段，避免二次扫描把已有元数据清空
@@ -615,6 +615,11 @@ async function scanLibrary(lib, existing) {
       // 只有单片时才回退到 <番号>-mediainfo.json 的老命名
       const stemOf = (pp) => path.basename(pp).replace(/\.strm$/i, '');
       const partMi = groupPaths.map((pp) => readMediainfo(stemOf(pp))).filter(Boolean);
+      // 与 groupPaths 一一对应（保留 null），API 按分片索引取
+      const partsMediaList = groupPaths.map((pp) => {
+        const m = readMediainfo(stemOf(pp));
+        return m ? { size: m.size, runtime: m.runtime, mediaSource: m.mediaSource, mediaStreams: m.mediaStreams } : null;
+      });
       const miBase = readMediainfo(base);
       const mi = partMi.length
         ? {
@@ -673,6 +678,9 @@ async function scanLibrary(lib, existing) {
       const common = { strmPath: web, strmUrl: url, strmContent, pickCode, poster, fanart, plot: meta.plot,
         year: meta.year || yearFromName(name), genres: meta.genres, tags: meta.tags,
         parts: partsList.length > 1 ? JSON.stringify(partsList) : '',
+        // 每个分片各自的 mediainfo（扫描器按 <基名>-cdN-mediainfo.json 读）：
+        // 不存这个的话 API 只能给所有分片套用首片的媒体信息（客户端里 cd1~cd4 全一样）
+        partsMedia: partsList.length > 1 ? JSON.stringify(partsMediaList) : '',
         runtime: (mi && mi.runtime) || meta.runtime,
         size: (mi && mi.size) || st.size,
         mediaStreams: mergedStreams,

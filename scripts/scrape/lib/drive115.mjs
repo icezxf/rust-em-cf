@@ -97,6 +97,31 @@ export class Drive115 {
     if (this.verbose) console.log('  [115]', ...a);
   }
 
+  /** 把刷新后的 token 写回 D1（drive_accounts 与 v115_auth 两处，单一口径） */
+  async #persistTokens(expiresIn) {
+    const dbId = process.env.CF_D1_DATABASE_ID;
+    const token = process.env.CLOUDFLARE_API_TOKEN;
+    const account = process.env.CLOUDFLARE_ACCOUNT_ID;
+    if (!dbId || !token || !account) return;   // 本地无 D1 凭据时跳过
+    const exp = Math.floor(Date.now() / 1000) + (Number(expiresIn) || 7200);
+    const esc = (v) => String(v || '').replace(/'/g, "''");
+    const sqls = [
+      `UPDATE drive_accounts SET credentials = json_set(credentials,'$.access_token','${esc(this.token)}','$.refresh_token','${esc(this.refresh)}','$.expires_at',${exp}) WHERE driver='115'`,
+      `INSERT OR REPLACE INTO v115_auth (id,uid,app_id,access_token,refresh_token,expires_at,updated_at) VALUES (1,'${esc(this.uid)}','${esc(this.appid)}','${esc(this.token)}','${esc(this.refresh)}',${exp},datetime('now'))`,
+    ];
+    for (const sql of sqls) {
+      try {
+        await fetch(`https://api.cloudflare.com/client/v4/accounts/${account}/d1/database/${dbId}/query`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sql }),
+          signal: AbortSignal.timeout(20000),
+        });
+      } catch { /* 回写失败不影响本次运行 */ }
+    }
+    this.log('token 已回写 D1');
+  }
+
   async #refreshToken() {
     if (!this.refresh) throw new Error('115 token 失效且无 refresh_token，请重新授权');
     const r = await fetch(REFRESH_URL, {
@@ -111,6 +136,9 @@ export class Drive115 {
     }
     this.token = j.data.access_token;
     this.refresh = j.data.refresh_token || this.refresh;
+    // 刷新会**轮换** refresh_token：不回写的话，Worker / 播放侧那份就变成废的
+    // （表现为播放 503「115 not authorized」、或 40140117 刷新过于频繁）
+    await this.#persistTokens(j.data.expires_in);
     if (this.stateFile) {
       try {
         fs.writeFileSync(this.stateFile, JSON.stringify({

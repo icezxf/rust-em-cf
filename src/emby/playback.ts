@@ -10,7 +10,7 @@ import { resolveOpenList } from "../driveopenlist";
 import { getDirectUrl, loadToken as loadV115Token } from "../v115";
 import { accountFromPath } from "../driveaccounts";
 
-import { containerFromUrl, githubRaw, normalizeStreams, pickDefault, shortHash, v115Ttl } from "./shared";
+import { containerFromUrl, githubRaw, normalizeStreams, partStoredSource, pickDefault, shortHash, v115Ttl } from "./shared";
 import { edgeJson } from "./shared";
 
 /** 从条目推断驱动（strm_url / strm_path 里带 115 / 139 / d/ 前缀） */
@@ -226,8 +226,11 @@ export async function resolveClientDirectLink(env: Env, row: ItemRow, clientUa: 
 }
 
 export async function fullMediaSource(row: ItemRow, env: Env, clientUa: string, token: string, origin: string, playSessionId: string, partIdx = 0): Promise<Record<string, unknown>> {
-  const runTimeTicks = Math.max(0, row.runtime) * 10_000_000;
-  const size = row.size || 0;
+  // 每个分片用自己的 mediainfo（扫描器存在 items.parts_media），没有才退回条目级。
+  // 不这样处理的话，客户端里 cd1~cd4 的时长/大小/编码会完全一样。
+  const per = partStoredSource(row, partIdx);
+  const runTimeTicks = per.runtimeTicks || Math.max(0, row.runtime) * 10_000_000;
+  const size = per.size || row.size || 0;
   const estBitrate = size > 0 && runTimeTicks > 0 ? Math.floor((size * 8) / (runTimeTicks / 10_000_000)) : 0;
   // 分片：parts[partIdx] 是这一段的 strm 相对路径，需要读它对应 URL（否则每段都指向第一段）
   let partStrmPath = "";
@@ -272,7 +275,7 @@ export async function fullMediaSource(row: ItemRow, env: Env, clientUa: string, 
     new Promise<string>((r) => setTimeout(() => r(""), 10000)),
   ]).catch(() => "");
   // 没有 mediainfo 就是空数组，不编造编码/分辨率等假数据
-  const mediaStreams = normalizeStreams(row.media_streams, estBitrate, runTimeTicks);
+  const mediaStreams = normalizeStreams(per.streams || row.media_streams, estBitrate, runTimeTicks);
   // LUX-879：字幕流的投递方式。客户端靠这几个键决定「内嵌走流内、外挂走 DeliveryUrl」
   for (const st of mediaStreams as Record<string, unknown>[]) {
     if (String(st.Type) !== "Subtitle") continue;
@@ -314,11 +317,13 @@ export async function fullMediaSource(row: ItemRow, env: Env, clientUa: string, 
   try { sourcePath = decodeURIComponent(sourcePath); } catch { /* 解码失败保持原样 */ }
   // 扫描时存下的完整 MediaSourceInfo 作为基底（DefaultAudioStreamIndex/Formats/
   // Supports* 等直接复用，不再现算），下面用播放相关的动态字段覆盖。
-  let savedSource: Record<string, unknown> = {};
-  try {
-    const p = row.media_source ? JSON.parse(String(row.media_source)) : null;
-    if (p && typeof p === "object" && !Array.isArray(p)) savedSource = p as Record<string, unknown>;
-  } catch { /* ignore */ }
+  let savedSource: Record<string, unknown> = per.source || {};
+  if (!savedSource || Object.keys(savedSource).length === 0) {
+    try {
+      const p = row.media_source ? JSON.parse(String(row.media_source)) : null;
+      if (p && typeof p === "object" && !Array.isArray(p)) savedSource = p as Record<string, unknown>;
+    } catch { /* ignore */ }
+  }
   return {
     ...savedSource,
     Id: msId,
