@@ -21,31 +21,42 @@ function normalizeDigits(num) {
   return t;
 }
 
+/**
+ * 番号匹配（QMS code.go:29 matchCodePart 的等价实现）
+ * 两条正则按顺序试：带分隔符 → 不带分隔符；命中即返回 PREFIX-数字。
+ */
+function matchCodePart(text) {
+  const s = String(text || '');
+  for (const re of [/(\d?[A-Z]+)[-_\s](\d+)/, /(\d?[A-Z]+)(\d+)/]) {
+    const m = re.exec(s);
+    if (!m) continue;
+    const prefix = m[1].toUpperCase();
+    if (BLACKLIST.has(prefix)) continue;      // MP4/CD/4K/HD… 这类不是番号
+    return `${prefix}-${normalizeDigits(m[2])}`;
+  }
+  return '';
+}
+
+/**
+ * 从文件名/目录名提取番号（严格照 QMS code.go:63 ExtractCode）：
+ *   ① 去扩展名 → 大写
+ *   ② FC2 特判：FC2[-_]?PPV[-_]?(\d{5,7})
+ *   ③ 有 @ 就只匹配 @ 之后（跳过 hhd800.com@ / 4k2.me@ 这类域名前缀）
+ *   ④ 否则整体匹配（番号可以出现在名字中间，例如「98花堂ipx398」）
+ */
 export function extractCode(input) {
-  const raw = String(input || '').replace(/\.[a-z0-9]+$/i, '');
-  // 去掉开头的 [标签]/(年份)/4K 等噪声，只保留主体
-  let s = raw.replace(/^[\s\[【(（][^\]】)）]{0,20}[\]】)）]\s*/g, '').trim();
-  s = s.replace(NOISE, ' ').trim();
+  let name = String(input || '').replace(/\.[a-z0-9]+$/i, '');
+  name = name.toUpperCase();
 
-  // 只认「出现在开头」的番号：JAV 文件名/目录名都以番号打头，
-  // 而 B 站视频标题里的 CBA-20250516、BV1xx 之类都是正文中段，不该命中。
-  const head = s.split(/\s{2,}|[-_ ](?=[\u3040-\u30ff\u4e00-\u9fff])/)[0] || s;
-  const scope = head.length >= 4 && head.length <= 24 ? head : s.slice(0, 24);
-
-  const fc2 = /^\s*fc2[-_ ]*(?:ppv[-_ ]*)?(\d{5,8})/i.exec(scope);
+  const fc2 = /FC2[-_]?PPV[-_]?(\d{5,7})/.exec(name);
   if (fc2) return `FC2-PPV-${fc2[1]}`;
 
-  // 标准：SSIS-698 / ssis698 / KIWVR00877 / 3DSVR1766（QMS 两条正则的合集）
-  const std = /^\s*(\d?[a-z]{2,6})[-_ ]?(\d{2,5})(?![0-9])/i.exec(scope);
-  if (std) {
-    const letters = std[1].toUpperCase();
-    if (!BLACKLIST.has(letters)) return `${letters}-${normalizeDigits(std[2])}`;
+  const at = name.lastIndexOf('@');
+  if (at >= 0 && at < name.length - 1) {
+    const c = matchCodePart(name.slice(at + 1));
+    if (c) return c;
   }
-
-  const unc = /^\s*(\d{6})[-_ ](\d{1,2})(?![0-9])/.exec(scope);
-  if (unc) return `${unc[1]}-${unc[2]}`;
-
-  return "";
+  return matchCodePart(name);
 }
 
 export function looksLikeVideoName(name) {
