@@ -3,7 +3,8 @@ import { zhActors } from './dict.mjs';
 
 const boolInt = (b) => (b ? 1 : 0);
 const norm = (s) => String(s || '').trim().replace(/[\s　]+/g, '').toLowerCase();
-const normTag = (s) => norm(s).replace(/[・·]/g, '、');
+// 不要把 ・ 改写成 、：字典的 keyword 用的是「・」，改写后反而匹配不上（658 的 ファン感謝 就是这样丢的）
+const normTag = (s) => norm(s);
 const uniq = (arr) => [...new Set((arr || []).filter(Boolean))];
 
 /**

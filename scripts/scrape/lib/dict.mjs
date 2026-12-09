@@ -211,13 +211,40 @@ export function zhActors(list = []) {
 /**
  * info 字典翻译：命中「删除」返回 {drop:true}；命中翻译返回 {value}；未命中 null
  */
+/**
+ * 字典匹配的候选变体：字典的 keyword 用的是「・」，而各 provider 给的分隔符
+ * 可能是「、」「·」「・」混用（658 的 ファン感謝、訪問 就因此没命中「感谢祭」）。
+ * 另外像 blu-ray（ブルーレイ）这种「英文（日文）」写法，要去括号里的部分再试一次。
+ */
+function infoVariants(v) {
+  const out = new Set();
+  const push = (x) => { const t = String(x || '').trim(); if (t) out.add(t); };
+  push(v);
+  push(v.replace(/\s+/g, ''));
+  for (const base of [...out]) {
+    push(base.replace(/[・·]/g, '、'));
+    push(base.replace(/[、·]/g, '・'));
+    push(base.replace(/[、・]/g, '·'));
+  }
+  for (const base of [...out]) {
+    const inner = base.match(/[（(]([^）)]+)[）)]/);
+    if (inner) push(inner[1]);
+    const outer = base.replace(/[（(][^）)]*[）)]/g, '').trim();
+    if (outer) push(outer);
+  }
+  return [...out];
+}
+
 export function infoMap(value) {
   const v = String(value || '').trim();
   if (!v) return null;
-  const zh = info().get(v) || info().get(v.replace(/\s+/g, ''));
-  if (!zh) return null;
-  if (zh === '删除') return { drop: true };
-  return { value: zh };
+  for (const cand of infoVariants(v)) {
+    const zh = info().get(cand) || info().get(cand.replace(/\s+/g, ''));
+    if (!zh) continue;
+    if (zh === '删除') return { drop: true };
+    return { value: zh };
+  }
+  return null;
 }
 
 /** 番号 → 中文标题（含去前导零备用 key） */
