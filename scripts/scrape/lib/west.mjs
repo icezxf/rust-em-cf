@@ -52,17 +52,25 @@ export async function scrapeWest(ctx, drive, _dirs, _direct, limit, pathCfg = {}
       let meta = null;
       try {
         const { computeOshash } = await import('./oshash.mjs');
+        // ① 源目录里的 oshash-*.txt 旁挂（最快）
         if (c.isDir && typeof drive.listDir === 'function') {
           dirInside = await drive.listDir(c.handle || c.id).catch(() => []);
-          const inside = dirInside;
-          const f = inside.find((x) => !x.isDir && /^oshash-([0-9a-f]{8,16})\.txt$/i.test(x.name));
+          const f = dirInside.find((x) => !x.isDir && /^oshash-([0-9a-f]{8,16})\.txt$/i.test(x.name));
           if (f) oshash = (f.name.match(/^oshash-([0-9a-f]+)\.txt$/i) || [])[1] || '';
-          if (!oshash && typeof drive.directUrl === 'function') {
-            const vid = inside.find((x) => !x.isDir && SOURCE_VIDEO_EXT.has(path.extname(x.name).toLowerCase()));
-            if (vid) oshash = await computeOshash(await drive.directUrl(vid.id || vid.fid));
+        }
+        // ② 探测时顺手算的 oshash（同一份头尾字节，不额外请求）
+        if (!oshash && probePromise) {
+          const pr = await probePromise.catch(() => null);
+          if (pr && pr.oshash) oshash = pr.oshash;
+        }
+        // ③ 兜底：自己取头尾算（统一走 mediainfo 的实现）
+        if (!oshash) {
+          if (c.isDir && dirInside && typeof drive.directUrl === 'function') {
+            const vid = dirInside.find((x) => !x.isDir && SOURCE_VIDEO_EXT.has(path.extname(x.name).toLowerCase()));
+            if (vid) oshash = await computeOshash(await drive.directUrl(vid.id || vid.fid), Number(vid.size) || 0, { userAgent: drive.userAgent || '' });
+          } else if (directUrl) {
+            oshash = await computeOshash(directUrl, Number(c.size) || 0, { userAgent: drive.userAgent || '' });
           }
-        } else if (directUrl) {
-          oshash = await computeOshash(directUrl, Number(c.size) || 0);
         }
         if (oshash) {
           meta = await findByOshash(oshash);
