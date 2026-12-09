@@ -428,38 +428,45 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
             let probeSubZh = false;
             try {
             } catch { /* ignore */ }
-            // 封面后处理（QMS 口径）：普通路径缺图时从 fanart 右侧裁 2:3；再叠分辨率/标签角标
+            // ===== 封面后处理（QMS prepareMetaFiles 顺序：裁剪 → 放大 → 水印）=====
             try {
-              const { cropPosterFromFanart, addBadges, resolutionBadge, resizeToMin } = await import('./image-ops.mjs');
-            const resLabel = (h) => resolutionBadge(h) || (Number(h) > 0 ? `${Number(h)}p` : '');
+              const { cropPosterFromFanart, resizeToMin } = await import('./image-ops.mjs');
+              const { classifyResolution } = await import('./naming.mjs');
+
+              // QMS processCode L388-396：分辨率**一律**用探测结果覆盖（不是只在为空时）
+              if (probeDims && probeDims.h) {
+                const res = classifyResolution(probeDims.w, probeDims.h);
+                if (res) {
+                  if (meta.resolution && meta.resolution !== res) console.log(`     · 分辨率修正：${meta.resolution} → ${res}`);
+                  meta.resolution = res;
+                }
+              }
+
+              // ③ 非 VR 且没有 poster → 从 fanart 右侧裁 2:3
               if (!art2.poster && art2.fanart && pathCfg.isVr !== true) {
                 const cropped = await cropPosterFromFanart(art2.fanart);
                 if (cropped) { art2.poster = cropped; console.log('     · poster 从 fanart 右侧裁剪'); }
               }
-              if (art2.poster) {
-                art2.poster = await resizeToMin(art2.poster);
-                const labels = [];
-                // 别把早期探测好的分辨率清掉：probeHeight 只对散落文件有值，
-                // 目录候选要靠 meta.videoHeight（早期探测写入）
-                const videoH = probeHeight || Number(meta.videoHeight) || 0;
-                if (videoH > 0) meta.resolution = resLabel(videoH) || meta.resolution;
-                const res = resolutionBadge(videoH);
-                if (res) labels.push(res);
-                const tagText = (meta.tags || []).join(',');
-                if (/无码|無碼/i.test(tagText)) labels.push('无码');
-                if (/流出/i.test(tagText)) labels.push('流出');
-                if (/破解/i.test(tagText)) labels.push('破解');
-                // 字幕角标：只看媒体信息里的字幕轨（有就是有，没有就是没有）
-                let subCount = probeSubCount;
-                let subZh = probeSubZh;
-                if (!subCount && dirInside) {
+              // ④ 放大到至少 500x750
+              if (art2.poster) art2.poster = await resizeToMin(art2.poster);
+
+              // ⑤ 水印：QMS 用 PNG 贴图（8k/7k/…/字幕/无码/流出/破解），poster/fanart/thumb 都打
+              try {
+                // 字幕判定：探测到的字幕轨，或目录里的外挂字幕
+                if (!meta.hasChineseSub && dirInside && dirInside.length) {
                   const subs = dirInside.filter((x) => !x.isDir && /\.(srt|ass|ssa|vtt|sup|idx|sub)$/i.test(x.name));
-                  subCount = subs.length;
-                  subZh = subs.some((x) => /中|chs|cht|chi|zh/i.test(x.name));
+                  if (subs.some((x) => /中|chs|cht|chi|zh/i.test(x.name))) meta.hasChineseSub = true;
                 }
-                if (subCount > 0) labels.push(subZh ? '中文字幕' : '字幕');
-                if (labels.length) art2.poster = await addBadges(art2.poster, labels);
-              }
+                const { buildWatermarks, applyWatermark } = await import('./watermark.mjs');
+                const wms = buildWatermarks(meta, pathCfg);
+                if (wms.length) {
+                  const pct = Number(pathCfg.watermarkWidth) || 15;
+                  if (art2.poster) art2.poster = await applyWatermark(art2.poster, wms, pct);
+                  if (art2.fanart) art2.fanart = await applyWatermark(art2.fanart, wms, pct);
+                  if (art2.thumb) art2.thumb = await applyWatermark(art2.thumb, wms, pct);
+                  console.log(`     · 水印：${wms.map((x) => x.label).join('、')}`);
+                }
+              } catch (e) { console.log(`     ! 水印失败（忽略）：${(e.message || '').slice(0, 40)}`); }
             } catch { /* 图片处理失败不影响主流程 */ }
             if (meta && oshash) meta.oshash = oshash;
             // NFO 必须在**取图 + 裁剪 + 放大 + 角标全部跑完**之后生成，
