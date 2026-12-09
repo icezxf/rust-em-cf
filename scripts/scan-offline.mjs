@@ -570,7 +570,9 @@ async function scanLibrary(lib, existing) {
       const mtime = SOURCE_MTIME[web] || Math.floor(st.mtimeMs / 1000);
       const old = existing.get(web);
       if (!FULL && old && old.mtime >= mtime && old.type && old.type !== 'Series' && old.type !== 'Season'
-        && (Number(old.parts) || 0) === (partsList.length > 1 ? partsList.length : 0)) {
+        && (Number(old.parts) || 0) === (partsList.length > 1 ? partsList.length : 0)
+        // 多分片但 parts_media 还空着的旧行要重写（否则客户端里各分片媒体信息仍然一样）
+        && !(partsList.length > 1 && !old.pm)) {
         skipped++; continue;
       }
       const url = readStrmUrl(abs);
@@ -812,8 +814,8 @@ async function scanLibrary(lib, existing) {
   let existing = new Map();
   if (!FULL) {
     try {
-      const rows = d1Query("SELECT strm_path, mtime, type, parts FROM items WHERE strm_path NOT LIKE 'series:%' AND strm_path NOT LIKE 'season:%';");
-      existing = new Map(rows.map((r) => [r.strm_path, { mtime: Number(r.mtime) || 0, type: r.type, parts: (() => { try { return JSON.parse(r.parts || '[]').length; } catch { return 0; } })() }]));
+      const rows = d1Query("SELECT strm_path, mtime, type, parts, length(parts_media) AS pm FROM items WHERE strm_path NOT LIKE 'series:%' AND strm_path NOT LIKE 'season:%';");
+      existing = new Map(rows.map((r) => [r.strm_path, { mtime: Number(r.mtime) || 0, type: r.type, parts: (() => { try { return JSON.parse(r.parts || '[]').length; } catch { return 0; } })(), pm: Number(r.pm) || 0 }]));
       console.log(`增量水位: 已有 ${existing.size} 个条目`);
     } catch (e) { console.warn(`读取水位失败，改为全量: ${e.message}`); }
   }
