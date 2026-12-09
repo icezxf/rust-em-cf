@@ -66,8 +66,10 @@ export function extractPlot(htmlStr) {
   }
   if (!raw) return '';
   const text = unescapeHtml(raw.replace(/<[^>]+>/g, '')).replace(/\n{3,}/g, '\n\n').trim();
-  // 至少 15 个字符才算有效（QMS 同款过滤空壳）
-  return [...text].length >= 15 ? text : '';
+  // 去掉「中文简介来自机翻」这类提示行
+  const clean = text.replace(/中文简介来自机翻[^\n]*/g, '').trim();
+  // 放宽到 6 个字符：VR/早期作品的简介常常只有一句话（如「我们夫妻搬到了某栋公寓。」）
+  return [...clean].length >= 6 ? clean : '';
 }
 
 /**

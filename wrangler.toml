@@ -21,3 +21,9 @@ enabled = true
 # 每 5 分钟检查 115 token：剩余 <30 分钟就提前刷新（QMS 同款节奏）
 [triggers]
 crons = ["*/5 * * * *"]
+
+# 让 Worker 跑在「离源站更近」的位置，而不是离调用方近：
+# Actions（美国 IP）调我们代理时，Worker 原本会在美国出口 → javdb 403、jav50 451。
+# Smart Placement 会把执行位置挪到源站附近，绕开地区封锁。
+[placement]
+mode = "smart"

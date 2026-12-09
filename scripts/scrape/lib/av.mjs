@@ -388,15 +388,28 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
             } catch (e) { console.log('     ! 字幕下载失败：' + (e.message || '').slice(0, 60)); }
           }
           // 中文标题/简介：先 hbook（人工翻译，与 c_number 同源、库里更新），再 jav8（机翻）
+          // 番号变体：jav8/hbook/jav50 里 VR 片常常登记成 DSVR-1572（不带前导 3），
+          // 用 3DSVR-1572 查不到 → 逐个试，命中即止
+          const codeList = (() => {
+            const base = String(meta.code || c.code || '').trim();
+            const list = base ? [base] : [];
+            const noLead = base.replace(/^\d+/, '');
+            if (noLead && noLead !== base) list.push(noLead);
+            return list;
+          })();
           let needTitle = !meta.title || avm.isJapanese(meta.title);
           let needPlot = !meta.plot || avm.isJapanese(meta.plot);
           // jav50：覆盖 SONE / START / 部分 VR（这些 c_number 字典是 0 条），只有标题没有简介
           if (needTitle && (sources.jav50 || {}).enabled !== '0') {
             try {
               const { infoByCode: j50Info } = await import('./jav50.mjs');
-              const j5 = await j50Info(meta.code || c.code, {
-                actors: (meta.actors || []).map((a) => (typeof a === 'string' ? a : a.name)),
-              });
+              let j5 = null;
+              for (const codeTry of codeList) {
+                j5 = await j50Info(codeTry, {
+                  actors: (meta.actors || []).map((a) => (typeof a === 'string' ? a : a.name)),
+                });
+                if (j5 && j5.title) break;
+              }
               if (j5 && j5.title) {
                 meta.title = j5.title;
                 needTitle = false;
@@ -408,9 +421,13 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
           if ((needTitle || needPlot) && (sources.hbook || {}).enabled !== '0') {
             try {
               const { infoByCode } = await import('./hbook.mjs');
-              const hb = await infoByCode(meta.code || c.code, {
-                actors: (meta.actors || []).map((a) => (typeof a === 'string' ? a : a.name)),
-              });
+              let hb = null;
+              for (const codeTry of codeList) {
+                hb = await infoByCode(codeTry, {
+                  actors: (meta.actors || []).map((a) => (typeof a === 'string' ? a : a.name)),
+                });
+                if (hb && (hb.title || hb.plot)) break;
+              }
               if (hb && hb.title && needTitle) {
                 meta.title = hb.title;
                 needTitle = false;
@@ -426,7 +443,11 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
           try {
             if (needTitle || needPlot) {
               const { fetchJav8 } = await import('./jav8.mjs');
-              const j = await fetchJav8(meta.code || c.code);
+              let j = { title: '', plot: '' };
+              for (const codeTry of codeList) {
+                const one = await fetchJav8(codeTry);
+                if (one && (one.title || one.plot)) { j = one; break; }
+              }
               if (needTitle && j.title) { meta.title = j.title; console.log('     · jav8 中文标题：' + j.title.slice(0, 36)); }
               if (needPlot && j.plot) { meta.plot = j.plot; console.log(`     · jav8 中文简介（${[...j.plot].length} 字）`); }
               else if (needPlot) console.log('     ! jav8 未取到中文简介');
