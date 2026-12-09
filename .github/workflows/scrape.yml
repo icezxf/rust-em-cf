@@ -57,6 +57,9 @@ env:
 jobs:
   # ---------- 1. 计划：读配置、数候选、算 matrix ----------
   plan:
+    # 只有 kind=all 才需要「先统计各类候选」；单类型（面板按钮的常见情况）直接跳过，
+    # 省掉 checkout/npm ci/列目录 约 43 秒（scrape 自己会列目录）
+    if: ${{ inputs.kind == 'all' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     outputs:
@@ -110,13 +113,14 @@ jobs:
   # ---------- 2. 刮削：每类一个 job ----------
   scrape:
     needs: plan
-    if: ${{ needs.plan.outputs.skip != 'true' }}
+    # plan 被跳过时 outputs 为空，条件要放行；plan 明确说 skip 才整体跳过
+    if: ${{ always() && needs.plan.outputs.skip != 'true' && !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 350
     strategy:
       fail-fast: false
       matrix:
-        kind: ${{ fromJSON(needs.plan.outputs.kinds) }}
+        kind: ${{ fromJSON(needs.plan.outputs.kinds || format('["{0}"]', inputs.kind)) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
