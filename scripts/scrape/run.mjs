@@ -571,9 +571,7 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
   const sub = secondaryDir(pathCfg, meta, kind);
 
   // 目标根：dest 配了就用它，否则原地（源目录）
-  // VR 专用目录：命中 VR 片时改投该目录（QMS 的 VR 专用目录）
-  // VR 是路径级开关（QMS 的 IsVR）：不再按文件名猜；分目录就单独建一条 VR 路径
-  const isVr = pathCfg.isVr === true;
+  // VR 是**路径级**开关（QMS 的 models.AVPath.IsVR）：分目录就单独建一条 isVr 路径
   const destRootPath = pathCfg.dest || pathCfg.source;
 
   // 预演用的「计划路径」：只按模板拼（不碰网盘，纯只读）
