@@ -171,16 +171,16 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
           for (let d = 0; d < 3 && !vidId; d += 1) {
             const vids = cur.filter((x) => !x.isDir && SOURCE_VIDEO_EXT.has(path.extname(x.name).toLowerCase()));
             if (vids.length) {
-              for (const v of sortedVids.slice(0, 8)) {
-                partVideos.push({ id: v.id || v.fid, name: v.name, pickcode: v.pickcode || '', size: Number(v.size) || 0 });
-              }
-              // 按分片号排序后再取第一片：不然列表顺序可能把 cd2 当主文件，
-              // organize 阶段又把 art.mediainfo 当成 cd1 上传 → 两片 mediainfo 同源
+              // 按分片号排序后再用：列表顺序不保证是 cd1（否则早期探测可能拿到 cd2/cd4）
               const sortedVids = vids.slice().sort((a, b) => {
                 const na = Number((String(a.name).match(/(?:cd|part|disc|disk)[-_. ]?(\d+)/i) || [])[1] || 0);
                 const nb = Number((String(b.name).match(/(?:cd|part|disc|disk)[-_. ]?(\d+)/i) || [])[1] || 0);
                 return na - nb;
               });
+              for (const v of sortedVids.slice(0, 8)) {
+                partVideos.push({ id: v.id || v.fid, name: v.name, pickcode: v.pickcode || '', size: Number(v.size) || 0 });
+              }
+              // 第一片用排序后的第 0 个：organize 会把这份 mediainfo 当 cd1
               const v0 = sortedVids[0];
               vidId = v0.id || v0.fid; vidName = v0.name; vidPick = v0.pickcode || ''; vidSize = Number(v0.size) || 0;
               break;
