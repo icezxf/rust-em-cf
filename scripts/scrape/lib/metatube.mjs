@@ -65,7 +65,9 @@ export async function metatubeFind(code, server, { minIntervalMs = 3000 } = {}) 
       urls: [pick(d.homepage, hit.homepage)].filter(Boolean),
       // 预告片：MetaTube 的字段是 preview_video_url（QMS metatube.go:53 同名字段）
       trailer: pick(d.preview_video_url, d.preview_video, hit.preview_video_url, d.trailer, d.trailer_url),
-      // 日系评分只用 JavDB（用户口径），MetaTube 的 score 不参与评分
+      // FANZA 评分（0~5）：JavDB 拿不到时由 merge 兜底（QMS service.go:592 同口径）
+      // JavDB 是 0~10 制，所以这里 ×2 对齐；QMS 原样用 0~5，我们在 av.mjs 里做换算
+      score: Number(pick(d.score, hit.score)) || 0,
       source: 'MetaTube',
     };
     cache.set(key, out);
