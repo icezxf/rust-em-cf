@@ -42,6 +42,15 @@ function logCdn(env: Env, ctx: ExecutionContext | undefined, id: string, loc: st
   } catch { /* ignore */ }
 }
 
+/**
+ * 115 直链的「按 pickcode + UA」缓存键。
+ * 详情页解析、PlaybackInfo 解析、embyStream 三处都用它，保证一次播放只打一次 115 downurl。
+ * 必须按 UA 隔离：115 直链签名严格绑定签链时的 UA（实测同 UA 200 / 换 UA 403）。
+ */
+export function v115LinkKey(pickcode: string, ua: string): Request {
+  return new Request(`https://v115-play.internal/v4link/${encodeURIComponent(pickcode)}/${shortHash(ua)}`);
+}
+
 export function playCacheKey(userId: number, id: string, part: number, ua = "", driver = ""): Request {
   // 只有 115 的直链签名绑 UA，必须按 UA 隔离缓存；
   // 139 / OpenList 的直链不绑 UA（实测三种 UA 均 206），共用缓存即可，
@@ -83,14 +92,9 @@ export function prefetchPlayback(
         try { fid = new URL(url).searchParams.get("fileId") || ""; } catch { /* ignore */ }
         if (fid) resolved = (await d139Direct(env, fid, clientAgent)) || "";
       } else if (/\/115\/url\/video/i.test(url)) {
-        // 115：同上，签名绑 UA；这里只是提前把直链放进缓存，播放时直接命中
-        let pc = "";
-        try { pc = new URL(url).searchParams.get("pickcode") || ""; } catch { /* ignore */ }
-        if (!pc && row.pick_code) pc = String(row.pick_code);
-        if (pc) {
-          const token = await loadV115Token(env);
-          if (token) resolved = (await getDirectUrl(token, pc, clientAgent).catch(() => "")) || "";
-        }
+        // 115：**不再预热**。详情页/PlaybackInfo 的 resolveClientDirectLink 已经把直链写进
+        // v115LinkKey 缓存，这里再打一次 downurl 纯属浪费额度（一次播放 2~3 次 → 770004）
+        return;
       } else if (isOpenlistDirectUrl(url, env)) {
         resolved = (await resolveOpenList(env, url, ua)) || "";
       }
@@ -162,6 +166,14 @@ export async function resolveClientDirectLink(env: Env, row: ItemRow, clientUa: 
       if (link) {
         const ttl = Math.max(60, Math.min(v115Ttl(link) - 60, PLAY_CACHE_MAX_TTL));  // 跟签名有效期走（上限 45 分钟）
         directLinkCache.set(ck, { url: link, exp: now + ttl * 1000 });
+        // 同时写边缘缓存：PlaybackInfo / embyStream 是不同请求（可能不同 isolate），
+        // 只靠 isolate 内存会各自再解析一次 → 一次播放打 2~3 次 downurl → 额度烧穿 → 770004
+        try {
+          await (caches as unknown as { default: Cache }).default.put(
+            v115LinkKey(pc, ua),
+            new Response(link, { headers: { "Content-Type": "text/plain", "Cache-Control": `public, max-age=${ttl}` } }),
+          );
+        } catch { /* 缓存失败不影响本次解析 */ }
         if (directLinkCache.size > 500) {
           for (const [k, v] of directLinkCache) if (v.exp <= now) directLinkCache.delete(k);
         }
@@ -1010,6 +1022,17 @@ export async function embyV115Video(request: Request, env: Env, ctx?: ExecutionC
 
   // 失败/限流标记也走同一个边缘缓存：客户端一重试就会连续打 115，
   // 实测会把账号打进 770004「已达到当前访问上限」，表现为「以前秒播现在播不了」
+  // 详情/PlaybackInfo 已经解析过就直连命中，避免第二次 downurl
+  try {
+    const hit115 = await cache.match(v115LinkKey(pickcode, ua));
+    if (hit115) {
+      const target0 = await hit115.text();
+      if (target0) {
+        return new Response(null, { status: 302, headers: { Location: target0, "Cache-Control": "private, max-age=300", "X-115-Cache": "linkhit" } });
+      }
+    }
+  } catch { /* ignore */ }
+
   const errKey = new Request(`https://v115-play.internal/v3err/${encodeURIComponent(pickcode)}/${shortHash(ua)}`);
   try {
     const bad = await cache.match(errKey);
