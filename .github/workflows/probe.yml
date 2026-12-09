@@ -10,5 +10,5 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: probe mirrors
-        run: node scripts/scrape/probe4.mjs
+      - name: probe worker (nocache)
+        run: node scripts/scrape/probe5.mjs

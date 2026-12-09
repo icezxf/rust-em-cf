@@ -34,9 +34,11 @@ export async function handleJavdb(request: Request, segments: string[]): Promise
   if (!q) return json({ error: 'missing q' }, 400);
 
   // 命中 Cloudflare 边缘缓存就直接返回（同一番号一天内只回源一次）
+  // nocache=1 用于验证「代理到底通不通」（排除缓存命中的假象）
+  const nocache = new URL(request.url).searchParams.get('nocache') === '1';
   const cache = (globalThis as { caches?: { default: Cache } }).caches?.default;
   const cacheKey = new Request(`https://javdb.cache/search?q=${encodeURIComponent(q)}`, { method: 'GET' });
-  if (cache) {
+  if (cache && !nocache) {
     const hit = await cache.match(cacheKey);
     if (hit) return hit;
   }
@@ -57,7 +59,7 @@ export async function handleJavdb(request: Request, segments: string[]): Promise
       const html = await r.text();
       const { rating, votes } = parseJavdbScore(html);
       const res = json({ code: q, rating, votes, upstream });
-      if (cache && rating > 0) {
+      if (cache && rating > 0 && !nocache) {
         try { await cache.put(cacheKey, res.clone()); } catch { /* 缓存失败不影响结果 */ }
       }
       return res;
