@@ -934,7 +934,15 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
   if (pathCfg.generateStrm !== false) {
     try {
       const after = await listCached(finalId);
-      const moved = after.find((x) => !x.isDir && (x.name === wantName || x.name === firstVideoName));
+      // 多分片时 wantName 已被清空（777 行），而 firstVideoName 在改名为 cd1..cdN 后也不存在了，
+      // 所以要按「目标分片名」再找一次，否则 moved 为空 → 整个 strm/旁挂块被跳过（VR 那条就是这样）
+      const firstPartName = partOrder && partOrder.length > 1 ? `${wantBase || names.fileBase}-cd1${ext}` : '';
+      const moved = after.find((x) => !x.isDir && (
+        x.name === wantName
+        || x.name === firstVideoName
+        || (firstPartName && x.name.toLowerCase() === firstPartName.toLowerCase())
+      ));
+      if (!moved) console.log(`     ! strm 跳过：目标目录找不到首片（wantName=${wantName || '(空)'} first=${firstVideoName} firstPart=${firstPartName || '-'}）`);
       if (moved) {
         // strm 路径必须和网盘里的真实目录一致：目标根路径 + 子目录 + 文件名
         const destRoot = String(pathCfg.dest || pathCfg.source || '').replace(/^\/+/, '').replace(/\/+$/, '');
@@ -973,10 +981,18 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
           const wrote = await mapLimit(partOrder.map((_, k) => k), 3, async (k) => {
             const pn = `${realBase}-cd${k + 1}${ext}`;
             const f = after.find((x) => !x.isDir && x.name.toLowerCase() === pn.toLowerCase());
-            if (!f) return '';
+            if (!f) {
+              console.log(`     ! strm 跳过 cd${k + 1}：目标目录里找不到 ${pn}（现有：${after.filter((x) => !x.isDir).map((x) => x.name).slice(0, 6).join(', ')}）`);
+              return '';
+            }
             const r = [destRoot, ...destParts, f.name].filter(Boolean).join('/').replace(/^\/+/, '');
             const u = buildPlayUrl(drive.kind, { fileId: f.id, pickcode: f.pickcode, relPath: r });
-            return writeStrmFile(pathCfg, drive.kind, pathCfg.account || '', r, u, k === 0 ? sidecars : {}, itemBase);
+            try {
+              return await writeStrmFile(pathCfg, drive.kind, pathCfg.account || '', r, u, k === 0 ? sidecars : {}, itemBase);
+            } catch (e) {
+              console.log(`     ! strm 写入失败 cd${k + 1}：${(e.message || '').slice(0, 120)}`);
+              return '';
+            }
           });
           for (const r of wrote) if (r) strmRels.push(r);
         } else {

@@ -134,7 +134,17 @@ function actorCsv() {
 }
 
 const actors = () => (actorMap ||= parseXml('mapping_actor.xml', ['zh_cn', 'keyword']));
-const info = () => (infoDict ||= parseXml('mapping_info.xml', ['zh_cn', 'keyword']));
+const info = () => {
+  if (infoDict) return infoDict;
+  // 主字典：amane（与 QMS 同源同版本）；补充字典：AllAVManager（435 条 / 2974 关键词）
+  // 合并策略：主字典优先，ext 只补「主字典没有的 keyword」，避免改变与 QMS 一致的结果
+  infoDict = parseXml('mapping_info.xml', ['zh_cn', 'keyword']);
+  try {
+    const ext = parseXml('mapping_info_ext.xml', ['zh_cn', 'keyword']);
+    for (const [k, v] of ext) if (!infoDict.has(k)) infoDict.set(k, v);
+  } catch { /* 没有补充字典就用主字典 */ }
+  return infoDict;
+};
 const titles = () => {
   if (titleMap) return titleMap;
   titleMap = new Map();
