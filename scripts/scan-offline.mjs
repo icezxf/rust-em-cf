@@ -84,20 +84,35 @@ const relOf = (abs) => path.relative(STRM_ROOT, abs).split(path.sep).join('/');
 async function buildRemoteIndex(roots = ['']) {
   if (!IS_REMOTE) return null;
   const dirs = new Map(); const texts = new Map(); const stats = new Map();
-  const walk = async (rel) => {
-    const ents = await TREE.list(rel);
-    dirs.set(rel, ents);
-    for (const e of ents) {
-      if (e.dir) { await walk(e.rel); continue; }
-      stats.set(e.rel, { size: e.size || 0, mtimeMs: e.mtimeMs || Date.now() });
-      if (/\.(strm|nfo|json|srt|ass|ssa|vtt)$/i.test(e.name)) {
-        const b = await TREE.read(e.rel);
-        if (b) texts.set(e.rel, b.toString('utf8'));
+  const t0 = Date.now();
+  // 并发拉索引：OneDrive Graph 是延迟受限（每次 0.3~0.5s），串行 120 个请求就是 40+ 秒。
+  // 目录列举并发 6、文本读取并发 8（Graph 有节流但很宽松，tree 内部有重试）
+  const dirQueue = [...(roots.length ? roots : [''])];
+  const textQueue = [];
+  await Promise.all(Array.from({ length: 6 }, async () => {
+    for (;;) {
+      const rel = dirQueue.shift();
+      if (rel === undefined) break;
+      let ents = [];
+      try { ents = await TREE.list(rel); } catch { ents = []; }
+      dirs.set(rel, ents);
+      for (const e of ents) {
+        if (e.dir) { dirQueue.push(e.rel); continue; }
+        stats.set(e.rel, { size: e.size || 0, mtimeMs: e.mtimeMs || Date.now() });
+        if (/\.(strm|nfo|json|srt|ass|ssa|vtt)$/i.test(e.name)) textQueue.push(e.rel);
       }
     }
-  };
-  const t0 = Date.now();
-  for (const r of (roots.length ? roots : [''])) await walk(r);
+  }));
+  await Promise.all(Array.from({ length: 8 }, async () => {
+    for (;;) {
+      const rel = textQueue.shift();
+      if (rel === undefined) break;
+      try {
+        const b = await TREE.read(rel);
+        if (b) texts.set(rel, b.toString('utf8'));
+      } catch { /* 单个失败不影响索引 */ }
+    }
+  }));
   REMOTE = { dirs, texts, stats };
   console.log(`[tree] ${TREE.kind} 索引完成：${dirs.size} 个目录 / ${stats.size} 个文件 / ${texts.size} 个文本（${((Date.now() - t0) / 1000).toFixed(1)}s）`);
   return REMOTE;
