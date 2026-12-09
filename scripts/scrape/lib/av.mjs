@@ -212,39 +212,55 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
       }
 
       // ② oshash 精确匹配（QMS L183：oshash 命中就不再按番号搜 JavStash）
+      // 指纹倒查：JavStash 优先（元数据全），未命中再试 StashDB（实测更全，但只有番号/片商/演员）
       let oshashHit = false;
-      if (oshash) {
+      let javstashHit = false;
+      let identifiedCode = '';
+      const byOshash = async (h) => {
+        if (!h) return;
         try {
           const { findByOshash } = await import('./javstash.mjs');
-          meta = await findByOshash(oshash);
-          if (meta) { meta.oshash = oshash; oshashHit = true; console.log(`     · oshash 命中：${oshash}`); }
+          const j = await findByOshash(h);
+          if (j && j.code) {
+            meta = j; meta.oshash = h; oshashHit = true; javstashHit = true; identifiedCode = j.code;
+            console.log(`     · oshash 命中 JavStash：${h} → ${j.code}`);
+            return;
+          }
         } catch { /* ignore */ }
-      }
+        try {
+          const { findByOshash: sdbFind, hasKey } = await import('./stashdb.mjs');
+          if (!hasKey()) return;
+          const s = await sdbFind(h);
+          if (s && s.code) {
+            oshashHit = true; identifiedCode = s.code;
+            meta = { code: s.code, title: '', plot: '', tags: [], actors: s.actors, images: s.images, studio: s.studio, source: 'stashdb', oshash: h };
+            console.log(`     · oshash 命中 StashDB：${h} → ${s.code}（片商 ${s.studio || '-'}）`);
+          }
+        } catch { /* ignore */ }
+      };
+      await byOshash(oshash);
       // 多分片：第一片没命中就逐片再试（JavStash 每个文件各存一个 OSHASH）
       if (!oshashHit && partVideos.length > 1) {
         const { hashUrl } = await import('./mediainfo.mjs');
-        const { findByOshash: find2 } = await import('./javstash.mjs');
         for (const pv of partVideos.slice(1, 6)) {
           if (oshashHit) break;
           try {
             const u = await drive.directUrl(pv.pickcode || pv.id);
             const h = await hashUrl(u, { userAgent: drive.userAgent || '', sizeHint: pv.size });
             if (!h) continue;
-            const m2 = await find2(h);
-            if (m2) {
-              meta = m2; oshash = h; oshashHit = true;
-              console.log(`     · oshash 命中（第 ${partVideos.indexOf(pv) + 1} 片）：${h}`);
-            }
+            await byOshash(h);
+            if (oshashHit) { oshash = h; console.log(`     · 第 ${partVideos.indexOf(pv) + 1} 片的指纹命中`); }
           } catch { /* 单片失败不影响其它 */ }
         }
       }
       // 多源：JavStash（oshash 命中的场景）+ MetaTube（用该场景的番号去补）
       // QMS service.go:183 —— oshash 命中就不再按番号搜 JavStash；没命中才回退按番号搜。
-      const effectiveCode = (meta && meta.code) || c.code;
+      const effectiveCode = identifiedCode || (meta && meta.code) || c.code;
       const results = [];
       if (meta) results.push(meta);
       let jMeta = null;
-      if (!oshashHit) { try { jMeta = await findByCode(effectiveCode); } catch { /* ignore */ } }
+      // JavStash 已经通过指纹命中就不用再按番号搜；StashDB 命中时 meta 只有番号，仍需 JavStash 补全
+      if (!javstashHit) { try { jMeta = await findByCode(effectiveCode); } catch { /* ignore */ } }
       if (jMeta) results.push(jMeta);
       // QMS service.go:194-205 —— 番号搜不到时，去掉前导零再试一次
       if (!oshashHit && !jMeta) {
@@ -264,11 +280,14 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
         try {
           const { mergeResults } = await import('./merge.mjs');
           meta = mergeResults(results, true);
+          // 指纹库给出的番号是权威的：merge 后强制用它，避免被 provider 的错番号覆盖
+          // （3DSVR-1572 就是被 JAV321 的 DSVR-1572 覆盖过）
           console.log(`     · 多源合并：${results.length} 个来源`);
         } catch { meta = results[0]; }
       } else {
         meta = results[0] || null;
       }
+      if (identifiedCode && meta) meta.code = identifiedCode;
 
       if (meta) {
         // 评分：JavDB（只补评分/票数；需面板填 Cookie）
