@@ -385,7 +385,7 @@ export async function fullMediaSource(row: ItemRow, env: Env, clientUa: string, 
   };
 }
 
-export async function embyPlaybackInfo(env: Env, id: string, token: string, origin: string, userId = 1, isAdmin = false, ctx?: ExecutionContext, clientUa = ""): Promise<Response> {
+export async function embyPlaybackInfo(env: Env, id: string, token: string, origin: string, userId = 1, isAdmin = false, ctx?: ExecutionContext, clientUa = "", mediaSourceId = ""): Promise<Response> {
   const row = await env.DB.prepare("SELECT * FROM items WHERE id = ?1").bind(Number(id)).first<ItemRow>();
   if (!row) return json({ error: "not found" }, 404);
   {
@@ -402,6 +402,17 @@ export async function embyPlaybackInfo(env: Env, id: string, token: string, orig
     if (Array.isArray(p) && p.length > 1) partCount = p.length;
   } catch { /* ignore */ }
   const sources = await Promise.all(Array.from({ length: partCount }, (_, i) => fullMediaSource(row, env, clientUa, token, origin, playSessionId, i)));
+  // 客户端在请求里带了 MediaSourceId（用户选了 cd2/cd3…）时，必须把**它**排到第一个：
+  // Emby 客户端默认取 MediaSources[0]，顺序不动的话选了哪个都会播 cd1。
+  {
+    const wanted = String(mediaSourceId || "");
+    const mm = wanted.match(/_cd(\d+)$/);
+    const idx = mm ? Number(mm[1]) : -1;
+    if (idx > 0 && idx < sources.length) {
+      const picked = sources.splice(idx, 1)[0];
+      sources.unshift(picked);
+    }
+  }
   // 后台预解析直链写入缓存：客户端收到 PlaybackInfo 后紧接着请求 stream，此时缓存多半已就绪。
   for (let i = 0; i < partCount; i++) prefetchPlayback(row, env, ctx, userId, i, clientUa);
   // 诊断：记录本次 PlaybackInfo 的客户端与关键播放声明，便于排查「拿到就不再播放」的客户端
