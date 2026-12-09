@@ -140,52 +140,83 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
     try {
       let meta = null;
       let oshash = String(c.oshash || '');
-      let dirInside = null;   // 目录候选的列表，后面用来判断外挂字幕（不加额外请求）
-      // 文件候选：直链只取一次；ffprobe 与 oshash 并行跑
-      let probePromise = null;
-      let earlyProbeJson = '';   // 早期探测结果（分辨率/oshash），后面交给 art2.mediainfo
+      let dirInside = null;   // 目录列表（后面判断外挂字幕用，不额外请求）
+      let earlyProbeJson = '';
+      let probeDims = null;   // {w,h} 来自 ffprobe
+      let probeSubCount = 0;
+      let probeSubZh = false;
+      let probeIsHDR = false;
       let directUrl = '';
-      if (!c.isDir && typeof drive.directUrl === 'function') {
-        try { directUrl = await drive.directUrl(c.id || c.fid); } catch { directUrl = ''; }
-      }
-      if (!c.isDir && directUrl && typeof ctx.probeAndBuild === 'function') {
-        try { probePromise = ctx.probeAndBuild(drive, c.id || c.fid, c.name, directUrl).catch(() => null); } catch { probePromise = null; }
-      }
+
+      // ===== ① 探测优先（QMS processCode L303-351：旁挂文件 → 缓存 → ffprobe）=====
+      // QMS 是先探测拿到 oshash + 分辨率，再带着 oshash 去刮削（L355 Svc.Scrape(code, oshash)）。
       try {
-        const { computeOshash } = await import('./oshash.mjs');
-        const { findByOshash } = await import('./javstash.mjs');
-        // 目录候选：先看目录里有没有 oshash-*.txt（QMS 同款快路径）
-        if (!oshash && c.isDir && typeof drive.listDir === 'function') {
-          try {
-            dirInside = await drive.listDir(c.handle || c.id);
-            const inside = dirInside;
-            const f = inside.find((x) => !x.isDir && /^oshash-([0-9a-f]{8,16})\.txt$/i.test(x.name));
-            if (f) oshash = (f.name.match(/^oshash-([0-9a-f]+)\.txt$/i) || [])[1] || '';
-            // 没有旁挂文件：直接拿目录里的第一个视频算指纹（比按目录名猜番号准）
-            if (!oshash && typeof drive.directUrl === 'function') {
-              const vid = inside.find((x) => !x.isDir && SOURCE_VIDEO_EXT.has(path.extname(x.name).toLowerCase()));
-              if (vid) {
-                const url = await drive.directUrl(vid.id || vid.fid);
-                oshash = await computeOshash(url);
-              }
-            }
-          } catch { /* 忽略 */ }
+        if (c.isDir && typeof drive.listDir === 'function') {
+          dirInside = await drive.listDir(c.handle || c.id).catch(() => []);
+          const f = (dirInside || []).find((x) => !x.isDir && /^oshash-([0-9a-f]{8,16})\.txt$/i.test(x.name));
+          if (!oshash && f) oshash = (f.name.match(/^oshash-([0-9a-f]+)\.txt$/i) || [])[1] || '';
         }
-        if (!oshash && !c.isDir && typeof drive.directUrl === 'function') {
-          const url = directUrl || await drive.directUrl(c.fid || c.id);
-          oshash = await computeOshash(url, Number(c.size) || 0);
+        if (!c.isDir && typeof drive.directUrl === 'function') {
+          directUrl = await drive.directUrl(c.id || c.fid).catch(() => '');
         }
-        if (oshash) {
+        // 找主视频
+        let vidId = null, vidName = '', vidPick = '';
+        if (c.isDir) {
+          let cur = dirInside || [];
+          for (let d = 0; d < 3 && !vidId; d += 1) {
+            const v = cur.find((x) => !x.isDir && SOURCE_VIDEO_EXT.has(path.extname(x.name).toLowerCase()));
+            if (v) { vidId = v.id || v.fid; vidName = v.name; vidPick = v.pickcode || ''; break; }
+            const sub2 = cur.find((x) => x.isDir && (x.handle || x.id));
+            if (!sub2) break;
+            cur = await drive.listDir(sub2.handle || sub2.id).catch(() => []);
+          }
+        } else {
+          vidId = c.id || c.fid; vidName = c.name;
+        }
+        if (vidId && typeof ctx.probeAndBuild === 'function') {
+          const pr = await ctx.probeAndBuild(drive, vidId, vidName, directUrl || '', vidPick);
+          if (pr) {
+            earlyProbeJson = JSON.stringify(pr.info, null, 2);
+            if (pr.oshash) oshash = pr.oshash;
+            const ms = (Array.isArray(pr.info) ? pr.info[0] : pr.info) || {};
+            const streams = ms.MediaStreams || (ms.MediaSourceInfo && ms.MediaSourceInfo.MediaStreams) || [];
+            const v = streams.find((x) => String(x.Type || '').toLowerCase() === 'video') || {};
+            probeDims = { w: Number(v.Width) || 0, h: Number(v.Height) || 0 };
+            const subs = streams.filter((x) => String(x.Type || '').toLowerCase() === 'subtitle');
+            probeSubCount = subs.length;
+            probeSubZh = subs.some((x) => /chi|zho|zh|中/i.test(String(x.Language || x.DisplayLanguage || x.Title || '')));
+            const pix = `${v.PixelFormat || ''} ${v.ColorTransfer || ''}`;
+            probeIsHDR = /10le|12le|smpte2084|arib-std-b67/i.test(pix);
+            console.log(`     · 探测：${probeDims.w}x${probeDims.h} | oshash ${oshash || '(空)'} | 字幕 ${probeSubCount} 轨`);
+          }
+        }
+      } catch (e) { console.log(`     ! 探测失败：${(e.message || '').slice(0, 50)}`); }
+
+      // ===== ③ 没有分辨率 → 中止该条目（QMS L399-407）=====
+      if (!probeDims || !probeDims.h) {
+        console.log('     ✗ ffprobe 探测失败，未获取到分辨率 → 该条目暂停，不整理');
+        row.status = 'paused';
+        row.missingFields = 'Resolution';
+        rows.push(row);
+        continue;
+      }
+
+      // ② oshash 精确匹配（QMS L183：oshash 命中就不再按番号搜 JavStash）
+      let oshashHit = false;
+      if (oshash) {
+        try {
+          const { findByOshash } = await import('./javstash.mjs');
           meta = await findByOshash(oshash);
-          if (meta) { meta.oshash = oshash; console.log(`     · oshash 命中：${oshash}`); }
-        }
-      } catch { /* 忽略 */ }
+          if (meta) { meta.oshash = oshash; oshashHit = true; console.log(`     · oshash 命中：${oshash}`); }
+        } catch { /* ignore */ }
+      }
       // QMS 多源：JavStash 番号 + MetaTube 都查，按 completeness/中文优先 merge 互补
       const effectiveCode = (meta && meta.code) || c.code;
       const results = [];
       if (meta) results.push(meta);
       let jMeta = null;
-      try { jMeta = await findByCode(effectiveCode); } catch { /* ignore */ }
+      // QMS service.go L183：oshash 已精确命中时不再按番号搜 JavStash
+      if (!oshashHit) { try { jMeta = await findByCode(effectiveCode); } catch { /* ignore */ } }
       if (jMeta) results.push(jMeta);
       if ((sources.metatube || {}).server && (sources.metatube || {}).enabled !== '0') {
         try {
@@ -292,43 +323,17 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
               }
             }
           } catch (e) { console.log('     ! 中文标题/简介失败（保留原文）：' + (e.message || '').slice(0, 50)); }
-          // 目录候选：整理阶段前先探测首个视频，QMS 的 {resolution} 与 oshash 都来自 ffprobe。
-          // 结果写进 meta.resolution / meta.oshash，并把 mediainfo 缓存给 organizeOne（不重复探测）
-          try {
-            if (c.isDir && !earlyProbeJson && typeof ctx.probeAndBuild === 'function') {
-              let vid = null;
-              let dirId = c.handle || c.id;
-              for (let depth = 0; depth < 3 && !vid; depth += 1) {
-                const kids = await drive.listDir(dirId).catch(() => []);
-                vid = kids.find((x) => !x.isDir && SOURCE_VIDEO_EXT.has(path.extname(x.name).toLowerCase()));
-                if (vid) break;
-                const sub2 = kids.find((x) => x.isDir && (x.handle || x.id));
-                if (!sub2) break;
-                dirId = sub2.handle || sub2.id;
-              }
-              if (vid) {
-                const pr = await ctx.probeAndBuild(drive, vid.id || vid.fid, vid.name, '', vid.pickcode || '');
-                if (pr) {
-                  earlyProbeJson = JSON.stringify(pr.info, null, 2);
-                  if (pr.oshash && !meta.oshash) meta.oshash = pr.oshash;
-                  const ms = (Array.isArray(pr.info) ? pr.info[0] : pr.info) || {};
-                  const streams = ms.MediaStreams || (ms.MediaSourceInfo && ms.MediaSourceInfo.MediaStreams) || [];
-                  const v = streams.find((x) => String(x.Type || '').toLowerCase() === 'video') || {};
-                  const { classifyResolution } = await import('./naming.mjs');
-                  const res = classifyResolution(v.Width, v.Height);
-                  if (res && !meta.resolution) { meta.resolution = res; console.log(`     · 分辨率（实测）：${res}`); }
-                  if (v.Width && v.Height) { meta.videoWidth = v.Width; meta.videoHeight = v.Height; }
-                  // HDR：QMS isHDRPixelFormat（10/12bit 或 smpte2084/arib-std-b67）
-                  const pix = String(v.PixelFormat || '') + ' ' + String(v.ColorTransfer || '');
-                  if (/10le|12le|smpte2084|arib-std-b67/i.test(pix)) meta.isHDR = true;
-                  const subs = streams.filter((x) => String(x.Type || '').toLowerCase() === 'subtitle');
-                  if (subs.length) meta.hasSubtitle = true;
-                  if (subs.some((x) => /chi|zho|zh|中/i.test(String(x.Language || x.DisplayLanguage || x.Title || '')))) meta.hasChineseSub = true;
-                  console.log(`     · oshash：${meta.oshash || '(空)'} | 字幕：${subs.length} 轨${meta.hasChineseSub ? '（含中文）' : ''}`);
-                }
-              }
-            }
-          } catch (e) { console.log(`     ! 早期探测失败：${(e.message || '').slice(0, 60)}`); }
+          // ===== 探测结果回填（探测已在前面完成，QMS processCode L388-396）=====
+          if (earlyProbeJson) meta.mediainfoCached = earlyProbeJson;
+          if (oshash && !meta.oshash) meta.oshash = oshash;
+          if (probeDims && probeDims.h) {
+            const { classifyResolution } = await import('./naming.mjs');
+            if (!meta.resolution) meta.resolution = classifyResolution(probeDims.w, probeDims.h);
+            meta.videoWidth = probeDims.w;
+            meta.videoHeight = probeDims.h;
+            if (probeIsHDR) meta.isHDR = true;
+          }
+          if (probeSubCount > 0) { meta.hasSubtitle = true; meta.hasChineseSub = probeSubZh; }
           // QMS buildExtraTags：分辨率 / HDR / 有码·无码 / 中文字幕
           try {
             const extra = avm.buildExtraTags(meta, pathCfg);
@@ -337,7 +342,6 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
               console.log(`     · 附加标签：${extra.join('、')}`);
             }
           } catch { /* ignore */ }
-          const missing = avm.checkMetadataMissing(meta);
           if (missing.soft.length) console.log(`     ! 元数据软缺失：${missing.soft.join(',')}（可用 TPDB/JavDB 补）`);
           if (missing.fatal.length) {
             // QMS pauseMediaWithWarnings：致命缺失 → paused 不整理
@@ -434,21 +438,6 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
             let probeSubCount = 0;
             let probeSubZh = false;
             try {
-              if (!c.isDir && probePromise) {
-                const probed = await probePromise;
-                const mi = probed && probed.info;
-                if (probed && probed.oshash && !meta.oshash) meta.oshash = probed.oshash;
-                if (mi) {
-                  art2.mediainfo = JSON.stringify(mi, null, 2);
-                  const ms = (Array.isArray(mi) ? mi[0]?.MediaSourceInfo || mi[0] : mi) || {};
-                  const streams = ms.MediaStreams || [];
-                  const v = streams.find((x) => String(x?.Type || '').toLowerCase() === 'video');
-                  probeHeight = Number(v?.Height) || 0;
-                  const subs = streams.filter((x) => String(x?.Type || '').toLowerCase() === 'subtitle');
-                  probeSubCount = subs.length;
-                  probeSubZh = subs.some((x) => /chi|zho|zh|\u4e2d/i.test(String(x?.Language || x?.DisplayLanguage || x?.Title || '')));
-                }
-              }
             } catch { /* ignore */ }
             // 封面后处理（QMS 口径）：普通路径缺图时从 fanart 右侧裁 2:3；再叠分辨率/标签角标
             try {
@@ -490,9 +479,25 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
               posterFile: art2.poster ? 'poster.jpg' : '',
               fanartFile: art2.fanart ? 'fanart.jpg' : '',
             });
+            // QMS processCode L431：完整性检查在**产物生成之后**，此时 Poster/Fanart 已经是最终文件名
+            try {
+              const missing = avm.checkMetadataMissing({
+                ...meta,
+                poster: art2.poster ? 'poster.jpg' : '',
+                fanart: art2.fanart ? 'fanart.jpg' : '',
+              });
+              if (missing.soft.length) console.log(`     ! 元数据软缺失：${missing.soft.join(',')}（可用 TPDB/JavDB 补）`);
+              if (missing.fatal.length) {
+                row.status = 'paused';
+                row.missingFields = missing.fatal.join(',') + (missing.soft.length ? ` (+${missing.soft.join(',')})` : '');
+                console.log(`     ! 元数据缺失：${missing.all.join(',')}（标记 paused 并跳过整理）`);
+                rows.push(row);
+                continue;
+              }
+            } catch { /* ignore */ }
             const org = await ctx.organizeOne(drive, pathCfg, { ...c, kind: ctx.kind }, meta, xml2, art2.poster, art2);
             // 把 oshash 写成源目录旁挂文件，下次直接复用（QMS scanner.go 同款）
-            if (org.ok && org.finalId && meta && meta.oshash && (drive.capabilities || {}).upload) {
+            if (org.ok && !org.duplicate && org.finalId && meta && meta.oshash && (drive.capabilities || {}).upload) {
               try {
                 // 先清掉旧的 oshash-*.txt（算法修正/重算后 hash 会变，否则目录里会堆多份）
                 const olds = (await drive.listDir(org.finalId)).filter((x) => !x.isDir && /^oshash-[0-9a-f]+\.txt$/i.test(x.name) && x.name.toLowerCase() !== `oshash-${meta.oshash}.txt`.toLowerCase());
@@ -500,10 +505,18 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
                 await drive.upload(org.finalId, `oshash-${meta.oshash}.txt`, Buffer.from(meta.oshash, 'utf8'));
               } catch { /* 忽略 */ }
             }
-            row.status = org.ok ? 'moved' : 'failed';
-            row.destPath = org.destPath;
-            if (org.message) row.message = org.message;
-            console.log(`     → 整理：${org.ok ? '✓ ' + org.destPath + (org.message ? '（' + org.message + '）' : '') : '✗ ' + org.message}`);
+            if (org.duplicate) {
+              // QMS L455-462：视频已存在 → 记 duplicate，元数据不传
+              row.status = 'duplicate';
+              row.destPath = org.destPath;
+              row.message = org.message;
+              console.log(`     → 目标视频已存在，整条跳过（未上传元数据）：${org.destPath}`);
+            } else {
+              row.status = org.ok ? 'moved' : 'failed';
+              row.destPath = org.destPath;
+              if (org.message) row.message = org.message;
+              console.log(`     → 整理：${org.ok ? '✓ ' + org.destPath + (org.message ? '（' + org.message + '）' : '') : '✗ ' + org.message}`);
+            }
             // AV 也走和影视一致的源目录清理（无视频即删，复用 lib/cleanup.mjs）
             if (org.ok && pathCfg.cleanupSource && !ctx.dryRun) {
               // 只有目录型候选才删「它自己的源目录」；散落视频的父目录是来源根，不能删

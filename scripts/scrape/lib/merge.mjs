@@ -105,7 +105,9 @@ export function mergeResults(results = [], preferChinese = true) {
       if (!hit.birthday && a.birthday) hit.birthday = a.birthday;
       hit.aliases = uniq([...(hit.aliases || []), ...(a.aliases || [])]);
     }
-    best.tags = uniq([...(best.tags || []), ...(r.tags || [])].map(normTag));
+    // QMS mergeResults **不合并** Genres：标签只来自排序第一的源（L570-606 里没有 Tags）
+    // 所以这里不再做并集；其它源只在 best 完全没有标签时才补（保底）
+    if (!(best.tags && best.tags.length) && r.tags && r.tags.length) best.tags = r.tags.map(normTag);
     best.urls = uniq([...(best.urls || []), ...(r.urls || [])]);
   }
   // QMS service.go:562-568：候选图按来源优先级稳定排序后去重

@@ -714,7 +714,12 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
   // 整理方式：move（默认）或 copy
   const method = String(pathCfg.organizeMethod || 'move').toLowerCase();
   if (reused) {
-    // 已存在同名文件：不动源文件，只补元数据
+    // QMS processCode L455-462：目标视频已存在 → 整条跳过，**元数据也不上传**
+    if (kind === 'av' || kind === 'west') {
+      console.log('     · 目标视频已存在，整条跳过（不上传元数据）');
+      return { ok: true, duplicate: true, finalId, destPath: plannedDest, message: '目标视频已存在，整条跳过' };
+    }
+    // 影视剧保留旧行为：不动源文件，只补元数据
   } else if (method === 'copy' && caps.copy) {
     const paths = moveIds;
     if (drive.kind === 'openlist') {

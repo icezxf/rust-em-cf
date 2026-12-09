@@ -142,6 +142,25 @@ const titles = () => {
   return titleMap;
 };
 
+/**
+ * QMS service.go:47 片商硬编码表（mapping_info.xml 不含片商翻译，所以先过这张表）
+ * 逐字照抄 QMS 的 5 条。
+ */
+const STUDIO_OVERRIDES = new Map([
+  ['エスワン ナンバーワンスタイル', 'S1'],
+  ['エスワン', 'S1'],
+  ['ムーディーズ', 'Moodyz'],
+  ['プレステージ', 'Prestige'],
+  ['アイデアポケット', 'IP社'],
+]);
+
+/** QMS translateStudio：命中硬编码就返回，否则原样 */
+export function translateStudio(name) {
+  const n = String(name || '').trim();
+  if (!n) return n;
+  return STUDIO_OVERRIDES.get(n) || n;
+}
+
 /** 中文名 → 日文名（未命中返回原名）。gfriends 头像索引用的是日文名 */
 export function jpActor(name) {
   const n = String(name || '').trim();
@@ -232,6 +251,12 @@ export function applyDictionaries(meta) {
     if (t !== meta.title) { logs.push(`标题: ${meta.code} → ${t}`); meta.title = t; }
   }
   meta.actors = zhActors(meta.actors);
+  // QMS service.go:324-337：片商先过硬编码表，再走字典
+  if (meta.studio) {
+    const before = meta.studio;
+    meta.studio = translateStudio(meta.studio);
+    if (meta.studio !== before) logs.push(`片商: ${before} → ${meta.studio}`);
+  }
   // 标签 / 系列 / 导演：命中删除则丢弃，命中翻译则替换
   if (Array.isArray(meta.tags)) {
     const out = [];
