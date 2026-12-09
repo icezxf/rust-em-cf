@@ -8,11 +8,15 @@ const rows = (() => {
     const out = execFileSync('node', ['node_modules/wrangler/bin/wrangler.js', 'd1', 'execute', DB, '--remote', '--json',
       '--command', 'SELECT uid, app_id, access_token, length(access_token) AS len, expires_at FROM v115_auth WHERE id=1'],
       { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, CLOUDFLARE_API_TOKEN: T, CLOUDFLARE_ACCOUNT_ID: A } });
-    return JSON.parse(out)[0]?.results || [];
+    const parsed = JSON.parse(out);
+    // wrangler 输出可能是 [{results:[...]}] 也可能是 [{result:[...]}]，两者都兼容
+    const arr = Array.isArray(parsed) ? parsed : [parsed];
+    return arr.flatMap((x) => x?.results || x?.result || []).filter(Boolean);
   } catch (e) { console.log('读 D1 失败:', String(e.message).slice(0, 80)); return []; }
 })();
 const row = rows[0] || {};
-console.log('v115_auth: uid=', row.uid, 'app_id=', row.app_id, 'token长度=', row.len, 'expires_at=', row.expires_at);
+console.log('v115_auth: uid=', row.uid, 'app_id=', row.app_id, 'token长度=', row.len ?? row.access_token?.length, 'expires_at=', row.expires_at);
+if (!row.access_token) { console.log('未读到 token，原始输出片段:', String(rows).slice(0, 200)); }
 if (!row.access_token) process.exit(0);
 const call = async (name, url, init) => {
   try {
