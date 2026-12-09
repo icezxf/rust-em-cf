@@ -105,6 +105,7 @@ export async function collectCandidates(drive, rootCid, { limit = 5, maxDepth = 
 }
 
 
+const { findByCode } = await import('./javstash.mjs');
 export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null) {
   // JavStash 密钥优先用页面里存的那份（scrape_config.sources.javstash），不依赖仓库 secret
   let sources = {};
@@ -237,19 +238,21 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
           } catch { /* 单片失败不影响其它 */ }
         }
       }
-      // 识别只认 oshash（用户口径）：JavStash 指纹没命中就不再按文件名番号去搜，
-      // 避免「文件名番号不准 → 抓到别的片/错的片商」这类问题（例如 DSVR-1572 vs 3DSVR-1572）。
-      if (!oshashHit && pathCfg.allowFilenameCode !== true) {
-        console.log(`     ✗ oshash ${oshash || '(空)'} 未命中 JavStash：只认 oshash，不回退文件名 → 跳过`);
-        row.status = 'unmatched';
-        row.message = oshash ? 'oshash 未命中 JavStash' : '未算出 oshash';
-        report.push(row);
-        continue;
-      }
       // 多源：JavStash（oshash 命中的场景）+ MetaTube（用该场景的番号去补）
+      // QMS service.go:183 —— oshash 命中就不再按番号搜 JavStash；没命中才回退按番号搜。
       const effectiveCode = (meta && meta.code) || c.code;
       const results = [];
       if (meta) results.push(meta);
+      let jMeta = null;
+      if (!oshashHit) { try { jMeta = await findByCode(effectiveCode); } catch { /* ignore */ } }
+      if (jMeta) results.push(jMeta);
+      // QMS service.go:194-205 —— 番号搜不到时，去掉前导零再试一次
+      if (!oshashHit && !jMeta) {
+        const alt = String(effectiveCode).replace(/^0+/, '');
+        if (alt && alt !== effectiveCode) {
+          try { const j2 = await findByCode(alt); if (j2) results.push(j2); } catch { /* ignore */ }
+        }
+      }
       if ((sources.metatube || {}).server && (sources.metatube || {}).enabled !== '0') {
         try {
           const { metatubeFind } = await import('./metatube.mjs');
