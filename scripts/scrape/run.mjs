@@ -914,7 +914,9 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
             if (pr && pr.info) {
               const buf = Buffer.from(JSON.stringify(pr.info, null, 2), 'utf8');
               await putIfMissing(finalId, `${base}-mediainfo.json`, buf);
-              partMediainfo[base] = buf;   // 同一份也写进媒体树，扫描器按分片聚合时长/大小
+              // 键名必须是 <分片基名>-mediainfo.json：extraFiles 直接用 name 当文件名，
+              // 少写后缀会在媒体树里生成一堆没有扩展名的怪文件（3DSVR-1572-8K-cd1 之类）
+              partMediainfo[`${base}-mediainfo.json`] = buf;
               if (pr.oshash && !meta.oshash) meta.oshash = pr.oshash;
             } else {
               console.log(`     ! ${base} 的 mediainfo 未生成（不写占位文件）`);
