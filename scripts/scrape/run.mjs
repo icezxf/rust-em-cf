@@ -1598,8 +1598,20 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCands = nul
 async function cmdKind() {
   if (!KIND || !KIND_LABEL[KIND]) throw new Error(`--kind 必须是 movie/tv/av/west 之一，收到: ${KIND || '(空)'}`);
   const cfg = loadConfig();
-  const p = cfg.paths.find((x) => x.kind === KIND && x.enabled && (!PATH_IDS.length || PATH_IDS.includes(x.id)));
-  if (!p) { console.log(`[${KIND}] 没有启用的路径，跳过`); return; }
+  // 同一类可以有多条路径（例如「日本」和「日本vr」都是 av）：
+  // 以前用 find() 只跑第一条，另一条永远刮不到（2026-12-09 实录：VR 路径里 4 个文件被整批漏掉）
+  const targets = cfg.paths.filter((x) => x.kind === KIND && x.enabled && (!PATH_IDS.length || PATH_IDS.includes(x.id)));
+  if (!targets.length) { console.log(`[${KIND}] 没有启用的路径，跳过`); return; }
+  for (const p of targets) {
+    console.log(`\n[${KIND}] ── 路径 ${p.name || p.id} ──`);
+    try { await runKindPath(p, cfg); }
+    catch (e) { console.log(`[${KIND}] ${p.name || p.id} 处理失败：${(e.message || '').slice(0, 90)}`); }
+  }
+  return;
+}
+
+/** 处理单条路径（cmdKind 对同类路径逐条调用） */
+async function runKindPath(p, cfg) {
 
   const driverKind = String(p.driver || '115').toLowerCase();
   console.log(`[${KIND}] 驱动=${driverKind} 源=${p.source} 目标=${p.dest || '(未设)'}`);
