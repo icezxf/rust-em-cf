@@ -12,31 +12,35 @@ export async function javdbRating(code, { cookie = '', minIntervalMs = 15000 } =
   const want = norm(code);
   if (!want) return null;
   const hit = cache.get(want);
-  if (hit && Date.now() - hit.at < 12 * 3600 * 1000) return hit.value;
+  if (hit && Date.now() - hit.at < 24 * 3600 * 1000) return hit.value;   // QMS javdb.go:53 缓存 24h
   const wait = Math.max(0, minIntervalMs - (Date.now() - lastReq));
   if (wait > 0) await sleep(wait);
   lastReq = Date.now();
-  // 实测 javdb.com 会间歇性 403（IP 限流）/空响应/连接重置，所以带退避重试。
-  // 无 Cookie 也能拿到，但不如带 Cookie 稳定。
+  // QMS javdb.go:60-89 的做法：**单次请求**，靠 15 秒全局间隔避免限流，失败就返回。
+  // 我们原来在这里做 4 次重试（2/4/8s 退避）——14 秒内打 4 次，正好把自己打成 403。
   let html = '';
-  const backoff = [2000, 4000, 8000];
-  for (let attempt = 0; attempt < backoff.length + 1; attempt += 1) {
-    try {
-      const r = await fetch(`https://javdb.com/search?f=all&q=${encodeURIComponent(code)}`, {
-        headers: {
-          'User-Agent': UA, Referer: 'https://javdb.com/',
-          'Accept-Language': 'zh-CN,zh;q=0.9',
-          Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-          ...(cookie ? { Cookie: cookie } : {}),
-        },
-        signal: AbortSignal.timeout(30000),
-      });
-      if (r.ok) {
-        html = await r.text();
-        if (html && html.includes('class="item"')) break;
-      }
-    } catch { /* 网络抖动，退避重试 */ }
-    if (attempt < backoff.length) await sleep(backoff[attempt]);
+  try {
+    const r = await fetch(`https://javdb.com/search?f=all&q=${encodeURIComponent(code)}`, {
+      headers: {
+        'User-Agent': UA, Referer: 'https://javdb.com/',
+        'Accept-Language': 'zh-CN,zh;q=0.9',
+        Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+        ...(cookie ? { Cookie: cookie } : {}),
+      },
+      signal: AbortSignal.timeout(30000),
+    });
+    if (!r.ok) {
+      console.log(`     ! JavDB HTTP ${r.status}（间隔 15s 仍被限流，多半是 IP 问题）`);
+      return null;
+    }
+    html = await r.text();
+    if (!html || !html.includes('class="item"')) {
+      console.log('     ! JavDB 返回异常（Cloudflare 挑战或 Cookie 失效）');
+      return null;
+    }
+  } catch (e) {
+    console.log(`     ! JavDB 请求失败：${(e.message || '').slice(0, 40)}`);
+    return null;
   }
   if (!html) return null;
   {
