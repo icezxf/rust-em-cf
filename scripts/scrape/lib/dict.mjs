@@ -278,6 +278,14 @@ export function applyDictionaries(meta) {
     if (t !== meta.title) { logs.push(`标题: ${meta.code} → ${t}`); meta.title = t; }
   }
   meta.actors = zhActors(meta.actors);
+  // 厂牌 label 也过一遍字典（QMS 没做，但同一个字典里有片商/厂牌条目，映射了更统一）
+  if (meta.label) {
+    const before = meta.label;
+    const hit = infoMap(meta.label);
+    if (hit && hit.drop) meta.label = '';
+    else if (hit && hit.value) meta.label = hit.value;
+    if (meta.label !== before) logs.push(`厂牌: ${before} → ${meta.label || '(删除)'}`);
+  }
   // QMS service.go:324-337：片商先过硬编码表，再走字典
   if (meta.studio) {
     const before = meta.studio;
