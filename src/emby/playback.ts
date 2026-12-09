@@ -599,7 +599,10 @@ async function sealPlayCache(
   if (!loc) return res;
   // 安全边距：签名剩余时间减去 120 秒再作 TTL。
   // 否则可能缓存一条还剩 10 秒的直链，客户端播到一半就 403，只能重新解析（表现为卡顿）。
-  const left = signatureTtl(loc, PLAY_CACHE_DEFAULT_TTL);
+  // 115 的直链用 `t=<unix 秒>` 表达有效期，signatureTtl 只认 S3 的 X-Amz-Expires
+  // → 之前这里回退成 600，导致第三层缓存只有 8 分钟；改用 v115Ttl 能到约 2 小时
+  const is115Link = /115cdn\.net|115\.com/i.test(loc);
+  const left = is115Link ? v115Ttl(loc) : signatureTtl(loc, PLAY_CACHE_DEFAULT_TTL);
   if (left < 180) return res;   // 快过期了：这次照常返回，但不入缓存
   const ttl = Math.max(60, Math.min(left - 120, PLAY_CACHE_MAX_TTL));
   // 直接 await：包体只有一个 URL（几十字节），代价几毫秒；
