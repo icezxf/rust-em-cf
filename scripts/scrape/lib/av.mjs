@@ -106,6 +106,8 @@ export async function collectCandidates(drive, rootCid, { limit = 5, maxDepth = 
 
 
 const { findByCode } = await import('./javstash.mjs');
+// 外挂字幕扩展名（与 run.mjs 的 SUB_EXT 保持一致）
+const SUB_EXT_RE = /\.(ass|srt|ssa|vtt|sup|idx|sub)$/i;
 export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null) {
   // JavStash 密钥优先用页面里存的那份（scrape_config.sources.javstash），不依赖仓库 secret
   let sources = {};
@@ -350,9 +352,58 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
               if (filled) console.log(`     · 演员头像：gfriends 补 ${filled}/${meta.actors.length}`);
             }
           } catch (e) { console.log(`     ! gfriends 头像失败：${(e.message || '').slice(0, 60)}`); }
+          // 外挂字幕（javzimu）：源目录已有字幕文件、或内嵌中文字幕时跳过
+          if (pathCfg.downloadSubs !== false && (sources.subtitles || {}).enabled !== '0') {
+            try {
+              const hasLocalSub = (dirInside || []).some((x) => !x.isDir
+                && SUB_EXT_RE.test(x.name)
+                && String(x.name).toLowerCase().startsWith(String(vidName || '').replace(/\.[a-z0-9]+$/i, '').toLowerCase()));
+              const hasEmbeddedZh = probeSubCount > 0 && probeSubZh;
+              if (hasLocalSub) console.log('     · 外挂字幕：源目录自带，跳过下载');
+              else if (hasEmbeddedZh) console.log('     · 外挂字幕：已有内嵌中文字幕，跳过下载');
+              else {
+                let sub = null;
+                // ① jav50：静态直链、无需验证码
+                try {
+                  const { downloadSubtitle: j50Sub } = await import('./jav50.mjs');
+                  sub = await j50Sub(meta.code || c.code);
+                  if (sub) sub.source = 'jav50';
+                } catch { /* 换下一个源 */ }
+                // ② javzimu：网友上传版本多，但要解验证码
+                if (!sub) {
+                  try {
+                    const { fetchSubtitle } = await import('./subtitles.mjs');
+                    sub = await fetchSubtitle(meta.code || c.code);
+                    if (sub) sub.source = 'javzimu';
+                  } catch { /* 忽略 */ }
+                }
+                if (sub) {
+                  meta.subtitle = sub;
+                  console.log(`     · 外挂字幕（${sub.source}）：${sub.ext} ${(sub.buf.length / 1024).toFixed(0)}KB`);
+                } else {
+                  console.log('     · 外挂字幕：未找到');
+                }
+              }
+            } catch (e) { console.log('     ! 字幕下载失败：' + (e.message || '').slice(0, 60)); }
+          }
           // 中文标题/简介：先 hbook（人工翻译，与 c_number 同源、库里更新），再 jav8（机翻）
           let needTitle = !meta.title || avm.isJapanese(meta.title);
           let needPlot = !meta.plot || avm.isJapanese(meta.plot);
+          // jav50：覆盖 SONE / START / 部分 VR（这些 c_number 字典是 0 条），只有标题没有简介
+          if (needTitle && (sources.jav50 || {}).enabled !== '0') {
+            try {
+              const { infoByCode: j50Info } = await import('./jav50.mjs');
+              const j5 = await j50Info(meta.code || c.code, {
+                actors: (meta.actors || []).map((a) => (typeof a === 'string' ? a : a.name)),
+              });
+              if (j5 && j5.title) {
+                meta.title = j5.title;
+                needTitle = false;
+                console.log('     · jav50 中文标题：' + j5.title.slice(0, 36));
+              }
+              if (j5 && j5.date && !meta.date) meta.date = j5.date;
+            } catch { /* 兜底源失败不影响主流程 */ }
+          }
           if ((needTitle || needPlot) && (sources.hbook || {}).enabled !== '0') {
             try {
               const { infoByCode } = await import('./hbook.mjs');

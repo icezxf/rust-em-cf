@@ -974,6 +974,31 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
         // 实际落盘基名：多分片会被改名成 <基名>-cdN，基名带分辨率/无码后缀（如 SSNI-658-4K）
         const realBase = wantBase || names.fileBase;
         const itemBase = [destRoot, ...destParts, realBase].filter(Boolean).join('/').replace(/^\/+/, '');
+        // 刮削时下载的外挂字幕：上传到成品目录 + 写进媒体树（与 strm 同名，Emby 才认）
+        // 多分片挂到首片（字幕时间轴只对第一段有效）
+        let subNote = '';
+        if (meta.subtitle && meta.subtitle.buf && meta.subtitle.buf.length) {
+          const subBase = partOrder && partOrder.length > 1 ? `${realBase}-cd1` : realBase;
+          const subExt = String(meta.subtitle.ext || 'srt').toLowerCase();
+          const subName = `${subBase}.zh.${subExt}`;
+          const hasLocalSub = after.some((x) => !x.isDir
+            && SUB_EXT.has(path.extname(x.name).toLowerCase())
+            && x.name.toLowerCase().startsWith(realBase.toLowerCase()));
+          if (hasLocalSub) {
+            console.log('     · 外挂字幕：成品目录已有字幕文件，跳过上传');
+          } else {
+            await putIfMissing(finalId, subName, meta.subtitle.buf);
+            try {
+              const tree = await mediaTree(pathCfg);
+              const dirRel = [drive.kind, pathCfg.account || 'default', destRoot, ...destParts].filter(Boolean).join('/');
+              await tree.write(`${dirRel}/${subName}`, meta.subtitle.buf);
+              subNote = ` + 字幕(${subName})`;
+              console.log(`     → 外挂字幕：${subName}（网盘 + 媒体树）`);
+            } catch (e) {
+              console.log(`     ! 字幕写入媒体树失败：${(e.message || '').slice(0, 60)}`);
+            }
+          }
+        }
         const strmRels = [];
         if (partOrder && partOrder.length > 1) {
           // 多分片：网盘里是 <基名>-cd1/-cd2…，strm 也一片一个（Emby 靠这个识别多 MediaSource）
@@ -999,6 +1024,7 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
           strmRels.push(await writeStrmFile(pathCfg, drive.kind, pathCfg.account || '', rel, url, sidecars, itemBase));
         }
         strmNote = ' + strm(' + strmRels.filter(Boolean).join(', ') + ')';
+        if (subNote) strmNote += subNote;
         // 电影 clearlogo：Emby 认目录级 clearlogo.png（不能拼在片名后面）
         if (kind !== 'tv' && artBuf.logo) {
           try {
