@@ -6,6 +6,7 @@
  */
 
 const ENDPOINT = process.env.JAVSTASH_ENDPOINT || 'https://javstash.org/graphql';
+import { isJapanese, containsChinese } from './av-meta.mjs';
 
 const BASE_FIELDS = `
   id
@@ -99,12 +100,22 @@ export async function searchScenes(term, perPage = 5) {
 export async function findByOshash(hash) {
   const h = String(hash || '').trim();
   if (!h) return null;
-  const query = `query($hash:FingerprintHash!){findScenesBySceneFingerprints(fingerprints:[[{hash:$hash,algorithm:OSHASH}]]){${SCENE_FIELDS()}}}`;
+  // ⚠️ JavStash 的指纹接口对字段有权限限制：带 details/images/tags/urls 等一律 "not authorized"，
+  // 只有 id/code/title/studio/performers 这类极简字段能过。所以先用最小集拿到 code，
+  // 再用 findByCode 补全（按番号查没有这个限制）。
+  const MIN = 'id code title studio { name } performers { performer { name } }';
+  const query = `query($hash:FingerprintHash!){findScenesBySceneFingerprints(fingerprints:[[{hash:$hash,algorithm:OSHASH}]]){${MIN}}}`;
   try {
     const data = await gql(query, { hash: h });
     const raw = data.findScenesBySceneFingerprints;
     const scene = Array.isArray(raw) ? (Array.isArray(raw[0]) ? raw[0][0] : raw[0]) : raw?.scenes?.[0];
-    return scene ? toMeta(scene) : null;
+    if (!scene) return null;
+    const code = String(scene.code || '').trim();
+    if (!code) return toMeta(scene);
+    // 用番号补全完整字段（失败就用最小集结果）
+    const full = await findByCode(code).catch(() => null);
+    if (full) return { ...full, oshash: h };
+    return { ...toMeta(scene), oshash: h };
   } catch { return null; }
 }
 
