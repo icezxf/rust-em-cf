@@ -15,6 +15,8 @@
  * javzimu 的验证码是 SVG 里的 <text>，直接读出来即可（无需 OCR）。
  */
 
+export type FetchVia = (url: string, headers?: Record<string, string>) => Promise<{ status: number; text: string }>;
+
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
 
 const srt = (body: string) =>
@@ -50,15 +52,19 @@ export function solveSvgCaptcha(svg: string): string {
 }
 
 /** jav50 字幕直链代理 */
-export async function handleJav50Sub(code: string, lang: string): Promise<Response> {
+export async function handleJav50Sub(code: string, lang: string, via?: FetchVia): Promise<Response> {
   const c = String(code || '').trim().toLowerCase().replace(/[\s_]+/g, '-');
   if (!c) return json({ error: 'missing code' }, 400);
   const l = ['zh-Hans', 'zh-Hant', 'en'].includes(lang) ? lang : 'zh-Hans';
-  const r = await fetch(`https://jav50.com/subtitles/${c}-${l}.srt`, {
-    headers: { 'User-Agent': UA, Referer: 'https://jav50.com/' },
-  });
-  if (!r.ok) return json({ error: `jav50 HTTP ${r.status}` }, 404);
-  const text = await r.text();
+  const target = `https://jav50.com/subtitles/${c}-${l}.srt`;
+  const out = via
+    ? await via(target, { Referer: 'https://jav50.com/' })
+    : await (async () => {
+      const r = await fetch(target, { headers: { 'User-Agent': UA, Referer: 'https://jav50.com/' } });
+      return { status: r.status, text: r.ok ? await r.text() : '' };
+    })();
+  if (out.status !== 200) return json({ error: `jav50 HTTP ${out.status}` }, 404);
+  const text = out.text;
   if (!/-->/.test(text)) return json({ error: 'jav50 返回不是字幕' }, 404);
   return srt(stripAds(text));
 }
@@ -90,14 +96,18 @@ export async function handleSubtitleCatSub(code: string): Promise<Response> {
 }
 
 /** jav50 详情页代理：返回中文标题 / 日期 / 片商 / 有无字幕（Actions 直连是 451） */
-export async function handleJav50Work(code: string): Promise<Response> {
+export async function handleJav50Work(code: string, via?: FetchVia): Promise<Response> {
   const c = String(code || '').trim();
   if (!c) return json({ error: 'missing code' }, 400);
-  const r = await fetch(`https://jav50.com/zh-Hans/work/${encodeURIComponent(c)}`, {
-    headers: { 'User-Agent': UA, 'Accept-Language': 'zh-CN,zh;q=0.9', Referer: 'https://jav50.com/' },
-  });
-  if (!r.ok) return json({ code: c, title: '', upstream: r.status }, 200);
-  const html = await r.text();
+  const target = `https://jav50.com/zh-Hans/work/${encodeURIComponent(c)}`;
+  const out = via
+    ? await via(target, { Referer: 'https://jav50.com/' })
+    : await (async () => {
+      const r = await fetch(target, { headers: { 'User-Agent': UA, Referer: 'https://jav50.com/' } });
+      return { status: r.status, text: r.ok ? await r.text() : '' };
+    })();
+  if (out.status !== 200) return json({ code: c, title: '', upstream: out.status }, 200);
+  const html = out.text;
   const h1 = html.match(/<h1[^>]*>([\s\S]{0,400}?)<\/h1>/);
   let title = h1 ? h1[1].replace(/<[^>]+>/g, '') : '';
   title = title.replace(/\s+/g, ' ').trim();

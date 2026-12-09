@@ -791,30 +791,27 @@ export default {
 async function dispatch(request: Request, env: Env, segments: string[], ctx?: ExecutionContext): Promise<Response> {
   if (segments[0] === "api") return handleWeb(request, env, segments);
   // JavDB 评分代理：Actions 的 IP 被 javdb 403，Worker 出口能过（详见 src/javdb.ts）
+  // Durable Object 钉在亚太：Actions（美国）调用时出口仍在亚太，javdb / jav50 才不会被地区封锁
+  const apacVia = async (url: string, headers?: Record<string, string>) => {
+    try {
+      const id = env.FETCHER.idFromName("apac-fetch");
+      const stub = env.FETCHER.get(id, { locationHint: "apac" });
+      const r = await stub.fetch("https://do.local/fetch", { method: "POST", body: JSON.stringify({ url, headers }) });
+      const j = (await r.json()) as { status?: number; text?: string };
+      return { status: Number(j.status) || 0, text: String(j.text || "") };
+    } catch (e) {
+      return { status: 0, text: String(e) };
+    }
+  };
   if (segments[0] === "javdb") {
-    // Durable Object 钉在亚太：Actions（美国）调用时，出口仍然是亚太，javdb 才不会 403
-    const via = async (url: string, headers?: Record<string, string>) => {
-      try {
-        const id = env.FETCHER.idFromName("apac-fetch");
-        const stub = env.FETCHER.get(id, { locationHint: "apac" });
-        const r = await stub.fetch("https://do.local/fetch", {
-          method: "POST",
-          body: JSON.stringify({ url, headers }),
-        });
-        const j = (await r.json()) as { status?: number; text?: string };
-        return { status: Number(j.status) || 0, text: String(j.text || "") };
-      } catch (e) {
-        return { status: 0, text: String(e) };
-      }
-    };
-    return handleJavdb(request, segments, via);
+    return handleJavdb(request, segments, apacVia);
   }
   // 字幕代理：jav50 对 Actions 451、javzimu 对 Actions 是 CF 挑战，Worker 出口都能过
   if (segments[0] === "sub") {
     const u = new URL(request.url);
     const code = (u.searchParams.get("code") || "").trim();
-    if (segments[1] === "jav50") return handleJav50Sub(code, u.searchParams.get("lang") || "zh-Hans");
-    if (segments[1] === "jav50work") return handleJav50Work(code);
+    if (segments[1] === "jav50") return handleJav50Sub(code, u.searchParams.get("lang") || "zh-Hans", apacVia);
+    if (segments[1] === "jav50work") return handleJav50Work(code, apacVia);
     if (segments[1] === "subtitlecat") return handleSubtitleCatSub(code);
     if (segments[1] === "javzimu") return handleJavzimuSub(code);
     return new Response("not found", { status: 404 });

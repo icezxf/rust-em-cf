@@ -147,6 +147,32 @@ export async function downloadSubtitle(item) {
 }
 
 /** 一体化：按番号取最佳字幕 */
+/**
+ * subtitlecat：搜索 → 中文详情页 → zh-CN/zh-TW 的 srt（3 次请求）。
+ * Actions 可以直接访问，不需要 Worker。
+ */
+export async function fetchSubtitleCatDirect(code) {
+  const H = { 'User-Agent': UA, 'Accept-Language': 'zh-CN,zh;q=0.9' };
+  const get = async (u) => {
+    try {
+      const r = await fetch(u, { headers: H, signal: AbortSignal.timeout(25000), redirect: 'follow' });
+      return r.ok ? await r.text() : '';
+    } catch { return ''; }
+  };
+  const s1 = await get(`https://subtitlecat.com/index.php?search=${encodeURIComponent(code)}`);
+  if (!s1) return null;
+  const detail = [...s1.matchAll(/href="(subs\/\d+\/[^"]*\.zh\.html)"/g)].map((m) => m[1])[0];
+  if (!detail) return null;
+  const s2 = await get(`https://subtitlecat.com/${detail}`);
+  if (!s2) return null;
+  const pick = [...s2.matchAll(/href="([^"]*\.zh-zh-CN\.srt)"/g)].map((m) => m[1])[0]
+    || [...s2.matchAll(/href="([^"]*\.zh-zh-TW\.srt)"/g)].map((m) => m[1])[0];
+  if (!pick) return null;
+  const s3 = await get(`https://subtitlecat.com${pick.startsWith('/') ? '' : '/'}${pick}`);
+  if (!s3 || !/-->/.test(s3)) return null;
+  return { ext: 'srt', buf: Buffer.from(s3, 'utf-8'), name: `${code}.srt`, candidates: 0, languages: ['中文'], via: 'subtitlecat' };
+}
+
 export async function fetchSubtitle(code) {
   // ① 先试 Worker 代理（Actions 直连会撞 Cloudflare 挑战）
   const PROXY = process.env.SCRAPE_PROXY || 'https://rust-em-cf.2435817633.workers.dev';
@@ -165,18 +191,11 @@ export async function fetchSubtitle(code) {
       await sleep(1200);
     }
   }
-  // ①½ subtitlecat 兜底（zh-CN/zh-TW 直链，覆盖窄）
-  if (PROXY) {
-    try {
-      const r = await fetch(`${PROXY.replace(/\/+$/, '')}/sub/subtitlecat?code=${encodeURIComponent(code)}`, {
-        headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(40000),
-      });
-      if (r.ok) {
-        const text = await r.text();
-        if (/-->/.test(text)) return { ext: 'srt', buf: Buffer.from(text, 'utf-8'), name: `${code}.srt`, candidates: 0, languages: ['中文'], via: 'subtitlecat' };
-      }
-    } catch { /* 忽略 */ }
-  }
+  // ② subtitlecat（Actions 能直连，覆盖窄但能补一些）
+  try {
+    const sc = await fetchSubtitleCatDirect(code);
+    if (sc) return sc;
+  } catch { /* 忽略 */ }
   const list = await searchSubtitles(code);
   if (!list.length) return null;
   const best = pickBest(list);
