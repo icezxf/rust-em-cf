@@ -10,5 +10,5 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: probe worker (nocache)
+      - name: probe proxies
         run: node scripts/scrape/probe5.mjs
