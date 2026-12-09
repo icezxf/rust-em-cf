@@ -1003,11 +1003,14 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
           const hasLocalSub = after.some((x) => !x.isDir
             && SUB_EXT.has(path.extname(x.name).toLowerCase())
             && x.name.toLowerCase().startsWith(realBase.toLowerCase()));
+          // 无论网盘上是否已有字幕，都要把字幕写进媒体树：
+          // 媒体树的字幕是给扫描器/客户端用的，缺了就会表现成「网盘里有、客户端没有字幕」。
+          subBuffers[subName] = meta.subtitle.buf;
           if (hasLocalSub) {
-            console.log('     · 外挂字幕：成品目录已有字幕文件，跳过上传');
+            console.log('     · 外挂字幕：成品目录已有字幕文件，跳过上传（仍写入媒体树）');
+            subNote = ` + 字幕(${subName}，媒体树)`;
           } else {
             await putIfMissing(finalId, subName, meta.subtitle.buf);
-            subBuffers[subName] = meta.subtitle.buf;   // 交给 writeStrmFile 和 strm 一起写进媒体树
             subNote = ` + 字幕(${subName})`;
           }
         }
