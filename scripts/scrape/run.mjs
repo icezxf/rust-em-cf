@@ -947,12 +947,14 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
           // QMS 集目录只放 strm/nfo/mediainfo/集截图，封面类只在剧根写一次
           '.jpg': artBuf.episodeStill || null,
         };
-        const itemBase = [destRoot, ...destParts, names.fileBase].filter(Boolean).join('/').replace(/^\/+/, '');
+        // 实际落盘基名：多分片会被改名成 <基名>-cdN，基名带分辨率/无码后缀（如 SSNI-658-4K）
+        const realBase = wantBase || names.fileBase;
+        const itemBase = [destRoot, ...destParts, realBase].filter(Boolean).join('/').replace(/^\/+/, '');
         const strmRels = [];
         if (partOrder && partOrder.length > 1) {
           // 多分片：网盘里是 <基名>-cd1/-cd2…，strm 也一 片一个（Emby 靠这个识别多 MediaSource）
           for (let k = 0; k < partOrder.length; k += 1) {
-            const pn = `${names.fileBase}-cd${k + 1}${ext}`;
+            const pn = `${realBase}-cd${k + 1}${ext}`;
             const f = after.find((x) => !x.isDir && x.name.toLowerCase() === pn.toLowerCase());
             if (!f) continue;
             const r = [destRoot, ...destParts, f.name].filter(Boolean).join('/').replace(/^\/+/, '');

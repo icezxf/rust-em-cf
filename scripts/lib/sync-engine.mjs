@@ -49,6 +49,11 @@ export async function runSync(adapter, opts = {}) {
 
     const expectStrm = new Set();
     let dirFailed = false;
+    // 远端树：每个目录列一次，既用于「清单说写过但文件其实没了」的校验，也用于 prune
+    let dirExisting = null;
+    if (listLocal) {
+      try { dirExisting = new Set(await listLocal(relDir)); } catch { dirExisting = null; }
+    }
 
     for (const e of entries.filter((x) => !x.isDir)) {
       const ext = path.extname(e.name).toLowerCase();
@@ -59,7 +64,10 @@ export async function runSync(adapter, opts = {}) {
         expectStrm.add(path.basename(strmRel));
         const localFile = path.join(outRoot, strmRel);
         const prevRel = state ? state[e.ref] : undefined;
-        const freshVideo = isFresh ? await isFresh(strmRel, e) : (prevRel === strmRel && isFreshLocal(localFile, full));
+        const existsInTree = !dirExisting || dirExisting.has(path.basename(strmRel));
+        const freshVideo = isFresh
+          ? (existsInTree && await isFresh(strmRel, e))
+          : (prevRel === strmRel && isFreshLocal(localFile, full));
         if (freshVideo) { stats.skipped++; if (state) stateNext[e.ref] = strmRel; continue; }
         try {
           const url = await adapter.playUrl(e, joinRel(relDir, e.name));
@@ -76,7 +84,8 @@ export async function runSync(adapter, opts = {}) {
       // 非视频（旁挂/字幕/nfo/图片/原有 strm）：原样复制
       if (!shouldCopySidecar(e.name, e.size)) continue;
       const localFile = path.join(outRoot, localRel);
-      if (isFresh ? await isFresh(localRel, e) : isFreshLocal(localFile, full)) { stats.skipped++; continue; }
+      const sideExists = !dirExisting || dirExisting.has(path.basename(localRel));
+      if (isFresh ? (sideExists && await isFresh(localRel, e)) : isFreshLocal(localFile, full)) { stats.skipped++; continue; }
       try {
         const buf = await adapter.download(e);
         if (!buf) { stats.failed++; continue; }
@@ -92,7 +101,8 @@ export async function runSync(adapter, opts = {}) {
     if (prune && !dirFailed && entries.length > 0) {
       let localNames = [];
       try {
-        if (listLocal) localNames = await listLocal(relDir);
+        if (dirExisting) localNames = [...dirExisting];
+        else if (listLocal) localNames = await listLocal(relDir);
         else localNames = fs.readdirSync(path.join(outRoot, relDir));
       } catch { localNames = []; }
       const stray = localNames.filter((n) => /\.strm$/i.test(n) && !expectStrm.has(n));
