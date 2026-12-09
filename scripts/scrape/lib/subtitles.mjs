@@ -148,6 +148,23 @@ export async function downloadSubtitle(item) {
 
 /** 一体化：按番号取最佳字幕 */
 export async function fetchSubtitle(code) {
+  // ① 先试 Worker 代理（Actions 直连会撞 Cloudflare 挑战）
+  const PROXY = process.env.SCRAPE_PROXY || 'https://rust-em-cf.2435817633.workers.dev';
+  if (PROXY) {
+    for (let i = 0; i < 2; i += 1) {
+      try {
+        const r = await fetch(`${PROXY.replace(/\/+$/, '')}/sub/javzimu?code=${encodeURIComponent(code)}`, {
+          headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(40000),
+        });
+        if (r.ok) {
+          const text = await r.text();
+          if (/-->/.test(text)) return { ext: 'srt', buf: Buffer.from(text, 'utf-8'), name: `${code}.srt`, candidates: 0, languages: [], via: 'worker' };
+        }
+        break;
+      } catch { /* 重试 */ }
+      await sleep(1200);
+    }
+  }
   const list = await searchSubtitles(code);
   if (!list.length) return null;
   const best = pickBest(list);

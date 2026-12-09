@@ -1,0 +1,165 @@
+/**
+ * 字幕代理（给 GitHub Actions 用）。
+ *
+ * 为什么需要：
+ *   · jav50.com 对 Actions 的美国 IP 返回 451（地区封锁）
+ *   · javzimu.com 对 Actions 返回 Cloudflare 挑战（403 Just a moment）
+ *   Worker 的出口不受这两个限制（实测 jav50 字幕 200/115KB、javzimu 验证码 200），
+ *   所以把「取字幕」这一步放到 Worker 里做。
+ *
+ * 路由：
+ *   GET /sub/jav50?code=<番号>&lang=zh-Hans|zh-Hant|en   → SRT 文本
+ *   GET /sub/javzimu?code=<番号>                          → SRT 文本（Worker 内部解验证码）
+ *   GET /sub/search?code=<番号>                           → 两个源的可达性/候选数（排查用）
+ *
+ * javzimu 的验证码是 SVG 里的 <text>，直接读出来即可（无需 OCR）。
+ */
+
+const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
+
+const srt = (body: string) =>
+  new Response(body, { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=604800' } });
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json; charset=utf-8' } });
+
+/** 去掉 jav50 字幕开头的自家广告条 */
+export function stripAds(text: string): string {
+  const blocks = String(text || '').replace(/\r\n/g, '\n').split(/\n{2,}/);
+  const AD = /jav50|高清在线|免费四语|请到这里|访问我们的商店|我们的商店|网址|官网|广告|telegram|t\.me/i;
+  const HARD = /jav50|高清在线|免费四语/i;
+  const kept: string[][] = [];
+  let idx = 0;
+  for (const b of blocks) {
+    const lines = b.split('\n').filter(Boolean);
+    if (!lines.length) continue;
+    idx += 1;
+    // 结构： [序号, 时间轴, ...文本]
+    const hasIndex = /^\d+$/.test(lines[0].trim());
+    const body = (hasIndex ? lines.slice(2) : lines.slice(1)).join(' ');
+    if (HARD.test(body)) continue;                       // 站名/口号，任意位置都丢
+    if (idx <= 3 && AD.test(body)) continue;             // 开头三条里的广告（如「请到这里」「访问我们的商店」）
+    kept.push(lines);
+  }
+  return kept.map((lines, i) => [String(i + 1), ...lines.slice(1)].join('\n')).join('\n\n') + '\n';
+}
+
+/** 解 javzimu 的 SVG 验证码：字母就是 <text> 的内容 */
+export function solveSvgCaptcha(svg: string): string {
+  const parts = [...String(svg).matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map((m) => (m[1] || '').trim());
+  return parts.join('');
+}
+
+/** jav50 字幕直链代理 */
+export async function handleJav50Sub(code: string, lang: string): Promise<Response> {
+  const c = String(code || '').trim().toLowerCase().replace(/[\s_]+/g, '-');
+  if (!c) return json({ error: 'missing code' }, 400);
+  const l = ['zh-Hans', 'zh-Hant', 'en'].includes(lang) ? lang : 'zh-Hans';
+  const r = await fetch(`https://jav50.com/subtitles/${c}-${l}.srt`, {
+    headers: { 'User-Agent': UA, Referer: 'https://jav50.com/' },
+  });
+  if (!r.ok) return json({ error: `jav50 HTTP ${r.status}` }, 404);
+  const text = await r.text();
+  if (!/-->/.test(text)) return json({ error: 'jav50 返回不是字幕' }, 404);
+  return srt(stripAds(text));
+}
+
+/** jav50 详情页代理：返回中文标题 / 日期 / 片商 / 有无字幕（Actions 直连是 451） */
+export async function handleJav50Work(code: string): Promise<Response> {
+  const c = String(code || '').trim();
+  if (!c) return json({ error: 'missing code' }, 400);
+  const r = await fetch(`https://jav50.com/zh-Hans/work/${encodeURIComponent(c)}`, {
+    headers: { 'User-Agent': UA, 'Accept-Language': 'zh-CN,zh;q=0.9', Referer: 'https://jav50.com/' },
+  });
+  if (!r.ok) return json({ code: c, title: '', upstream: r.status }, 200);
+  const html = await r.text();
+  const h1 = html.match(/<h1[^>]*>([\s\S]{0,400}?)<\/h1>/);
+  let title = h1 ? h1[1].replace(/<[^>]+>/g, '') : '';
+  title = title.replace(/\s+/g, ' ').trim();
+  // 去掉「番号 — 」前缀
+  const codeRe = new RegExp(`^${c.replace(/[-_]/g, '[-_ ]?')}\\s*[—–-]?\\s*`, 'i');
+  title = title.replace(codeRe, '').trim();
+  let date = '';
+  let studio = '';
+  for (const m of html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)) {
+    try {
+      const d = JSON.parse(m[1]);
+      const flat = Array.isArray(d) ? d : (d['@graph'] || [d]);
+      for (const g of flat) {
+        const desc = String((g && g.description) || '');
+        const dm = desc.match(/released on (\d{4}-\d{2}-\d{2})/);
+        if (dm) date = dm[1];
+        const sm = desc.match(/by ([^.]+)\./);
+        if (sm) studio = sm[1].trim();
+      }
+    } catch { /* 忽略 */ }
+  }
+  const hasSubtitle = /\/subtitles\/[a-z0-9\-]+-(?:zh-Hans|zh-Hant|en)\.srt/i.test(html);
+  return json({ code: c, title, date, studio, hasSubtitle, upstream: 200 });
+}
+
+/** javzimu：一次请求内完成 验证码 → 搜索 → 下载（Worker 无状态，全流程在内存里跑完） */
+export async function handleJavzimuSub(code: string): Promise<Response> {
+  const c = String(code || '').trim();
+  if (!c) return json({ error: 'missing code' }, 400);
+  const jar: string[] = [];
+  const call = async (url: string, init: RequestInit = {}) => {
+    // 注意：Workers 里 new Headers().set('User-Agent', …) 会被丢掉（forbidden header），
+    // 请求会带着 Cloudflare 默认 UA 出去 → javzimu 直接 403。必须用普通对象传。
+    const headers: Record<string, string> = {
+      'User-Agent': UA,
+      ...(jar.length ? { Cookie: jar.join('; ') } : {}),
+      ...((init.headers as Record<string, string>) || {}),
+    };
+    const r = await fetch(url, { ...init, headers, redirect: 'follow' });
+    const setCookie = r.headers.get('set-cookie') || '';
+    for (const part of setCookie.split(/,(?=[^;]+=)/)) {
+      const kv = part.split(';')[0].trim();
+      if (kv.includes('=')) jar.push(kv);
+    }
+    return r;
+  };
+
+  try {
+    const chRes = await call('https://javzimu.com/api/captcha/challenge');
+    if (!chRes.ok) return json({ error: `javzimu 验证码 HTTP ${chRes.status}` }, 502);
+    const ch = (await chRes.json()) as { captchaId?: string; image?: string };
+    if (!ch.captchaId || !ch.image) return json({ error: 'javzimu 验证码格式异常' }, 502);
+    const b64 = String(ch.image).split(',')[1] || '';
+    const svg = atob(b64);
+    const answer = solveSvgCaptcha(svg);
+    if (!answer) return json({ error: 'javzimu 验证码解析失败' }, 502);
+
+    const vRes = await call('https://javzimu.com/api/captcha/verify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ captchaId: ch.captchaId, answer }),
+    });
+    if (!vRes.ok) return json({ error: `javzimu 验证失败 HTTP ${vRes.status}` }, 502);
+
+    const sRes = await call(`https://javzimu.com/api/search?name=${encodeURIComponent(c)}`);
+    if (!sRes.ok) return json({ error: `javzimu 搜索 HTTP ${sRes.status}` }, 502);
+    const sj = (await sRes.json()) as { code?: number; data?: Array<Record<string, unknown>> };
+    const list = (sj && sj.data) || [];
+    if (!list.length) return json({ error: 'javzimu 无字幕' }, 404);
+
+    // 简体 srt 优先
+    const score = (x: Record<string, unknown>) => {
+      const langs = String((x.languages as string[]) || []);
+      const langScore = /简体/.test(langs) && !/繁体|繁體/.test(langs) ? 3 : /简|繁|双语/i.test(langs) ? 2 : 1;
+      const ext = String(x.ext || '').toLowerCase();
+      const extScore = ext === 'srt' ? 3 : ext === 'ass' ? 2 : 1;
+      return langScore * 10 + extScore;
+    };
+    const best = [...list].sort((a, b) => score(b) - score(a))[0];
+    const qs = new URLSearchParams({ cid: String(best.cid || ''), ext: String(best.ext || 'srt'), name: String(best.name || '') });
+    if (best._ts !== undefined) qs.set('_ts', String(best._ts));
+    if (best._sig) qs.set('_sig', String(best._sig));
+    const dRes = await call(`https://javzimu.com/api/download?${qs.toString()}`);
+    if (!dRes.ok) return json({ error: `javzimu 下载 HTTP ${dRes.status}` }, 502);
+    const text = await dRes.text();
+    if (!/-->/.test(text)) return json({ error: 'javzimu 返回不是字幕' }, 404);
+    return srt(text);
+  } catch (e) {
+    return json({ error: `javzimu 异常：${String((e as Error)?.message || e).slice(0, 80)}` }, 502);
+  }
+}

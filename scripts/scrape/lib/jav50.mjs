@@ -17,6 +17,8 @@ import { cleanTitle } from './hbook.mjs';
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36';
 const BASE = 'https://jav50.com';
+// Actions 的 IP 访问 jav50 是 451（地区封锁），所以默认走我们自己的 Worker 代理
+const PROXY = process.env.SCRAPE_PROXY || 'https://rust-em-cf.2435817633.workers.dev';
 
 const cache = new Map();
 
@@ -56,6 +58,33 @@ export async function infoByCode(code, { actors = [] } = {}) {
   const key = c.toUpperCase();
   if (cache.has(key)) return cache.get(key);
 
+  // ① Worker 代理（Actions 里直连是 451）
+  if (PROXY) {
+    for (let i = 0; i < 2; i += 1) {
+      try {
+        const pr = await fetch(`${PROXY.replace(/\/+$/, '')}/jav50work?code=${encodeURIComponent(c)}`, {
+          headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(25000),
+        });
+        if (pr.ok) {
+          const j = await pr.json();
+          if (j && j.title) {
+            const out2 = {
+              title: cleanTitle(String(j.title), c, actors),
+              date: String(j.date || ''),
+              studio: String(j.studio || ''),
+              actors: [], tags: [],
+              hasSubtitle: Boolean(j.hasSubtitle),
+              url: `${BASE}/zh-Hans/work/${encodeURIComponent(c)}`,
+            };
+            cache.set(key, out2);
+            return out2;
+          }
+          break;
+        }
+      } catch { /* 重试一次 */ }
+      await sleep(1200);
+    }
+  }
   const url = `${BASE}/zh-Hans/work/${encodeURIComponent(c)}`;
   const r = await get(url);
   let out = null;
@@ -100,15 +129,20 @@ export async function infoByCode(code, { actors = [] } = {}) {
 /** 剥掉字幕里的自家广告条（JAV50 的每条字幕开头都有一条） */
 export function stripAds(text) {
   const blocks = String(text || '').replace(/\r\n/g, '\n').split(/\n{2,}/);
+  const AD = /jav50|高清在线|免费四语|请到这里|访问我们的商店|我们的商店|网址|官网|广告|telegram|t\.me/i;
+  const HARD = /jav50|高清在线|免费四语/i;
   const kept = [];
+  let idx = 0;
   for (const b of blocks) {
     const lines = b.split('\n').filter(Boolean);
     if (!lines.length) continue;
-    const body = lines.slice(1).join(' ');
-    if (/jav50|高清在线|免费四语/i.test(body)) continue;   // 广告条
+    idx += 1;
+    const hasIndex = /^\d+$/.test(lines[0].trim());
+    const body = (hasIndex ? lines.slice(2) : lines.slice(1)).join(' ');
+    if (HARD.test(body)) continue;
+    if (idx <= 3 && AD.test(body)) continue;
     kept.push(lines);
   }
-  // 重新编号
   return kept.map((lines, i) => [String(i + 1), ...lines.slice(1)].join('\n')).join('\n\n') + '\n';
 }
 
@@ -117,6 +151,26 @@ export function stripAds(text) {
  * @returns {Promise<{ext:string, buf:Buffer, lang:string}|null>}
  */
 export async function downloadSubtitle(code, { prefer = ['zh-Hans', 'zh-Hant'] } = {}) {
+  // ① Worker 代理
+  if (PROXY) {
+    for (const lang of prefer) {
+      for (let i = 0; i < 2; i += 1) {
+        try {
+          const pr = await fetch(`${PROXY.replace(/\/+$/, '')}/sub/jav50?code=${encodeURIComponent(code)}&lang=${lang}`, {
+            headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(30000),
+          });
+          if (pr.ok) {
+            const text = await pr.text();
+            if (/-->/.test(text)) return { ext: 'srt', buf: Buffer.from(text, 'utf-8'), lang, via: 'worker' };
+            break;
+          }
+          break;   // 该语言没有，换下一个
+        } catch { /* 重试 */ }
+        await sleep(1200);
+      }
+    }
+  }
+  // ② 直连（本地/家庭 IP）
   for (const lang of prefer) {
     const r = await get(subtitleUrl(code, lang));
     if (!r || !r.ok) continue;

@@ -1,4 +1,5 @@
 import { handleJavdb } from "./javdb";
+import { handleJav50Sub, handleJav50Work, handleJavzimuSub } from "./subtitles";
 import { refreshDue115 } from "./v115";
 import { scrapeGetConfig, scrapeSaveConfig, scrapeTrigger, scrapeRuns, scrapeRecords, scrapeBrowse, scrapeUpdateRecord, scrapeAccounts } from "./scrape";
 import {
@@ -789,6 +790,15 @@ async function dispatch(request: Request, env: Env, segments: string[], ctx?: Ex
   if (segments[0] === "api") return handleWeb(request, env, segments);
   // JavDB 评分代理：Actions 的 IP 被 javdb 403，Worker 出口能过（详见 src/javdb.ts）
   if (segments[0] === "javdb") return handleJavdb(request, segments);
+  // 字幕代理：jav50 对 Actions 451、javzimu 对 Actions 是 CF 挑战，Worker 出口都能过
+  if (segments[0] === "sub") {
+    const u = new URL(request.url);
+    const code = (u.searchParams.get("code") || "").trim();
+    if (segments[1] === "jav50") return handleJav50Sub(code, u.searchParams.get("lang") || "zh-Hans");
+    if (segments[1] === "jav50work") return handleJav50Work(code);
+    if (segments[1] === "javzimu") return handleJavzimuSub(code);
+    return new Response("not found", { status: 404 });
+  }
   if (segments[0] === "emby") return handleEmby(request, env, segments.slice(1), ctx);
   // 这份白名单必须覆盖 handleEmby 里所有根路径路由：之前漏了 Persons / Movies /
   // Trailer / Sync / Search / UserViews / Branding / web，导致 /Persons/x、

@@ -474,9 +474,11 @@ function buildPlayUrl(kind, { fileId, pickcode, relPath }) {
 async function writeStrmFile(pathCfg, driver, account, relPath, url, sidecars = {}, baseOverride = '') {
   const safeDriver = driver === 'openlist' ? 'openlist' : driver;
   const tree = await mediaTree(pathCfg);
-  // baseOverride：多分片时 strm 用分片名（cd1/cd2），但旁挂（nfo/poster/mediainfo）必须用条目基名
+  // baseOverride：旁挂（nfo/poster/mediainfo）用条目基名；strm 文件名必须跟着**实际视频路径**走，
+  // 否则多分片会写出一个 <条目基名>.strm（野文件），而 -cd1/-cd2 反而没有 strm
   const base = baseOverride || relPath.replace(/\.[a-z0-9]+$/i, '');
-  const rel = [safeDriver, account || 'default', base + '.strm'].join('/');
+  const strmRel = relPath.replace(/\.[a-z0-9]+$/i, '');
+  const rel = [safeDriver, account || 'default', strmRel + '.strm'].join('/');
   await tree.write(rel, url + '\n');
   // 元数据旁挂文件：扫描器 scan-offline 依赖它们读 year/genres/plot/流信息
   const baseDir = base.includes('/') ? base.slice(0, base.lastIndexOf('/') + 1) : '';
@@ -913,20 +915,7 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
           if (n) invalidateDir(finalId, efId);
         } catch { /* 剧照失败不影响主流程 */ }
       }
-      // 预告片：QMS 同款，trailers/trailer.strm 里放 URL
-      if (art.trailer) {
-        try {
-          const kids2 = await drive.listDir(finalId).catch(() => []);
-          const hit2 = kids2.find((x) => x.isDir && x.name.toLowerCase() === 'trailers');
-          const trId = hit2 ? (hit2.handle || hit2.id) : await drive.mkdir(finalId, 'trailers');
-          const have2 = new Set((await drive.listDir(trId).catch(() => [])).map((x) => x.name.toLowerCase()));
-          if (!have2.has('trailer.strm')) {
-            await drive.upload(trId, 'trailer.strm', Buffer.from(String(art.trailer) + '\n', 'utf8'));
-            invalidateDir(finalId, trId);
-            console.log('     · 预告片：trailers/trailer.strm');
-          }
-        } catch { /* 预告片失败不影响主流程 */ }
-      }
+      // 预告片只写进 NFO 的 <trailer>，不再单独建 trailers/ 目录（用户口径）
     }
   }
   // 同步生成 strm（勾选后才做）：把播放地址直接写进仓库，省掉整库 strm 同步
