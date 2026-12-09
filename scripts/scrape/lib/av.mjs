@@ -171,10 +171,17 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
           for (let d = 0; d < 3 && !vidId; d += 1) {
             const vids = cur.filter((x) => !x.isDir && SOURCE_VIDEO_EXT.has(path.extname(x.name).toLowerCase()));
             if (vids.length) {
-              for (const v of vids.slice(0, 8)) {
+              for (const v of sortedVids.slice(0, 8)) {
                 partVideos.push({ id: v.id || v.fid, name: v.name, pickcode: v.pickcode || '', size: Number(v.size) || 0 });
               }
-              const v0 = vids[0];
+              // 按分片号排序后再取第一片：不然列表顺序可能把 cd2 当主文件，
+              // organize 阶段又把 art.mediainfo 当成 cd1 上传 → 两片 mediainfo 同源
+              const sortedVids = vids.slice().sort((a, b) => {
+                const na = Number((String(a.name).match(/(?:cd|part|disc|disk)[-_. ]?(\d+)/i) || [])[1] || 0);
+                const nb = Number((String(b.name).match(/(?:cd|part|disc|disk)[-_. ]?(\d+)/i) || [])[1] || 0);
+                return na - nb;
+              });
+              const v0 = sortedVids[0];
               vidId = v0.id || v0.fid; vidName = v0.name; vidPick = v0.pickcode || ''; vidSize = Number(v0.size) || 0;
               break;
             }
@@ -443,10 +450,15 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
           try {
             if (needTitle || needPlot) {
               const { fetchJav8 } = await import('./jav8.mjs');
-              let j = { title: '', plot: '' };
+              // 番号变体分别可能只有标题或只有简介（例如 3DSVR-1572 只有简介、
+              // DSVR-1572 才有标题），所以标题和简介各自取第一个非空，不能一个 break 全放弃
+              const j = { title: '', plot: '' };
               for (const codeTry of codeList) {
+                if (j.title && j.plot) break;
                 const one = await fetchJav8(codeTry);
-                if (one && (one.title || one.plot)) { j = one; break; }
+                if (!one) continue;
+                if (!j.title && one.title) j.title = one.title;
+                if (!j.plot && one.plot) j.plot = one.plot;
               }
               if (needTitle && j.title) { meta.title = j.title; console.log('     · jav8 中文标题：' + j.title.slice(0, 36)); }
               if (needPlot && j.plot) { meta.plot = j.plot; console.log(`     · jav8 中文简介（${[...j.plot].length} 字）`); }

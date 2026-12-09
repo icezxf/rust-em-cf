@@ -703,7 +703,11 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
     firstVideoName = vids[0].name;
     firstVideoParentId = vids[0].parentId || null;
     firstVideoPickcode = vids[0].pickcode || '';
-    if (vids.length > 1) multiPartFiles = vids.map((x) => ({ id: x.id, name: x.name }));
+    // 必须带 pickcode：per-part 探测要用它换直链（115 的 downurl 只认 pickcode，
+    // 传 cid 会拿不到或拿到错的文件 → cd1/cd2 的 mediainfo 变成同一份）
+    if (vids.length > 1) multiPartFiles = vids.map((x) => ({
+      id: x.id, name: x.name, pickcode: x.pickcode || '', size: Number(x.size) || 0,
+    }));
     meta.sourceVideoName = firstVideoName;
   }
   // mediainfo：必须探测真实的视频文件（列表候选可能是文件夹）
