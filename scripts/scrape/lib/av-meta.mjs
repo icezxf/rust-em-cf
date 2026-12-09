@@ -80,6 +80,27 @@ export function buildExtraTags(meta = {}, cfg = {}) {
   return out;
 }
 
+/**
+ * QMS provider.go:76-92 同款判定：
+ *   containsChinese = 含 CJK 统一汉字（U+4E00–U+9FFF）
+ *   isJapanese      = 含平假名（U+3040–U+309F）或片假名（U+30A0–U+30FF）
+ */
+export function containsChinese(s) {
+  for (const ch of String(s || '')) {
+    const c = ch.codePointAt(0);
+    if (c >= 0x4e00 && c <= 0x9fff) return true;
+  }
+  return false;
+}
+
+export function isJapanese(s) {
+  for (const ch of String(s || '')) {
+    const c = ch.codePointAt(0);
+    if ((c >= 0x3040 && c <= 0x309f) || (c >= 0x30a0 && c <= 0x30ff)) return true;
+  }
+  return false;
+}
+
 /** QMS checkMetadataMissing：缺关键字段返回原因列表 */
 /** QMS checkMetadataMissing：fatal=缺了不整理（Title/Plot/Poster/Actors）；soft=Fanart/Rating 只告警 */
 export function checkMetadataMissing(meta = {}) {
