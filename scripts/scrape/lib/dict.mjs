@@ -297,10 +297,31 @@ export function applyDictionaries(meta) {
     if (meta.label !== before) logs.push(`厂牌: ${before} → ${meta.label || '(删除)'}`);
   }
   // QMS service.go:324-337：片商先过硬编码表，再走字典
+  // 片商：先硬编码 studioOverrides，再用字典兜底（QMS service.go:324-334）
   if (meta.studio) {
     const before = meta.studio;
-    meta.studio = translateStudio(meta.studio);
-    if (meta.studio !== before) logs.push(`片商: ${before} → ${meta.studio}`);
+    let s2 = translateStudio(meta.studio);
+    const hit = infoMap(s2);
+    if (hit && !hit.drop && hit.value) s2 = hit.value;
+    if (s2 !== before) logs.push(`片商: ${before} → ${s2}`);
+    meta.studio = s2;
+  }
+  // 系列：字典映射，命中「删除」就丢弃（QMS service.go:294-307）
+  if (meta.series) {
+    const hit = infoMap(meta.series);
+    if (hit && hit.drop) { logs.push(`系列: 丢弃 ${meta.series}`); meta.series = ''; }
+    else if (hit && hit.value) { logs.push(`系列: ${meta.series} → ${hit.value}`); meta.series = hit.value; }
+  }
+  // 导演：可能是 / 分隔的多人，逐个映射（QMS service.go:310-322）
+  if (meta.director) {
+    const out = [];
+    for (const d of String(meta.director).split('/').map((x) => x.trim()).filter(Boolean)) {
+      const hit = infoMap(d);
+      if (hit && hit.drop) { logs.push(`导演: 丢弃 ${d}`); continue; }
+      if (hit && hit.value) { logs.push(`导演: ${d} → ${hit.value}`); out.push(hit.value); }
+      else out.push(d);
+    }
+    meta.director = out.join('/');
   }
   // 标签 / 系列 / 导演：命中删除则丢弃，命中翻译则替换
   if (Array.isArray(meta.tags)) {
