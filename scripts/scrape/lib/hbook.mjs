@@ -8,7 +8,8 @@
  * 页面结构（2026-12 实测）：
  *   /search?q=CODE  → 结果卡片；没有结果时整页含「没有找到相关纪录」
  *   /v/<code 小写>  → 详情页，<h1> 形如「番号 标题 演员」或「番号 标题 - 演员」
- *   注意：详情页**没有中文简介**（只有页脚），剧情仍需 jav8。
+ *   详情页第一个 <h2 class="mb-1 text-secondary …"> 就是**中文简介**（实测 168 字），
+ *   所以一次请求能同时拿到标题 + 简介（比 jav8 多一层人工来源）。
  *
  * 标题里的演员名需要调用方传进来才能切掉（hbook 原文没有固定分隔符）。
  */
@@ -18,8 +19,11 @@ const cache = new Map();
 
 function unescapeHtml(s) {
   return String(s || '')
-    .replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&nbsp;/g, ' ');
+    .replace(/&#(\d{2,5});/g, (_, n) => String.fromCharCode(Number(n)))
+    .replace(/&#x([0-9a-f]{2,4});/gi, (_, n) => String.fromCharCode(parseInt(n, 16)))
+    .replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&apos;/g, "'")
+    .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+    .replace(/&nbsp;/g, ' ');
 }
 
 /** 从 h1 文本里剥掉番号、演员名、尾部分隔符，得到纯标题 */
@@ -39,12 +43,12 @@ export function cleanTitle(raw, code, actors = []) {
 }
 
 /**
- * 按番号取中文标题。
+ * 按番号取中文标题 + 中文简介。
  * @param {string} code 番号（如 FSDSS-900）
  * @param {{ actors?: string[], timeoutMs?: number }} opts
- * @returns {Promise<{title: string, url: string}|null>}
+ * @returns {Promise<{title: string, plot: string, url: string}|null>}
  */
-export async function titleByCode(code, { actors = [], timeoutMs = 20000 } = {}) {
+export async function infoByCode(code, { actors = [], timeoutMs = 20000 } = {}) {
   const c = String(code || '').trim();
   if (!c) return null;
   const key = c.toUpperCase();
@@ -60,11 +64,13 @@ export async function titleByCode(code, { actors = [], timeoutMs = 20000 } = {})
     if (r.ok) {
       const html = await r.text();
       // 404/无结果页没有 h1 或 h1 是通用文案
-      const m = html.match(/<h1[^>]*>([\s\S]{0,300}?)<\/h1>/);
-      if (m) {
-        const title = cleanTitle(m[1].replace(/<[^>]+>/g, ''), c, actors);
-        if (title && [...title].length >= 4) out = { title, url };
-      }
+      const h1 = html.match(/<h1[^>]*>([\s\S]{0,300}?)<\/h1>/);
+      const h2 = html.match(/<h2[^>]*class="[^"]*mb-1[^"]*"[^>]*>([\s\S]{0,2000}?)<\/h2>/);
+      const title = h1 ? cleanTitle(h1[1].replace(/<[^>]+>/g, ''), c, actors) : '';
+      let plot = h2 ? unescapeHtml(h2[1].replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim() : '';
+      if ([...plot].length < 10) plot = '';
+      if (title && [...title].length >= 4) out = { title, plot, url };
+      else if (plot) out = { title: '', plot, url };
     }
   } catch { out = null; }
   cache.set(key, out);

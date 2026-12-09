@@ -352,17 +352,22 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
           } catch (e) { console.log(`     ! gfriends 头像失败：${(e.message || '').slice(0, 60)}`); }
           // 中文标题/简介：先 hbook（人工翻译，与 c_number 同源、库里更新），再 jav8（机翻）
           let needTitle = !meta.title || avm.isJapanese(meta.title);
-          const needPlot = !meta.plot || avm.isJapanese(meta.plot);
-          if (needTitle && (sources.hbook || {}).enabled !== '0') {
+          let needPlot = !meta.plot || avm.isJapanese(meta.plot);
+          if ((needTitle || needPlot) && (sources.hbook || {}).enabled !== '0') {
             try {
-              const { titleByCode } = await import('./hbook.mjs');
-              const hb = await titleByCode(meta.code || c.code, {
+              const { infoByCode } = await import('./hbook.mjs');
+              const hb = await infoByCode(meta.code || c.code, {
                 actors: (meta.actors || []).map((a) => (typeof a === 'string' ? a : a.name)),
               });
-              if (hb && hb.title) {
+              if (hb && hb.title && needTitle) {
                 meta.title = hb.title;
                 needTitle = false;
                 console.log('     · hbook 中文标题：' + hb.title.slice(0, 36));
+              }
+              if (hb && hb.plot && needPlot) {
+                meta.plot = hb.plot;
+                needPlot = false;
+                console.log(`     · hbook 中文简介（${[...hb.plot].length} 字）`);
               }
             } catch { /* 兜底源失败不影响主流程 */ }
           }
