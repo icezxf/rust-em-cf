@@ -173,14 +173,35 @@ async function readStoredToken(env: Env, account: string): Promise<V115Token | n
       return { ...c, app_id: c.app_id || DEFAULT_115_APPID, refresh_token: valid(c.refresh_token) ? c.refresh_token : "" };
     } catch { return null; }
   }
+  // 两处都可能有 115 凭据：drive_accounts（面板授权写这里，刮削也读这里）与 v115_auth（cron 刷新写这里）。
+  // 只认其中一个会出现「客户端能播、直接调接口 503」这种半边失效（2026-12-10 实录：
+  // drive_accounts 的 token 有效、v115_auth 的已过期 326 分钟）。
+  // 这里取两者中**最新**的一份：先看 v115_auth，再用 drive_accounts 覆盖更晚的。
+  let best: V115Token | null = null;
   const row = await env.DB.prepare("SELECT uid, app_id, access_token, refresh_token, expires_at FROM v115_auth WHERE id = 1")
     .first<{ uid: string; app_id: string; access_token: string; refresh_token: string; expires_at: number }>();
-  if (!row || !valid(row.access_token)) return null;
-  return {
-    uid: row.uid, app_id: row.app_id || DEFAULT_115_APPID,
-    access_token: row.access_token, refresh_token: valid(row.refresh_token) ? row.refresh_token : "",
-    expires_at: row.expires_at || 0,
-  };
+  if (row && valid(row.access_token)) {
+    best = {
+      uid: row.uid, app_id: row.app_id || DEFAULT_115_APPID,
+      access_token: row.access_token, refresh_token: valid(row.refresh_token) ? row.refresh_token : "",
+      expires_at: row.expires_at || 0,
+    };
+  }
+  try {
+    const acc = await env.DB.prepare("SELECT credentials FROM drive_accounts WHERE driver='115' ORDER BY id LIMIT 1")
+      .first<{ credentials: string }>();
+    if (acc?.credentials) {
+      const c = JSON.parse(acc.credentials) as V115Token;
+      if (valid(c?.access_token) && Number(c.expires_at || 0) > Number(best?.expires_at || 0)) {
+        best = {
+          uid: c.uid || "", app_id: c.app_id || DEFAULT_115_APPID,
+          access_token: c.access_token, refresh_token: valid(c.refresh_token) ? c.refresh_token : "",
+          expires_at: Number(c.expires_at) || 0,
+        };
+      }
+    }
+  } catch { /* 读不到就用 v115_auth 那份 */ }
+  return best;
 }
 
 /**
