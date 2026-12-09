@@ -398,20 +398,28 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
                 if (cls.thumb) art2.thumb = cls.thumb;
               }
             } catch { /* 分类失败用原图 */ }
-            // 封面兜底：JavStash 没给 poster 时走 DMM（VR 优先竖版 jp-1）
-            if (!art2.poster && pathCfg.isVr === true && meta.urls && meta.urls.length) {
-              const off = await fetchOfficialPoster(meta.urls);
-              if (off) { art2.poster = off; console.log('     · poster 兜底：厂商官网'); }
-            }
+            // ===== 兜底顺序严格照 QMS prepareMetaFiles =====
+            // ② DMM ps.jpg（所有片子）——L790-848
             if (!art2.poster && meta.code) {
               const fb = await fetchDmmPoster(meta.code, pathCfg.isVr === true);
               if (fb) {
                 art2.poster = fb;
-                console.log(`     · poster 兜底：DMM（${pathCfg.isVr ? 'jp-1' : 'ps'}）`);
-                // QMS scanner.go:826-840：DMM 给了 poster 时，用同作品的 pl.jpg 替换 fanart
+                console.log('     · poster 兜底：DMM ps.jpg');
+                // QMS L826-840：DMM 给了 poster 时，用同作品的 pl.jpg 替换 fanart
                 const pl = await fetchDmmFanart(meta.code);
                 if (pl) { art2.fanart = pl; if (!art2.thumb) art2.thumb = pl; console.log('     · fanart 替换：DMM pl.jpg'); }
               }
+            }
+            // ②.5 厂商官网 og:image（仅 VR）——L850-869
+            if (!art2.poster && pathCfg.isVr === true && meta.urls && meta.urls.length) {
+              const off = await fetchOfficialPoster(meta.urls);
+              if (off) { art2.poster = off; console.log('     · poster 兜底：厂商官网（VR）'); }
+            }
+            // ②.7 DMM jp-1（仅 VR）——L871-899
+            if (!art2.poster && pathCfg.isVr === true && meta.code) {
+              const { fetchDmmJp1Poster } = await import('./image-ops.mjs');
+              const jp1 = await fetchDmmJp1Poster(meta.code);
+              if (jp1) { art2.poster = jp1; console.log('     · poster 兜底：DMM jp-1（VR）'); }
             }
             // 预告片：QMS 把 URL 写进 trailers/trailer.strm
             if (!art2.trailer && meta.trailer) art2.trailer = String(meta.trailer);

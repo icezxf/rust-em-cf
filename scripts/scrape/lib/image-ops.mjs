@@ -169,6 +169,27 @@ export async function fetchDmmPoster(code, isVr = false) {
   return fetchDmmImage(code, 'poster', isVr);
 }
 
+/**
+ * QMS scanner.go:871-899：VR 专用 DMM jp-1 兜底（ps.jpg → jp-1.jpg）
+ * 条件与 QMS 一致：宽度 >= 500 且竖版（H > W）；失败静默返回 null。
+ */
+export async function fetchDmmJp1Poster(code) {
+  const ids = dmmContentIds(code);
+  if (!ids.length) return null;
+  for (const raw of ids) {
+    for (const b of [
+      `https://awsimgsrc.dmm.com/dig/mono/movie/${raw}/${raw}`,
+      `https://awsimgsrc.dmm.com/dig/digital/video/${raw}/${raw}`,
+    ]) {
+      const buf = await fetchDmmBuf(`${b}jp-1.jpg`);
+      if (!buf) continue;
+      const dim = await jpegSize(buf);
+      if (dim && dim.width >= 500 && dim.height > dim.width) return buf;
+    }
+  }
+  return null;
+}
+
 /** DMM pl.jpg 横版包装图当 fanart */
 export async function fetchDmmFanart(code) {
   return fetchDmmImage(code, 'fanart');
