@@ -148,6 +148,7 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
       let probeSubZh = false;
       let probeIsHDR = false;
       let directUrl = '';
+      const partVideos = [];   // 所有分片（多 cd 时逐片算 oshash 用）
 
       // ===== ① 探测优先（QMS processCode L303-351：旁挂文件 → 缓存 → ffprobe）=====
       // QMS 是先探测拿到 oshash + 分辨率，再带着 oshash 去刮削（L355 Svc.Scrape(code, oshash)）。
@@ -163,7 +164,6 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
         // 找主视频 + 收集所有分片（多 cd 时逐片算 oshash，JavStash 是按每个文件存指纹的）
         let vidId = null, vidName = '', vidPick = '';
         let vidSize = 0;
-        const partVideos = [];
         if (c.isDir) {
           let cur = dirInside || [];
           for (let d = 0; d < 3 && !vidId; d += 1) {
@@ -473,12 +473,6 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
                 }
               }
             } catch { /* 剧照兜底失败不影响主流程 */ }
-            // mediainfo：散落视频直接探测；目录候选留给 ctx.organizeOne 探测首个视频
-            let probeHeight = 0;
-            let probeSubCount = 0;
-            let probeSubZh = false;
-            try {
-            } catch { /* ignore */ }
             // ===== 封面后处理（QMS prepareMetaFiles 顺序：裁剪 → 放大 → 水印）=====
             try {
               const { cropPosterFromFanart, resizeToMin } = await import('./image-ops.mjs');
