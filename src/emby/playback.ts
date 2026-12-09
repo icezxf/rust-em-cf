@@ -47,7 +47,7 @@ export function playCacheKey(userId: number, id: string, part: number, ua = "", 
   // 139 / OpenList 的直链不绑 UA（实测三种 UA 均 206），共用缓存即可，
   // 否则每换一个播放器都要重新解析一次（2~8s，手机端会超时）。
   const needUa = driver === "115" || (!driver && ua);
-  const tag = needUa ? shortHash(ua.slice(0, 48)) : "shared";
+  const tag = needUa ? shortHash(ua) : "shared";
   return new Request(`https://play-cache.internal/v6/u${userId}/${encodeURIComponent(id)}/${part}/${tag}`);
 }
 
@@ -152,8 +152,8 @@ export async function resolveClientDirectLink(env: Env, row: ItemRow, clientUa: 
       catch { acct = accountFromPath(row.strm_path, "115") || "default"; }
       const token = await loadV115Token(env, acct);
       if (!token) return "";
-      const ua = clientUa || "QMediaSync-GoClient/1.0";
-      const ck = `${pc}:${shortHash(ua.slice(0, 48))}`;
+      const ua = clientUa || PLAY_RESOLVE_UA;
+      const ck = `${pc}:${shortHash(ua)}`;
       const now = Date.now();
       const hitCached = directLinkCache.get(ck);
       if (hitCached && hitCached.exp > now) return hitCached.url;
@@ -169,7 +169,7 @@ export async function resolveClientDirectLink(env: Env, row: ItemRow, clientUa: 
       return link;
     }
     if (isOpenlistDirectUrl(src, env)) {
-      const ck = `al:${shortHash(src)}:${shortHash(clientUa.slice(0, 48))}`;
+      const ck = `al:${shortHash(src)}:${shortHash(clientUa)}`;
       const now = Date.now();
       const hit = directLinkCache.get(ck);
       if (hit && hit.exp > now) return hit.url;
@@ -195,7 +195,7 @@ export async function resolveClientDirectLink(env: Env, row: ItemRow, clientUa: 
             .replace(/^strm\/(?:139\/[^/]+\/|移动\/|139\/)/i, "") // 去 驱动/账号 或旧 移动 前缀
             .replace(/\.strm$/i, "");
         }
-        const ck = `139:${shortHash(p)}:${shortHash(clientUa.slice(0, 48))}`;
+        const ck = `139:${shortHash(p)}:${shortHash(clientUa)}`;
         const hit = directLinkCache.get(ck);
         if (hit && hit.exp > Date.now()) return hit.url;
         let acct139 = "default";
@@ -470,7 +470,15 @@ export function isOpenlistDirectUrl(url: string, _env: Env): boolean {
  * 该直链自带签名、客户端无需 openlist 登录即可播放。
  */
 /** 解析网盘直链时使用的固定 UA（不用客户端 UA，避免被 OpenList / CDN 拒绝） */
-export const PLAY_RESOLVE_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36";
+// 统一兜底 UA：115 直链绑定签链时的 UA（实测同 UA 200 / 换 UA 403），
+// 所以「签链」和「取流」必须用同一个字符串。整段 UA 必须是完整合法的浏览器 UA，
+// 之前这里缺 "Gecko/20100101 Firefox" 之类的片段，用它签的链在 CDN 侧也可能被拒。
+export const PLAY_RESOLVE_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
+
+/** 取本次请求用于签链的 UA：优先客户端 UA，没有就用统一兜底（三处共用，别再各写一份） */
+export function resolveUa(request: Request): string {
+  return (request.headers.get("User-Agent") || "").trim() || PLAY_RESOLVE_UA;
+}
 
 /** 播放直链缓存默认时长（秒）。115 等无标准过期字段的网盘用这个值：10 分钟 */
 export const PLAY_CACHE_DEFAULT_TTL = 600;
@@ -707,7 +715,7 @@ export async function embyStream(request: Request, env: Env, id: string, ctx?: E
     try { fid = new URL(url).searchParams.get("fileId") || ""; } catch { /* ignore */ }
     if (fid) {
       // 1) 先查 D1 持久缓存（跨机房有效）——Cache API 只在同机房命中
-      const d1key = `139:${fid}:${shortHash(ua0.slice(0, 48))}`;
+      const d1key = `139:${fid}:${shortHash(ua0)}`;
       const cached = await d1PlayCacheGet(env, d1key);
       if (cached) {
         logPlay(env, ctx, id, "139", "d1", Date.now() - t0);
@@ -743,7 +751,7 @@ export async function embyStream(request: Request, env: Env, id: string, ctx?: E
     const u115 = new URL(url);
     u115.searchParams.set("pickcode", pc);
     // 先查 D1 持久缓存（跨机房），再考虑现场解析
-    const d1key115 = `115:${pc}:${shortHash(ua0.slice(0, 48))}`;
+    const d1key115 = `115:${pc}:${shortHash(ua0)}`;
     const cached115 = await d1PlayCacheGet(env, d1key115);
     if (cached115) {
       logPlay(env, ctx, id, "115", "d1", Date.now() - t0);
@@ -764,7 +772,7 @@ export async function embyStream(request: Request, env: Env, id: string, ctx?: E
   // 其它链接：跟随一次跳转拿真实直链；视频流不经过 Worker
   const target = await resolvePlaybackUrl(
     url,
-    request.headers.get("User-Agent") || "Mozilla/5.0",
+    request.headers.get("User-Agent") || PLAY_RESOLVE_UA,
     request.headers.get("Referer"),
   );
   if (!target) return new Response("resolve failed", { status: 502 });
@@ -829,7 +837,7 @@ export async function embyTrailerStream(request: Request, env: Env, id: string):
   // 若上游返回的是文本且内容是 http 链接，就跟随到真正的视频地址再代理。
   try {
     const probe = await fetch(target, {
-      headers: { "User-Agent": request.headers.get("User-Agent") || "Mozilla/5.0", Range: "bytes=0-2047" },
+      headers: { "User-Agent": request.headers.get("User-Agent") || PLAY_RESOLVE_UA, Range: "bytes=0-2047" },
       signal: AbortSignal.timeout(30000),
     });
     if (probe.ok) {
@@ -964,7 +972,7 @@ export async function embyVideo139(request: Request, env: Env, ctx?: ExecutionCo
   if (!fileId) return new Response("missing fileId", { status: 400 });
   const ua = request.headers.get("User-Agent") || "Mozilla/5.0 (compatible; rust-em-cf/1.0)";
   const cache = (caches as unknown as { default: Cache }).default;
-  const key = new Request(`https://v139-play.internal/${encodeURIComponent(fileId)}/${shortHash(ua.slice(0, 48))}`);
+  const key = new Request(`https://v139-play.internal/${encodeURIComponent(fileId)}/${shortHash(ua)}`);
   try {
     const hit = await cache.match(key);
     if (hit) {
@@ -987,11 +995,11 @@ export async function embyV115Video(request: Request, env: Env, ctx?: ExecutionC
   const pickcode = url.searchParams.get("pickcode") || "";
   // 115 的签名直链（f=1）绑定【生成时的 UA】：必须用客户端自己的 UA 生成，
   // 客户端再用同一个 UA 取 CDN 才能过签名校验（实测同 UA 206、换 UA 403）
-  const ua = request.headers.get("User-Agent") || "QMediaSync-GoClient/1.0";
+  const ua = resolveUa(request);
   if (!pickcode) return new Response("missing pickcode", { status: 400 });
 
   const cache = (caches as unknown as { default: Cache }).default;
-  const key = new Request(`https://v115-play.internal/v3/${encodeURIComponent(pickcode)}/${shortHash(ua.slice(0, 48))}`);
+  const key = new Request(`https://v115-play.internal/v3/${encodeURIComponent(pickcode)}/${shortHash(ua)}`);
   try {
     const hit = await cache.match(key);
     if (hit) {
@@ -1002,7 +1010,7 @@ export async function embyV115Video(request: Request, env: Env, ctx?: ExecutionC
 
   // 失败/限流标记也走同一个边缘缓存：客户端一重试就会连续打 115，
   // 实测会把账号打进 770004「已达到当前访问上限」，表现为「以前秒播现在播不了」
-  const errKey = new Request(`https://v115-play.internal/v3err/${encodeURIComponent(pickcode)}/${shortHash(ua.slice(0, 48))}`);
+  const errKey = new Request(`https://v115-play.internal/v3err/${encodeURIComponent(pickcode)}/${shortHash(ua)}`);
   try {
     const bad = await cache.match(errKey);
     if (bad) {

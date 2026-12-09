@@ -14,6 +14,9 @@ async function requireUser(request: Request, env: Env): Promise<UserRow | null> 
   return await userByToken(env, token);
 }
 
+// 播放自检用的固定 UA：签链和探测都用它（115 直链绑 UA）
+const PLAYCHECK_UA = "EmbyPlayCheck/1.0";
+
 export async function requireAdmin(request: Request, env: Env): Promise<UserRow | null> {
   const token = tokenFromRequest(request);
   if (!token) return null;
@@ -1948,12 +1951,12 @@ export async function webPlayCheck(request: Request, env: Env): Promise<Response
     if (/video139|\/139\/url\/video/i.test(src)) {
       out.src_kind = "139";
       const fid = new URL(src).searchParams.get("fileId") || "";
-      target = (await raceTimeout(d139Direct(env, fid, "EmbyPlayCheck/1.0"), 12000, "139 取链")) || "";
+      target = (await raceTimeout(d139Direct(env, fid, PLAYCHECK_UA), 12000, "139 取链")) || "";
     } else if (/\/115\/url\/video/i.test(src)) {
       out.src_kind = "115";
       const pc = new URL(src).searchParams.get("pickcode") || row.pick_code || "";
       const token = await loadV115Token(env);
-      target = token ? ((await raceTimeout(getDirectUrl(token, pc, "EmbyPlayCheck/1.0"), 12000, "115 取链")) || "") : "";
+      target = token ? ((await raceTimeout(getDirectUrl(token, pc, PLAYCHECK_UA), 12000, "115 取链")) || "") : "";
     } else {
       out.src_kind = "other";
       target = src;
@@ -1966,8 +1969,10 @@ export async function webPlayCheck(request: Request, env: Env): Promise<Response
   // 从边缘拉 1MB，测 TTFB 与速度
   try {
     const t0 = Date.now();
+    // 115 直链绑定签链时的 UA（实测同 UA 200 / 换 UA 403）：
+    // 探测必须带同一个 UA，否则永远误报 403、range_supported=false
     const r = await fetch(target, {
-      headers: { Range: "bytes=0-1048575" },
+      headers: { Range: "bytes=0-1048575", "User-Agent": PLAYCHECK_UA },
       signal: AbortSignal.timeout(20000),
     });
     const ttfb = Date.now() - t0;
