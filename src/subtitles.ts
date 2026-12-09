@@ -63,6 +63,32 @@ export async function handleJav50Sub(code: string, lang: string): Promise<Respon
   return srt(stripAds(text));
 }
 
+/** subtitlecat：搜索页 → 中文详情页 → zh-CN/zh-TW 的 .srt（3 次请求，覆盖窄但能补一些） */
+export async function handleSubtitleCatSub(code: string): Promise<Response> {
+  const c = String(code || '').trim();
+  if (!c) return json({ error: 'missing code' }, 400);
+  const H = { 'User-Agent': UA, 'Accept-Language': 'zh-CN,zh;q=0.9' };
+  const get = async (u: string) => {
+    const r = await fetch(u, { headers: H, redirect: 'follow' });
+    return { status: r.status, text: r.ok ? await r.text() : '' };
+  };
+  try {
+    const s1 = await get(`https://subtitlecat.com/index.php?search=${encodeURIComponent(c)}`);
+    if (s1.status !== 200) return json({ error: `subtitlecat 搜索 HTTP ${s1.status}` }, 502);
+    const detail = [...s1.text.matchAll(/href="(subs\/\d+\/[^"]*\.zh\.html)"/g)].map((m) => m[1])[0];
+    if (!detail) return json({ error: 'subtitlecat 无中文条目' }, 404);
+    const s2 = await get(`https://subtitlecat.com/${detail}`);
+    const pick = [...s2.text.matchAll(/href="([^"]*\.zh-zh-CN\.srt)"/g)].map((m) => m[1])[0]
+      || [...s2.text.matchAll(/href="([^"]*\.zh-zh-TW\.srt)"/g)].map((m) => m[1])[0];
+    if (!pick) return json({ error: 'subtitlecat 详情页没有中文 srt' }, 404);
+    const s3 = await get(`https://subtitlecat.com${pick.startsWith('/') ? '' : '/'}${pick}`);
+    if (s3.status !== 200 || !/-->/.test(s3.text)) return json({ error: 'subtitlecat 字幕下载失败' }, 404);
+    return srt(s3.text);
+  } catch (e) {
+    return json({ error: `subtitlecat 异常：${String((e as Error)?.message || e).slice(0, 80)}` }, 502);
+  }
+}
+
 /** jav50 详情页代理：返回中文标题 / 日期 / 片商 / 有无字幕（Actions 直连是 451） */
 export async function handleJav50Work(code: string): Promise<Response> {
   const c = String(code || '').trim();

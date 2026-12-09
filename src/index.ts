@@ -1,7 +1,7 @@
 import { handleJavdb } from "./javdb";
 import { Fetcher } from "./fetcher";
 export { Fetcher };
-import { handleJav50Sub, handleJav50Work, handleJavzimuSub } from "./subtitles";
+import { handleJav50Sub, handleJav50Work, handleJavzimuSub, handleSubtitleCatSub } from "./subtitles";
 import { refreshDue115 } from "./v115";
 import { scrapeGetConfig, scrapeSaveConfig, scrapeTrigger, scrapeRuns, scrapeRecords, scrapeBrowse, scrapeUpdateRecord, scrapeAccounts } from "./scrape";
 import {
@@ -815,6 +815,7 @@ async function dispatch(request: Request, env: Env, segments: string[], ctx?: Ex
     const code = (u.searchParams.get("code") || "").trim();
     if (segments[1] === "jav50") return handleJav50Sub(code, u.searchParams.get("lang") || "zh-Hans");
     if (segments[1] === "jav50work") return handleJav50Work(code);
+    if (segments[1] === "subtitlecat") return handleSubtitleCatSub(code);
     if (segments[1] === "javzimu") return handleJavzimuSub(code);
     return new Response("not found", { status: 404 });
   }

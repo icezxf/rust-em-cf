@@ -165,6 +165,18 @@ export async function fetchSubtitle(code) {
       await sleep(1200);
     }
   }
+  // ①½ subtitlecat 兜底（zh-CN/zh-TW 直链，覆盖窄）
+  if (PROXY) {
+    try {
+      const r = await fetch(`${PROXY.replace(/\/+$/, '')}/sub/subtitlecat?code=${encodeURIComponent(code)}`, {
+        headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(40000),
+      });
+      if (r.ok) {
+        const text = await r.text();
+        if (/-->/.test(text)) return { ext: 'srt', buf: Buffer.from(text, 'utf-8'), name: `${code}.srt`, candidates: 0, languages: ['中文'], via: 'subtitlecat' };
+      }
+    } catch { /* 忽略 */ }
+  }
   const list = await searchSubtitles(code);
   if (!list.length) return null;
   const best = pickBest(list);
