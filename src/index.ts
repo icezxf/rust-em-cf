@@ -803,6 +803,22 @@ async function dispatch(request: Request, env: Env, segments: string[], ctx?: Ex
       return { status: 0, text: String(e) };
     }
   };
+  // 诊断：用亚太 DO 的出口去调 115 downurl，判断 590031 是不是机房 IP 造成
+  if (segments[0] === "diag" && segments[1] === "115") {
+    const pc = new URL(request.url).searchParams.get("pickcode") || "";
+    const row = await env.DB.prepare("SELECT access_token FROM v115_auth WHERE id=1").first<{ access_token: string }>();
+    const token = row?.access_token || "";
+    if (!token) return new Response(JSON.stringify({ error: "v115_auth 无 token" }), { headers: { "Content-Type": "application/json" } });
+    const body = new URLSearchParams({ pick_code: pc }).toString();
+    const viaDo = await apacVia("https://proapi.115.com/open/ufile/downurl", {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/x-www-form-urlencoded",
+      "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+    });
+    let doResult: unknown = null;
+    try { doResult = JSON.parse(viaDo.text).state !== undefined ? JSON.parse(viaDo.text) : viaDo.text.slice(0, 120); } catch { doResult = viaDo.text.slice(0, 120); }
+    return new Response(JSON.stringify({ do_status: viaDo.status, do_body: doResult }), { headers: { "Content-Type": "application/json" } });
+  }
   if (segments[0] === "javdb") {
     return handleJavdb(request, segments, apacVia);
   }
