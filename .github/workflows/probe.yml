@@ -1,0 +1,24 @@
+name: probe
+
+# 临时诊断：在 Actions 的 IP 上探测站点可达性
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: '探测目标'
+        type: choice
+        options: [javdb, cf-proxy]
+        default: javdb
+
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Probe JavDB
+        if: ${{ inputs.target == 'javdb' }}
+        run: node scripts/scrape/javdb-probe.mjs SSNI-658
