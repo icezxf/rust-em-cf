@@ -373,14 +373,34 @@ async function fetchImage(url, { maxBytes = 12 * 1024 * 1024 } = {}) {
  * 返回 { poster, fanart, stills: Buffer[] }
  */
 const sized = (url, w) => String(url || '').replace(/\/t\/p\/original\//, `/t/p/w${w}/`);
+/** 有限并发执行（默认 3）：图片下载/上传都是 IO 等待，串行太浪费 */
+async function mapLimit(items, limit, fn) {
+  const list = [...(items || [])];
+  const out = new Array(list.length);
+  let next = 0;
+  const workers = Array.from({ length: Math.max(1, Math.min(limit, list.length)) }, async () => {
+    for (;;) {
+      const i = next++;
+      if (i >= list.length) return;
+      out[i] = await fn(list[i], i).catch(() => null);
+    }
+  });
+  await Promise.all(workers);
+  return out;
+}
 async function downloadArtwork(meta, { stillsMax = 0, maxStills = 20 } = {}) {
   const out = { poster: null, fanart: null, logo: null, stills: [] };
-  out.poster = await fetchImage(sized(meta.poster, 780));
   const backs = (meta.backdrops && meta.backdrops.length
     ? meta.backdrops
     : (meta.images && meta.images.length ? meta.images.slice(1) : (meta.fanart ? [meta.fanart] : [])))
     .filter(Boolean);
-  out.fanart = backs.length ? await fetchImage(sized(backs[0], 1280)) : null;
+  // poster 与 fanart 并行取（原来是串行，白白多等一次往返）
+  const [posterBuf, fanartBuf] = await Promise.all([
+    meta.poster ? fetchImage(sized(meta.poster, 780)) : null,
+    backs.length ? fetchImage(sized(backs[0], 1280)) : null,
+  ]);
+  out.poster = posterBuf;
+  out.fanart = fanartBuf;
   if (backs.length && !out.fanart) console.log('     ! fanart 下载失败: ' + backs[0].slice(0, 70));
   const logoUrl = (meta.logos && meta.logos[0]) || "";
   if (logoUrl) {
@@ -393,11 +413,9 @@ async function downloadArtwork(meta, { stillsMax = 0, maxStills = 20 } = {}) {
   }
   const n = Math.max(0, Math.min(Number(stillsMax) || 0, maxStills));
   if (n > 0) {
-    const pool = backs.slice(1);
-    for (const u of pool.slice(0, n)) {
-      const b = await fetchImage(sized(u, 780));
-      if (b) out.stills.push(b);
-    }
+    const pool = backs.slice(1).slice(0, n);
+    const bufs = await mapLimit(pool, 3, (u) => fetchImage(sized(u, 780)));
+    for (const b of bufs) if (b) out.stills.push(b);
   }
   return out;
 }
@@ -858,12 +876,10 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
       // 每个分片都要有自己那份 <分片名>-mediainfo.json（首段复用上面探测好的结果）
       if (partOrder && partOrder.length > 1) {
         const partBaseDefs = partOrder.map((_, k) => `${wantBase || names.fileBase}-cd${k + 1}`);
-        for (let k = 0; k < partBaseDefs.length; k += 1) {
-          const base = partBaseDefs[k];
-          if (k === 0) {
-            await putIfMissing(finalId, `${base}-mediainfo.json`, art.mediainfo ? Buffer.from(art.mediainfo, 'utf8') : null);
-            continue;
-          }
+        // 首片复用已探测结果；其余分片并发探测（2）
+        await putIfMissing(finalId, `${partBaseDefs[0]}-mediainfo.json`, art.mediainfo ? Buffer.from(art.mediainfo, 'utf8') : null);
+        const rest = partBaseDefs.slice(1).map((base, i) => ({ base, k: i + 1 }));
+        await mapLimit(rest, 2, async ({ base, k }) => {
           const idx = partOrder[k].i;
           const src = multiPartFiles[idx] || {};
           try {
@@ -875,7 +891,7 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
               console.log(`     ! ${base} 的 mediainfo 未生成`);
             }
           } catch (e) { console.log(`     ! ${base} 的 mediainfo 失败：${(e.message || '').slice(0, 60)}`); }
-        }
+        });
       } else {
         await putIfMissing(finalId, `${names.fileBase}-mediainfo.json`, art.mediainfo ? Buffer.from(art.mediainfo, 'utf8') : null);
       }
@@ -952,15 +968,17 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
         const itemBase = [destRoot, ...destParts, realBase].filter(Boolean).join('/').replace(/^\/+/, '');
         const strmRels = [];
         if (partOrder && partOrder.length > 1) {
-          // 多分片：网盘里是 <基名>-cd1/-cd2…，strm 也一 片一个（Emby 靠这个识别多 MediaSource）
-          for (let k = 0; k < partOrder.length; k += 1) {
+          // 多分片：网盘里是 <基名>-cd1/-cd2…，strm 也一片一个（Emby 靠这个识别多 MediaSource）
+          // 并发写（3）：远端媒体树每次写 2~3 秒，串行 4 片就是 10 秒起
+          const wrote = await mapLimit(partOrder.map((_, k) => k), 3, async (k) => {
             const pn = `${realBase}-cd${k + 1}${ext}`;
             const f = after.find((x) => !x.isDir && x.name.toLowerCase() === pn.toLowerCase());
-            if (!f) continue;
+            if (!f) return '';
             const r = [destRoot, ...destParts, f.name].filter(Boolean).join('/').replace(/^\/+/, '');
             const u = buildPlayUrl(drive.kind, { fileId: f.id, pickcode: f.pickcode, relPath: r });
-            strmRels.push(await writeStrmFile(pathCfg, drive.kind, pathCfg.account || '', r, u, k === 0 ? sidecars : {}, itemBase));
-          }
+            return writeStrmFile(pathCfg, drive.kind, pathCfg.account || '', r, u, k === 0 ? sidecars : {}, itemBase);
+          });
+          for (const r of wrote) if (r) strmRels.push(r);
         } else {
           strmRels.push(await writeStrmFile(pathCfg, drive.kind, pathCfg.account || '', rel, url, sidecars, itemBase));
         }

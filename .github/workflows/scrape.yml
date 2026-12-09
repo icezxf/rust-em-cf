@@ -73,8 +73,19 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: node scripts/lib/apply-layout-env.mjs >> "$GITHUB_ENV"
+      - name: Cache node_modules
+        id: nmcache
+        uses: actions/cache@v4
+        with:
+          path: node_modules
+          key: nm-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
       - name: Install dependencies
-        run: npm ci
+        run: |
+          if [ "${{ steps.nmcache.outputs.cache-hit }}" = "true" ] && [ -d node_modules ]; then
+            echo "node_modules 命中缓存，跳过 npm ci"
+          else
+            npm ci --prefer-offline --no-audit --no-fund
+          fi
       - name: Load 115 token from D1
         run: node scripts/scrape/lib/load-115-env.mjs
       - name: Plan
@@ -117,15 +128,38 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: node scripts/lib/apply-layout-env.mjs >> "$GITHUB_ENV"
+      - name: Cache node_modules
+        id: nmcache
+        uses: actions/cache@v4
+        with:
+          path: node_modules
+          key: nm-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
       - name: Install dependencies
-        run: npm ci
+        run: |
+          if [ "${{ steps.nmcache.outputs.cache-hit }}" = "true" ] && [ -d node_modules ]; then
+            echo "node_modules 命中缓存，跳过 npm ci"
+          else
+            npm ci --prefer-offline --no-audit --no-fund
+          fi
       - name: Download plan
         continue-on-error: true   # 拿不到就用本地列目录（--from-plan 会退化成直接读盘）
         uses: actions/download-artifact@v4
         with:
           name: scrape-plan
+      - name: Cache ffmpeg
+        id: ffcache
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/ffbin
+          key: ffmpeg-btbn-linux64-v1
       - name: Install ffmpeg (ffprobe for mediainfo)
         run: |
+          mkdir -p "$HOME/.local/ffbin"
+          if [ -x "$HOME/.local/ffbin/ffprobe" ]; then
+            echo "$HOME/.local/ffbin" >> "$GITHUB_PATH"
+            echo "ffprobe 命中缓存：$("$HOME/.local/ffbin/ffprobe" -version | head -1)"
+            exit 0
+          fi
           if command -v ffprobe >/dev/null 2>&1; then echo "ffprobe 已存在：$(ffprobe -version | head -1)"; exit 0; fi
           APT="sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20"
           if timeout 300 $APT update -qq && timeout 300 $APT install -y -qq ffmpeg; then
@@ -137,12 +171,11 @@ jobs:
           curl -fsSL --retry 3 --max-time 420 -o /tmp/ff.tar.xz \
             https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-linux64-gpl.tar.xz
           tar -xf /tmp/ff.tar.xz -C /tmp
-          mkdir -p "$HOME/bin"
-          cp /tmp/ffmpeg-master-latest-linux64-gpl/bin/ffprobe "$HOME/bin/"
-          cp /tmp/ffmpeg-master-latest-linux64-gpl/bin/ffmpeg "$HOME/bin/"
-          chmod +x "$HOME/bin/"*
-          echo "$HOME/bin" >> "$GITHUB_PATH"
-          "$HOME/bin/ffprobe" -version | head -1
+          cp /tmp/ffmpeg-master-latest-linux64-gpl/bin/ffprobe "$HOME/.local/ffbin/"
+          cp /tmp/ffmpeg-master-latest-linux64-gpl/bin/ffmpeg "$HOME/.local/ffbin/"
+          chmod +x "$HOME/.local/ffbin/"*
+          echo "$HOME/.local/ffbin" >> "$GITHUB_PATH"
+          "$HOME/.local/ffbin/ffprobe" -version | head -1
       - name: Load 115 token from D1
         run: node scripts/scrape/lib/load-115-env.mjs
       - name: Scrape ${{ matrix.kind }}
@@ -202,8 +235,19 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: node scripts/lib/apply-layout-env.mjs >> "$GITHUB_ENV"
+      - name: Cache node_modules
+        id: nmcache
+        uses: actions/cache@v4
+        with:
+          path: node_modules
+          key: nm-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
       - name: Install dependencies
-        run: npm ci
+        run: |
+          if [ "${{ steps.nmcache.outputs.cache-hit }}" = "true" ] && [ -d node_modules ]; then
+            echo "node_modules 命中缓存，跳过 npm ci"
+          else
+            npm ci --prefer-offline --no-audit --no-fund
+          fi
       - name: Download ledgers
         continue-on-error: true
         uses: actions/download-artifact@v4
