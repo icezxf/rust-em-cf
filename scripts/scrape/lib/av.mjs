@@ -197,7 +197,7 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
         console.log('     ✗ ffprobe 探测失败，未获取到分辨率 → 该条目暂停，不整理');
         row.status = 'paused';
         row.missingFields = 'Resolution';
-        rows.push(row);
+        report.push(row);
         continue;
       }
 
@@ -342,13 +342,6 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
               console.log(`     · 附加标签：${extra.join('、')}`);
             }
           } catch { /* ignore */ }
-          if (missing.soft.length) console.log(`     ! 元数据软缺失：${missing.soft.join(',')}（可用 TPDB/JavDB 补）`);
-          if (missing.fatal.length) {
-            // QMS pauseMediaWithWarnings：致命缺失 → paused 不整理
-            row.paused = true;
-            row.missingFields = missing.fatal.join(',') + (missing.soft.length ? ` (+${missing.soft.join(',')})` : '');
-            console.log(`     ! 元数据缺失：${missing.all.join(',')}（标记 paused 并跳过整理）`);
-          }
         }
         // 演员合集（QMS AV NFO 口径）：>=2 人加「共演」，再给每个演员一个同名合集
         if (pathCfg.actorSets && meta.actors && meta.actors.length) {
@@ -491,7 +484,7 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
                 row.status = 'paused';
                 row.missingFields = missing.fatal.join(',') + (missing.soft.length ? ` (+${missing.soft.join(',')})` : '');
                 console.log(`     ! 元数据缺失：${missing.all.join(',')}（标记 paused 并跳过整理）`);
-                rows.push(row);
+                report.push(row);
                 continue;
               }
             } catch { /* ignore */ }
