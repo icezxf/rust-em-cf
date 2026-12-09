@@ -278,3 +278,18 @@ jobs:
           echo "strm 推送最终失败"; exit 1
       - name: Publish
         run: node scripts/scrape/run.mjs --publish
+      # 刮削也会产出 strm（和同步同样的语义），所以要像 sync 一样触发一次扫描，
+      # 否则新刮削的条目只躺在仓库里，D1 里查不到、客户端也不显示。
+      - name: Trigger scan workflow
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GH_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          curl -sf -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            -H "Content-Type: application/json" \
+            "https://api.github.com/repos/$REPO/actions/workflows/scan.yml/dispatches" \
+            -d '{"ref":"main","inputs":{"full":"false"}}' \
+            && echo "scan workflow 已触发" || echo "触发失败（可手动运行 Scan Media and Deploy）"
