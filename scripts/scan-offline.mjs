@@ -301,7 +301,10 @@ function upsertItem(libId, v) {
     `runtime=CASE WHEN excluded.runtime>0 THEN excluded.runtime ELSE items.runtime END,` +
     `size=CASE WHEN excluded.size>0 THEN excluded.size ELSE items.size END,` +
     `mtime=excluded.mtime,series_id=excluded.series_id,season_number=excluded.season_number,` +
-    `episode_number=excluded.episode_number,parent_id=excluded.parent_id,updated_at=excluded.updated_at ` +
+    `episode_number=excluded.episode_number,parent_id=excluded.parent_id,updated_at=excluded.updated_at,` +
+    // 分片列表与分片媒体信息必须在冲突时也更新：之前只在新插入时写，
+    // 导致老条目永远拿不到 parts_media（客户端里各分片媒体信息一模一样）
+    `parts=excluded.parts,parts_media=excluded.parts_media ` +
     // 内容完全没变就不执行 UPDATE —— 免费版 D1 每天只有 10 万行写入，
     // 而全量扫描每次会对所有条目做 upsert（约 1000 行）。
     `WHERE IFNULL(items.mtime,0) != IFNULL(excluded.mtime,0) ` +
@@ -311,6 +314,8 @@ function upsertItem(libId, v) {
     `OR IFNULL(items.poster,'') != IFNULL(excluded.poster,'') ` +
     `OR IFNULL(items.fanart,'') != IFNULL(excluded.fanart,'') ` +
     `OR IFNULL(items.size,0) != IFNULL(excluded.size,0) ` +
+    `OR IFNULL(items.parts,'') != IFNULL(excluded.parts,'') ` +
+    `OR IFNULL(items.parts_media,'') != IFNULL(excluded.parts_media,'') ` +
     `OR IFNULL(items.runtime,0) != IFNULL(excluded.runtime,0) ` +
     `OR IFNULL(items.episode_number,'') IS NOT IFNULL(excluded.episode_number,'') ` +
     `OR IFNULL(items.season_number,'') IS NOT IFNULL(excluded.season_number,'') ` +
