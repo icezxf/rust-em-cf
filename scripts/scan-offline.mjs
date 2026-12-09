@@ -17,6 +17,7 @@
 import fs from 'node:fs';
 import { LAYOUT, strmAbs, coversAbs, strmPrefix } from './lib/paths.mjs';
 import path from 'node:path';
+import { getBaseStem, cdPartNum } from './lib/media-ext.mjs';
 import { execFileSync } from 'node:child_process';
 import { generateCovers } from './covers.mjs';
 import { generateThumbs } from './thumbs.mjs';
@@ -172,17 +173,7 @@ const webPath = (abs) => {
 };
 const join = (dir, name) => path.join(dir, name);
 // 去掉 -cd1 / -part2 之类的分段后缀（与 rust-em get_base_stem 一致）
-const getBaseStem = (stem) => {
-  const lower = stem.toLowerCase();
-  for (const pfx of ['-cd', '-disc', '-part', '-pt']) {
-    const idx = lower.lastIndexOf(pfx);
-    if (idx > 0) {
-      const suffix = lower.slice(idx + pfx.length);
-      if (suffix && /^\d+$/.test(suffix)) return stem.slice(0, idx);
-    }
-  }
-  return stem;
-};
+
 const cleanTitle = (n) => n.replace(/\.strm$/i, '').replace(/[._]+/g, ' ').trim();
 const yearFromName = (n) => { const m = n.match(/(19|20)\d{2}/); return m ? m[0] : ''; };
 function parseEpisode(n) {
@@ -546,7 +537,8 @@ async function scanLibrary(lib, existing) {
     }
 
     for (const [baseStem, groupPaths] of groups) {
-      groupPaths.sort();
+      // 按碟号数字排序：字符串排序会把 cd10 排到 cd2 前面
+      groupPaths.sort((a, b) => cdPartNum(path.basename(a)) - cdPartNum(path.basename(b)) || a.localeCompare(b));
       const partsList = groupPaths.map((pp) => webPath(pp));
       const abs = groupPaths[0];
       const web = webPath(abs);
@@ -554,7 +546,8 @@ async function scanLibrary(lib, existing) {
       // 优先用同步阶段记下的源文件修改时间，其次本地 mtime
       const mtime = SOURCE_MTIME[web] || Math.floor(st.mtimeMs / 1000);
       const old = existing.get(web);
-      if (!FULL && old && old.mtime >= mtime && old.type && old.type !== 'Series' && old.type !== 'Season') {
+      if (!FULL && old && old.mtime >= mtime && old.type && old.type !== 'Series' && old.type !== 'Season'
+        && (Number(old.parts) || 0) === (partsList.length > 1 ? partsList.length : 0)) {
         skipped++; continue;
       }
       const url = readStrmUrl(abs);
@@ -595,7 +588,18 @@ async function scanLibrary(lib, existing) {
         stills: JSON.stringify(stills),
         aspectRatio: 0.6666666666666666,
       };
-      const mi = readMediainfo(base);
+      // 多分片：每片都有一份 <分片基名>-mediainfo.json，时长/大小要累加；
+      // 只有单片时才回退到 <番号>-mediainfo.json 的老命名
+      const stemOf = (pp) => path.basename(pp).replace(/\.strm$/i, '');
+      const partMi = groupPaths.map((pp) => readMediainfo(stemOf(pp))).filter(Boolean);
+      const miBase = readMediainfo(base);
+      const mi = partMi.length
+        ? {
+            ...partMi[0],
+            runtime: partMi.reduce((acc, x) => acc + (Number(x.runtime) || 0), 0),
+            size: partMi.reduce((acc, x) => acc + (Number(x.size) || 0), 0),
+          }
+        : miBase;
       // 封面拼接素材：电影用影片海报+影片类型；剧集用**剧集海报+剧集类型**，且每部剧只记一次
       try {
         const absOf = (w) => (w ? (path.isAbsolute(w) ? w : path.join(ROOT, w)) : '');
@@ -777,8 +781,8 @@ async function scanLibrary(lib, existing) {
   let existing = new Map();
   if (!FULL) {
     try {
-      const rows = d1Query("SELECT strm_path, mtime, type FROM items WHERE strm_path NOT LIKE 'series:%' AND strm_path NOT LIKE 'season:%';");
-      existing = new Map(rows.map((r) => [r.strm_path, { mtime: Number(r.mtime) || 0, type: r.type }]));
+      const rows = d1Query("SELECT strm_path, mtime, type, parts FROM items WHERE strm_path NOT LIKE 'series:%' AND strm_path NOT LIKE 'season:%';");
+      existing = new Map(rows.map((r) => [r.strm_path, { mtime: Number(r.mtime) || 0, type: r.type, parts: (() => { try { return JSON.parse(r.parts || '[]').length; } catch { return 0; } })() }]));
       console.log(`增量水位: 已有 ${existing.size} 个条目`);
     } catch (e) { console.warn(`读取水位失败，改为全量: ${e.message}`); }
   }
