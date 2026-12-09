@@ -114,6 +114,11 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
     sources = all.sources || {};
     const jk = (sources.javstash || {}).key || '';
     if (jk) process.env.JAVSTASH_API_KEY = jk;
+    // StashDB 同理：面板里配的 key / 服务地址优先（第二指纹源）
+    const sk = (sources.stashdb || {}).key || '';
+    if (sk) process.env.STASHDB_API_KEY = sk;
+    const se = (sources.stashdb || {}).endpoint || '';
+    if (se) process.env.STASHDB_ENDPOINT = se;
   } catch { /* 忽略 */ }
   const { buildNfo } = await import('./nfo.mjs');
   // 样本/预告片不当作正片候选（QMS 同样过滤）
