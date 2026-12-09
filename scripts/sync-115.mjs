@@ -43,7 +43,16 @@ const STATE_FILE = path.join(ROOT, `.sync-115-${ACCOUNT}-state.json`);
 // 放在 strm/115/<账号>/ 下，随同步一起提交，CI 才有缓存可用
 const DIR_CACHE_FILE = path.join(OUT_ROOT, '.dir-cache.json');
 // 115 接口节流：QMS 默认 1 QPS，这里老老实实 1000ms
-const FILE_DELAY = Number(process.env.SYNC_FILE_DELAY || 1000);
+// 115 API 的 1 QPS 由 lib/v115-client.mjs 的 throttle115 统一负责，
+// 这里再对每个文件 sleep 1 秒是**双重节流**：写 strm 是纯本地操作、不调 API，
+// 却被硬等 1 秒。默认改成 0，需要更保守时用 SYNC_FILE_DELAY 显式设置。
+const FILE_DELAY = Number(process.env.SYNC_FILE_DELAY ?? 0);
+// 同步清单：媒体树在远端（OneDrive）时，本地 fs.stat 判断不了「文件是不是新的」，
+// 会导致每次同步都把每个 strm 重写一遍（每次远端写 ≈2.5 秒）。
+// 清单存在树里，只写「签名变化」的文件。
+const INDEX_REL = `115/${ACCOUNT}/.sync-index.json`;
+let SYNC_INDEX = {};
+const sigOf = (e) => `${e.pickcode || e.ref || ''}|${e.size ?? ''}|${e.mtime ?? ''}`;
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36';
 const OPEN_API = 'https://proapi.115.com';
@@ -195,6 +204,32 @@ let downloaded = 0, skipped = 0, failed = 0, cacheHits = 0, apiCalls = 0
 let pruned = 0;
 
 console.log(`115 OAuth 同步 -> strm/115/${ACCOUNT}/ （${FULL ? '全量' : '增量'}）`);
+
+// 加载同步清单（远端树时用它做增量判断；repo 树仍走本地 mtime）
+if (TREE115.kind !== 'repo' && !FULL) {
+  try {
+    const raw = await TREE115.read(INDEX_REL);
+    SYNC_INDEX = raw ? JSON.parse(String(raw)) : {};
+    console.log(`  同步清单：${Object.keys(SYNC_INDEX).length} 条（命中则跳过远端写入）`);
+  } catch { SYNC_INDEX = {}; }
+}
+const isFreshRemote = (rel, e) => {
+  if (TREE115.kind === 'repo') return false;          // repo 树走原来的本地判断
+  return SYNC_INDEX[rel] === sigOf(e);
+};
+const listLocalRemote = async (relDir) => {
+  if (TREE115.kind === 'repo') return null;           // 交给引擎用 fs
+  const prefix = `115/${ACCOUNT}/${relDir ? relDir + '/' : ''}`;
+  const names = [];
+  try {
+    const ents = await TREE115.list(prefix.replace(/\/+$/, ''));
+    for (const x of ents || []) {
+      const name = typeof x === 'string' ? x : (x && (x.name || x.path));
+      if (name) names.push(String(name).split('/').pop());
+    }
+  } catch { /* 列失败就不清理 */ }
+  return names;
+};
 {
   const adapter = {
     list: async (ref) => (await listDir(ref)).map((e) => ({ ...e, isDir: !!e.is_dir, ref: e.fid ?? e.pickcode ?? e.id })),
@@ -204,7 +239,10 @@ console.log(`115 OAuth 同步 -> strm/115/${ACCOUNT}/ （${FULL ? '全量' : '�
       const origin = process.env.PLAY_ORIGIN || 'https://re.icefire000.eu.org';
       return `${origin}/115/url/video?pickcode=${encodeURIComponent(e.pickcode || '')}&path=${encodeURIComponent(rel)}&acct=${encodeURIComponent(ACCOUNT)}`;
     },
-    write: async (rel, content) => writeMedia115(path.join(OUT_ROOT, rel), content),
+    write: async (rel, content, entry) => {
+      await writeMedia115(path.join(OUT_ROOT, rel), content);
+      if (entry) SYNC_INDEX[rel] = sigOf(entry);   // 记录签名，下次同签名直接跳过远端写入
+    },
   };
   const res = await runSync(adapter, {
     rootRef: ROOT_CID, rootRel: ROOT_REL, outRoot: OUT_ROOT,
@@ -213,6 +251,12 @@ console.log(`115 OAuth 同步 -> strm/115/${ACCOUNT}/ （${FULL ? '全量' : '�
     // 网盘删除 → 镜像 strm 同步删除（SYNC_PRUNE=0 可关；SYNC_PRUNE_DRY=1 只打印）
     prune: process.env.SYNC_PRUNE !== '0',
     pruneDry: process.env.SYNC_PRUNE_DRY === '1',
+    isFresh: (rel, e) => {
+      const fresh = isFreshRemote(rel, e);
+      if (fresh) return true;
+      return false;
+    },
+    listLocal: (relDir) => listLocalRemote(relDir),
 
   });
   downloaded += res.stats.downloaded;
@@ -224,5 +268,12 @@ console.log(`完成：下载 ${downloaded}，跳过 ${skipped}，失败 ${failed
 // 只在有结果时写回缓存（避免异常运行把缓存清空）
 if (Object.keys(dirCacheNext).length) {
   try { fs.writeFileSync(DIR_CACHE_FILE, JSON.stringify(dirCacheNext)); } catch { /* ignore */ }
+}
+// 保存同步清单（远端树才有意义）：一次写入代替成千上万次远端写
+if (TREE115.kind !== 'repo' && Object.keys(SYNC_INDEX).length) {
+  try {
+    await TREE115.write(INDEX_REL, JSON.stringify(SYNC_INDEX));
+    console.log(`  同步清单已更新：${Object.keys(SYNC_INDEX).length} 条`);
+  } catch (e) { console.warn(`  同步清单写入失败：${e.message}`); }
 }
 fs.writeFileSync(STATE_FILE, JSON.stringify({ token, refreshToken, uid: UID, appid: APPID, at: Math.floor(Date.now() / 1000) }));

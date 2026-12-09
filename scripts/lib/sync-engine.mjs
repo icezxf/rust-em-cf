@@ -29,6 +29,11 @@ export async function runSync(adapter, opts = {}) {
     // prune：网盘上已删除的视频，对应的 .strm 也从镜像里删掉（默认关）
     // pruneDry：只打印不删，先观察几轮再开真删
     prune = false, pruneDry = false,
+    // isFresh(rel, entry) -> bool：由调用方判断「这个文件在目标里已经是新的」，
+    // 用于媒体树在远端（OneDrive）时无法用本地 fs.stat 的场景
+    isFresh = null,
+    // listLocal(relDir) -> string[]：列出目标目录里已有的文件名（远端树用）
+    listLocal = null,
   } = opts;
   const stats = { downloaded: 0, copied: 0, skipped: 0, failed: 0, dirs: 0, pruned: 0 };
   const stateNext = full || !state ? {} : { ...state };
@@ -54,10 +59,11 @@ export async function runSync(adapter, opts = {}) {
         expectStrm.add(path.basename(strmRel));
         const localFile = path.join(outRoot, strmRel);
         const prevRel = state ? state[e.ref] : undefined;
-        if (prevRel === strmRel && isFreshLocal(localFile, full)) { stats.skipped++; continue; }
+        const freshVideo = isFresh ? await isFresh(strmRel, e) : (prevRel === strmRel && isFreshLocal(localFile, full));
+        if (freshVideo) { stats.skipped++; if (state) stateNext[e.ref] = strmRel; continue; }
         try {
           const url = await adapter.playUrl(e, joinRel(relDir, e.name));
-          await adapter.write(strmRel, url);
+          await adapter.write(strmRel, url, e);
           if (state) stateNext[e.ref] = strmRel;
           if (prevRel && prevRel !== strmRel) await adapter.remove?.(prevRel);
           stats.downloaded++;
@@ -70,11 +76,11 @@ export async function runSync(adapter, opts = {}) {
       // 非视频（旁挂/字幕/nfo/图片/原有 strm）：原样复制
       if (!shouldCopySidecar(e.name, e.size)) continue;
       const localFile = path.join(outRoot, localRel);
-      if (isFreshLocal(localFile, full)) { stats.skipped++; continue; }
+      if (isFresh ? await isFresh(localRel, e) : isFreshLocal(localFile, full)) { stats.skipped++; continue; }
       try {
         const buf = await adapter.download(e);
         if (!buf) { stats.failed++; continue; }
-        await adapter.write(localRel, buf);
+        await adapter.write(localRel, buf, e);
         stats.copied++;
       } catch (err) { console.warn(`  复制失败 ${localRel}: ${err.message}`); stats.failed++; dirFailed = true; }
       if (fileDelayMs) await sleep(fileDelayMs);
@@ -84,9 +90,11 @@ export async function runSync(adapter, opts = {}) {
     // 只在「目录确实列到了东西」+「本目录没写失败」+「判定完整」时执行；
     // 115 偶发返回空列表是已知坑，所以 entries 为空时一律跳过，绝不删。
     if (prune && !dirFailed && entries.length > 0) {
-      const localDir = path.join(outRoot, relDir);
       let localNames = [];
-      try { localNames = fs.readdirSync(localDir); } catch { localNames = []; }
+      try {
+        if (listLocal) localNames = await listLocal(relDir);
+        else localNames = fs.readdirSync(path.join(outRoot, relDir));
+      } catch { localNames = []; }
       const stray = localNames.filter((n) => /\.strm$/i.test(n) && !expectStrm.has(n));
       // 安全阀：一次性要删的量超过「现有 strm 的一半（且 ≥3 个）」→ 判为可疑（多半是列目录不全），跳过并告警
       const limit = Math.max(3, Math.ceil(localNames.filter((n) => /\.strm$/i.test(n)).length * 0.5));
