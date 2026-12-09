@@ -136,10 +136,19 @@ function oneDriveTree(rootRel, env) {
       const fullRel = full(rel);
       const dir = fullRel.split('/').slice(0, -1).join('/');
       if (dir) await g.ensureDir(dir);
-      const r = await g.call(`${g.base}/root:/${enc(fullRel)}:/content`, {
+      const put = () => g.call(`${g.base}/root:/${enc(fullRel)}:/content`, {
         method: 'PUT', headers: { 'Content-Type': 'application/octet-stream' }, body: buf,
       });
-      if (!r.ok) { const t = await r.text(); throw new Error(`OneDrive 上传失败 ${r.status}: ${t.slice(0, 120)}`); }
+      let r = await put();
+      // 并发写同一个目录时偶发 409 nameAlreadyExists（Graph 侧目录还没可见就 PUT）：
+      // 删掉同名项再传一次即可（覆盖语义本来就是这样，只是要绕开竞态）
+      if (!r.ok && (r.status === 409 || r.status === 404)) {
+        await g.call(`${g.base}/root:/${enc(fullRel)}`, { method: 'DELETE' }).catch(() => null);
+        await new Promise((x) => setTimeout(x, 700));
+        if (dir) await g.ensureDir(dir);
+        r = await put();
+      }
+      if (!r.ok) { const t = await r.text(); throw new Error(`OneDrive 上传失败 ${r.status}: ${t.slice(0, 200)}`); }
       return true;
     },
     async exists(rel) {
