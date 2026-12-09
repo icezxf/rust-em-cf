@@ -16,7 +16,7 @@ database_id = "61b19046-ff85-4f11-9b8e-ed6ff5e46540"
 REQ_LOG = "1"
 # 115 open API 屏蔽了 Cloudflare 的出口 IP（Worker/DO 一律 code=590031），
 # 用 EdgeOne 边缘函数中继取直链（腾讯边缘出口，实测 state:true）
-EDGEONE_RELAY = "https://eo115relay.edgeone.dev"
+EDGEONE_RELAY = "https://15.icefire000.qzz.io"
 
 [observability]
 enabled = true
