@@ -1,6 +1,10 @@
 name: probe
 on:
   workflow_dispatch:
+    inputs:
+      code:
+        description: '番号'
+        default: '3DSVR-1572'
 jobs:
   probe:
     runs-on: ubuntu-24.04
@@ -11,4 +15,4 @@ jobs:
         with:
           node-version: '22'
       - name: probe
-        run: node scripts/scrape/probe3.mjs 3DSVR-1572
+        run: node scripts/scrape/probe3.mjs ${{ inputs.code }}
