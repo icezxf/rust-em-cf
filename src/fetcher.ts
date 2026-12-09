@@ -13,11 +13,15 @@ export class Fetcher {
   constructor(_state: unknown, _env: unknown) {}
 
   async fetch(request: Request): Promise<Response> {
-    const req = (await request.json().catch(() => null)) as { url?: string; headers?: Record<string, string> } | null;
+    const req = (await request.json().catch(() => null)) as
+      | { url?: string; headers?: Record<string, string>; method?: string; body?: string }
+      | null;
     const url = req && req.url;
     if (!url) return new Response(JSON.stringify({ error: 'missing url' }), { status: 400 });
     try {
       const r = await fetch(url, {
+        method: req?.method || 'GET',
+        ...(req?.body ? { body: req.body } : {}),
         headers: {
           'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
           Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',

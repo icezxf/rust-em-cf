@@ -792,11 +792,11 @@ async function dispatch(request: Request, env: Env, segments: string[], ctx?: Ex
   if (segments[0] === "api") return handleWeb(request, env, segments);
   // JavDB 评分代理：Actions 的 IP 被 javdb 403，Worker 出口能过（详见 src/javdb.ts）
   // Durable Object 钉在亚太：Actions（美国）调用时出口仍在亚太，javdb / jav50 才不会被地区封锁
-  const apacVia = async (url: string, headers?: Record<string, string>) => {
+  const apacVia = async (url: string, headers?: Record<string, string>, method?: string, reqBody?: string) => {
     try {
       const id = env.FETCHER.idFromName("apac-fetch");
       const stub = env.FETCHER.get(id, { locationHint: "apac" });
-      const r = await stub.fetch("https://do.local/fetch", { method: "POST", body: JSON.stringify({ url, headers }) });
+      const r = await stub.fetch("https://do.local/fetch", { method: "POST", body: JSON.stringify({ url, headers, method, body: reqBody }) });
       const j = (await r.json()) as { status?: number; text?: string };
       return { status: Number(j.status) || 0, text: String(j.text || "") };
     } catch (e) {
@@ -814,7 +814,7 @@ async function dispatch(request: Request, env: Env, segments: string[], ctx?: Ex
       Authorization: `Bearer ${token}`,
       "Content-Type": "application/x-www-form-urlencoded",
       "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
-    });
+    }, "POST", body);
     let doResult: unknown = null;
     try { doResult = JSON.parse(viaDo.text).state !== undefined ? JSON.parse(viaDo.text) : viaDo.text.slice(0, 120); } catch { doResult = viaDo.text.slice(0, 120); }
     return new Response(JSON.stringify({ do_status: viaDo.status, do_body: doResult }), { headers: { "Content-Type": "application/json" } });
