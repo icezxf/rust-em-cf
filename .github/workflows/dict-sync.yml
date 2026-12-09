@@ -1,0 +1,69 @@
+name: dict-sync
+
+# 每周同步刮削字典（上游变了就提交回仓库）
+#
+# 上游：
+#   mapping_info.xml      ← sqzw-x/amane        （标签/系列/导演，与 QMS 同源）
+#   mapping_actor.xml     ← sqzw-x/amane        （演员名中文化）
+#   c_number.json         ← sqzw-x/mdcx         （番号→中文标题，master 分支）
+#   mapping_info_ext.xml  ← DragonSouls233/AllAVManager（补充字典：435 条 / 2974 关键词）
+#
+# 手动跑法：Actions → dict-sync → Run workflow（--check 只想看差异时把 DRY 设成 1）
+
+on:
+  schedule:
+    - cron: '0 20 * * 0'   # 每周一 04:00（北京时间）；UTC 周日 20:00
+  workflow_dispatch:
+    inputs:
+      dry:
+        description: '只检查不写回（1=只报告）'
+        type: string
+        default: ''
+
+concurrency:
+  group: dict-sync
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Sync dictionaries
+        run: node scripts/scrape/sync-dicts.mjs ${{ inputs.dry == '1' && '--check' || '' }}
+      - name: Commit if changed
+        run: |
+          if git diff --quiet -- scripts/scrape/data; then
+            echo "字典无变化，不提交"
+            exit 0
+          fi
+          git config user.name "dict-sync"
+          git config user.email "dict-sync@users.noreply.github.com"
+          git add scripts/scrape/data
+          git commit -m "chore(dict): 每周同步上游字典（amane / mdcx / AllAVManager）"
+          # 直接 push 可能被 fetch first 拒绝，rebase 后再推
+          for i in 1 2 3 4; do
+            git pull --rebase --autostash --quiet && git push && { echo "推送成功"; exit 0; }
+            echo "第 $i 次推送失败，5 秒后重试"; sleep 5
+          done
+          echo "推送最终失败"; exit 1
+      - name: Summary
+        if: always()
+        run: |
+          node -e '
+            const fs = require("fs");
+            const files = ["mapping_info.xml","mapping_actor.xml","c_number.json","mapping_info_ext.xml"];
+            for (const f of files) {
+              const p = "scripts/scrape/data/" + f;
+              if (!fs.existsSync(p)) { console.log(f + ": 缺失"); continue; }
+              const s = fs.statSync(p).size;
+              console.log(f + ": " + (s/1024).toFixed(0) + " KB");
+            }
+          '
