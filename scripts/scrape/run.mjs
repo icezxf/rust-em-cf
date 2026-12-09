@@ -471,7 +471,7 @@ function buildPlayUrl(kind, { fileId, pickcode, relPath }) {
 }
 
 /** 写 strm/<driver>/<account>/<相对路径>.strm，并把 NFO/mediainfo 一起写进仓库供扫描器读 */
-async function writeStrmFile(pathCfg, driver, account, relPath, url, sidecars = {}, baseOverride = '') {
+async function writeStrmFile(pathCfg, driver, account, relPath, url, sidecars = {}, baseOverride = '', extraFiles = {}) {
   const safeDriver = driver === 'openlist' ? 'openlist' : driver;
   const tree = await mediaTree(pathCfg);
   // baseOverride：旁挂（nfo/poster/mediainfo）用条目基名；strm 文件名必须跟着**实际视频路径**走，
@@ -487,6 +487,12 @@ async function writeStrmFile(pathCfg, driver, account, relPath, url, sidecars = 
     // suffix 以 "=" 开头表示固定文件名（AV 的 poster.jpg/fanart.jpg），仍写在影片所在目录
     const relFile = suffix.startsWith('=') ? baseDir + suffix.slice(1) : base + suffix;
     try { await tree.write([safeDriver, account || 'default', relFile].join('/'), content); } catch { /* ignore */ }
+  }
+  // 额外文件（外挂字幕等）：和旁挂同一个目录、同一次写入，不再单独再开一棵树
+  for (const [name, buf] of Object.entries(extraFiles)) {
+    if (!buf || !buf.length || !name) continue;
+    try { await tree.write([safeDriver, account || 'default', baseDir + name].join('/'), buf); }
+    catch (e) { console.log(`     ! ${name} 写入媒体树失败：${(e.message || '').slice(0, 60)}`); }
   }
   return `${tree.kind === 'onedrive' ? 'onedrive:' : ''}${tree.root}/${rel}`;
 }
@@ -966,6 +972,7 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
         // 刮削时下载的外挂字幕：上传到成品目录 + 写进媒体树（与 strm 同名，Emby 才认）
         // 多分片挂到首片（字幕时间轴只对第一段有效）
         let subNote = '';
+        const subBuffers = {};   // 与 strm 同一次写入的额外文件（外挂字幕）
         if (meta.subtitle && meta.subtitle.buf && meta.subtitle.buf.length) {
           const subBase = partOrder && partOrder.length > 1 ? `${realBase}-cd1` : realBase;
           const subExt = String(meta.subtitle.ext || 'srt').toLowerCase();
@@ -977,15 +984,8 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
             console.log('     · 外挂字幕：成品目录已有字幕文件，跳过上传');
           } else {
             await putIfMissing(finalId, subName, meta.subtitle.buf);
-            try {
-              const tree = await mediaTree(pathCfg);
-              const dirRel = [drive.kind, pathCfg.account || 'default', destRoot, ...destParts].filter(Boolean).join('/');
-              await tree.write(`${dirRel}/${subName}`, meta.subtitle.buf);
-              subNote = ` + 字幕(${subName})`;
-              console.log(`     → 外挂字幕：${subName}（网盘 + 媒体树）`);
-            } catch (e) {
-              console.log(`     ! 字幕写入媒体树失败：${(e.message || '').slice(0, 60)}`);
-            }
+            subBuffers[subName] = meta.subtitle.buf;   // 交给 writeStrmFile 和 strm 一起写进媒体树
+            subNote = ` + 字幕(${subName})`;
           }
         }
         const strmRels = [];
@@ -1002,7 +1002,7 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
             const r = [destRoot, ...destParts, f.name].filter(Boolean).join('/').replace(/^\/+/, '');
             const u = buildPlayUrl(drive.kind, { fileId: f.id, pickcode: f.pickcode, relPath: r });
             try {
-              return await writeStrmFile(pathCfg, drive.kind, pathCfg.account || '', r, u, k === 0 ? sidecars : {}, itemBase);
+              return await writeStrmFile(pathCfg, drive.kind, pathCfg.account || '', r, u, k === 0 ? sidecars : {}, itemBase, k === 0 ? subBuffers : {});
             } catch (e) {
               console.log(`     ! strm 写入失败 cd${k + 1}：${(e.message || '').slice(0, 120)}`);
               return '';
@@ -1010,7 +1010,7 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
           });
           for (const r of wrote) if (r) strmRels.push(r);
         } else {
-          strmRels.push(await writeStrmFile(pathCfg, drive.kind, pathCfg.account || '', rel, url, sidecars, itemBase));
+          strmRels.push(await writeStrmFile(pathCfg, drive.kind, pathCfg.account || '', rel, url, sidecars, itemBase, subBuffers));
         }
         strmNote = ' + strm(' + strmRels.filter(Boolean).join(', ') + ')';
         if (subNote) strmNote += subNote;
