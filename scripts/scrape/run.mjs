@@ -885,22 +885,24 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
       if (isAvKind && art.thumb) await putIfMissing(finalId, 'thumb.jpg', art.thumb, '', artOpt);
       await putIfMissing(finalId, 'clearlogo.png', art.logo);
       // 多分片：Emby 把 cd1/cd2 当作同一个 Item 的多个 MediaSource，
-      // 每个分片都要有自己那份 <分片名>-mediainfo.json（首段复用上面探测好的结果）
+      // 每个分片都要有**自己那份** <分片名>-mediainfo.json。
+      // ⚠️ 每片都必须自己探测：早期探测取的是列表首个文件（顺序不定），
+      //    沿用它会串片（实测 VR 4 片里 cd1 拿到了 cd4 的 mediainfo）。
       if (partOrder && partOrder.length > 1) {
         const partBaseDefs = partOrder.map((_, k) => `${wantBase || names.fileBase}-cd${k + 1}`);
-        // 首片复用已探测结果；其余分片并发探测（2）
-        await putIfMissing(finalId, `${partBaseDefs[0]}-mediainfo.json`, art.mediainfo ? Buffer.from(art.mediainfo, 'utf8') : null);
-        const rest = partBaseDefs.slice(1).map((base, i) => ({ base, k: i + 1 }));
-        await mapLimit(rest, 2, async ({ base, k }) => {
+        const parts = partBaseDefs.map((base, k) => ({ base, k }));
+        await mapLimit(parts, 2, async ({ base, k }) => {
           const idx = partOrder[k].i;
           const src = multiPartFiles[idx] || {};
           try {
-            const pr = await probeAndBuild(drive, src.id || src.fid, base + ext, '', src.pickcode || '');
-            if (pr) {
-              await putIfMissing(finalId, `${base}-mediainfo.json`, Buffer.from(JSON.stringify(pr.info, null, 2), 'utf8'));
+            const pr = await probeAndBuild(drive, src.id || src.fid, base + ext, '', src.pickcode || '', Number(src.size) || 0);
+            if (pr && pr.info) {
+              const buf = Buffer.from(JSON.stringify(pr.info, null, 2), 'utf8');
+              await putIfMissing(finalId, `${base}-mediainfo.json`, buf);
+              partMediainfo[base] = buf;   // 同一份也写进媒体树，扫描器按分片聚合时长/大小
               if (pr.oshash && !meta.oshash) meta.oshash = pr.oshash;
             } else {
-              console.log(`     ! ${base} 的 mediainfo 未生成`);
+              console.log(`     ! ${base} 的 mediainfo 未生成（不写占位文件）`);
             }
           } catch (e) { console.log(`     ! ${base} 的 mediainfo 失败：${(e.message || '').slice(0, 60)}`); }
         });
@@ -977,6 +979,7 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
         // 多分片挂到首片（字幕时间轴只对第一段有效）
         let subNote = '';
         const subBuffers = {};   // 与 strm 同一次写入的额外文件（外挂字幕）
+        const partMediainfo = {}; // 每个分片自己的 mediainfo，也写进媒体树供扫描器聚合
         if (meta.subtitle && meta.subtitle.buf && meta.subtitle.buf.length) {
           const subBase = partOrder && partOrder.length > 1 ? `${realBase}-cd1` : realBase;
           const subExt = String(meta.subtitle.ext || 'srt').toLowerCase();
@@ -1006,7 +1009,7 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
             const r = [destRoot, ...destParts, f.name].filter(Boolean).join('/').replace(/^\/+/, '');
             const u = buildPlayUrl(drive.kind, { fileId: f.id, pickcode: f.pickcode, relPath: r });
             try {
-              return await writeStrmFile(pathCfg, drive.kind, pathCfg.account || '', r, u, k === 0 ? sidecars : {}, itemBase, k === 0 ? subBuffers : {});
+              return await writeStrmFile(pathCfg, drive.kind, pathCfg.account || '', r, u, k === 0 ? sidecars : {}, itemBase, k === 0 ? { ...subBuffers, ...partMediainfo } : {});
             } catch (e) {
               console.log(`     ! strm 写入失败 cd${k + 1}：${(e.message || '').slice(0, 120)}`);
               return '';
@@ -1014,7 +1017,7 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
           });
           for (const r of wrote) if (r) strmRels.push(r);
         } else {
-          strmRels.push(await writeStrmFile(pathCfg, drive.kind, pathCfg.account || '', rel, url, sidecars, itemBase, subBuffers));
+          strmRels.push(await writeStrmFile(pathCfg, drive.kind, pathCfg.account || '', rel, url, sidecars, itemBase, { ...subBuffers, ...partMediainfo }));
         }
         strmNote = ' + strm(' + strmRels.filter(Boolean).join(', ') + ')';
         if (subNote) strmNote += subNote;
