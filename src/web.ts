@@ -1956,7 +1956,7 @@ export async function webPlayCheck(request: Request, env: Env): Promise<Response
       out.src_kind = "115";
       const pc = new URL(src).searchParams.get("pickcode") || row.pick_code || "";
       const token = await loadV115Token(env);
-      target = token ? ((await raceTimeout(getDirectUrl(token, pc, PLAYCHECK_UA), 12000, "115 取链")) || "") : "";
+      target = token ? ((await raceTimeout(getDirectUrl(token, pc, PLAYCHECK_UA, env.EDGEONE_RELAY || ""), 12000, "115 取链")) || "") : "";
     } else {
       out.src_kind = "other";
       target = src;

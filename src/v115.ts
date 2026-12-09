@@ -405,8 +405,49 @@ export async function listDir(token: V115Token, cid: string): Promise<V115Entry[
 }
 
 /** 取播放直链：POST /open/ufile/downurl，返回 data[file_id].url.url */
-export async function getDirectUrl(token: V115Token, pickcode: string, ua = UA): Promise<string | null> {
+/**
+ * 经 EdgeOne 中继取直链。
+ * 背景：115 open API 屏蔽了 Cloudflare 的出口 IP（Worker / DO 一律 code=590031 服务异常），
+ * 但 EdgeOne（腾讯边缘）的出口能正常拿到。实测同一 token：CF 590031 / EdgeOne state:true。
+ */
+async function getDirectUrlViaRelay(relay: string, token: V115Token, pickcode: string): Promise<string | null> {
+  const base = String(relay || "").replace(/\/+$/, "");
+  if (!base) return null;
+  const r = await fetch(`${base}/115`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ access_token: token.access_token, pick_code: pickcode }),
+    signal: AbortSignal.timeout(30000),
+  });
+  if (!r.ok) throw new Error(`relay HTTP ${r.status}`);
+  const wrapper = (await r.json()) as { status?: number; body?: string };
+  const inner = JSON.parse(String(wrapper.body || "{}")) as {
+    state?: boolean; code?: number; message?: string;
+    data?: Record<string, { url?: { url?: string } }>;
+  };
+  if (!inner.state || !inner.data) {
+    throw new Error(`relay downurl code=${inner.code ?? "?"} msg=${inner.message ?? ""}`);
+  }
+  for (const v of Object.values(inner.data)) {
+    if (v.url?.url) return v.url.url;
+  }
+  return null;
+}
+
+export async function getDirectUrl(
+  token: V115Token,
+  pickcode: string,
+  ua = UA,
+  relay = "",
+): Promise<string | null> {
   if (!pickcode) return null;
+  // ① 先走 EdgeOne 中继（Cloudflare 出口被 115 拉黑，只有它能拿到）
+  if (relay) {
+    try {
+      const viaRelay = await getDirectUrlViaRelay(relay, token, pickcode);
+      if (viaRelay) return viaRelay;
+    } catch { /* 中继失败再试直连 */ }
+  }
   const r = await fetch(`${OPEN_API}/open/ufile/downurl`, {
     method: "POST",
     headers: { "Authorization": `Bearer ${token.access_token}`, "Content-Type": "application/x-www-form-urlencoded", "User-Agent": ua },
