@@ -340,7 +340,7 @@ async function scrapeInPlace(drive, parentId, itemId, itemName, xml, artwork) {
 }
 
 /* ---------- 探测 ---------- */
-async function probeAndBuild(drive, fileId, fileName, urlHint = '', pickCode = '') {
+async function probeAndBuild(drive, fileId, fileName, urlHint = '', pickCode = '', sizeHint = 0) {
   const mi = await import('./lib/mediainfo.mjs');
   if (!(await mi.hasFfprobe())) { console.log('     ! 环境没有 ffprobe，跳过 mediainfo'); return null; }
   // urlHint：同一文件已经取过直链时复用，少一次网盘请求
@@ -349,7 +349,7 @@ async function probeAndBuild(drive, fileId, fileName, urlHint = '', pickCode = '
   if (!url) { console.log('     ! 取不到直链，跳过 mediainfo'); return null; }
   // 直链探测失败时自动走 Range 头2MB+尾64KB 兜底（QMS probe.go 方案 2）
   // 返回 { info, oshash }：oshash 用的是同一份头尾字节（QMS 也是这么算的）
-  const { info: raw, oshash } = await mi.probeWithFallback(url, { userAgent: drive.userAgent || '' });
+  const { info: raw, oshash } = await mi.probeWithFallback(url, { userAgent: drive.userAgent || '', sizeHint });
   if (!raw) { console.log('     ! ffprobe 探测失败（含 Range 兜底），跳过 mediainfo'); return null; }
   // 输出 Emby 结构 [{MediaSourceInfo:{...}}]，scan-offline 正是按这个读
   const emby = mi.toEmbyMediaInfo(raw, { name: fileName || '' });

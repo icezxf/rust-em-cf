@@ -114,7 +114,6 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
     const jk = (sources.javstash || {}).key || '';
     if (jk) process.env.JAVSTASH_API_KEY = jk;
   } catch { /* 忽略 */ }
-  const { findByCode } = await import('./javstash.mjs');
   const { buildNfo } = await import('./nfo.mjs');
   // 样本/预告片不当作正片候选（QMS 同样过滤）
   const isSample = (name) => /(?:^|[\s._-])(?:sample|trailer|预告|特典|映像特典)(?:[\s._-]|$)/i.test(String(name || ''));
@@ -159,22 +158,32 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
         if (!c.isDir && typeof drive.directUrl === 'function') {
           directUrl = await drive.directUrl(c.id || c.fid).catch(() => '');
         }
-        // 找主视频
+        // 找主视频 + 收集所有分片（多 cd 时逐片算 oshash，JavStash 是按每个文件存指纹的）
         let vidId = null, vidName = '', vidPick = '';
+        let vidSize = 0;
+        const partVideos = [];
         if (c.isDir) {
           let cur = dirInside || [];
           for (let d = 0; d < 3 && !vidId; d += 1) {
-            const v = cur.find((x) => !x.isDir && SOURCE_VIDEO_EXT.has(path.extname(x.name).toLowerCase()));
-            if (v) { vidId = v.id || v.fid; vidName = v.name; vidPick = v.pickcode || ''; break; }
+            const vids = cur.filter((x) => !x.isDir && SOURCE_VIDEO_EXT.has(path.extname(x.name).toLowerCase()));
+            if (vids.length) {
+              for (const v of vids.slice(0, 8)) {
+                partVideos.push({ id: v.id || v.fid, name: v.name, pickcode: v.pickcode || '', size: Number(v.size) || 0 });
+              }
+              const v0 = vids[0];
+              vidId = v0.id || v0.fid; vidName = v0.name; vidPick = v0.pickcode || ''; vidSize = Number(v0.size) || 0;
+              break;
+            }
             const sub2 = cur.find((x) => x.isDir && (x.handle || x.id));
             if (!sub2) break;
             cur = await drive.listDir(sub2.handle || sub2.id).catch(() => []);
           }
         } else {
-          vidId = c.id || c.fid; vidName = c.name;
+          vidId = c.id || c.fid; vidName = c.name; vidSize = Number(c.size) || 0;
+          partVideos.push({ id: vidId, name: vidName, pickcode: c.pickcode || '', size: vidSize });
         }
         if (vidId && typeof ctx.probeAndBuild === 'function') {
-          const pr = await ctx.probeAndBuild(drive, vidId, vidName, directUrl || '', vidPick);
+          const pr = await ctx.probeAndBuild(drive, vidId, vidName, directUrl || '', vidPick, vidSize);
           if (pr) {
             earlyProbeJson = JSON.stringify(pr.info, null, 2);
             if (pr.oshash) oshash = pr.oshash;
@@ -210,14 +219,37 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
           if (meta) { meta.oshash = oshash; oshashHit = true; console.log(`     · oshash 命中：${oshash}`); }
         } catch { /* ignore */ }
       }
-      // QMS 多源：JavStash 番号 + MetaTube 都查，按 completeness/中文优先 merge 互补
+      // 多分片：第一片没命中就逐片再试（JavStash 每个文件各存一个 OSHASH）
+      if (!oshashHit && partVideos.length > 1) {
+        const { hashUrl } = await import('./mediainfo.mjs');
+        const { findByOshash: find2 } = await import('./javstash.mjs');
+        for (const pv of partVideos.slice(1, 6)) {
+          if (oshashHit) break;
+          try {
+            const u = await drive.directUrl(pv.pickcode || pv.id);
+            const h = await hashUrl(u, { userAgent: drive.userAgent || '', sizeHint: pv.size });
+            if (!h) continue;
+            const m2 = await find2(h);
+            if (m2) {
+              meta = m2; oshash = h; oshashHit = true;
+              console.log(`     · oshash 命中（第 ${partVideos.indexOf(pv) + 1} 片）：${h}`);
+            }
+          } catch { /* 单片失败不影响其它 */ }
+        }
+      }
+      // 识别只认 oshash（用户口径）：JavStash 指纹没命中就不再按文件名番号去搜，
+      // 避免「文件名番号不准 → 抓到别的片/错的片商」这类问题（例如 DSVR-1572 vs 3DSVR-1572）。
+      if (!oshashHit && pathCfg.allowFilenameCode !== true) {
+        console.log(`     ✗ oshash ${oshash || '(空)'} 未命中 JavStash：只认 oshash，不回退文件名 → 跳过`);
+        row.status = 'unmatched';
+        row.message = oshash ? 'oshash 未命中 JavStash' : '未算出 oshash';
+        report.push(row);
+        continue;
+      }
+      // 多源：JavStash（oshash 命中的场景）+ MetaTube（用该场景的番号去补）
       const effectiveCode = (meta && meta.code) || c.code;
       const results = [];
       if (meta) results.push(meta);
-      let jMeta = null;
-      // QMS service.go L183：oshash 已精确命中时不再按番号搜 JavStash
-      if (!oshashHit) { try { jMeta = await findByCode(effectiveCode); } catch { /* ignore */ } }
-      if (jMeta) results.push(jMeta);
       if ((sources.metatube || {}).server && (sources.metatube || {}).enabled !== '0') {
         try {
           const { metatubeFind } = await import('./metatube.mjs');
@@ -234,13 +266,7 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
       } else {
         meta = results[0] || null;
       }
-      if (!meta) {
-        // 番号去前导零再查一次（QMS stripNumberLeadingZeros 备用）
-        const alt = String(effectiveCode).replace(/^0+/, '');
-        if (alt && alt !== effectiveCode) {
-          try { meta = await findByCode(alt); } catch { /* ignore */ }
-        }
-      }
+
       if (meta) {
         // 评分：JavDB（只补评分/票数；需面板填 Cookie）
         if (!meta.rating && (sources.javdb || {}).enabled !== '0') {   // Cookie 可选：没有也尝试（QMS 同口径）

@@ -98,7 +98,9 @@ async function fetchRange(url, range, timeoutMs = 60000, userAgent = '') {
       headers: { Range: range, 'User-Agent': userAgent || PROBE_UA },
       signal: AbortSignal.timeout(timeoutMs),
     });
-    if (!r.ok && r.status !== 206) return null;
+    // 只接受 206 Partial Content：若 CDN 忽略 Range 返回 200（整个文件），
+    // 头部字节会变成「文件开头的一大段」、total 也拿不到，算出来的 oshash 一定是错的
+    if (r.status !== 206) return null;
     const buf = Buffer.from(await r.arrayBuffer());
     if (!buf.length) return null;
     const cr = r.headers.get('content-range') || '';
@@ -108,10 +110,11 @@ async function fetchRange(url, range, timeoutMs = 60000, userAgent = '') {
 }
 
 /** 取「头 2MB + 尾 64KB」：ffprobe 兜底和 oshash 都用这份数据（QMS 同款） */
-async function fetchHeadTail(url, userAgent = '') {
+async function fetchHeadTail(url, userAgent = '', sizeHint = 0) {
   const head = await fetchRange(url, `bytes=0-${HEAD_BYTES - 1}`, 60000, userAgent);
   if (!head) return null;
-  const total = head.total || 0;
+  // Content-Range 缺失时用调用方给的已知大小（115 列表里有 size）
+  const total = head.total || Number(sizeHint) || 0;
   let tailBuf = Buffer.alloc(0);
   if (total > HEAD_BYTES) {
     const tail = await fetchRange(url, `bytes=${Math.max(0, total - TAIL_BYTES)}-${total - 1}`, 60000, userAgent);
@@ -154,14 +157,25 @@ export async function probeByRange(url, { timeoutMs = 90000, userAgent = '' } = 
 }
 
 /**
+ * 只算 oshash（不跑 ffprobe）：给多分片逐片尝试用。
+ * @returns {Promise<string>} 16 位十六进制；失败返回空串
+ */
+export async function hashUrl(url, { userAgent = '', sizeHint = 0 } = {}) {
+  if (!url) return '';
+  const ht = await fetchHeadTail(url, userAgent, sizeHint);
+  if (!ht) return '';
+  return computeOshash(ht.headBuf, ht.tailBuf, ht.total);
+}
+
+/**
  * 统一入口：直链探测 → Range 兜底，**同时算 oshash**。
  * 返回 { info, oshash }；两者都可能为空，但 info 为空时调用方应视为探测失败。
  */
-export async function probeWithFallback(url, { timeoutMs = 90000, userAgent = '' } = {}) {
+export async function probeWithFallback(url, { timeoutMs = 90000, userAgent = '', sizeHint = 0 } = {}) {
   if (!url) return { info: null, oshash: '' };
   const info = await probeUrl(url, { timeoutMs, userAgent });
   // oshash 需要文件头尾字节：无论直链探测成功与否都要取（QMS probe.go:327 也是单独取头尾算 hash）
-  const ht = await fetchHeadTail(url, userAgent);
+  const ht = await fetchHeadTail(url, userAgent, sizeHint);
   const oshash = ht ? computeOshash(ht.headBuf, ht.tailBuf, ht.total) : '';
   if (info) return { info, oshash };
   console.log('     ! 直链探测失败，改用 Range 头2MB+尾64KB 本地探测');
