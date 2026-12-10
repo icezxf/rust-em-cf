@@ -130,6 +130,7 @@ export async function make139Driver({ authorization, logger = console } = {}) {
           id: String(it.fileId || it.catalogId || ''),
           handle: String(it.type || '').toLowerCase() === 'folder' ? String(it.fileId || it.catalogId || '') : undefined,
           size: Number(it.size) || 0,
+          mtime: Number(it.updatedAt ?? it.updateTime ?? it.utime ?? 0) || 0,
         });
       }
       cursor = String(data?.nextPageCursor || '');

@@ -208,7 +208,14 @@ async function listDirRemote(parentId) {
       const name = String(it?.name || it?.catalogName || '');
       const id = String(it?.fileId || it?.catalogId || '');
       if (!name || !id) continue;
-      all.push({ name, id, isDir: String(it.type || '').toLowerCase() === 'folder' });
+      // 保留大小与更新时间：增量判断（签名）要用，之前只留了 name/id/isDir
+      all.push({
+        name,
+        id,
+        isDir: String(it.type || '').toLowerCase() === 'folder',
+        size: Number(it?.size) || 0,
+        mtime: Number(it?.updatedAt ?? it?.updateTime ?? it?.utime ?? 0) || 0,
+      });
     }
     cursor = String(data.nextPageCursor || '');
     if (!cursor || cursors.has(cursor)) {
@@ -303,7 +310,8 @@ async function main() {
       full: FULL, maxDepth: MAX_DEPTH, skipDirPattern: SKIP_DIRS,
       readIndex: async () => { try { return JSON.parse(fs.readFileSync(INDEX_FILE, 'utf8') || '{}'); } catch { return {}; } },
       writeIndex: async (o) => { fs.mkdirSync(path.dirname(INDEX_FILE), { recursive: true }); fs.writeFileSync(INDEX_FILE, JSON.stringify(o)); },
-      sigOf: (e) => String(e.pickcode || e.ref || ''),   // 与刮削侧同一口径
+      sigOf: (e) => `${e.pickcode || e.ref || ''}|${e.size ?? ''}|${e.mtime ?? ''}`,
+      sigMatch: (stored, e) => stored === `${e.pickcode || e.ref || ''}|${e.size ?? ''}|${e.mtime ?? ''}` || stored === String(e.pickcode || e.ref || ''),
       delayMs: 300, fileDelayMs: 150,
     // 网盘删除 → 镜像 strm 同步删除（SYNC_PRUNE=0 可关；SYNC_PRUNE_DRY=1 只打印）
     prune: process.env.SYNC_PRUNE !== '0',
