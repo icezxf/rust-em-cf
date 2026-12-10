@@ -127,19 +127,24 @@ export async function runSync(adapter, opts = {}) {
     // 115 偶发返回空列表是已知坑，所以 entries 为空时一律跳过，绝不删。
     if (prune && !dirFailed && entries.length > 0) {
       let localNames = [];
+      let unknown = false;   // listLocal 返回 null = “未知目录内容”，本次跳过 prune
       try {
         if (dirExisting) localNames = [...dirExisting];
-        else if (listLocal) localNames = await listLocal(relDir);
-        else localNames = fs.readdirSync(path.join(outRoot, relDir));
+        else if (listLocal) {
+          const got = await listLocal(relDir);
+          if (Array.isArray(got)) localNames = [...got];
+          else if (got == null) unknown = true;   // ← 不能把 null 当数组用
+        } else localNames = fs.readdirSync(path.join(outRoot, relDir));
       } catch { localNames = []; }
+      if (unknown) { /* 目标目录内容未知 → 整段 prune 跳过，绝不删 */ }
       // 孤儿判定：.strm 不在期望集合里；旁挂文件（nfo/图/字幕/mediainfo/oshash）同理。
       // 之前只清 .strm，网盘删掉片子后 nfo/poster/字幕会一直留着（镜像和网盘不一致）。
       const SIDECAR_RE = /\.(nfo|jpg|jpeg|png|webp|json|srt|ass|ssa|vtt|txt|sup|idx|sub)$/i;
-      const stray = localNames.filter((n) => /\.strm$/i.test(n) && !expectStrm.has(n));
-      const straySide = localNames.filter((n) => SIDECAR_RE.test(n) && !expectFiles.has(n));
+      const stray = unknown ? [] : localNames.filter((n) => /\.strm$/i.test(n) && !expectStrm.has(n));
+      const straySide = unknown ? [] : localNames.filter((n) => SIDECAR_RE.test(n) && !expectFiles.has(n));
       // 安全阀：一次性要删的量超过「现有 strm 的一半（且 ≥3 个）」→ 判为可疑（多半是列目录不全），跳过并告警
       const limit = Math.max(3, Math.ceil(localNames.filter((n) => /\.strm$/i.test(n)).length * 0.5));
-      if (stray.length + straySide.length > limit) {
+      if (!unknown && stray.length + straySide.length > limit) {
         console.warn(`  跳过 prune（${relDir || '/'}）：待删 ${stray.length} 个 > 安全阀 ${limit}，疑似列目录不全`);
         localNames = [];
       }
