@@ -3,8 +3,12 @@ node_modules/
 .dev.vars
 dist/
 *.log
-.sync-state.json
-.sync-115-state.json
+# 旧路径（仓库根目录的临时状态）忽略；镜像目录里的状态/清单要随 strm 一起提交，
+# 否则「重命名删除旧 strm」「按签名增量」跨轮都失效
+/.sync-state.json
+/.sync-115-state.json
+!/strm/**/.sync-state.json
+!/strm/**/.sync-index.json
 .env
 .env.*
 !.env.example
