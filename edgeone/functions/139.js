@@ -30,7 +30,9 @@ export async function onRequest(context) {
       body: method === 'GET' || method === 'HEAD' ? undefined : (p.body == null ? undefined : String(p.body)),
     });
     const text = await r.text();
-    return new Response(JSON.stringify({ status: r.status, body: text.slice(0, 20000), via: 'edgeone' }), { headers: cors });
+    // 不截断：139 一个 500 条的目录 JSON 远超 20KB，截断会让同步漏文件、
+    // 进而把漏掉的 strm 当孤儿误删。直接把原始响应体透传。
+    return new Response(text, { status: r.status, headers: cors });
   } catch (e) {
     return new Response(JSON.stringify({ error: `fetch failed: ${String((e && e.message) || e).slice(0, 120)}` }), { status: 502, headers: cors });
   }

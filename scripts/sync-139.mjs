@@ -146,13 +146,15 @@ async function apiViaEdgeOne(url, headers, rawBody) {
     body: JSON.stringify({ url, method: 'POST', headers, body: rawBody }),
     signal: AbortSignal.timeout(20000),
   });
-  const j = await r.json().catch(() => ({}));
-  if (j && j.via === 'edgeone') {
-    let inner;
-    try { inner = JSON.parse(j.body || '{}'); } catch { throw new Error(`139 非 JSON: ${(j.body || '').slice(0, 80)}`); }
-    return { status: j.status, text: JSON.stringify(inner), inner };
+  // EdgeOne 函数已改为直接透传 139 原始响应（不截断、不套壳），
+  // 这里 r.json() 拿到的就是 139 的 { success, code, data } 本体。
+  let inner;
+  try { inner = await r.json(); }
+  catch { throw new Error(`EdgeOne 代理非 JSON: HTTP ${r.status}`); }
+  if (!inner || typeof inner !== 'object' || (!('code' in inner) && !('success' in inner))) {
+    throw new Error(`EdgeOne 代理异常: ${JSON.stringify(inner).slice(0, 100)}`);
   }
-  throw new Error(`EdgeOne 代理异常: ${(j && j.error) || r.status}`);
+  return { status: r.status, text: JSON.stringify(inner), inner };
 }
 
 async function api(url, body) {
