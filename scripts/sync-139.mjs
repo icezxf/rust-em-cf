@@ -390,6 +390,16 @@ async function main() {
 
     const adapter = {
       list: async (ref) => (await listDirRemote(ref)).map((e) => ({ ...e, ref: e.id ?? e.handle })),
+      // QMS 全局 prune 用：列目标目录的子目录名
+      listTargetDirs: async (relDir) => {
+        if (TREE139.kind === 'repo') {
+          try { return fs.readdirSync(path.join(OUT_ROOT, relDir), { withFileTypes: true }).filter((x) => x.isDirectory()).map((x) => x.name); } catch { return []; }
+        }
+        try {
+          const ents = await TREE139.list(['139', ACCOUNT, relDir].filter(Boolean).join('/'));
+          return (ents || []).filter((x) => x.dir).map((x) => x.name);
+        } catch { return []; }
+      },
       isVideo: (_e, ext) => VIDEO_EXT.has(ext),
       download: async (e) => downloadFile(e.id),
       playUrl: async (e, rel) => {

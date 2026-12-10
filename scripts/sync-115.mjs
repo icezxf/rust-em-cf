@@ -301,44 +301,6 @@ async function downloadFile(pickcode) {
  * （默认参数只返回直接子项）。带 count 可校验完整性，1150/页分页。
  * 用途：整棵树「有没有变」用一份清单就能判断，不必逐目录重列。
  */
-const SNAPSHOT_REL = `115/${ACCOUNT}/.file-snapshot.json`;
-async function listAllFiles(rootCid) {
-  const PAGE = 1150;
-  const out = [];
-  let expected = -1;
-  let complete = true;
-  for (let page = 0; page < 500; page += 1) {
-    const offset = page * PAGE;
-    let j = await api('/open/ufile/files', {
-      cid: rootCid, limit: String(PAGE), offset: String(offset), show_dir: '0', cur: '0',
-    }, 'GET', true);
-    let data = j && j.data;
-    // 115 偶发返回空页（不是真的到结尾）：等 300ms 重试一次
-    if (!Array.isArray(data) || data.length === 0) {
-      await sleep(300);
-      j = await api('/open/ufile/files', {
-        cid: rootCid, limit: String(PAGE), offset: String(offset), show_dir: '0', cur: '0',
-      }, 'GET', true);
-      data = j && j.data;
-    }
-    const arr = Array.isArray(data) ? data : [];
-    for (const e of arr) {
-      out.push({
-        fid: String(e.fid || ''), name: String(e.fn || ''), pid: String(e.pid || ''),
-        size: Number(e.fs) || 0, mtime: Number(e.upt) || Number(e.uppt) || 0, sha1: String(e.sha1 || ''),
-      });
-    }
-    if (page === 0 && j && typeof j.count === 'number') expected = j.count;
-    if (arr.length < PAGE) break;
-    await sleep(FILE_DELAY);
-  }
-  if (expected >= 0 && out.length !== expected) {
-    complete = false;
-    console.warn(`  ⚠ 全树清单不完整：拿到 ${out.length} / count ${expected}`);
-  }
-  return { files: out, complete, expected };
-}
-
 // ---- 主流程 ----
 let downloaded = 0, skipped = 0, failed = 0, cacheHits = 0, apiCalls = 0
 let pruned = 0;
@@ -384,6 +346,16 @@ const listLocalRemote = async (relDir) => {
 {
   const adapter = {
     list: async (ref) => (await listDir(ref)).map((e) => ({ ...e, isDir: !!e.is_dir, ref: e.fid ?? e.pickcode ?? e.id })),
+    // QMS 全局 prune 用：列目标目录的子目录名
+    listTargetDirs: async (relDir) => {
+      if (TREE115.kind === 'repo') {
+        try { return fs.readdirSync(path.join(OUT_ROOT, relDir), { withFileTypes: true }).filter((x) => x.isDirectory()).map((x) => x.name); } catch { return []; }
+      }
+      try {
+        const ents = await TREE115.list(['115', ACCOUNT, relDir].filter(Boolean).join('/'));
+        return (ents || []).filter((x) => x.dir).map((x) => x.name);
+      } catch { return []; }
+    },
     isVideo: (_e, ext) => VIDEO_EXT.has(ext),
     download: async (e) => downloadFile(e.pickcode),
     playUrl: async (e, rel) => {
@@ -395,59 +367,8 @@ const listLocalRemote = async (relDir) => {
       if (entry) SYNC_INDEX[rel] = sigOf(entry);   // 记录签名，下次同签名直接跳过远端写入
     },
   };
-  // ===== 先用「全树文件清单」判断整棵树有没有变 =====
-  // 没变就直接跳过（省掉逐目录列目录），变了才走下面的完整增量流程。
-  // 注意：这份清单同时是 prune 的精确依据（清单里没有的 fid = 网盘已删除）。
-  if (!FULL) {
-    try {
-      const snap = await listAllFiles(ROOT_CID || '0');
-      if (snap.complete) {
-        // 签名含 pid：文件被移动到别的目录时 pid 会变，否则会被误判成“无变化”
-        const sigOfSnap = (f) => `${f.pid}|${f.size}|${f.mtime}|${f.sha1}`;
-        // 读上一轮快照（远端树要用 tree.read，所以是 async）
-        let prev = {};
-        let prevAt = 0;
-        try {
-          const raw = TREE115.kind === 'repo'
-            ? (fs.existsSync(SNAPSHOT_REL) ? fs.readFileSync(SNAPSHOT_REL, 'utf8') : '')
-            : String((await TREE115.read(SNAPSHOT_REL)) || '');
-          const obj = raw ? (JSON.parse(raw) || {}) : {};
-          prev = obj.files || obj;          // 兼容旧格式（纯 fid→sig）
-          prevAt = Number(obj.at) || 0;
-        } catch { prev = {}; }
-        // 快照超过 7 天 → 强制完整跑一次：目录改名这类变化清单里看不到（pid/文件名都不变）
-        const stale = prevAt > 0 && (Math.floor(Date.now() / 1000) - prevAt) > 7 * 86400;
-        if (stale) console.log('  快照已超过 7 天，本次强制完整同步');
-        const prevIds = Object.keys(prev);
-        const changed = stale || prevIds.length !== snap.files.length
-          || snap.files.some((f) => !prev[f.fid] || prev[f.fid] !== sigOfSnap(f));
-        console.log(`  全树清单：${snap.files.length} 个文件（上一轮 ${prevIds.length}）→ ${changed ? '有变化' : '无变化'}`);
-        if (changed) {
-          // 关键：目录缓存是 13h 盲缓存，检测到变化时必须让它失效，
-          // 否则“发现了变化”却在逐目录阶段读到旧缓存 → 新文件依然看不到
-          for (const k of Object.keys(dirCache)) delete dirCache[k];
-          console.log('  已清空目录缓存（本次强制重新列目录）');
-        }
-        if (!changed) {
-          console.log('  整棵树无变化，跳过逐目录扫描');
-          // 仍写回快照（保证格式/时间对齐）并退出
-          const next = {};
-          for (const f of snap.files) next[f.fid] = sigOfSnap(f);
-          try {
-            const body = JSON.stringify({ at: Math.floor(Date.now() / 1000), files: next });
-            if (TREE115.kind === 'repo') fs.writeFileSync(SNAPSHOT_REL, body);
-            else await TREE115.write(SNAPSHOT_REL, body);
-          } catch { /* ignore */ }
-          console.log('完成：整树无变化，本次无需写入');
-          process.exit(0);
-        }
-      } else {
-        console.log('  全树清单不完整 → 走完整逐目录流程');
-      }
-    } catch (e) {
-      console.warn(`  全树清单获取失败（${(e.message || '').slice(0, 50)}）→ 走完整逐目录流程`);
-    }
-  }
+  // QMS 模式：不做「全树无变化就跳过」的短路（那会让残缺永久化）。
+  // 每轮都新鲜地逐目录列源 + 用本轮清单全局 prune，简单且正确。
 
   // fileId → 镜像路径：跨轮从树里读（重命名/移动后能删掉旧 strm）
   let prevState = {};
@@ -485,21 +406,6 @@ console.log(`完成：下载 ${downloaded}，跳过 ${skipped}，失败 ${failed
 if (Object.keys(dirCacheNext).length) {
   try { fs.writeFileSync(DIR_CACHE_FILE, JSON.stringify(dirCacheNext)); } catch { /* ignore */ }
 }
-// 写回全树文件快照：下一轮用「count/1150 次清单调用」判断整树是否变化
-try {
-  const snap = await listAllFiles(ROOT_CID || '0');
-  if (snap.complete) {
-    const next = {};
-    for (const f of snap.files) next[f.fid] = `${f.pid}|${f.size}|${f.mtime}|${f.sha1}`;
-    const body = JSON.stringify({ at: Math.floor(Date.now() / 1000), files: next });
-    if (TREE115.kind === 'repo') fs.writeFileSync(SNAPSHOT_REL, body);
-    else await TREE115.write(SNAPSHOT_REL, body);
-    console.log(`  全树快照已更新：${snap.files.length} 个文件`);
-  } else {
-    console.warn('  全树快照未更新（清单不完整）');
-  }
-} catch (e) { console.warn(`  全树快照写入失败：${(e.message || '').slice(0, 50)}`); }
-
 // 保存同步清单（远端树才有意义）：一次写入代替成千上万次远端写
 if (TREE115.kind !== 'repo' && Object.keys(SYNC_INDEX).length) {
   try {

@@ -52,6 +52,13 @@ export async function runSync(adapter, opts = {}) {
   const idxHit = (rel, e) => (sigMatch ? sigMatch(idx[rel], e) : idx[rel] === sigOf(e));
 
   const joinRel = (a, b) => [a, b].filter(Boolean).join('/').replace(/^\/+/, '');
+  // 本轮「源里真实存在的文件」全集（相对路径）。QMS 做法：全列源记入内存缓存，
+  // 同步结束后独立 walk 目标树，凡是本轮清单里没有的文件就删。
+  // 关键：不能用「遍历源目录时顺手 prune」——源里整个目录被删时根本不会 walk 到它，
+  // 对应镜像目录就永远残留（这正是「已删除的 strm 目录还在」的根因）。
+  const expectPaths = new Set();
+  // 源目录「列为空/列失败」的集合：这些目录不可信，prune 时跳过（115 偶发返回空列表的坑）
+  const untrustedDirs = new Set();
   // listLocal 结果缓存：同一个目录在「新鲜度判断」和「prune」各调一次，
   // 远端树（OneDrive）每次列都要 1~2s，缓存后一个目录只列一次。
   const listLocalCache = new Map();
@@ -69,6 +76,7 @@ export async function runSync(adapter, opts = {}) {
     try { entries = await adapter.list(dirRef); }
     catch (e) { console.warn(`  列目录失败 ${relDir || '/'}: ${e.message}`); stats.failed++; return; }
     stats.dirs++;
+    if (entries.length === 0) untrustedDirs.add(relDir);
     if (stats.dirs % 60 === 0) console.log(`  [进度] 已列 ${stats.dirs} 个目录，下载 ${stats.downloaded}，跳过 ${stats.skipped}，失败 ${stats.failed}`);
 
     const expectStrm = new Set();
@@ -101,6 +109,7 @@ export async function runSync(adapter, opts = {}) {
           : (isFresh
             ? (existsInTree && await isFresh(strmRel, e))
             : (prevRel === strmRel && isFreshLocal(localFile, full)));
+        expectPaths.add(strmRel);
         if (freshVideo) { stats.skipped++; if (state) stateNext[e.ref] = strmRel; continue; }
         try {
           const url = await adapter.playUrl(e, joinRel(relDir, e.name));
@@ -117,6 +126,7 @@ export async function runSync(adapter, opts = {}) {
 
       // 非视频（旁挂/字幕/nfo/图片/原有 strm）：原样复制
       if (!shouldCopySidecar(e.name, e.size)) continue;
+      expectPaths.add(localRel);   // 全局期望清单（QMS 模式）
       // 记录「远端存在、镜像里该有的旁挂文件」，供 prune 判断孤儿
       expectFiles.add(path.basename(joinRel(relDir, e.name)));
       const localFile = path.join(outRoot, localRel);
@@ -133,56 +143,6 @@ export async function runSync(adapter, opts = {}) {
       if (fileDelayMs) await sleep(fileDelayMs);
     }
 
-    // ===== 孤儿 strm 清理（网盘已删除 → 镜像里对应的 .strm 删掉）=====
-    // 只在「目录确实列到了东西」+「本目录没写失败」+「判定完整」时执行；
-    // 115 偶发返回空列表是已知坑，所以 entries 为空时一律跳过，绝不删。
-    if (prune && !dirFailed && entries.length > 0) {
-      let localNames = [];
-      let unknown = false;   // listLocal 返回 null = “未知目录内容”，本次跳过 prune
-      try {
-        if (dirExisting) localNames = [...dirExisting];
-        else if (listLocal) {
-          const got = await getLocal(relDir);
-          if (Array.isArray(got)) localNames = [...got];
-          else if (got == null) unknown = true;   // ← 不能把 null 当数组用
-        } else localNames = fs.readdirSync(path.join(outRoot, relDir));
-      } catch { localNames = []; }
-      if (unknown) { /* 目标目录内容未知 → 整段 prune 跳过，绝不删 */ }
-      // 孤儿判定：.strm 不在期望集合里；旁挂文件（nfo/图/字幕/mediainfo/oshash）同理。
-      // 之前只清 .strm，网盘删掉片子后 nfo/poster/字幕会一直留着（镜像和网盘不一致）。
-      const SIDECAR_RE = /\.(nfo|jpg|jpeg|png|webp|json|srt|ass|ssa|vtt|txt|sup|idx|sub)$/i;
-      const stray = unknown ? [] : localNames.filter((n) => /\.strm$/i.test(n) && !expectStrm.has(n));
-      const straySide = unknown ? [] : localNames.filter((n) => SIDECAR_RE.test(n) && !expectFiles.has(n));
-      // 安全阀：一次性要删的量超过「本目录现有文件的一半（且 ≥3 个）」→ 判为可疑（列目录不全），跳过。
-      // 分母不能用 strm 数：一个视频目录常有 1 strm + 5 旁挂，删 6 个但 strm 只有 1 →
-      // 旧逻辑 limit=3，6>3 就跳过，导致每个视频目录的清理都被误判。
-      const totalLocal = localNames.filter((n) => /\.strm$/i.test(n) || SIDECAR_RE.test(n)).length;
-      const limit = Math.max(3, Math.ceil(totalLocal * 0.5));
-      if (!unknown && stray.length + straySide.length > limit) {
-        console.warn(`  跳过 prune（${relDir || '/'}）：待删 ${stray.length + straySide.length} 个 > 安全阀 ${limit}（本目录 ${totalLocal} 个文件），疑似列目录不全`);
-        localNames = [];
-      }
-      for (const name of localNames) {
-        const isStrm = /\.strm$/i.test(name);
-        const isSide = SIDECAR_RE.test(name);
-        if (!isStrm && !isSide) continue;
-        if (isStrm && expectStrm.has(name)) continue;
-        if (isSide && expectFiles.has(name)) continue;
-        const rel = joinRel(relDir, name);
-        const label = isStrm ? '孤儿 strm' : '孤儿旁挂';
-        if (pruneDry) {
-          console.log(`  [prune-dry] 将删除${label}: ${rel}`);
-        } else {
-          try {
-            await adapter.remove?.(rel);
-            console.log(`  删除${label}: ${rel}`);
-          } catch (e) { console.warn(`  删除${label}失败 ${rel}: ${e.message}`); continue; }
-        }
-        stats.pruned++;
-        if (useIdx) delete idx[rel];
-      }
-    }
-
     for (const d of entries.filter((x) => x.isDir)) {
       if (skipDirPattern && skipDirPattern.test(d.name)) { console.log(`  跳过非媒体目录 ${d.name}`); continue; }
       if (syncDirs.length && depth === 0 && !syncDirs.some((p) => p === d.name || p.startsWith(d.name + '/'))) continue;
@@ -192,6 +152,53 @@ export async function runSync(adapter, opts = {}) {
   }
 
   await walk(rootRef, rootRel, 0);
+
+  // ===== 全局 prune：独立遍历目标树，删掉本轮源清单里不存在的文件（QMS 模式）=====
+  if (prune) {
+    const SIDECAR_RE = /\.(nfo|jpg|jpeg|png|webp|json|srt|ass|ssa|vtt|txt|sup|idx|sub|strm)$/i;
+    async function pruneWalk(relDir, depth) {
+      if (depth > maxDepth) return;
+      if (untrustedDirs.has(relDir)) return;   // 源目录列为空/失败 → 不可信，跳过
+      let names = null;
+      // repo 树：目标就在本地 fs，直接列；远端树：用调用方的 listLocal（QMS 的 filepath.Walk 语义）
+      try {
+        if (fs.existsSync(path.join(outRoot, relDir))) {
+          names = fs.readdirSync(path.join(outRoot, relDir), { withFileTypes: true })
+            .filter((x) => x.isFile()).map((x) => x.name);
+        } else names = await getLocal(relDir);
+      } catch { names = null; }
+      // 目标目录列不出来 → 跳过（绝不猜着删）
+      if (!Array.isArray(names)) return;
+      // 安全阀：本目录待删超过一半（且 ≥3）→ 判为「源列目录不全」，整目录跳过，绝不误删。
+      // 115 偶发只返回部分文件；QMS 也有同类保护。
+      const allFiles = names.filter((n) => SIDECAR_RE.test(n));
+      const strays = allFiles.filter((n) => !expectPaths.has(joinRel(relDir, n)));
+      const limit = Math.max(3, Math.ceil(allFiles.length * 0.5));
+      if (strays.length > limit) {
+        console.warn(`  跳过 prune（${relDir || '/'}）：待删 ${strays.length} > 安全阀 ${limit}，疑似源列目录不全`);
+        return;
+      }
+      for (const name of names) {
+        if (!SIDECAR_RE.test(name)) continue;
+        const rel = joinRel(relDir, name);
+        if (expectPaths.has(rel)) continue;   // 本轮源里有 → 保留
+        if (pruneDry) { console.log(`  [prune-dry] 删除孤儿: ${rel}`); stats.pruned++; continue; }
+        try { await adapter.remove?.(rel); stats.pruned++; console.log(`  删除孤儿: ${rel}`); }
+        catch (e) { console.warn(`  删除孤儿失败 ${rel}: ${e.message}`); }
+      }
+      // 递归子目录：从目标侧拿子目录名（listLocal 只返回文件名，需要 adapter 提供列目录）
+      let subs = [];
+      try {
+        if (fs.existsSync(path.join(outRoot, relDir))) {
+          subs = fs.readdirSync(path.join(outRoot, relDir), { withFileTypes: true })
+            .filter((x) => x.isDirectory()).map((x) => x.name);
+        } else if (adapter.listTargetDirs) subs = await adapter.listTargetDirs(relDir);
+      } catch { subs = []; }
+      for (const d of subs) await pruneWalk(joinRel(relDir, d), depth + 1);
+    }
+    await pruneWalk(rootRel, 0);
+  }
+
   if (useIdx && writeIndex) {
     try { await writeIndex(idx); console.log(`  增量清单已更新：${Object.keys(idx).length} 条`); }
     catch (e) { console.warn(`  增量清单写入失败：${e.message}`); }
