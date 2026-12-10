@@ -164,7 +164,7 @@ let refreshToken = REFRESH;
 /** 115 open API 请求：token 放 Authorization: Bearer 头 */
 // QMS 风格风控：限流/服务异常退避重试（默认 60 秒起步），其余错误立即失败
 const RETRY_MAX = 2;              // 重试次数
-const RETRY_DELAY = 60_000;       // 首次退避 60 秒（QMS OpenlistRetryDelay 默认值）
+const RETRY_DELAY = 10_000;       // 首次退避 10 秒（60s 在长同步里会累进成几十分钟）
 
 async function api(endpoint, params = {}, method = 'GET', raw = false) {
   const q = new URLSearchParams(params);
@@ -201,9 +201,7 @@ async function api(endpoint, params = {}, method = 'GET', raw = false) {
       // 刷新只由 Worker 负责（提前刷新 + 条件落库）；脚本不自己刷，避免烧掉一次性 refresh_token
       throw new Error(`115 token 已失效(${j.code})：等 Worker 定时刷新后再跑，或在面板重新授权`);
     }
-    if (isRateLimited(j.code)) {
-      await throttle115.cooldown(60000);
-    }
+    // 限流统一走下面的退避（不再额外 cooldown(60s)，否则和退避叠加会累进到几十分钟）
     if (j.code === 770004 || j.code === 406 || j.code === 590031 || j.code >= 500) {
       if (attempt < RETRY_MAX) {
         const wait = RETRY_DELAY * (attempt + 1);
@@ -334,6 +332,12 @@ let downloaded = 0, skipped = 0, failed = 0, cacheHits = 0, apiCalls = 0
 let pruned = 0;
 
 console.log(`115 OAuth 同步 -> strm/115/${ACCOUNT}/ （${FULL ? '全量' : '增量'}）`);
+// 整体超时保护：正常 1 分钟内完成，30 分钟还没结束说明卡死了，强制退出避免占着并发锁
+const GUARD = setTimeout(() => {
+  console.error('115 同步超过 30 分钟，强制退出（防止并发锁被永久占用）');
+  process.exit(2);
+}, 30 * 60 * 1000);
+GUARD.unref();
 
 // 加载同步清单（远端树时用它做增量判断；repo 树仍走本地 mtime）
 if (TREE115.kind !== 'repo' && !FULL) {

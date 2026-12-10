@@ -59,6 +59,7 @@ export async function runSync(adapter, opts = {}) {
     try { entries = await adapter.list(dirRef); }
     catch (e) { console.warn(`  列目录失败 ${relDir || '/'}: ${e.message}`); stats.failed++; return; }
     stats.dirs++;
+    if (stats.dirs % 60 === 0) console.log(`  [进度] 已列 ${stats.dirs} 个目录，下载 ${stats.downloaded}，跳过 ${stats.skipped}，失败 ${stats.failed}`);
 
     const expectStrm = new Set();
     let dirFailed = false;
