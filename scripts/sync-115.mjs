@@ -136,6 +136,34 @@ async function askWorkerRefresh() {
   }
 }
 
+/**
+ * 单飞刷新：并发请求同时撞 401 时，只允许一个去刷，其他等结果。
+ * 之前每个 401 都各自请求 Worker 刷新（实测 1 秒内 15 次）→ 115 侧判为异常刷新，
+ * 把刚发的新 token 直接作废，陷入「刷了也不可用」的死循环。
+ */
+let refreshFlight = null;
+let refreshCooldownUntil = 0;
+async function ensureTokenRefresh() {
+  const now = Date.now();
+  if (refreshFlight) return refreshFlight;
+  if (now < refreshCooldownUntil) return false;   // 冷却期内不再刷，交给调用方退避重试
+  refreshFlight = (async () => {
+    try {
+      if (await reloadTokenFromD1()) return true;
+      if (!(await askWorkerRefresh())) return false;
+      for (let i = 0; i < 10; i += 1) {
+        await sleep(1000);
+        if (await reloadTokenFromD1()) return true;
+      }
+      return false;
+    } finally {
+      refreshFlight = null;
+      refreshCooldownUntil = Date.now() + 30_000;   // 30 秒内不再重复刷新
+    }
+  })();
+  return refreshFlight;
+}
+
 async function reloadTokenFromD1() {
   const dbId = process.env.CF_D1_DATABASE_ID;
   const cfToken = process.env.CLOUDFLARE_API_TOKEN;
@@ -204,18 +232,9 @@ async function api(endpoint, params = {}, method = 'GET', raw = false) {
     if (j.code === 40140123 || j.code === 40140124 || j.code === 40140125 || j.code === 40140126) {
       // 多半是 Worker 定时刷新把旧 token 作废了：回读 D1 拿新 token 后重试，
       // 而不是整轮同步失败（以前就是这里导致「只同步了一部分」）
-      if (await reloadTokenFromD1() && attempt < RETRY_MAX) continue;
-      // 回读不到 → 请 Worker 刷新（唯一刷新方），再回读
-      if (await askWorkerRefresh()) {
-        let got = false;
-        for (let i = 0; i < 10; i += 1) {
-          await sleep(1000);
-          if (await reloadTokenFromD1()) { got = true; break; }
-        }
-        if (got && attempt < RETRY_MAX) continue;
-      }
-      // 刷新只由 Worker 负责（提前刷新 + 条件落库）；脚本不自己刷，避免烧掉一次性 refresh_token
-      throw new Error(`115 token 已失效(${j.code})：等 Worker 定时刷新后再跑，或在面板重新授权`);
+      // 单飞刷新（避免并发风暴把 token 打死）
+      if (await ensureTokenRefresh() && attempt < RETRY_MAX) continue;
+      throw new Error(`115 token 已失效(${j.code})：刷新冷却中或 Worker 未能刷新，稍后重试`);
     }
     // 限流统一走下面的退避（不再额外 cooldown(60s)，否则和退避叠加会累进到几十分钟）
     if (j.code === 770004 || j.code === 406 || j.code === 590031 || j.code >= 500) {
