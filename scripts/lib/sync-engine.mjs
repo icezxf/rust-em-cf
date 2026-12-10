@@ -169,15 +169,9 @@ export async function runSync(adapter, opts = {}) {
       } catch { names = null; }
       // 目标目录列不出来 → 跳过（绝不猜着删）
       if (!Array.isArray(names)) return;
-      // 安全阀：本目录待删超过一半（且 ≥3）→ 判为「源列目录不全」，整目录跳过，绝不误删。
-      // 115 偶发只返回部分文件；QMS 也有同类保护。
-      const allFiles = names.filter((n) => SIDECAR_RE.test(n));
-      const strays = allFiles.filter((n) => !expectPaths.has(joinRel(relDir, n)));
-      const limit = Math.max(3, Math.ceil(allFiles.length * 0.5));
-      if (strays.length > limit) {
-        console.warn(`  跳过 prune（${relDir || '/'}）：待删 ${strays.length} > 安全阀 ${limit}，疑似源列目录不全`);
-        return;
-      }
+      // 保护只在「源目录列空/列失败」时生效（untrustedDirs，见上）。
+      // 不再用「待删>50%」当安全阀：源里整个视频被删时，它的 strm+5 个旁挂会一起成为孤儿，
+      // 一次删 6 个是正常的；50% 阈值会误伤这种正常删除（QMS 也是信任完整源扫描、照删）。
       for (const name of names) {
         if (!SIDECAR_RE.test(name)) continue;
         const rel = joinRel(relDir, name);

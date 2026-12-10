@@ -77,7 +77,8 @@ const ad4 = { ...ad2, list: async (ref) => tree3[ref] || [], remove: async (rel)
 await runSync(ad4, { rootRef: '/', outRoot: out2, full: true, prune: true });
 ok(removed4.length === 0, '目录列为空时绝不 prune');
 
-// 安全阀：待删超过一半且 ≥3 → 跳过
+// 源目录完整列出（非空）时，即使一次删多个孤儿也应删除（QMS 信任完整源扫描）。
+// 保护只在「源目录列空/列失败」时生效，见上面的 untrustedDirs 测试。
 const out3 = fs.mkdtempSync(path.join(os.tmpdir(), 'sync-valve-'));
 fs.mkdirSync(path.join(out3, 'd'), { recursive: true });
 for (const n of ['a', 'b', 'c', 'd', 'keep']) fs.writeFileSync(path.join(out3, 'd', `${n}.strm`), 'u');
@@ -85,7 +86,7 @@ const removed5 = [];
 const tree4 = { '/': [{ name: 'd', isDir: true, ref: 'd1' }], d1: [{ name: 'keep.mkv', isDir: false, size: 10, ref: 'k1' }] };
 const ad5 = { ...ad2, list: async (ref) => tree4[ref] || [], remove: async (rel) => { removed5.push(rel); } };
 await runSync(ad5, { rootRef: '/', outRoot: out3, full: true, prune: true });
-ok(removed5.length === 0, '待删 >50% 且 ≥3 时应触发安全阀跳过');
+ok(removed5.length === 4, `源完整列出时多个孤儿应删除，实际删 ${removed5.length}`);
 
 console.log(`sync-engine 自检：${pass} 通过 / ${fail} 失败`);
 process.exit(fail ? 1 : 0);
