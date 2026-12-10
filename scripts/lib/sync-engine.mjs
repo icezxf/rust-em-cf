@@ -55,9 +55,6 @@ export async function runSync(adapter, opts = {}) {
     prune = false, pruneDry = false,
     fileConcurrency = 8,
     listLocal: listLocalOpt = null,
-    // 删除前的真实性校验：对「本目录有删除项」的情况下调用一次，
-    // 用真实列目录确认「清单没漏」，返回 false 则该目录一律不删。
-    verifyDirBeforePrune: verifyDir = null,
   } = opts;
   // 兼容两种传法：opts.listLocal 或 adapter.listLocal
   const listLocal = listLocalOpt || (adapter && adapter.listLocal) || null;
@@ -144,16 +141,6 @@ export async function runSync(adapter, opts = {}) {
 
     // 删镜像里多出来的文件（只删「源没列出来的」；镜像目录列不到就整个跳过）
     if (prune && mirrorFiles) {
-      const strayNames = [...mirrorFiles].filter((n) => !expect.has(n));
-      if (strayNames.length && verifyDir) {
-        let trusted = true;
-        try { trusted = await verifyDir(relDir, dirRef); } catch { trusted = false; }
-        if (!trusted) {
-          console.warn(`  ⚠ ${relDir || '/'} 待删 ${strayNames.length} 个，但真实列目录与清单不一致 → 本目录不删（疑似清单漏项）`);
-          stats.prunedSkipped = (stats.prunedSkipped || 0) + strayNames.length;
-          mirrorFiles.clear();
-        }
-      }
     }
     if (prune && mirrorFiles) {
       for (const name of mirrorFiles) {
