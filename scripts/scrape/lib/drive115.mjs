@@ -105,9 +105,9 @@ export class Drive115 {
     if (!dbId || !token || !account) return;   // 本地无 D1 凭据时跳过
     const exp = Math.floor(Date.now() / 1000) + (Number(expiresIn) || 7200);
     const esc = (v) => String(v || '').replace(/'/g, "''");
+    // 只写 drive_accounts（面板「网盘账号」= 单一数据源）；v115_auth 已废弃，不再写
     const sqls = [
       `UPDATE drive_accounts SET credentials = json_set(credentials,'$.access_token','${esc(this.token)}','$.refresh_token','${esc(this.refresh)}','$.expires_at',${exp}) WHERE driver='115'`,
-      `INSERT OR REPLACE INTO v115_auth (id,uid,app_id,access_token,refresh_token,expires_at,updated_at) VALUES (1,'${esc(this.uid)}','${esc(this.appid)}','${esc(this.token)}','${esc(this.refresh)}',${exp},datetime('now'))`,
     ];
     for (const sql of sqls) {
       try {

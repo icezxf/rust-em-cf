@@ -173,35 +173,32 @@ async function readStoredToken(env: Env, account: string): Promise<V115Token | n
       return { ...c, app_id: c.app_id || DEFAULT_115_APPID, refresh_token: valid(c.refresh_token) ? c.refresh_token : "" };
     } catch { return null; }
   }
-  // 两处都可能有 115 凭据：drive_accounts（面板授权写这里，刮削也读这里）与 v115_auth（cron 刷新写这里）。
-  // 只认其中一个会出现「客户端能播、直接调接口 503」这种半边失效（2026-12-10 实录：
-  // drive_accounts 的 token 有效、v115_auth 的已过期 326 分钟）。
-  // 这里取两者中**最新**的一份：先看 v115_auth，再用 drive_accounts 覆盖更晚的。
-  let best: V115Token | null = null;
-  const row = await env.DB.prepare("SELECT uid, app_id, access_token, refresh_token, expires_at FROM v115_auth WHERE id = 1")
-    .first<{ uid: string; app_id: string; access_token: string; refresh_token: string; expires_at: number }>();
-  if (row && valid(row.access_token)) {
-    best = {
-      uid: row.uid, app_id: row.app_id || DEFAULT_115_APPID,
-      access_token: row.access_token, refresh_token: valid(row.refresh_token) ? row.refresh_token : "",
-      expires_at: row.expires_at || 0,
-    };
-  }
+  // 单一数据源：drive_accounts（面板「网盘账号」就是它，刮削/同步也读写这里）。
+  // v115_auth 是早期播放功能留下的单行表，只作为老数据兜底、**不再写入**。
+  // （2026-12-10 实录：两张表分叉后出现「客户端能播、直接调接口 503」的半边失效。）
   try {
     const acc = await env.DB.prepare("SELECT credentials FROM drive_accounts WHERE driver='115' ORDER BY id LIMIT 1")
       .first<{ credentials: string }>();
     if (acc?.credentials) {
       const c = JSON.parse(acc.credentials) as V115Token;
-      if (valid(c?.access_token) && Number(c.expires_at || 0) > Number(best?.expires_at || 0)) {
-        best = {
+      if (valid(c?.access_token)) {
+        return {
           uid: c.uid || "", app_id: c.app_id || DEFAULT_115_APPID,
           access_token: c.access_token, refresh_token: valid(c.refresh_token) ? c.refresh_token : "",
           expires_at: Number(c.expires_at) || 0,
         };
       }
     }
-  } catch { /* 读不到就用 v115_auth 那份 */ }
-  return best;
+  } catch { /* 落到旧表兜底 */ }
+  // 老数据兜底（迁移完成后可以删掉这段和 v115_auth 表）
+  const row = await env.DB.prepare("SELECT uid, app_id, access_token, refresh_token, expires_at FROM v115_auth WHERE id = 1")
+    .first<{ uid: string; app_id: string; access_token: string; refresh_token: string; expires_at: number }>();
+  if (!row || !valid(row.access_token)) return null;
+  return {
+    uid: row.uid, app_id: row.app_id || DEFAULT_115_APPID,
+    access_token: row.access_token, refresh_token: valid(row.refresh_token) ? row.refresh_token : "",
+    expires_at: row.expires_at || 0,
+  };
 }
 
 /**
@@ -356,14 +353,7 @@ export async function saveToken(env: Env, tok: V115Token, account = "default"): 
       "ON CONFLICT(driver,name) DO UPDATE SET credentials=?2",
     ).bind(account || "default", JSON.stringify(tok), Math.floor(Date.now() / 1000)).run();
   } catch { /* 表未建时忽略 */ }
-  if (account && account !== "default") return;
-  await env.DB.prepare(
-    `INSERT INTO v115_auth (id,uid,app_id,access_token,refresh_token,expires_at,updated_at)
-     VALUES (1,?1,?2,?3,?4,?5,?6)
-     ON CONFLICT(id) DO UPDATE SET
-       uid=excluded.uid, app_id=excluded.app_id, access_token=excluded.access_token,
-       refresh_token=excluded.refresh_token, expires_at=excluded.expires_at, updated_at=excluded.updated_at`,
-  ).bind(tok.uid, tok.app_id, tok.access_token, tok.refresh_token, tok.expires_at, Math.floor(Date.now() / 1000)).run();
+  // 不再写 v115_auth：单一数据源就是 drive_accounts（v115_auth 只读兜底，后续可删表）
 }
 
 export async function clearToken(env: Env, account = "default"): Promise<void> {
