@@ -564,7 +564,10 @@ export function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolea
     // 预告片：扫描时把 trailers/ 里的地址挂到 items.trailer（标准 Emby 的 RemoteTrailers）
     // Emby 标准字段补齐（客户端会读这些）
     // Etag 带上预告片/标签摘要：否则客户端缓存住旧 DTO，新加的预告片看不到
-    Etag: `${row.id}-${row.mtime || 0}-${shortHash(`${row.trailer || ""}|${row.tags || ""}`)}`,
+    // 前缀是「DTO 结构版本」：只改服务端字段、条目数据没变时 Etag 本来不会变，
+    // 客户端就会一直用缓存里的旧 DTO（新加的 HasSubtitles/MediaStreams/PartCount 看不到）。
+    // 结构有变化就 bump 这个版本号，让所有客户端重取一次。
+    Etag: `dto4-${row.id}-${row.mtime || 0}-${shortHash(`${row.trailer || ""}|${row.tags || ""}`)}`,
     CriticRating: 0,
     PlayAccess: "Full",
     IsPlaceHolder: false,
