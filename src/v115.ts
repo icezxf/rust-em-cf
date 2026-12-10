@@ -357,8 +357,9 @@ export async function clearToken(env: Env, account = "default"): Promise<void> {
 }
 
 /** 调 115 开放平台 API：token 放 Authorization: Bearer 头；不同端点 GET/POST 不同 */
+type RefreshCtx = { env: Env; account?: string };
 async function openApi<T>(
-  token: V115Token, path: string, params: Record<string, string> = {}, method: "GET" | "POST" = "GET",
+  token: V115Token, path: string, params: Record<string, string> = {}, method: "GET" | "POST" = "GET", ctx?: RefreshCtx,
 ): Promise<T> {
   for (let attempt = 0; attempt < 3; attempt++) {
     const q = new URLSearchParams(params);
@@ -376,7 +377,11 @@ async function openApi<T>(
     if (j.state === true || j.state === 1 || j.code === 200) return j.data as T;
     // token 过期 → 刷新重试
     if (j.code === 40140126 || j.code === 40140125 || j.code === 40140124) {
-      const fresh = await refreshToken(token.refresh_token, token.app_id, token.uid);
+      // 统一走 refreshTokenOnce：抢 D1 锁 + 落库（refresh_token 一次性，不能裸刷）
+      // 没有 ctx 时不能裸刷（会绕过 D1 锁且不落库）→ 直接失败
+      if (!ctx) throw new Error(`115 API ${path} token 失效且无刷新上下文`);
+      const fresh = await refreshTokenOnce(ctx.env, ctx.account || "default", token);
+      if (!fresh) throw new Error(`115 API ${path} token 刷新失败`);
       token.access_token = fresh.access_token;
       token.refresh_token = fresh.refresh_token;
       continue;
@@ -391,11 +396,11 @@ async function openApi<T>(
 }
 
 /** 列目录：GET /open/ufile/files，cid=父目录id（根 "0"）；返回 fn/fid/fc/pc/upt */
-export async function listDir(token: V115Token, cid: string): Promise<V115Entry[]> {
+export async function listDir(token: V115Token, cid: string, ctx?: RefreshCtx): Promise<V115Entry[]> {
   type Raw = { fn?: string; fid?: string; fc?: string; pc?: string; upt?: number };
   const data = await openApi<Raw[]>(token, "/open/ufile/files", {
     cid, show_dir: "1", limit: "1000", offset: "0",
-  }, "GET");
+  }, "GET", ctx);
   const arr = Array.isArray(data) ? data : [];
   return arr.map((e) => ({
     name: e.fn || "",
@@ -485,7 +490,7 @@ export async function getDirectUrl(
 }
 
 /** 取视频播放链接（备用）：GET /open/video/play 返回 video_url 数组（m3u8） */
-export async function getVideoPlayUrl(token: V115Token, pickcode: string, ua = UA): Promise<string | null> {
+export async function getVideoPlayUrl(token: V115Token, pickcode: string, ua = UA, ctx?: RefreshCtx): Promise<string | null> {
   const q = new URLSearchParams({ pick_code: pickcode });
   const r = await fetch(`${OPEN_API}/open/video/play?${q}`, {
     headers: { "Authorization": `Bearer ${token.access_token}`, "User-Agent": ua },
@@ -497,10 +502,12 @@ export async function getVideoPlayUrl(token: V115Token, pickcode: string, ua = U
       data?: { video_url?: { url?: string; definition?: number }[]; url?: string };
     };
     if (j.code === 40140126 || j.code === 40140125 || j.code === 40140124) {
-      const fresh = await refreshToken(token.refresh_token, token.app_id, token.uid);
+      if (!ctx) return null;   // 无 ctx 不能裸刷
+      const fresh = await refreshTokenOnce(ctx.env, ctx.account || "default", token);
+      if (!fresh) return null;
       token.access_token = fresh.access_token;
       token.refresh_token = fresh.refresh_token;
-      return getVideoPlayUrl(token, pickcode, ua);
+      return getVideoPlayUrl(token, pickcode, ua, ctx);
     }
     if (!j.state) {
       throw new Error(`video/play code=${j.code} msg=${j.message || ""}`);

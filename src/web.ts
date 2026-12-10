@@ -1342,7 +1342,7 @@ export async function webV115Browse(request: Request, env: Env, url: URL): Promi
   try {
     const tok = await loadToken(env);
     if (!tok) return json({ error: "115 未授权" }, 400);
-    const entries = await listDir(tok, cid || "0");
+    const entries = await listDir(tok, cid || "0", { env });
     return json({ cid, entries: entries.filter((e: { is_dir: boolean }) => e.is_dir).map((e) => ({ name: e.name, fid: e.fid || "", isDir: true })) });
   } catch (e) {
     return json({ error: String(e instanceof Error ? e.message : e).slice(0, 200) }, 500);
