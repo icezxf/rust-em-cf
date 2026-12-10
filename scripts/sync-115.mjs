@@ -192,8 +192,8 @@ let refreshToken = REFRESH;
 
 /** 115 open API 请求：token 放 Authorization: Bearer 头 */
 // QMS 风格风控：限流/服务异常退避重试（默认 60 秒起步），其余错误立即失败
-const RETRY_MAX = 2;              // 重试次数
-const RETRY_DELAY = 10_000;       // 首次退避 10 秒（60s 在长同步里会累进成几十分钟）
+const RETRY_MAX = 1;              // 重试次数（1 次足够：超时的目录本轮放弃，下轮再来）
+const RETRY_DELAY = 3_000;        // 退避 3 秒（30s 累计几十个目录就是十几分钟）
 
 async function api(endpoint, params = {}, method = 'GET', raw = false) {
   const q = new URLSearchParams(params);
@@ -221,6 +221,7 @@ async function api(endpoint, params = {}, method = 'GET', raw = false) {
       j = await doFetch(token);
       if (!j || typeof j !== 'object') throw new Error('115 返回非 JSON');
     } catch (e) {
+      failReasons.timeout += attempt + 1;
       if (attempt < RETRY_MAX) {
         console.warn(`  115 网络异常 ${(e.message || '').slice(0, 50)}，${RETRY_DELAY / 1000}s 后重试（${attempt + 1}/${RETRY_MAX}）`);
         await sleep(RETRY_DELAY * (attempt + 1));
@@ -234,6 +235,7 @@ async function api(endpoint, params = {}, method = 'GET', raw = false) {
       // 而不是整轮同步失败（以前就是这里导致「只同步了一部分」）
       // 单飞刷新（避免并发风暴把 token 打死）
       if (await ensureTokenRefresh() && attempt < RETRY_MAX) continue;
+      failReasons.token += 1;
       throw new Error(`115 token 已失效(${j.code})：刷新冷却中或 Worker 未能刷新，稍后重试`);
     }
     // 限流统一走下面的退避（不再额外 cooldown(60s)，否则和退避叠加会累进到几十分钟）
@@ -325,7 +327,8 @@ async function downloadFile(pickcode) {
  * 用途：整棵树「有没有变」用一份清单就能判断，不必逐目录重列。
  */
 // ---- 主流程 ----
-let downloaded = 0, skipped = 0, failed = 0, cacheHits = 0, apiCalls = 0
+let downloaded = 0, skipped = 0, failed = 0, cacheHits = 0, apiCalls = 0;
+const failReasons = { token: 0, timeout: 0, other: 0 };   // 失败原因统计（便于快速定位）
 let pruned = 0;
 
 console.log(`115 OAuth 同步 -> strm/115/${ACCOUNT}/ （${FULL ? '全量' : '增量'}）`);
@@ -428,6 +431,7 @@ const listLocalRemote = async (relDir) => {
   failed += res.stats.failed;
 }
 console.log(`完成：下载 ${downloaded}，跳过 ${skipped}，失败 ${failed}，清理孤儿 strm ${pruned}，目录缓存命中 ${cacheHits}，API 调用 ${apiCalls}`);
+if (failReasons.token || failReasons.timeout) console.log(`  失败原因：token ${failReasons.token} 次 / 网络超时 ${failReasons.timeout} 次`);
 // 只在有结果时写回缓存（避免异常运行把缓存清空）
 if (Object.keys(dirCacheNext).length) {
   try { fs.writeFileSync(DIR_CACHE_FILE, JSON.stringify(dirCacheNext)); } catch { /* ignore */ }
