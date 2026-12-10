@@ -358,15 +358,22 @@ async function probeAndBuild(drive, fileId, fileName, urlHint = '', pickCode = '
 }
 
 /* ---------- 图片下载 ---------- */
+// 同一次运行内的图片缓存：AV 的 fanart 与 thumb 常常是同一个 URL（如 DMM pl.jpg），
+// 以前会下载两次、上传两次；缓存后只下一次，内容完全相同。
+const IMAGE_CACHE = new Map();   // url → Buffer|null
 async function fetchImage(url, { maxBytes = 12 * 1024 * 1024 } = {}) {
   if (!url) return null;
+  if (IMAGE_CACHE.has(url)) return IMAGE_CACHE.get(url);
+  let buf = null;
   try {
     const r = await fetch(url, { signal: AbortSignal.timeout(25000) });
-    if (!r.ok) return null;
-    const buf = Buffer.from(await r.arrayBuffer());
-    if (!buf.length || buf.length > maxBytes) return null;
-    return buf;
-  } catch { return null; }
+    if (r.ok) {
+      const b = Buffer.from(await r.arrayBuffer());
+      if (b.length && b.length <= maxBytes) buf = b;
+    }
+  } catch { buf = null; }
+  if (IMAGE_CACHE.size < 200) IMAGE_CACHE.set(url, buf);
+  return buf;
 }
 
 /**
@@ -529,18 +536,24 @@ async function writeStrmFile(pathCfg, driver, account, relPath, url, sidecars = 
   await tree.write(rel, url + '\n');
   // 元数据旁挂文件：扫描器 scan-offline 依赖它们读 year/genres/plot/流信息
   const baseDir = base.includes('/') ? base.slice(0, base.lastIndexOf('/') + 1) : '';
+  // 媒体树写入：OneDrive 每次写 ≈2.5 秒，串行写 10+ 个文件要 25 秒以上，
+  // 这里并发 4 路（图片/元数据互不依赖，顺序无所谓）
+  const treeWrites = [];
   for (const [suffix, content] of Object.entries(sidecars)) {
     if (!content) continue;
     // suffix 以 "=" 开头表示固定文件名（AV 的 poster.jpg/fanart.jpg），仍写在影片所在目录
     const relFile = suffix.startsWith('=') ? baseDir + suffix.slice(1) : base + suffix;
-    try { await tree.write([safeDriver, account || 'default', relFile].join('/'), content); } catch { /* ignore */ }
+    treeWrites.push([[safeDriver, account || 'default', relFile].join('/'), content, suffix]);
   }
   // 额外文件（外挂字幕等）：和旁挂同一个目录、同一次写入，不再单独再开一棵树
   for (const [name, buf] of Object.entries(extraFiles)) {
     if (!buf || !buf.length || !name) continue;
-    try { await tree.write([safeDriver, account || 'default', baseDir + name].join('/'), buf); }
-    catch (e) { console.log(`     ! ${name} 写入媒体树失败：${(e.message || '').slice(0, 60)}`); }
+    treeWrites.push([[safeDriver, account || 'default', baseDir + name].join('/'), buf, name]);
   }
+  await mapLimit(treeWrites, 4, async ([relFile, content, label]) => {
+    try { await tree.write(relFile, content); }
+    catch (e) { console.log(`     ! ${label} 写入媒体树失败：${(e.message || '').slice(0, 60)}`); }
+  });
   // 登记到 sync 增量清单（strm + 旁挂 + 额外文件共用同一个签名）
   try {
     const sig = sigFromUrl(url);
@@ -562,9 +575,10 @@ async function writeShowArt(pathCfg, driver, account, showRel, art = {}, nfoXml 
   const safeDriver = driver === 'openlist' ? 'openlist' : driver;
   const tree = await mediaTree(pathCfg);
   const dirRel = [safeDriver, account || 'default', showRel].filter(Boolean).join('/');
-  for (const [name, buf] of showAssetEntries(art, nfoXml)) {
+  // 剧根封面/背景/logo 也是多个文件，同样并发写（4 路）
+  await mapLimit(showAssetEntries(art, nfoXml), 4, async ([name, buf]) => {
     try { await tree.write(`${dirRel}/${name}`, buf); } catch { /* ignore */ }
-  }
+  });
 }
 
 /* ---------- 统一删除 + 清理空源目录 ---------- */
@@ -1168,7 +1182,7 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
             }
             if (artBuf.stills && artBuf.stills.length) {
               let i = 0;
-              for (const b of artBuf.stills) { i += 1; await tree.write(`${dirRel}/extrafanart/${i}.jpg`, b); }
+              await mapLimit(artBuf.stills, 4, async (b) => { i += 1; const n = i; await tree.write(`${dirRel}/extrafanart/${n}.jpg`, b); });
             }
           } catch { /* ignore */ }
         }
