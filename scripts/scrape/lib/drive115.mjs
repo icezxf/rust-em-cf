@@ -280,6 +280,10 @@ export class Drive115 {
           pickcode: e.pc || '',
           isDir: e.fc === '0' || e.fc === 0,
           size: Number(e.fs) || 0,
+          // 115 列表带 sha1（上传时也是按 sha1 秒传）与 upt：
+          // 有了它就能判断“同内容已存在”，避免每次重刮都删旧图再重传
+          sha1: String(e.sha1 || '').toUpperCase(),
+          mtime: Number(e.upt) || Number(e.uppt) || 0,
         });
       }
       if (arr.length < pageSize) break;

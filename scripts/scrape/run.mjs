@@ -16,6 +16,7 @@
  *   GITHUB_OUTPUT                                                      （Actions 自动提供）
  */
 import { execFileSync } from 'node:child_process';
+import crypto from 'node:crypto';
 import { LAYOUT, strmAbs, scrapeAbs } from '../lib/paths.mjs';
 import { openTreeAsync } from '../lib/tree.mjs';
 
@@ -880,22 +881,34 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
   // 「已存在即跳过」：剧根/季级/集级旁挂文件写过就不再重写（139 同名上传会失败，之前是静默吞掉）。
   // 每个目录只列一次，结果缓存在本次运行内；--force 也不重写（否则要靠删文件，风险大）。
   const knownDirs = new Map();
+  // 目录清单缓存：name(小写) → { sha1, size }，用于「内容相同就跳过上传」
   const knownNames = async (dirId) => {
     const key = String(dirId);
     if (!knownDirs.has(key)) {
       let list = [];
       try { list = await drive.listDir(dirId); } catch { /* 列失败就当空 */ }
-      knownDirs.set(key, new Set(list.map((x) => x.name.toLowerCase())));
+      const m = new Map();
+      for (const x of list) m.set(x.name.toLowerCase(), { sha1: String(x.sha1 || '').toUpperCase(), size: Number(x.size) || 0 });
+      knownDirs.set(key, m);
     }
     return knownDirs.get(key);
   };
+  const bufSha1 = (buf) => (buf ? crypto.createHash('sha1').update(buf).digest('hex').toUpperCase() : '');
   const putIfMissing = async (dirId, name, buf, label, { overwrite = false } = {}) => {
     if (!dirId || !buf) return false;
     const set = await knownNames(dirId);
+    const exist = set.get(name.toLowerCase());
+    // 同内容（sha1 一致）→ 不管 overwrite 都跳过：
+    // 省掉「删旧图 + init + PUT + complete」（AV 每部 4 张图，重刮时是纯浪费）
+    const mySha1 = bufSha1(buf);
+    if (exist && exist.sha1 && mySha1 && exist.sha1 === mySha1) {
+      console.log(`     · 内容相同，跳过：${name}`);
+      return false;
+    }
     // QMS 是直接覆盖的（它只对视频做 exists 判断）；我们之前一律跳过，
     // 导致旧算法生成的 poster/fanart 永远留着（比如旧的 551x750 糊图）。
-    if (!overwrite && set.has(name.toLowerCase())) { console.log(`     · 已存在，跳过：${name}`); return false; }
-    if (overwrite && set.has(name.toLowerCase())) {
+    if (!overwrite && exist) { console.log(`     · 已存在，跳过：${name}`); return false; }
+    if (overwrite && exist) {
       // 115 不做同名覆盖，直接上传会变成两个同名文件（旧图还在，Emby 可能挑到它）
       // → 先把同名文件删掉再上传
       try {
@@ -910,7 +923,7 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
     }
     try {
       await drive.upload(dirId, name, buf);
-      set.add(name.toLowerCase());
+      set.set(name.toLowerCase(), { sha1: mySha1, size: buf.length });
       invalidateDir(dirId);
       uploaded.push(label || name);
       return true;
