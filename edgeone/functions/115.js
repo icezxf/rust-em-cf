@@ -6,6 +6,8 @@
  * POST /115
  * body: { access_token, pick_code, action?: "downurl" | "userinfo" }
  */
+
+
 export async function onRequest(context) {
   const { request } = context;
   const cors = {
@@ -16,6 +18,7 @@ export async function onRequest(context) {
   if (request.method !== 'POST') {
     return new Response(JSON.stringify({ error: 'use POST' }), { status: 405, headers: cors });
   }
+  const p = new URL(request.url).pathname;
   let body = {};
   try { body = await request.json(); } catch { /* ignore */ }
   const token = String(body.access_token || '');

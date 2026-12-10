@@ -92,3 +92,23 @@ EDGEONE_RELAY = "https://15.icefire000.qzz.io"
 | `/115` 返回 `code=590031` | 请求不是从 EdgeOne 出来的（比如本地直调 115），或 115 又扩了封锁范围 |
 | `/115` 连不上 | 域名解析/证书问题；先 `curl -s -o /dev/null -w '%{http_code}' https://<域名>/` 看是否 200 |
 | 免费版额度用尽 | EdgeOne 控制台看请求数/流量配额 |
+
+## 路由一览
+
+| 路由 | 文件 | 用途 |
+|---|---|---|
+| `POST /115` | `functions/115.js` | 115 直链（CF 出口被 115 封，必须中继） |
+| `POST /sub` | `functions/sub.js` | jav50 字幕（抓作品页 → 解析带 exp/sig 的签名 srtUrl → 下载） |
+
+## 为什么字幕也要中继
+
+实测（同一时刻）：
+
+| 出口 | jav50 作品页 | jav50 字幕 |
+|---|---|---|
+| Cloudflare Worker | 451 | 451 |
+| GitHub Actions（Azure） | 时好时坏 | 451 / 404 交替 |
+| **EdgeOne（腾讯边缘）** | 200 | 200（签名链接） |
+
+另外 jav50 2026-12 起改了规则：裸 `/subtitles/<code>-<lang>.srt` 一律 404，
+必须先抓作品页、取出 `"srtUrl":"/subtitles/xxx.srt?exp=..&sig=.."` 再下载（exp 有时效）。
