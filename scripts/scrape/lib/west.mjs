@@ -42,6 +42,7 @@ export async function scrapeWest(ctx, drive, _dirs, _direct, limit, pathCfg = {}
       let oshash = '';
       let dirInside = null;
       let meta = null;
+      let probeHeight = 0;
       try {
         const { computeOshash } = await import('./oshash.mjs');
         // ① 优先用 mediainfo 探测时同一份头尾字节算出的 oshash（QMS service_en.go 顺序：
@@ -51,6 +52,20 @@ export async function scrapeWest(ctx, drive, _dirs, _direct, limit, pathCfg = {}
         if (probePromise) {
           const pr = await probePromise.catch(() => null);
           if (pr && pr.oshash) oshash = pr.oshash;
+          // 与日系/QMS 一致：探测不到分辨率 → 该条目暂停，不整理
+          // （QMS service_en.go：if pr.Resolution == "" 直接报错）
+          const msx = pr ? ((Array.isArray(pr.info) ? pr.info[0] : pr.info) || {}) : {};
+          const streamsX = msx.MediaStreams || (msx.MediaSourceInfo && msx.MediaSourceInfo.MediaStreams) || [];
+          const vX = streamsX.find((x) => String(x?.Type || '').toLowerCase() === 'video') || {};
+          probeHeight = Number(vX.Height) || 0;
+          if (!probeHeight) {
+            row.status = 'paused';
+            row.missingFields = 'Resolution';
+            row.error = 'ffprobe 未探测到分辨率';
+            report.push(row);
+            console.log('     ✗ ffprobe 探测失败，未获取到分辨率 → 该条目暂停，不整理');
+            continue;
+          }
         }
         // ② 探测拿不到（无直链/ffprobe 失败）才用源目录的 oshash-*.txt 旁挂
         if (!oshash && c.isDir && typeof drive.listDir === 'function') {
@@ -136,7 +151,7 @@ export async function scrapeWest(ctx, drive, _dirs, _direct, limit, pathCfg = {}
                 if (cls.thumb) art.thumb = cls.thumb;
               }
             } catch { /* 分类失败用原图 */ }
-        let probeHeight = 0;
+        // probeHeight 用外层已算好的（同一次 probe，别重复 await 后覆盖）
         if (probePromise) {
           const mi = await probePromise;
           if (mi) {
@@ -144,7 +159,7 @@ export async function scrapeWest(ctx, drive, _dirs, _direct, limit, pathCfg = {}
             const ms = (Array.isArray(mi) ? mi[0]?.MediaSourceInfo || mi[0] : mi) || {};
             const streams = ms.MediaStreams || [];
             const v = streams.find((x) => String(x?.Type || '').toLowerCase() === 'video');
-            probeHeight = Number(v?.Height) || 0;
+            if (!probeHeight) probeHeight = Number(v?.Height) || 0;
             const subs = streams.filter((x) => String(x?.Type || '').toLowerCase() === 'subtitle');
             probeSubCount = subs.length;
             probeSubZh = subs.some((x) => /chi|zho|zh|\u4e2d/i.test(String(x?.Language || x?.DisplayLanguage || x?.Title || '')));
