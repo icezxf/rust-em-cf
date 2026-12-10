@@ -279,7 +279,7 @@ async function listAllFiles(rootCid) {
  * 目录改名不会改 pid → 映射会过期，所以超过 7 天强制重建一次。
  */
 const DIRMAP_REL = `115/${ACCOUNT}/.dir-map.json`;
-const DIRMAP_MAX_AGE = 7 * 86400;
+const DIRMAP_MAX_AGE = 86400;   // 1 天：改名最迟一天内传播（每天重建一次映射，成本 196 次调用）
 let dirMap = {};
 let prevFileCount = 0;   // 上一轮全树清单的文件数（用于骤降检测）
 let lastSnapCount = 0;   // 本轮全树清单条数（落盘给下一轮比对）
@@ -291,7 +291,7 @@ let lastSnapCount = 0;   // 本轮全树清单条数（落盘给下一轮比对�
     prevFileCount = Number(obj.files) || 0;
     const at = Number(obj.at) || 0;
     if (at && Math.floor(Date.now() / 1000) - at > DIRMAP_MAX_AGE) {
-      console.log('  目录映射已超过 7 天，本轮强制重建');
+      console.log('  目录映射已超过 1 天，本轮强制重建');
       dirMap = {};
     }
   } catch { dirMap = {}; }
@@ -411,7 +411,10 @@ const listLocalRemote = async (relDir) => {
  */
 let fastPath = false;
 let virtualKids = new Map();   // pid -> entries（从全树清单+目录映射合成）
-if (!FULL) {
+// 默认关闭快速路径：宁可慢（196 次逐目录 = 约 3~4 分钟）也要用真实数据。
+// 需要时用 SYNC_115_FASTPATH=1 显式开启（省到约 6 次调用，但有「清单漏项」的理论风险，
+// 开启后删除前仍会做真实目录校验）。
+if (!FULL && process.env.SYNC_115_FASTPATH === '1') {
   try {
     const snap = await listAllFiles(ROOT_CID || '0');
     if (snap.complete) lastSnapCount = snap.files.length;
@@ -531,6 +534,23 @@ if (!FULL) {
     pruneDry: process.env.SYNC_PRUNE_DRY === '1',
     fileConcurrency: Number(process.env.SYNC_CONCURRENCY || 8),
     listLocal: (relDir) => listLocalRemote(relDir),
+    // 删除前校验：真实列一遍该目录，若发现清单里没有的文件 → 说明全树清单漏项，本目录不删
+    verifyDirBeforePrune: async (relDir, ref) => {
+      if (!fastPath) return true;          // 逐目录 walk 本来就是真实数据
+      try {
+        const real = await listDirRemote(ref);   // 绕过 13h 缓存，取真实数据
+        const virtual = new Set((virtualKids.get(String(ref)) || []).map((e) => e.name));
+        const missing = real.filter((e) => !virtual.has(e.name));
+        if (missing.length) {
+          console.warn(`  校验：${relDir || '/'} 真实目录多出 ${missing.length} 个文件（清单漏项）`);
+          return false;
+        }
+        return true;
+      } catch (e) {
+        console.warn(`  校验失败 ${relDir || '/'}: ${String(e.message || e).slice(0, 50)}`);
+        return false;
+      }
+    },
 
   });
   downloaded += res.stats.downloaded;
