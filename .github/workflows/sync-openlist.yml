@@ -17,10 +17,9 @@ on:
         type: string
         default: ''
 
-concurrency:
-  # 115/139 共用同一把锁：同步与刮削串行执行，避免并发把一次性 refresh_token 或频控打爆
-  group: media-netdisk
-  cancel-in-progress: false
+# 并发控制改成「按账号一把锁」（见各 job 的 concurrency）：
+# 同一个网盘账号必须串行（一次性 refresh_token、单账号频控），
+# 但不同账号之间互不影响 → 可以并行，整体快 N 倍。
 
 jobs:
   # ① 从 D1 settings 表的 sync_config 读取多账号配置，生成三个 matrix
@@ -86,6 +85,10 @@ jobs:
       contents: write
     # 矩阵为空时 GitHub 会直接把 job 判为失败（Matrix vector 不含任何值），
     # 所以在展开矩阵之前先用 if 跳过，让「没选目录」只是不跑而不是报错。
+    # 同一个账号串行，不同账号并行
+    concurrency:
+      group: sync-115-${{ matrix.acc.name }}
+      cancel-in-progress: false
     if: ${{ needs.prepare.outputs.j115 != '[]' && needs.prepare.outputs.j115 != '' }}
     strategy:
       matrix:
@@ -154,6 +157,10 @@ jobs:
     timeout-minutes: 90
     permissions:
       contents: write
+    # 同一个账号串行，不同账号并行
+    concurrency:
+      group: sync-139-${{ matrix.acc.name }}
+      cancel-in-progress: false
     if: ${{ needs.prepare.outputs.j139 != '[]' && needs.prepare.outputs.j139 != '' }}
     strategy:
       matrix:
@@ -221,6 +228,10 @@ jobs:
     timeout-minutes: 120
     permissions:
       contents: write
+    # 同一个账号串行，不同账号并行
+    concurrency:
+      group: sync-openlist-${{ matrix.acc.name }}
+      cancel-in-progress: false
     if: ${{ needs.prepare.outputs.jopenlist != '[]' && needs.prepare.outputs.jopenlist != '' }}
     strategy:
       matrix:

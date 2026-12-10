@@ -122,8 +122,64 @@ export class Drive115 {
     this.log('token 已回写 D1');
   }
 
+  /** D1 跨进程刷新锁：同步/刮削/Worker 多进程并行时，避免同时轮换一次性 refresh_token */
+  async #acquireRefreshLock(ttlSec = 60) {
+    const dbId = process.env.CF_D1_DATABASE_ID;
+    const token = process.env.CLOUDFLARE_API_TOKEN;
+    const account = process.env.CLOUDFLARE_ACCOUNT_ID;
+    if (!dbId || !token || !account) return 'nolock';
+    const now = Math.floor(Date.now() / 1000);
+    const sql = `INSERT INTO settings(key,value) VALUES('v115_refresh_lock:${this.uid || 'default'}','${now}')
+      ON CONFLICT(key) DO UPDATE SET value='${now}'
+      WHERE CAST(settings.value AS INTEGER) < ${now - ttlSec}`;
+    try {
+      const r = await fetch(`https://api.cloudflare.com/client/v4/accounts/${account}/d1/database/${dbId}/query`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sql }),
+        signal: AbortSignal.timeout(15000),
+      });
+      const j = await r.json();
+      const changes = j?.result?.[0]?.meta?.changes ?? 0;
+      return changes > 0 ? 'locked' : 'busy';
+    } catch { return 'nolock'; }
+  }
+
+  /** 别人刷新过就直接用库里的新 token（避免重复轮换） */
+  async #reloadFromD1() {
+    const dbId = process.env.CF_D1_DATABASE_ID;
+    const token = process.env.CLOUDFLARE_API_TOKEN;
+    const account = process.env.CLOUDFLARE_ACCOUNT_ID;
+    if (!dbId || !token || !account) return false;
+    try {
+      const r = await fetch(`https://api.cloudflare.com/client/v4/accounts/${account}/d1/database/${dbId}/query`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sql: "SELECT credentials FROM drive_accounts WHERE driver='115' LIMIT 1" }),
+        signal: AbortSignal.timeout(15000),
+      });
+      const j = await r.json();
+      const raw = j?.result?.[0]?.results?.[0]?.credentials;
+      if (!raw) return false;
+      const c = JSON.parse(raw);
+      if (!c?.access_token || c.access_token === this.token) return false;
+      this.token = c.access_token;
+      if (c.refresh_token) this.refresh = c.refresh_token;
+      this.log('token 已被其它进程刷新，直接复用');
+      return true;
+    } catch { return false; }
+  }
+
   async #refreshToken() {
     if (!this.refresh) throw new Error('115 token 失效且无 refresh_token，请重新授权');
+    // 多进程并行时抢锁：拿不到就先等一会儿重读，别人刷过就不重复轮换
+    const lock = await this.#acquireRefreshLock();
+    if (lock === 'busy') {
+      for (let i = 0; i < 6; i += 1) {
+        await sleep(2000);
+        if (await this.#reloadFromD1()) return;
+      }
+    }
     const r = await fetch(REFRESH_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': UA },
