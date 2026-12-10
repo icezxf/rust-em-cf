@@ -652,7 +652,8 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
   // 索引在 segments[4]，segments[5] 是 "Stream"（之前误把 Stream 当索引用，导致 404）
   if ((segments[0] === "Videos" || segments[0] === "videos")
       && segments.length >= 6 && segments[3] === "Subtitles") {
-    return embySubtitle(env, segments[1], segments[4]);
+    // 带上 sourceId（如 31654_cd1），多分片才能取到该分片自己的流
+    return embySubtitle(env, segments[1], segments[4], segments[2]);
   }
 
   if ((segments[0] === "Videos" || segments[0] === "videos") && segments.length >= 3) {

@@ -817,13 +817,34 @@ export async function embyStream(request: Request, env: Env, id: string, ctx?: E
   });
 }
 
-export async function embySubtitle(env: Env, id: string, index: string): Promise<Response> {
-  const row = await env.DB.prepare("SELECT media_streams FROM items WHERE id = ?1").bind(Number(id)).first<ItemRow>();
-  if (!row?.media_streams) return new Response("not found", { status: 404 });
-  let streams: any[] = [];
-  try { streams = JSON.parse(row.media_streams); } catch { /* ignore */ }
+export async function embySubtitle(env: Env, id: string, index: string, sourceId = ""): Promise<Response> {
+  const row = await env.DB.prepare("SELECT * FROM items WHERE id = ?1").bind(Number(id)).first<ItemRow>();
+  if (!row) return new Response("not found", { status: 404 });
+  // 多分片条目的流存在 parts_media 里，条目级 media_streams 可能为空：
+  // 先按 URL 里的 sourceId（如 31654_cd1）取该分片的流，再退回条目级 / 所有分片。
   const want = Number(index);
-  const st = streams.find((s) => Number(s.Index) === want) || streams.filter((s) => s.Type === "Subtitle")[want];
+  let streams: any[] = [];
+  const pushStreams = (raw?: string | null) => {
+    if (!raw) return;
+    try {
+      const arr = JSON.parse(String(raw));
+      if (Array.isArray(arr)) streams.push(...arr);
+    } catch { /* ignore */ }
+  };
+  const mm = String(sourceId || "").match(/_cd(\d+)$/);
+  if (mm) pushStreams(partStoredSource(row, Number(mm[1])).streams);
+  if (!streams.length) pushStreams(partStoredSource(row, 0).streams);
+  if (!streams.length) pushStreams(String(row.media_streams || ""));
+  // 还是没有就把所有分片的流都摊开（外挂字幕可能只挂在某一片上）
+  if (!streams.length) {
+    let list: Array<Record<string, unknown> | null> = [];
+    try { list = row.parts_media ? JSON.parse(String(row.parts_media)) : []; } catch { list = []; }
+    if (Array.isArray(list)) for (const p of list) if (p) pushStreams(typeof p.mediaStreams === "string" ? p.mediaStreams : JSON.stringify(p.mediaStreams || []));
+  }
+  if (!streams.length) return new Response("not found", { status: 404 });
+  const st = streams.find((s) => Number(s.Index) === want && String(s.Type) === "Subtitle")
+    || streams.find((s) => Number(s.Index) === want)
+    || streams.filter((s) => s.Type === "Subtitle")[want];
   const p = st?.Path || "";
   if (!p) return new Response("not found", { status: 404 });
   const raw = await githubRaw(p, env);
