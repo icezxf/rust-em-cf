@@ -303,7 +303,7 @@ async function main() {
       full: FULL, maxDepth: MAX_DEPTH, skipDirPattern: SKIP_DIRS,
       readIndex: async () => { try { return JSON.parse(fs.readFileSync(INDEX_FILE, 'utf8') || '{}'); } catch { return {}; } },
       writeIndex: async (o) => { fs.mkdirSync(path.dirname(INDEX_FILE), { recursive: true }); fs.writeFileSync(INDEX_FILE, JSON.stringify(o)); },
-      sigOf: (e) => `${e.ref || ''}|${e.size ?? ''}|${e.mtime ?? ''}`,
+      sigOf: (e) => String(e.pickcode || e.ref || ''),   // 与刮削侧同一口径
       delayMs: 300, fileDelayMs: 150,
     // 网盘删除 → 镜像 strm 同步删除（SYNC_PRUNE=0 可关；SYNC_PRUNE_DRY=1 只打印）
     prune: process.env.SYNC_PRUNE !== '0',

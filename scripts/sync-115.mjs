@@ -55,7 +55,9 @@ const FILE_DELAY = Number(process.env.SYNC_FILE_DELAY ?? 0);
 // 清单存在树里，只写「签名变化」的文件。
 const INDEX_REL = `115/${ACCOUNT}/.sync-index.json`;
 let SYNC_INDEX = {};
-const sigOf = (e) => `${e.pickcode || e.ref || ''}|${e.size ?? ''}|${e.mtime ?? ''}`;
+// 签名 = pickcode（139 用 fileId）：网盘换文件/重传会变，重命名不变。
+// 刮削侧写树时也用同一个口径写进清单，sync 下一轮就能直接跳过（不再重复写远端）。
+const sigOf = (e) => String(e.pickcode || e.ref || '');
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36';
 const OPEN_API = 'https://proapi.115.com';

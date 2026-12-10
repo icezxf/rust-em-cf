@@ -474,14 +474,49 @@ async function collectForPlan(drive, rootHandle, kind, cap = 300) {
 const PLAY_ORIGIN = (process.env.PLAY_ORIGIN || 'https://re.icefire000.eu.org').replace(/\/+$/, '');
 
 /** 按驱动拼播放地址（与 sync-115 / sync-139 保持一致） */
-function buildPlayUrl(kind, { fileId, pickcode, relPath }) {
+function buildPlayUrl(kind, { fileId, pickcode, relPath, account }) {
   const p = encodeURIComponent(String(relPath || '').replace(/^\/+/, ''));
   if (kind === '139') return `${PLAY_ORIGIN}/139/url/video?fileId=${encodeURIComponent(fileId)}&path=${p}`;
   if (kind === 'openlist') return `${PLAY_ORIGIN}/d/${p}`;
-  return `${PLAY_ORIGIN}/115/url/video?pickcode=${encodeURIComponent(pickcode || '')}&path=${p}`;
+  // acct 与 sync 侧写法保持一致（多账号时播放不用靠路径前缀推断）
+  const acct = account ? `&acct=${encodeURIComponent(account)}` : '';
+  return `${PLAY_ORIGIN}/115/url/video?pickcode=${encodeURIComponent(pickcode || '')}&path=${p}${acct}`;
 }
 
 /** 写 strm/<driver>/<account>/<相对路径>.strm，并把 NFO/mediainfo 一起写进仓库供扫描器读 */
+/**
+ * 把刮削写进媒体树的文件登记到 sync 的增量清单（<驱动>/<账号>/.sync-index.json）。
+ * 否则 sync 下一轮不知道这些文件已是最新，会把每个文件重写一遍（远端写 ~2.5s/个）。
+ * 签名口径与 sync 一致：pickcode（139 用 fileId）。
+ */
+const SYNC_INDEX_CACHE = new Map();   // idxRel -> { tree, idx }
+function sigFromUrl(url) {
+  try {
+    const u = new URL(url);
+    return u.searchParams.get("pickcode") || u.searchParams.get("fileId") || "";
+  } catch { return ""; }
+}
+async function recordSyncIndex(tree, driver, account, entries) {
+  if (!entries.length) return;
+  const idxRel = `${driver}/${account || "default"}/.sync-index.json`;
+  const prefix = `${driver}/${account || "default"}/`;
+  let cur = SYNC_INDEX_CACHE.get(idxRel);
+  if (!cur) {
+    let idx = {};
+    try { const b = await tree.read(idxRel); if (b) idx = JSON.parse(b.toString("utf8")) || {}; } catch { idx = {}; }
+    cur = { tree, idx };
+    SYNC_INDEX_CACHE.set(idxRel, cur);
+  }
+  let changed = false;
+  for (const [rel, sig] of entries) {
+    if (!sig) continue;
+    const key = rel.startsWith(prefix) ? rel.slice(prefix.length) : rel;
+    if (cur.idx[key] !== sig) { cur.idx[key] = sig; changed = true; }
+  }
+  if (!changed) return;
+  try { await cur.tree.write(idxRel, JSON.stringify(cur.idx)); } catch { /* 清单写失败不影响主流程 */ }
+}
+
 async function writeStrmFile(pathCfg, driver, account, relPath, url, sidecars = {}, baseOverride = '', extraFiles = {}) {
   const safeDriver = driver === 'openlist' ? 'openlist' : driver;
   const tree = await mediaTree(pathCfg);
@@ -505,6 +540,19 @@ async function writeStrmFile(pathCfg, driver, account, relPath, url, sidecars = 
     try { await tree.write([safeDriver, account || 'default', baseDir + name].join('/'), buf); }
     catch (e) { console.log(`     ! ${name} 写入媒体树失败：${(e.message || '').slice(0, 60)}`); }
   }
+  // 登记到 sync 增量清单（strm + 旁挂 + 额外文件共用同一个签名）
+  try {
+    const sig = sigFromUrl(url);
+    const safeAcct = account || "default";
+    const touched = [];
+    touched.push([rel, sig]);
+    for (const suffix of Object.keys(sidecars)) {
+      const name = suffix.startsWith("=") ? baseDir + suffix.slice(1) : base + suffix;
+      touched.push([[safeDriver, safeAcct, name].join('/'), sig]);
+    }
+    for (const name of Object.keys(extraFiles)) touched.push([[safeDriver, safeAcct, baseDir + name].join('/'), sig]);
+    await recordSyncIndex(tree, safeDriver, safeAcct, touched);
+  } catch { /* ignore */ }
   return `${tree.kind === 'onedrive' ? 'onedrive:' : ''}${tree.root}/${rel}`;
 }
 
@@ -971,7 +1019,7 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
         // strm 路径必须和网盘里的真实目录一致：目标根路径 + 子目录 + 文件名
         const destRoot = String(pathCfg.dest || pathCfg.source || '').replace(/^\/+/, '').replace(/\/+$/, '');
         const rel = [destRoot, ...destParts, moved.name].filter(Boolean).join('/').replace(/^\/+/, '');
-        const url = buildPlayUrl(drive.kind, { fileId: moved.id, pickcode: moved.pickcode, relPath: rel });
+        const url = buildPlayUrl(drive.kind, { fileId: moved.id, pickcode: moved.pickcode, relPath: rel, account: pathCfg.account || '' });
         // 与网盘同名同规则写旁挂文件，扫描器靠它们出元数据/封面/流信息
         const artBuf = extraArt || {};
         const sn = names.seasonNumber;
@@ -1064,7 +1112,7 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
               return '';
             }
             const r = [destRoot, ...destParts, f.name].filter(Boolean).join('/').replace(/^\/+/, '');
-            const u = buildPlayUrl(drive.kind, { fileId: f.id, pickcode: f.pickcode, relPath: r });
+            const u = buildPlayUrl(drive.kind, { fileId: f.id, pickcode: f.pickcode, relPath: r, account: pathCfg.account || '' });
             try {
               return await writeStrmFile(pathCfg, drive.kind, pathCfg.account || '', r, u, k === 0 ? sidecars : {}, itemBase, k === 0 ? { ...subBuffers, ...partMediainfo } : {});
             } catch (e) {
