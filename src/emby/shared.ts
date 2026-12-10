@@ -583,6 +583,16 @@ export function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolea
     VideoType: isPlayable ? "VideoFile" : null,
     // 分片数（多 MediaSource）：客户端据此决定是否显示"选择版本/源"
     PartCount: itemPartCount(row),
+    // 季/集的排序位（同集号时的先后），客户端按它排列表
+    DisplayOrder: (() => {
+      if (type === "Episode") return Number(row.episode_number) || 0;
+      if (type === "Season") return Number(row.season_number) || 0;
+      return 0;
+    })(),
+    // 源类型：我们是「文件」（strm 指向网盘文件），非直播/非频道
+    SourceType: "File",
+    // 生成该条目的软件（Emby 有这个字段，客户端可能显示在媒体信息里）
+    Software: "rust-em-cf",
     // 明确告诉客户端可以显示源选择（多版本/多分片）
     EnableMediaSourceDisplay: isPlayable,
     // 条目级流信息：多分片条目现在把流存在 parts_media 里，条目级 media_streams 可能为空，
@@ -596,6 +606,17 @@ export function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolea
         hasSubs = Array.isArray(arr) && arr.some((x) => String((x as { Type?: string })?.Type) === "Subtitle");
       } catch { hasSubs = false; }
       const out: Record<string, unknown> = { HasSubtitles: hasSubs };
+      // 画面尺寸（Item 级）：取主源的视频流，客户端有用它排版/显示比例
+      let vw = 0;
+      let vh = 0;
+      try {
+        const arr = raw ? JSON.parse(String(raw)) : [];
+        const v = Array.isArray(arr) ? arr.find((x) => String(x?.Type || "").toLowerCase() === "video") : null;
+        if (v) { vw = Number(v.Width) || 0; vh = Number(v.Height) || 0; }
+      } catch { /* ignore */ }
+      if (vw > 0) out.Width = vw;
+      if (vh > 0) out.Height = vh;
+      if (vw > 0 && vh > 0) out.AspectRatio = Number((vw / vh).toFixed(4));
       if (opts.streams) {
         const st = normalizeStreams(raw, 0, per.runtimeTicks || ticks);
         if (st.length) out.MediaStreams = st;

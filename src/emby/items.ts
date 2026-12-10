@@ -703,6 +703,11 @@ export async function embyItemDetail(env: Env, id: string, token: string, origin
         if (g.length) { dto.Genres = g; dto.GenreItems = g.map((n) => ({ Name: n, Id: guidOf("genre", n) })); }
       }
       if (!dto.OfficialRating && se?.mpaa) dto.OfficialRating = se.mpaa;
+      // 剧集工作室（标准 Emby 在子项上用 SeriesStudio 显示）
+      if (se?.studios) {
+        const st = String(se.studios).split(" / ").map((x) => x.trim()).filter(Boolean);
+        if (st.length && !dto.SeriesStudio) dto.SeriesStudio = st[0];
+      }
       // 单集的 TMDB 链接要指向剧集的 season/episode，不能落到 /movie/<id>
       if (t === "Episode" && se?.tmdb_id) {
         const urls = ((dto.ExternalUrls as Record<string, string>[]) || []).filter((u) => u.Name !== "TheMovieDb");
