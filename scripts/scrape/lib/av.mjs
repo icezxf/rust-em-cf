@@ -194,7 +194,7 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
           partVideos.push({ id: vidId, name: vidName, pickcode: c.pickcode || '', size: vidSize });
         }
         if (vidId && typeof ctx.probeAndBuild === 'function') {
-          const pr = await ctx.probeAndBuild(drive, vidId, vidName, directUrl || '', vidPick, vidSize, pathCfg.isVr === true);
+          const pr = await ctx.probeAndBuild(drive, vidId, vidName, directUrl || '', vidPick, vidSize);
           if (pr) {
             earlyProbeJson = JSON.stringify(pr.info, null, 2);
             if (pr.oshash) oshash = pr.oshash;

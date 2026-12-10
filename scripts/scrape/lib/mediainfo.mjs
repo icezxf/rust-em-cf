@@ -193,7 +193,7 @@ export function mediainfoJson(info) {
  *   [ { "MediaSourceInfo": { Size, RunTimeTicks, Bitrate, MediaStreams: [...] } } ]
  * scan-offline.mjs 正是按这个结构读取 RunTimeTicks / Size / MediaStreams。
  */
-export function toEmbyMediaInfo(raw, { name = '', vr = false } = {}) {
+export function toEmbyMediaInfo(raw, { name = '' } = {}) {
   if (!raw) return null;
   const fmt = raw.format || {};
   const streams = raw.streams || [];
@@ -448,20 +448,6 @@ export function toEmbyMediaInfo(raw, { name = '', vr = false } = {}) {
   // QMS 用扩展名（mkv/mp4），ffprobe 的 format_name 是 matroska，客户端容器判断依赖这个
   const rawFmt = String(fmt.format_name || '').split(',')[0] || '';
   const container = rawFmt === 'matroska' ? 'mkv' : rawFmt === 'mov,mp4,m4a,3gp,3g2,mj2' ? 'mp4' : rawFmt;
-  // VR 3D 拼接方式：只对「配置为 VR 的路径」判定（标错会让 2D 客户端拒绝播放）。
-  // VR180/360 的左右并排，每眼是方形 → w/2 ≈ h 即 FullSideBySide。
-  const vStream = mediaStreams.find((x) => x.Type === 'Video') || {};
-  const vw = Number(vStream.Width) || 0;
-  const vh = Number(vStream.Height) || 0;
-  let fmt3d = '';
-  if (vr && vw > 0 && vh > 0) {
-    const near = (a, b) => Math.abs(a - b) / Math.max(1, b) < 0.06;
-    if (near(vw / 2, vh)) fmt3d = 'FullSideBySide';
-    else if (near(vw / 2, vh / 2)) fmt3d = 'HalfSideBySide';
-    else if (near(vh / 2, vw)) fmt3d = 'FullTopAndBottom';
-    else if (near(vh / 2, vw / 2)) fmt3d = 'HalfTopAndBottom';
-  }
-
   // ===== 超越 QMS：MediaSourceInfo 补齐标准字段 =====
   // 默认音轨/字幕轨：客户端不用自己猜（第一条可用的）
   const firstAudio = mediaStreams.find((x) => x.Type === 'Audio' && x.IsDefault) || mediaStreams.find((x) => x.Type === 'Audio');
@@ -475,7 +461,6 @@ export function toEmbyMediaInfo(raw, { name = '', vr = false } = {}) {
       Bitrate: bitrate,
       MediaStreams: mediaStreams,
       VideoType: 'VideoFile',
-      ...(fmt3d ? { Video3DFormat: fmt3d } : {}),
       IsRemote: true,                      // .strm 指向远端网盘
       HasSegments: false,
       SupportsDirectPlay: true,

@@ -340,7 +340,7 @@ async function scrapeInPlace(drive, parentId, itemId, itemName, xml, artwork) {
 }
 
 /* ---------- 探测 ---------- */
-async function probeAndBuild(drive, fileId, fileName, urlHint = '', pickCode = '', sizeHint = 0, vr = false) {
+async function probeAndBuild(drive, fileId, fileName, urlHint = '', pickCode = '', sizeHint = 0) {
   const mi = await import('./lib/mediainfo.mjs');
   if (!(await mi.hasFfprobe())) { console.log('     ! 环境没有 ffprobe，跳过 mediainfo'); return null; }
   // urlHint：同一文件已经取过直链时复用，少一次网盘请求
@@ -352,7 +352,7 @@ async function probeAndBuild(drive, fileId, fileName, urlHint = '', pickCode = '
   const { info: raw, oshash } = await mi.probeWithFallback(url, { userAgent: drive.userAgent || '', sizeHint });
   if (!raw) { console.log('     ! ffprobe 探测失败（含 Range 兜底），跳过 mediainfo'); return null; }
   // 输出 Emby 结构 [{MediaSourceInfo:{...}}]，scan-offline 正是按这个读
-  const emby = mi.toEmbyMediaInfo(raw, { name: fileName || '', vr });
+  const emby = mi.toEmbyMediaInfo(raw, { name: fileName || '' });
   return emby ? { info: emby, oshash: oshash || '' } : null;
 }
 
@@ -732,7 +732,7 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
       if (typeof drive.directUrl !== 'function') {
         console.log('     ! 驱动没有 directUrl，跳过 mediainfo');
       } else {
-                const pr = await probeAndBuild(drive, moveIds[0], firstVideoName, '', firstVideoPickcode, 0, pathCfg.isVr === true);
+                const pr = await probeAndBuild(drive, moveIds[0], firstVideoName, '', firstVideoPickcode);
         if (pr) {
           extraArt.mediainfo = JSON.stringify(pr.info, null, 2);
           if (pr.oshash && !meta.oshash) { meta.oshash = pr.oshash; console.log(`     · oshash：${pr.oshash}`); }
@@ -910,7 +910,7 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
           const idx = partOrder[k].i;
           const src = multiPartFiles[idx] || {};
           try {
-            const pr = await probeAndBuild(drive, src.id || src.fid, base + ext, '', src.pickcode || '', Number(src.size) || 0, pathCfg.isVr === true);
+            const pr = await probeAndBuild(drive, src.id || src.fid, base + ext, '', src.pickcode || '', Number(src.size) || 0);
             if (pr && pr.info) {
               const buf = Buffer.from(JSON.stringify(pr.info, null, 2), 'utf8');
               await putIfMissing(finalId, `${base}-mediainfo.json`, buf);
