@@ -113,6 +113,7 @@ const PROXY_SECRET = process.env.CI_REFRESH_TOKEN || '';
 async function apiViaProxy(url, body) {
   const u = new URL(url);
   const path = u.pathname.replace(/^\/hcy/, '');
+  apiCalls += 1;   // 走代理也要计数，否则日志的「API 调用」严重失真
   const r = await fetch(`${PROXY_ORIGIN}/139/api`, {
     method: 'POST',
     headers: { 'X-CI-Token': PROXY_SECRET, 'Content-Type': 'application/json' },
