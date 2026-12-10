@@ -174,10 +174,14 @@ async function api(endpoint, params = {}, method = 'GET', raw = false) {
     const init = {
       method,
       headers: { Authorization: `Bearer ${tok}`, 'User-Agent': UA, ...(isGet ? {} : { 'Content-Type': 'application/x-www-form-urlencoded' }) },
-      signal: AbortSignal.timeout(30000),
     };
     if (!isGet) init.body = q.toString();
-    const r = await v115Fetch(url, init);
+    // 并发 8 时令牌桶排队最长要等 8 秒+冷却；若把 30s 计时器建在排队之前，
+    // 等待时间会吃掉超时预算 → 大量「aborted due to timeout」。拿到令牌后再计时。
+    await throttle115.take();
+    init.signal = AbortSignal.timeout(30000);
+    apiCalls++;
+    const r = await fetch(url, init);
     apiCalls++;
     return r.json();
   };

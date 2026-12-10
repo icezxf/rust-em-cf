@@ -113,7 +113,14 @@ export async function runSync(adapter, opts = {}) {
     if (depth > maxDepth) { console.warn(`  跳过过深目录 ${relDir || '/'}`); return; }
     let entries = [];
     try { entries = await adapter.list(dirRef); }
-    catch (e) { console.warn(`  列目录失败 ${relDir || '/'}: ${e.message}`); stats.failed++; return; }
+    catch (e) {
+      console.warn(`  列目录失败 ${relDir || '/'}: ${e.message}`);
+      stats.failed++;
+      // 关键：列目录失败 = 不知道这个目录里有什么，必须标记不可信，
+      // 否则它的文件没进 expectPaths，prune 会把它们当孤儿删掉（曾误删 1000+ 文件）。
+      untrustedDirs.add(relDir);
+      return;
+    }
     stats.dirs++;
     if (entries.length === 0) untrustedDirs.add(relDir);
     if (stats.dirs % 60 === 0) console.log(`  [进度] 已列 ${stats.dirs} 个目录，下载 ${stats.downloaded}，跳过 ${stats.skipped}，失败 ${stats.failed}`);

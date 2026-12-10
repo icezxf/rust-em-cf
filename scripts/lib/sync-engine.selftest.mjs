@@ -118,5 +118,34 @@ ok(removed5.length === 4, `源完整列出时多个孤儿应删除，实际删 $
   ok(Object.keys(saved6 || {}).length === 1 && saved6['d/a.strm'], '索引应在删除后同步清理');
 }
 
+// 列目录失败 → 该目录必须标记不可信，索引驱动 prune 不得删它的文件
+{
+  const out7 = fs.mkdtempSync(path.join(os.tmpdir(), 'sync-listerr-'));
+  const idx7 = { 'd/a.strm': 'A|1|0', 'bad/c.strm': 'C|1|0' };
+  const removed7 = [];
+  const ad7 = {
+    // bad 目录列目录抛错（模拟 115 超时）
+    list: async (ref) => {
+      if (ref === '/') return [{ name: 'd', isDir: true, ref: 'd1' }, { name: 'bad', isDir: true, ref: 'b1' }];
+      if (ref === 'b1') throw new Error('The operation was aborted due to timeout');
+      if (ref === 'd1') return [{ name: 'a.mkv', isDir: false, size: 1, ref: 'fa', pickcode: 'A', mtime: 0 }];
+      return [];
+    },
+    isVideo: (_e, ext) => ext === '.mkv',
+    playUrl: async () => 'http://x/a.mkv',
+    download: async () => Buffer.from('m'),
+    write: async () => {},
+    remove: async (rel) => { removed7.push(rel); },
+    removeDir: async () => {},
+  };
+  await runSync(ad7, {
+    rootRef: '/', outRoot: out7, prune: true,
+    readIndex: async () => ({ ...idx7 }),
+    writeIndex: async () => {},
+    sigOf: (e) => `${e.pickcode || ''}|${e.size ?? ''}|${e.mtime ?? ''}`,
+  });
+  ok(!removed7.includes('bad/c.strm'), '列目录失败的目录，其文件不得被 prune 误删');
+}
+
 console.log(`sync-engine 自检：${pass} 通过 / ${fail} 失败`);
 process.exit(fail ? 1 : 0);
