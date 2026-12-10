@@ -23,3 +23,5 @@ jobs:
         run: node scripts/scrape/probe10.mjs
       - name: javzimu from azure
         run: node scripts/scrape/probe11.mjs
+      - name: javzimu full chain
+        run: node scripts/scrape/probe12.mjs
