@@ -329,7 +329,9 @@ export function buildNames({ kind = 'movie', meta = {}, pathCfg = {}, sourceName
   };
 
   const folderTpl = String(pathCfg.folderTemplate || pathCfg.naming || '').trim()
-    || (isScreenMedia ? DEFAULT_FOLDER_TEMPLATE : (kind === 'west' ? '{resolution}/{actors}/{title}' : '{resolution}/{actors}/{code}'));
+    // AV 与欧美同一套默认模板（QMS 欧美也是用 Code 命名：sanitizePathN(media.Code)）。
+    // 之前 west 单独用 {title}，和日系/ QMS 都不一致。
+    || (isScreenMedia ? DEFAULT_FOLDER_TEMPLATE : '{resolution}/{actors}/{code}');
   const fileTplCfg = String(pathCfg.fileTemplate || '').trim();
   const fileTpl = fileTplCfg || (isScreenMedia ? (isTv ? DEFAULT_TV_FILE_TEMPLATE : DEFAULT_MOVIE_FILE_TEMPLATE) : '');
 

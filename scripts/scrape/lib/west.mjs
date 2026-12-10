@@ -117,7 +117,7 @@ export async function scrapeWest(ctx, drive, _dirs, _direct, limit, pathCfg = {}
       }
       const xml = ctx.buildNfo(meta, { root: 'movie', dateAdded: new Date().toISOString().replace('T', ' ').slice(0, 19) });
       fs.writeFileSync(path.join(previewDir, `${(meta.sceneId || meta.code || 'west').slice(0, 40)}.nfo`), xml);
-      row.folderPreview = String(pathCfg.folderTemplate || '{resolution}/{actors}/{title}').replace(/\{resolution\}/g, meta.resolution || '').replace(/\{actors?\}/g, (meta.actors||[]).map(a=>typeof a==='string'?a:(a&&a.name)||'').filter(Boolean).slice(0,3).join(', ')).replace(/\{code\}/g, meta.code || '').replace(/\{title\}/g, meta.title || '').replace(/\{year\}/g, String(meta.date || '').slice(0, 4)).replace(/\{studio\}/g, meta.studio || '');
+      row.folderPreview = String(pathCfg.folderTemplate || pathCfg.naming || '{resolution}/{actors}/{code}').replace(/\{resolution\}/g, meta.resolution || '').replace(/\{actors?\}/g, (meta.actors||[]).map(a=>typeof a==='string'?a:(a&&a.name)||'').filter(Boolean).slice(0,3).join(', ')).replace(/\{code\}/g, meta.code || '').replace(/\{title\}/g, meta.title || '').replace(/\{year\}/g, String(meta.date || '').slice(0, 4)).replace(/\{studio\}/g, meta.studio || '');
       dbRows.push({ srcId: c.fid || c.id, name: c.name, srcPath: pathCfg.source, meta, folderName: row.folderPreview });
 
       const mode = String(pathCfg.mode || ctx.mode || 'all').toLowerCase();
@@ -166,7 +166,8 @@ export async function scrapeWest(ctx, drive, _dirs, _direct, limit, pathCfg = {}
           }
         } catch { /* ignore */ }
         // QMS 欧美默认：目录/文件都用 Code（studio-日期 / 官方番号），不是标题
-        const pcfg = { ...pathCfg, folderTemplate: pathCfg.folderTemplate || '{resolution}/{actors}/{title}', fileTemplate: pathCfg.fileTemplate || '{title}' };
+        // 与日系同一套模板：{resolution}/{actors}/{code}，文件名默认同目录名（QMS 欧美也是 Code）
+        const pcfg = { ...pathCfg, folderTemplate: pathCfg.folderTemplate || '{resolution}/{actors}/{code}', fileTemplate: pathCfg.fileTemplate || '' };
         const org = await ctx.organizeOne(drive, pcfg, { ...c, kind: 'west' }, meta, xml, art.poster, art);
         row.status = org.ok ? 'moved' : 'failed';
         row.destPath = org.destPath;
