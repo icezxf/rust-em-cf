@@ -577,7 +577,9 @@ async function scanLibrary(lib, existing) {
       if (!FULL && old && old.mtime >= mtime && old.type && old.type !== 'Series' && old.type !== 'Season'
         && (Number(old.parts) || 0) === (partsList.length > 1 ? partsList.length : 0)
         // 多分片但 parts_media 还空着的旧行要重写（否则客户端里各分片媒体信息仍然一样）
-        && !(partsList.length > 1 && !old.pm)) {
+        // 多分片条目不参与增量跳过：它的 Item 级时长/大小取自主源，
+        // 规则变更后必须能重写（否则会出现「播放前 116min、播放后 22min」这种残留）
+        && partsList.length === 1) {
         skipped++; continue;
       }
       const url = readStrmUrl(abs);
