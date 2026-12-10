@@ -330,17 +330,19 @@ const isFreshRemote = (rel, e) => {
  * 而 SYNC_INDEX 本身就是我们写过的全部文件清单 —— 直接按前缀推断即可，零 API 调用。
  * 返回 null 表示“这个目录清单里没有记录”（未知），引擎会跳过该目录的 prune。
  */
+/**
+ * 镜像目录的**真实内容**（QMS：每轮现列，不缓存）。返回 {files, dirs}；
+ * 列不到返回 null → 引擎本轮不删该目录里的任何东西（安全）。
+ */
 const listLocalRemote = async (relDir) => {
   if (TREE115.kind === 'repo') return null;           // repo 树交给引擎用 fs
-  const prefix = relDir ? `${relDir}/` : '';
-  const names = [];
-  for (const k of Object.keys(SYNC_INDEX)) {
-    if (prefix && !k.startsWith(prefix)) continue;
-    const rest = prefix ? k.slice(prefix.length) : k;
-    if (!rest || rest.includes('/')) continue;        // 只看本层
-    names.push(rest);
-  }
-  return names.length ? names : null;
+  try {
+    const ents = await TREE115.list(['115', ACCOUNT, relDir].filter(Boolean).join('/'));
+    return {
+      files: (ents || []).filter((x) => !x.dir).map((x) => x.name),
+      dirs: (ents || []).filter((x) => x.dir).map((x) => x.name),
+    };
+  } catch { return null; }
 };
 {
   const adapter = {
@@ -396,27 +398,7 @@ const listLocalRemote = async (relDir) => {
     // 网盘删除 → 镜像 strm 同步删除（SYNC_PRUNE=0 可关；SYNC_PRUNE_DRY=1 只打印）
     prune: process.env.SYNC_PRUNE !== '0',
     pruneDry: process.env.SYNC_PRUNE_DRY === '1',
-    sigMatch,
-    // OneDrive 读写并发（115 API 仍由令牌桶限 1 QPS，不受影响）
     fileConcurrency: Number(process.env.SYNC_CONCURRENCY || 8),
-    // 把脚本自己维护的 SYNC_INDEX 接到引擎的增量机制上：
-    // 这样引擎能用「索引驱动 prune」—— 不再遍历一遍目标树（那是同步慢的主因）。
-    readIndex: async () => SYNC_INDEX,
-    // 落盘：引擎每 50 个变更 flush 一次，中途被杀也不会丢进度
-    writeIndex: async (o) => {
-      SYNC_INDEX = o;
-      try {
-        const body = JSON.stringify(o);
-        if (TREE115.kind === 'repo') fs.writeFileSync(INDEX_REL, body);
-        else await TREE115.write(INDEX_REL, body);
-      } catch { /* 落盘失败不阻断同步 */ }
-    },
-    sigOf,
-    isFresh: (rel, e) => {
-      const fresh = isFreshRemote(rel, e);
-      if (fresh) return true;
-      return false;
-    },
     listLocal: (relDir) => listLocalRemote(relDir),
 
   });

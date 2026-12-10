@@ -384,23 +384,14 @@ async function main() {
     try { SYNC_INDEX = JSON.parse(await readMeta139(INDEX_FILE) || '{}'); } catch { SYNC_INDEX = {}; }
     const listLocalRemote = async (relDir) => {
       if (TREE139.kind === 'repo') return null;
-      const prefix = relDir ? `${relDir}/` : '';
-      const names = [];
-      for (const k of Object.keys(SYNC_INDEX)) {
-        if (prefix && !k.startsWith(prefix)) continue;
-        const rest = prefix ? k.slice(prefix.length) : k;
-        if (!rest || rest.includes('/')) continue;
-        names.push(rest);
-      }
-      if (names.length) return names;
-      // 清单里没有这个目录：首次同步（清单还没生成）时回退到实际列 OneDrive，
-      // 否则会一路返回 null → prune 全跳过 → 已删除的 strm 永远残留
       try {
-        const rel = ['139', ACCOUNT, relDir].filter(Boolean).join('/');
-        const ents = await TREE139.list(rel);
-        return (ents || []).map((x) => String(typeof x === 'string' ? x : (x.name || x.path)).split('/').pop()).filter(Boolean);
+        const ents = await TREE139.list(['139', ACCOUNT, relDir].filter(Boolean).join('/'));
+        return {
+          files: (ents || []).filter((x) => !x.dir).map((x) => x.name),
+          dirs: (ents || []).filter((x) => x.dir).map((x) => x.name),
+        };
       } catch { return null; }
-    };
+    };;
 
     const adapter = {
       list: async (ref) => (await listDirRemote(ref)).map((e) => ({ ...e, ref: e.id ?? e.handle })),
