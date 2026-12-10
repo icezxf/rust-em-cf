@@ -172,6 +172,27 @@ export class Drive115 {
     } catch { return false; }
   }
 
+  /** 请 Worker 刷新 token（Worker 是唯一刷新方；CI 用共享密钥鉴权） */
+  async #askWorkerRefresh() {
+    const origin = process.env.PLAY_ORIGIN || 'https://re.icefire000.eu.org';
+    const secret = process.env.CI_REFRESH_TOKEN || '';
+    if (!secret) return false;
+    try {
+      const r = await fetch(`${origin}/api/115/refresh?account=${encodeURIComponent(this.account || 'default')}`, {
+        method: 'POST',
+        headers: { 'X-CI-Token': secret },
+        signal: AbortSignal.timeout(30000),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (j && j.ok) { this.log('已请求 Worker 刷新 token'); return true; }
+      this.log(`Worker 刷新返回异常: ${JSON.stringify(j).slice(0, 120)}`);
+      return false;
+    } catch (e) {
+      this.log(`请求 Worker 刷新失败: ${(e.message || '').slice(0, 60)}`);
+      return false;
+    }
+  }
+
   async #refreshToken() {
     if (!this.refresh) throw new Error('115 token 失效且无 refresh_token，请重新授权');
     // 多进程并行时抢锁：拿不到就先等一会儿重读，别人刷过就不重复轮换
@@ -241,9 +262,18 @@ export class Drive115 {
       }
 
       if (TOKEN_FAIL_CODES.has(j.code)) {
-        // 优先回读 D1：Worker 每 5 分钟刷新会作废旧 token，回读就能继续；
-        // 回读不到才自己刷（会轮换一次性 refresh_token，尽量少做）
+        // ① 先回读 D1：Worker 定时刷新会换新 token，回读即可继续
         if (await this.#reloadFromD1()) continue;
+        // ② 回读不到 → 请 Worker 刷新（唯一刷新方），再回读
+        if (await this.#askWorkerRefresh()) {
+          let got = false;
+          for (let i = 0; i < 10; i += 1) {
+            await sleep(1000);
+            if (await this.#reloadFromD1()) { got = true; break; }
+          }
+          if (got) continue;   // 用新 token 重试本次请求
+        }
+        // ③ 兜底：自己刷（持同一把 D1 锁，不会与 Worker 并发）
         await this.#refreshToken();
         continue;
       }

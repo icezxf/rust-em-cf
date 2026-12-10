@@ -964,8 +964,22 @@ export async function webV115Status(request: Request, env: Env): Promise<Respons
 }
 
 /** 清除授权 */
+/** CI（刮削/同步）用的共享密钥鉴权：X-CI-Token 必须等于 wrangler secret CI_REFRESH_TOKEN */
+async function ciAuthorized(request: Request, env: Env): Promise<boolean> {
+  const want = String((env as unknown as Record<string, unknown>).CI_REFRESH_TOKEN || "");
+  if (!want) return false;                     // 没配置就一律拒绝（fail closed）
+  const got = request.headers.get("X-CI-Token") || "";
+  if (!got || got.length !== want.length) return false;
+  // 定长比较，避免时序侧信道
+  let diff = 0;
+  for (let i = 0; i < want.length; i += 1) diff |= want.charCodeAt(i) ^ got.charCodeAt(i);
+  return diff === 0;
+}
+
 export async function webV115Refresh(request: Request, env: Env): Promise<Response> {
-  if (!await requireAdmin(request, env)) return json({ error: "unauthorized" }, 401);
+  // 管理端按钮用登录态；CI 用共享密钥（刮削发现 token 过期时来请求刷新）
+  const ok = await ciAuthorized(request, env) || Boolean(await requireAdmin(request, env));
+  if (!ok) return json({ error: "unauthorized" }, 401);
   const account = safeName(String(new URL(request.url).searchParams.get("account") || "default"));
   try {
     const r = await forceRefreshToken(env, account);

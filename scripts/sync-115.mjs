@@ -114,6 +114,27 @@ let token = ACCESS;
  * Worker 每 5 分钟跑一次 refreshDue115（剩余 <30 分钟就换新），换新会让旧 access_token 立刻失效，
  * 所以跑得久的同步脚本中途必然撞上 40140126 —— 这时不能报错，读新 token 重试即可。
  */
+/** 请 Worker 刷新 token（Worker 是唯一刷新方；CI 用共享密钥鉴权） */
+async function askWorkerRefresh() {
+  const origin = process.env.PLAY_ORIGIN || 'https://re.icefire000.eu.org';
+  const secret = process.env.CI_REFRESH_TOKEN || '';
+  if (!secret) return false;
+  try {
+    const r = await fetch(`${origin}/api/115/refresh?account=${encodeURIComponent(ACCOUNT || 'default')}`, {
+      method: 'POST',
+      headers: { 'X-CI-Token': secret },
+      signal: AbortSignal.timeout(30000),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (j && j.ok) { console.log('  已请求 Worker 刷新 token'); return true; }
+    console.warn(`  Worker 刷新返回异常：${JSON.stringify(j).slice(0, 120)}`);
+    return false;
+  } catch (e) {
+    console.warn(`  请求 Worker 刷新失败：${(e.message || '').slice(0, 60)}`);
+    return false;
+  }
+}
+
 async function reloadTokenFromD1() {
   const dbId = process.env.CF_D1_DATABASE_ID;
   const cfToken = process.env.CLOUDFLARE_API_TOKEN;
@@ -167,8 +188,16 @@ async function api(endpoint, params = {}, method = 'GET', raw = false) {
     if (j.code === 40140123 || j.code === 40140124 || j.code === 40140125 || j.code === 40140126) {
       // 多半是 Worker 定时刷新把旧 token 作废了：回读 D1 拿新 token 后重试，
       // 而不是整轮同步失败（以前就是这里导致「只同步了一部分」）
-      const reloaded = await reloadTokenFromD1();
-      if (reloaded && attempt < RETRY_MAX) continue;
+      if (await reloadTokenFromD1() && attempt < RETRY_MAX) continue;
+      // 回读不到 → 请 Worker 刷新（唯一刷新方），再回读
+      if (await askWorkerRefresh()) {
+        let got = false;
+        for (let i = 0; i < 10; i += 1) {
+          await sleep(1000);
+          if (await reloadTokenFromD1()) { got = true; break; }
+        }
+        if (got && attempt < RETRY_MAX) continue;
+      }
       // 刷新只由 Worker 负责（提前刷新 + 条件落库）；脚本不自己刷，避免烧掉一次性 refresh_token
       throw new Error(`115 token 已失效(${j.code})：等 Worker 定时刷新后再跑，或在面板重新授权`);
     }
