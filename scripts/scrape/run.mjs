@@ -594,6 +594,7 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
   // 这两个容器要跨「旁挂上传」和「strm 写入」两个块使用，必须在函数作用域声明
   // （曾经在后面的块里声明，导致 mediainfo 阶段报 partMediainfo is not defined）
   const partMediainfo = {};
+  const partRuntime = {};    // 每个分片的时长（秒），多分片字幕切分要用
   const subBuffers = {};
   const caps = drive.capabilities || {};
   const kind = item.kind;
@@ -917,6 +918,11 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
               // 键名必须是 <分片基名>-mediainfo.json：extraFiles 直接用 name 当文件名，
               // 少写后缀会在媒体树里生成一堆没有扩展名的怪文件（3DSVR-1572-8K-cd1 之类）
               partMediainfo[`${base}-mediainfo.json`] = buf;
+              try {
+                const ms = (Array.isArray(pr.info) ? pr.info[0] : pr.info)?.MediaSourceInfo || {};
+                const ticks = Number(ms.RunTimeTicks) || 0;
+                if (ticks > 0) partRuntime[base] = ticks / 10_000_000;   // 秒
+              } catch { /* 没有时长就不切分 */ }
               if (pr.oshash && !meta.oshash) meta.oshash = pr.oshash;
             } else {
               console.log(`     ! ${base} 的 mediainfo 未生成（不写占位文件）`);
@@ -1007,16 +1013,43 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
           const hasLocalSub = after.some((x) => !x.isDir
             && SUB_EXT.has(path.extname(x.name).toLowerCase())
             && x.name.toLowerCase().startsWith(realBase.toLowerCase()));
-          // 刮削下载到字幕时，才写进媒体树（与其它元数据同一条 sidecar 路径）
-          subBuffers[subName] = meta.subtitle.buf;
+          // 多分片：按各片时长把整片字幕切开并平移时间轴（每片一份，各自从 0 开始）
+          const multiPart = Boolean(partOrder && partOrder.length > 1);
+          const subNames = [];
+          if (multiPart) {
+            const basenames = partOrder.map((_, k) => `${realBase}-cd${k + 1}`);
+            const durs = basenames.map((b) => Number(partRuntime[b]) || 0);
+            if (durs.length === basenames.length && durs.every((d) => d > 0)) {
+              try {
+                const { splitSrt } = await import('./lib/subsrt.mjs');
+                const pieces = splitSrt(meta.subtitle.buf.toString('utf8'), durs);
+                pieces.forEach((txt, k) => {
+                  if (!txt || !txt.trim()) return;
+                  const name = `${basenames[k]}.zh.${subExt}`;
+                  subBuffers[name] = Buffer.from(txt, 'utf8');
+                  subNames.push(name);
+                });
+                if (subNames.length) console.log(`     · 外挂字幕按分片切分：${subNames.length} 片（时长 ${durs.map((d) => Math.round(d) + 's').join(' / ')}）`);
+              } catch (e) {
+                console.log('     ! 字幕切分失败，退回只挂首片：' + (e.message || '').slice(0, 50));
+              }
+            } else {
+              console.log('     · 缺分片时长，字幕只挂首片');
+            }
+          }
+          if (!subNames.length) {
+            // 单片，或多分片但拿不到时长 → 只挂首片（时间轴对整片，对首片是正确的）
+            subBuffers[subName] = meta.subtitle.buf;
+            subNames.push(subName);
+          }
           if (hasLocalSub) {
             // 成品目录已有字幕：不再上传（也不回读网盘）。媒体树只写**本次刮削下载到**的字幕，
             // 保持「树里的东西都是刮削产物」这一条口径。
             console.log('     · 外挂字幕：成品目录已有字幕文件，跳过上传');
-            subNote = ` + 字幕(${subName}，媒体树)`;
+            subNote = ` + 字幕(${subNames.join('、')}，媒体树)`;
           } else {
-            await putIfMissing(finalId, subName, meta.subtitle.buf);
-            subNote = ` + 字幕(${subName})`;
+            for (const n of subNames) await putIfMissing(finalId, n, subBuffers[n]);
+            subNote = ` + 字幕(${subNames.join('、')})`;
           }
         }
         const strmRels = [];
