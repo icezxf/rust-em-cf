@@ -13,17 +13,3 @@ jobs:
       # 手动验收：检查 javdb 评分 / jav50 字幕 / subtitlecat 在我们自己的 Worker 上是否可用
       - name: verify worker endpoints
         run: node scripts/scrape/probe7.mjs
-      - name: 115 open api from Azure ip
-        env:
-          CF_D1_DATABASE_ID: ${{ secrets.CF_D1_DATABASE_ID }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: node scripts/scrape/probe9.mjs
-      - name: subtitle sources from azure
-        run: node scripts/scrape/probe10.mjs
-      - name: javzimu from azure
-        run: node scripts/scrape/probe11.mjs
-      - name: javzimu full chain
-        run: node scripts/scrape/probe12.mjs
-      - name: jav50 signed url from azure
-        run: node scripts/scrape/probe13.mjs
