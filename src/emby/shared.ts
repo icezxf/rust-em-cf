@@ -585,18 +585,23 @@ export function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolea
     PartCount: itemPartCount(row),
     // 明确告诉客户端可以显示源选择（多版本/多分片）
     EnableMediaSourceDisplay: isPlayable,
-    // 有没有字幕轨：客户端用它决定是否显示字幕角标（不必先请求 MediaStreams）
-    HasSubtitles: (() => {
+    // 条目级流信息：多分片条目现在把流存在 parts_media 里，条目级 media_streams 可能为空，
+    // 所以统一走 partStoredSource(0) 取「主源」的流（与 MediaSources[0] 一致）。
+    ...(() => {
+      const per = partStoredSource(row, 0);
+      const raw = per.streams || row.media_streams || "";
+      let hasSubs = false;
       try {
-        const arr = row.media_streams ? JSON.parse(String(row.media_streams)) : [];
-        return Array.isArray(arr) && arr.some((x) => String((x as { Type?: string })?.Type) === "Subtitle");
-      } catch { return false; }
+        const arr = raw ? JSON.parse(String(raw)) : [];
+        hasSubs = Array.isArray(arr) && arr.some((x) => String((x as { Type?: string })?.Type) === "Subtitle");
+      } catch { hasSubs = false; }
+      const out: Record<string, unknown> = { HasSubtitles: hasSubs };
+      if (opts.streams) {
+        const st = normalizeStreams(raw, 0, per.runtimeTicks || ticks);
+        if (st.length) out.MediaStreams = st;
+      }
+      return out;
     })(),
-    // 客户端带 Fields=MediaStreams 时给条目级流信息（之前只放在 MediaSources 里，
-    // 部分客户端读的是 Item.MediaStreams，详情页因此不显示编码/HDR）
-    ...(opts.streams && row.media_streams
-      ? { MediaStreams: normalizeStreams(row.media_streams, 0, ticks) }
-      : {}),
     IsHD: (() => {
       try {
         const arr = JSON.parse(String(row.media_streams || "[]"));
