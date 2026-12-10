@@ -988,11 +988,15 @@ export async function webCi139Proxy(request: Request, env: Env): Promise<Respons
 
 export async function webV115Refresh(request: Request, env: Env): Promise<Response> {
   // 管理端按钮用登录态；CI 用共享密钥（刮削发现 token 过期时来请求刷新）
-  const ok = await ciAuthorized(request, env) || Boolean(await requireAdmin(request, env));
+  const viaCi = await ciAuthorized(request, env);
+  const ok = viaCi || Boolean(await requireAdmin(request, env));
   if (!ok) return json({ error: "unauthorized" }, 401);
   const account = safeName(String(new URL(request.url).searchParams.get("account") || "default"));
+  // CI 侧（刮削/同步自动请求）不强制轮换：token 还够用就直接复用，
+  // 否则并发反复请求会让 refresh_token 不断轮换、旧 token 立刻失效而互相打死。
+  const force = !viaCi || new URL(request.url).searchParams.get("force") === "1";
   try {
-    const r = await forceRefreshToken(env, account);
+    const r = await forceRefreshToken(env, account, force);
     return json(r);
   } catch (e) {
     return json({ ok: false, error: String(e instanceof Error ? e.message : e).slice(0, 160) }, 500);

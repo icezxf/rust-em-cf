@@ -229,7 +229,7 @@ async function releaseRefreshLock(env: Env, key: string): Promise<void> {
   } catch { /* ignore */ }
 }
 
-async function refreshTokenOnce(env: Env, account: string, stale: V115Token, opts: { attempts?: number; delayMs?: number } = {}): Promise<V115Token | null> {
+async function refreshTokenOnce(env: Env, account: string, stale: V115Token, opts: { attempts?: number; delayMs?: number; force?: boolean } = {}): Promise<V115Token | null> {
   const key = account || "default";
   const running = refreshInFlight.get(key);
   if (running) return running;   // 已有刷新在跑，直接复用结果
@@ -240,6 +240,12 @@ async function refreshTokenOnce(env: Env, account: string, stale: V115Token, opt
       const latest = await readStoredToken(env, account).catch(() => null);
       if (latest && latest.access_token !== stale.access_token
           && (latest.expires_at || 0) - 300 > Math.floor(Date.now() / 1000)) {
+        return latest;
+      }
+      // 非强制刷新（CI 反复请求的场景）：库里 token 还剩 10 分钟以上就直接复用，
+      // 不要无谓轮换 —— 每次轮换都会让旧 token 立刻失效，并发下会互相打死。
+      if (opts.force === false && latest
+          && (latest.expires_at || 0) - 600 > Math.floor(Date.now() / 1000)) {
         return latest;
       }
       // 跨 isolate 串行化：抢不到锁就等别人刷完再读库
@@ -295,11 +301,11 @@ export async function refreshDue115(env: Env, marginSec = 1800): Promise<{ refre
 }
 
 /** 强制刷新（管理端「刷新令牌」用）：忽略提前量，直接换一次 */
-export async function forceRefreshToken(env: Env, account = "default"): Promise<{ ok: boolean; expires_at?: number; uid?: string; error?: string }> {
+export async function forceRefreshToken(env: Env, account = "default", force = true): Promise<{ ok: boolean; expires_at?: number; uid?: string; error?: string }> {
   const tok = await readStoredToken(env, account).catch(() => null);
   if (!tok) return { ok: false, error: "没有可用的 115 凭据，请重新扫码授权" };
   if (!tok.refresh_token) return { ok: false, error: "缺少 refresh_token，请重新扫码授权" };
-  const fresh = await refreshTokenOnce(env, account, tok);
+  const fresh = await refreshTokenOnce(env, account, tok, { force });
   if (fresh) return { ok: true, expires_at: fresh.expires_at, uid: fresh.uid };
   const again = await readStoredToken(env, account).catch(() => null);
   if (again && (again.expires_at || 0) > Math.floor(Date.now() / 1000)) {
