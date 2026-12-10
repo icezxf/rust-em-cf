@@ -126,7 +126,9 @@ async function apiViaProxy(url, body) {
 
 async function api(url, body) {
   const raw = JSON.stringify(body);
-  if (PROXY_ORIGIN && PROXY_SECRET) {
+  // 只有个人云 host 的请求走代理；路由发现（user-njs）直连即可
+  const useProxy = PROXY_ORIGIN && PROXY_SECRET && url.includes('personal-kd-njs.yun.139.com');
+  if (useProxy) {
     for (let attempt = 0; attempt <= RETRY_MAX; attempt += 1) {
       try {
         const j = await apiViaProxy(url, body);
