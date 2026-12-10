@@ -37,7 +37,7 @@ export async function runSync(adapter, opts = {}) {
     // 通用增量清单：readIndex() -> {rel: sig}、writeIndex(obj)、sigOf(entry) -> string
     // 给了这三个，引擎就按「签名是否变化」判断新鲜度（repo 树本来只会判断文件存在），
     // 没有则退回 isFresh / isFreshLocal。
-    readIndex = null, writeIndex = null, sigOf = null, indexRel = '',
+    readIndex = null, writeIndex = null, sigOf = null, sigMatch = null, indexRel = '',
   } = opts;
   const stats = { downloaded: 0, copied: 0, skipped: 0, failed: 0, dirs: 0, pruned: 0 };
   const stateNext = full || !state ? {} : { ...state };
@@ -48,6 +48,8 @@ export async function runSync(adapter, opts = {}) {
     console.log(`  增量清单：${Object.keys(idx).length} 条（命中则跳过写入）`);
   }
   const useIdx = !full && Boolean(readIndex && writeIndex && sigOf);
+  // 默认严格比对；调用方可给 sigMatch 放宽（例如刮削只登记 pickcode）
+  const idxHit = (rel, e) => (sigMatch ? sigMatch(idx[rel], e) : idx[rel] === sigOf(e));
 
   const joinRel = (a, b) => [a, b].filter(Boolean).join('/').replace(/^\/+/, '');
 
@@ -79,7 +81,7 @@ export async function runSync(adapter, opts = {}) {
         const prevRel = state ? state[e.ref] : undefined;
         const existsInTree = !dirExisting || dirExisting.has(path.basename(strmRel));
         const freshVideo = useIdx
-          ? (idx[strmRel] === sigOf(e))
+          ? idxHit(strmRel, e)
           : (isFresh
             ? (existsInTree && await isFresh(strmRel, e))
             : (prevRel === strmRel && isFreshLocal(localFile, full)));
@@ -103,7 +105,7 @@ export async function runSync(adapter, opts = {}) {
       expectFiles.add(path.basename(joinRel(relDir, e.name)));
       const localFile = path.join(outRoot, localRel);
       const sideExists = !dirExisting || dirExisting.has(path.basename(localRel));
-      if (useIdx ? idx[localRel] === sigOf(e)
+      if (useIdx ? idxHit(localRel, e)
         : (isFresh ? (sideExists && await isFresh(localRel, e)) : isFreshLocal(localFile, full))) { stats.skipped++; continue; }
       try {
         const buf = await adapter.download(e);

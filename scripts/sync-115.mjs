@@ -57,7 +57,13 @@ const INDEX_REL = `115/${ACCOUNT}/.sync-index.json`;
 let SYNC_INDEX = {};
 // 签名 = pickcode（139 用 fileId）：网盘换文件/重传会变，重命名不变。
 // 刮削侧写树时也用同一个口径写进清单，sync 下一轮就能直接跳过（不再重复写远端）。
-const sigOf = (e) => String(e.pickcode || e.ref || '');
+const sigOf = (e) => `${e.pickcode || e.ref || ''}|${e.size ?? ''}|${e.mtime ?? ''}`;
+// 刮削写树时只能登记 pickcode（它拿不到 mtime），所以要允许「只比 pickcode」
+const sigMatch = (stored, e) => {
+  if (!stored) return false;
+  const pc = String(e.pickcode || e.ref || '');
+  return stored === sigOf(e) || stored === pc;
+};
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36';
 const OPEN_API = 'https://proapi.115.com';
@@ -182,10 +188,15 @@ async function listDirRemote(cid) {
     if (arr.length < PAGE) break;
     await sleep(FILE_DELAY);   // 翻页间隔（对齐 115 的 1 QPS）
   }
+  // 保留 115 列表响应里的关键字段（之前 size 写死 0、时间全丢，
+  // 导致无法判断“目录/文件有没有变”，只能靠 13h 盲缓存）
+  //   fs=大小  upt=修改时间  uppt=上传时间  sha1=内容指纹
   return all.map((e) => ({
     name: e.fn || '',
     is_dir: e.fc === '0',
-    size: 0,
+    size: Number(e.fs) || 0,
+    mtime: Number(e.upt) || Number(e.uppt) || 0,
+    sha1: String(e.sha1 || ''),
     pickcode: e.pc || '',
     fid: e.fid || '',
   })).filter((e) => e.name);
@@ -266,6 +277,7 @@ const listLocalRemote = async (relDir) => {
     // 网盘删除 → 镜像 strm 同步删除（SYNC_PRUNE=0 可关；SYNC_PRUNE_DRY=1 只打印）
     prune: process.env.SYNC_PRUNE !== '0',
     pruneDry: process.env.SYNC_PRUNE_DRY === '1',
+    sigMatch,
     isFresh: (rel, e) => {
       const fresh = isFreshRemote(rel, e);
       if (fresh) return true;
