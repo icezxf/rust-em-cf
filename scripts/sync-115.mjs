@@ -183,7 +183,19 @@ async function api(endpoint, params = {}, method = 'GET', raw = false) {
   };
   let j;
   for (let attempt = 0; attempt <= RETRY_MAX; attempt++) {
-    j = await doFetch(token);
+    // 网络层错误（fetch failed / 超时 / 非 JSON）也要重试：
+    // 之前直接冒泡到 walk → 「列目录失败 /: fetch failed」→ 整棵树跳过，同步残缺。
+    try {
+      j = await doFetch(token);
+      if (!j || typeof j !== 'object') throw new Error('115 返回非 JSON');
+    } catch (e) {
+      if (attempt < RETRY_MAX) {
+        console.warn(`  115 网络异常 ${(e.message || '').slice(0, 50)}，${RETRY_DELAY / 1000}s 后重试（${attempt + 1}/${RETRY_MAX}）`);
+        await sleep(RETRY_DELAY * (attempt + 1));
+        continue;
+      }
+      throw e;
+    }
     // 限流/服务异常：退避后重试；token 失效交给 Worker 刷新
     if (j.code === 40140123 || j.code === 40140124 || j.code === 40140125 || j.code === 40140126) {
       // 多半是 Worker 定时刷新把旧 token 作废了：回读 D1 拿新 token 后重试，
