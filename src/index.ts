@@ -828,6 +828,24 @@ async function dispatch(request: Request, env: Env, segments: string[], ctx?: Ex
     const token = tok?.access_token || "";
     if (!token) return new Response(JSON.stringify({ error: "115 未授权（drive_accounts 里没有可用 token）" }), { headers: { "Content-Type": "application/json" } });
     const body = new URLSearchParams({ pick_code: pc }).toString();
+    // ① 生产路径：EdgeOne 中继（115 封了 Cloudflare 出口，只有这条能签链）
+    let relayResult: unknown = null;
+    const relay = String(env.EDGEONE_RELAY || "").replace(/\/+$/, "");
+    if (relay) {
+      try {
+        const r = await fetch(`${relay}/115`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ access_token: token, pick_code: pc, ua: "diag/1.0" }),
+        });
+        const j = await r.json() as { status?: number; body?: string };
+        const inner = JSON.parse(String(j.body || "{}")) as { state?: boolean; code?: number; message?: string };
+        relayResult = { relay_http: r.status, state: inner.state, code: inner.code, message: inner.message };
+      } catch (e) {
+        relayResult = { relay_error: String((e as Error).message || e).slice(0, 80) };
+      }
+    }
+    // ② 对照：DO 直连（Cloudflare 出口，预期 590031）
     const viaDo = await apacVia("https://proapi.115.com/open/ufile/downurl", {
       Authorization: `Bearer ${token}`,
       "Content-Type": "application/x-www-form-urlencoded",
@@ -835,7 +853,7 @@ async function dispatch(request: Request, env: Env, segments: string[], ctx?: Ex
     }, "POST", body);
     let doResult: unknown = null;
     try { doResult = JSON.parse(viaDo.text).state !== undefined ? JSON.parse(viaDo.text) : viaDo.text.slice(0, 120); } catch { doResult = viaDo.text.slice(0, 120); }
-    return new Response(JSON.stringify({ do_status: viaDo.status, do_body: doResult }), { headers: { "Content-Type": "application/json" } });
+    return new Response(JSON.stringify({ relay: relayResult, do_direct: { status: viaDo.status, body: doResult } }), { headers: { "Content-Type": "application/json" } });
   }
   if (segments[0] === "javdb") {
     return handleJavdb(request, segments, apacVia);
