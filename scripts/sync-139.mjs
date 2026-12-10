@@ -319,6 +319,24 @@ async function main() {
     try { target = dir ? await pathToFileId(dir) : { id: '/', rel: '' }; }
     catch (e) { console.error(`定位目录失败 ${dir || '/'}: ${e.message}`); failed++; continue; }
     console.log(`遍历 ${dir || '/'}${dir ? ` (fileId=${target.id})` : ''}`);
+    const INDEX_FILE = path.join(OUT_ROOT, '.sync-index.json');
+    // 增量清单（媒体树在 OneDrive 时也用它推断「目标目录有哪些文件」，
+    // 避免像 115 那样逐目录列 OneDrive；同时修正 prune 在本地无镜像时的误判）
+    let SYNC_INDEX = {};
+    try { SYNC_INDEX = JSON.parse(fs.readFileSync(INDEX_FILE, 'utf8') || '{}'); } catch { SYNC_INDEX = {}; }
+    const listLocalRemote = (relDir) => {
+      if (TREE139.kind === 'repo') return null;
+      const prefix = relDir ? `${relDir}/` : '';
+      const names = [];
+      for (const k of Object.keys(SYNC_INDEX)) {
+        if (prefix && !k.startsWith(prefix)) continue;
+        const rest = prefix ? k.slice(prefix.length) : k;
+        if (!rest || rest.includes('/')) continue;
+        names.push(rest);
+      }
+      return names.length ? names : null;   // null=未知 → 引擎跳过该目录 prune
+    };
+
     const adapter = {
       list: async (ref) => (await listDirRemote(ref)).map((e) => ({ ...e, ref: e.id ?? e.handle })),
       isVideo: (_e, ext) => VIDEO_EXT.has(ext),
@@ -335,12 +353,10 @@ async function main() {
     };
     // 增量清单：repo 树用「签名（fileId|size|mtime）」判断是否需要重写。
     // 以前只判断「本地文件存在且非空」，网盘上改了内容的 nfo/图/字幕永远不会更新。
-    const INDEX_FILE = path.join(OUT_ROOT, '.sync-index.json');
-
     const res = await runSync(adapter, {
       rootRef: target.id, rootRel: target.rel, outRoot: OUT_ROOT,
       full: FULL, maxDepth: MAX_DEPTH, skipDirPattern: SKIP_DIRS,
-      readIndex: async () => { try { return JSON.parse(fs.readFileSync(INDEX_FILE, 'utf8') || '{}'); } catch { return {}; } },
+      readIndex: async () => SYNC_INDEX,
       writeIndex: async (o) => { fs.mkdirSync(path.dirname(INDEX_FILE), { recursive: true }); fs.writeFileSync(INDEX_FILE, JSON.stringify(o)); },
       sigOf: (e) => `${e.pickcode || e.ref || ''}|${e.size ?? ''}|${e.mtime ?? ''}`,
       sigMatch: (stored, e) => {
@@ -355,6 +371,7 @@ async function main() {
         if (!a || !b) return true;
         return Math.abs(a - b) <= 2;                          // 2 秒容差
       },
+      listLocal: listLocalRemote,
       delayMs: 300, fileDelayMs: 150,
     // 网盘删除 → 镜像 strm 同步删除（SYNC_PRUNE=0 可关；SYNC_PRUNE_DRY=1 只打印）
     prune: process.env.SYNC_PRUNE !== '0',
