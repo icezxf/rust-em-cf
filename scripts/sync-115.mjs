@@ -137,16 +137,14 @@ async function askWorkerRefresh() {
 }
 
 /**
- * 单飞刷新：并发请求同时撞 401 时，只允许一个去刷，其他等结果。
- * 之前每个 401 都各自请求 Worker 刷新（实测 1 秒内 15 次）→ 115 侧判为异常刷新，
- * 把刚发的新 token 直接作废，陷入「刷了也不可用」的死循环。
+ * 单飞刷新：并发请求同时撞 401 时只允许一个去刷，其余等结果。
+ * 否则每个 401 各自请求 Worker（实测 1 秒 15 次）→ refresh_token 反复轮换 → token 被打死。
  */
 let refreshFlight = null;
 let refreshCooldownUntil = 0;
 async function ensureTokenRefresh() {
-  const now = Date.now();
   if (refreshFlight) return refreshFlight;
-  if (now < refreshCooldownUntil) return false;   // 冷却期内不再刷，交给调用方退避重试
+  if (Date.now() < refreshCooldownUntil) return false;
   refreshFlight = (async () => {
     try {
       if (await reloadTokenFromD1()) return true;
@@ -158,7 +156,7 @@ async function ensureTokenRefresh() {
       return false;
     } finally {
       refreshFlight = null;
-      refreshCooldownUntil = Date.now() + 30_000;   // 30 秒内不再重复刷新
+      refreshCooldownUntil = Date.now() + 30_000;
     }
   })();
   return refreshFlight;
@@ -192,8 +190,8 @@ let refreshToken = REFRESH;
 
 /** 115 open API 请求：token 放 Authorization: Bearer 头 */
 // QMS 风格风控：限流/服务异常退避重试（默认 60 秒起步），其余错误立即失败
-const RETRY_MAX = 1;              // 重试次数（1 次足够：超时的目录本轮放弃，下轮再来）
-const RETRY_DELAY = 3_000;        // 退避 3 秒（30s 累计几十个目录就是十几分钟）
+const RETRY_MAX = 1;              // 重试次数（超时目录本轮放弃，下轮再来）
+const RETRY_DELAY = 3_000;        // 退避 3 秒（30s 累几十个目录就是十几分钟）
 
 async function api(endpoint, params = {}, method = 'GET', raw = false) {
   const q = new URLSearchParams(params);
@@ -233,7 +231,6 @@ async function api(endpoint, params = {}, method = 'GET', raw = false) {
     if (j.code === 40140123 || j.code === 40140124 || j.code === 40140125 || j.code === 40140126) {
       // 多半是 Worker 定时刷新把旧 token 作废了：回读 D1 拿新 token 后重试，
       // 而不是整轮同步失败（以前就是这里导致「只同步了一部分」）
-      // 单飞刷新（避免并发风暴把 token 打死）
       if (await ensureTokenRefresh() && attempt < RETRY_MAX) continue;
       failReasons.token += 1;
       throw new Error(`115 token 已失效(${j.code})：刷新冷却中或 Worker 未能刷新，稍后重试`);
@@ -256,6 +253,66 @@ async function api(endpoint, params = {}, method = 'GET', raw = false) {
     throw new Error(`115 API ${endpoint} 失败: ${j.code} ${j.message || j.errno || ''}`);
   }
   return raw ? j : j.data;
+}
+
+/**
+ * 全树文件清单：`cur=0&show_dir=0` 让 115 递归返回该目录下**所有层级**的文件
+ * （默认参数只返回直接子项）。带 count 可校验完整性，1150/页。
+ * 关键：这次调用把「196 次逐目录列」压成「6 次分页」，是同步提速的核心。
+ */
+async function listAllFiles(rootCid) {
+  const PAGE = 1150;
+  const out = [];
+  let expected = -1;
+  let complete = true;
+  for (let page = 0; page < 500; page += 1) {
+    const offset = page * PAGE;
+    let j = await api('/open/ufile/files', {
+      cid: rootCid, limit: String(PAGE), offset: String(offset), show_dir: '0', cur: '0',
+    }, 'GET', true);
+    let arr = Array.isArray(j && j.data) ? j.data : [];
+    if (arr.length === 0) {   // 115 偶发空页（不是真结尾）
+      await sleep(300);
+      j = await api('/open/ufile/files', {
+        cid: rootCid, limit: String(PAGE), offset: String(offset), show_dir: '0', cur: '0',
+      }, 'GET', true);
+      arr = Array.isArray(j && j.data) ? j.data : [];
+    }
+    for (const e of arr) {
+      out.push({
+        fid: String(e.fid || ''), name: String(e.fn || ''), pid: String(e.pid || ''),
+        size: Number(e.fs) || 0, mtime: Number(e.upt) || Number(e.uppt) || 0, pickcode: String(e.pc || ''),
+      });
+    }
+    if (page === 0 && j && typeof j.count === 'number') expected = j.count;
+    if (arr.length < PAGE) break;
+  }
+  if (expected >= 0 && out.length !== expected) complete = false;
+  return { files: out, complete, expected };
+}
+
+/**
+ * 目录映射（pid → {n:目录名, p:父pid}）：持久化在媒体树里。
+ * 有了它就能从「全树文件清单」的 pid 直接拼出完整路径，不必逐目录列。
+ * 目录改名不会改 pid → 映射会过期，所以超过 7 天强制重建一次。
+ */
+const DIRMAP_REL = `115/${ACCOUNT}/.dir-map.json`;
+const DIRMAP_MAX_AGE = 86400;   // 1 天：改名最迟一天内传播（每天重建一次映射，成本 196 次调用）
+let dirMap = {};
+let prevFileCount = 0;   // 上一轮全树清单的文件数（用于骤降检测）
+let lastSnapCount = 0;   // 本轮全树清单条数（落盘给下一轮比对）
+{
+  try {
+    const raw = TREE115.kind === 'repo' ? '' : String((await TREE115.read(DIRMAP_REL)) || '');
+    const obj = raw ? JSON.parse(raw) : {};
+    dirMap = obj.dirs || {};
+    prevFileCount = Number(obj.files) || 0;
+    const at = Number(obj.at) || 0;
+    if (at && Math.floor(Date.now() / 1000) - at > DIRMAP_MAX_AGE) {
+      console.log('  目录映射已超过 1 天，本轮强制重建');
+      dirMap = {};
+    }
+  } catch { dirMap = {}; }
 }
 
 /** 目录缓存：fid -> { at, entries }，默认 13 小时命中（115 接口慢，缓存是唯一可行的提速手段） */
@@ -328,7 +385,7 @@ async function downloadFile(pickcode) {
  */
 // ---- 主流程 ----
 let downloaded = 0, skipped = 0, failed = 0, cacheHits = 0, apiCalls = 0;
-const failReasons = { token: 0, timeout: 0, other: 0 };   // 失败原因统计（便于快速定位）
+const failReasons = { token: 0, timeout: 0, other: 0 };
 let pruned = 0;
 
 console.log(`115 OAuth 同步 -> strm/115/${ACCOUNT}/ （${FULL ? '全量' : '增量'}）`);
@@ -366,9 +423,131 @@ const listLocalRemote = async (relDir) => {
     };
   } catch { return null; }
 };
+let dirMapDirty = 0;
+async function flushDirMap() {
+  dirMapDirty = 0;
+  try {
+    const body = JSON.stringify({ at: Math.floor(Date.now() / 1000), files: lastSnapCount || prevFileCount, dirs: dirMap });
+    if (TREE115.kind === 'repo') return;
+    await TREE115.write(DIRMAP_REL, body);
+  } catch { /* 落盘失败不影响同步，下轮退回逐目录 */ }
+}
+
+/**
+ * 快速路径：先用 `cur=0` 全树文件清单（约 6 次调用）拿到所有文件，
+ * 再用持久化的「pid → 目录名」映射拼出路径 —— 完全不需要逐目录列（196 次）。
+ * 条件：清单完整 + 所有文件 pid 都在映射里（新增目录会让 pid 未知 → 退回逐目录 walk）。
+ */
+let fastPath = false;
+let virtualKids = new Map();   // pid -> entries（从各同步根的文件清单 + 目录映射合成）
+const ROOTS = [];              // [{rel, cid}] 每个同步目录一个根
+
+/** 解析同步目录 → cid（逐段按名字定位，顺带补目录映射） */
+async function resolveDirCid(rel) {
+  let cid = String(ROOT_CID || '0');
+  for (const seg of String(rel || '').split('/').filter(Boolean)) {
+    const arr = await listDir(cid);
+    const hit = arr.find((e) => e.is_dir && e.name === seg);
+    if (!hit) throw new Error(`同步目录不存在：${rel}（段 ${seg}）`);
+    dirMap[String(hit.fid)] = { n: hit.name, p: String(cid) };
+    cid = String(hit.fid);
+  }
+  return cid;
+}
+
+for (const d of (SYNC_DIRS.length ? SYNC_DIRS : [ROOT_REL || ''])) {
+  try { ROOTS.push({ rel: String(d).replace(/^\/+/, ''), cid: await resolveDirCid(d) }); }
+  catch (e) { console.warn(`  ${e.message} → 跳过该同步目录`); }
+}
+if (!ROOTS.length) { console.log('没有可同步的目录，退出'); process.exit(0); }
+console.log(`  同步根：${ROOTS.map((r) => `${r.rel || '/'}`).join('，')}`);
+
+// 快速路径：**按同步根分别**拉全树清单（天然只含范围内文件）。
+// 之前按账号根拉，会把「未完成/云下载」这类范围外目录也带进来，
+// 那些目录永远 walk 不到 → 映射永远补不全 → 每轮都退回逐目录（等于没用）。
+if (!FULL && process.env.SYNC_115_FASTPATH !== '0') {
+  let ok = true;
+  let reason = '';
+  let totalFiles = 0;
+  const byPid = new Map();
+  const add = (pid, e) => { if (!byPid.has(pid)) byPid.set(pid, []); byPid.get(pid).push(e); };
+  // 反向子目录索引：父 pid -> [子 pid]
+  const children = new Map();
+  for (const [pid, info] of Object.entries(dirMap)) {
+    if (!info || !info.p) continue;
+    const p = String(info.p);
+    if (!children.has(p)) children.set(p, []);
+    children.get(p).push(pid);
+  }
+  const reachAll = new Set();
+  for (const root of ROOTS) {
+    let snap = null;
+    try { snap = await listAllFiles(root.cid); }
+    catch (e) { ok = false; reason = `${root.rel} 清单失败：${String(e.message || e).slice(0, 40)}`; break; }
+    if (!snap.complete) { ok = false; reason = `${root.rel} 清单不完整（${snap.files.length}/${snap.expected}）`; break; }
+    // 该根可达的目录（从映射反推）
+    const reach = new Set([String(root.cid)]);
+    const stack = [String(root.cid)];
+    while (stack.length) {
+      const cur = stack.pop();
+      for (const c of children.get(cur) || []) if (!reach.has(c)) { reach.add(c); stack.push(c); }
+    }
+    const unknown = snap.files.filter((f) => !reach.has(String(f.pid)));
+    if (unknown.length) {
+      ok = false;
+      reason = `${root.rel} 下有 ${unknown.length} 个文件属于未映射目录（多半是新增目录）`;
+      break;
+    }
+    totalFiles += snap.files.length;
+    for (const f of snap.files) {
+      add(String(f.pid), {
+        name: f.name, isDir: false, is_dir: false, size: f.size, mtime: f.mtime,
+        pickcode: f.pickcode, fid: f.fid, ref: f.fid,
+      });
+    }
+    for (const pid of reach) reachAll.add(pid);
+  }
+  if (ok) {
+    // 目录子项：只挂「可达集合」里的，且保证父节点也在集合里
+    const addedDirPid = new Set();
+    for (const pid of reachAll) {
+      const info = dirMap[pid];
+      if (!info || !info.n || !info.p) continue;
+      if (!reachAll.has(String(info.p)) && !ROOTS.some((r) => String(r.cid) === String(info.p))) continue;
+      if (addedDirPid.has(pid)) continue;
+      addedDirPid.add(pid);
+      add(String(info.p), { name: info.n, isDir: true, is_dir: true, fid: pid, ref: pid });
+    }
+    if (prevFileCount > 0 && totalFiles < prevFileCount * 0.5) {
+      ok = false;
+      reason = `清单数量骤降（${totalFiles} < 上轮 ${prevFileCount} 的一半）`;
+    } else {
+      virtualKids = byPid;
+      fastPath = true;
+      lastSnapCount = totalFiles;
+      const dirs = Object.keys(dirMap).length;
+      console.log(`  快速路径：${ROOTS.length} 个根合计 ${totalFiles} 个文件 + 目录映射 ${dirs} 条 → 不逐目录列`);
+    }
+  }
+  if (!ok) console.log(`  不走快速路径：${reason} → 逐目录 walk（本轮会补全目录映射）`);
+}
+
 {
   const adapter = {
-    list: async (ref) => (await listDir(ref)).map((e) => ({ ...e, isDir: !!e.is_dir, ref: e.fid ?? e.pickcode ?? e.id })),
+    list: async (ref) => {
+      const key = String(ref);
+      if (fastPath) {
+        const kids = virtualKids.get(key);
+        if (kids) return kids;
+      }
+      const arr = await listDir(ref);
+      // 记录目录映射（pid → 名称/父pid），供下一轮走快速路径
+      for (const e of arr) {
+        if (e.is_dir && e.fid) { dirMap[String(e.fid)] = { n: e.name, p: key }; dirMapDirty += 1; }
+      }
+      if (dirMapDirty >= 60) await flushDirMap();   // 每 60 个目录落一次盘
+      return arr.map((e) => ({ ...e, isDir: !!e.is_dir, ref: e.fid ?? e.pickcode ?? e.id }));
+    },
     // QMS 全局 prune 用：列目标目录的子目录名
     listTargetDirs: async (relDir) => {
       if (TREE115.kind === 'repo') {
@@ -412,19 +591,44 @@ const listLocalRemote = async (relDir) => {
     prevState = raw ? JSON.parse(raw) : {};
     if (Object.keys(prevState).length) console.log(`  同步状态：${Object.keys(prevState).length} 条`);
   } catch { prevState = {}; }
-  const res = await runSync(adapter, {
-    rootRef: ROOT_CID, rootRel: ROOT_REL, outRoot: OUT_ROOT,
+  let res = { stats: { downloaded: 0, copied: 0, skipped: 0, failed: 0, dirs: 0, pruned: 0, dirsPruned: 0 } };
+  for (const root of ROOTS) {
+  if (!fastPath) console.log(`  遍历 ${root.rel || '/'}`);
+  const r2 = await runSync(adapter, {
+    rootRef: root.cid, rootRel: root.rel, outRoot: OUT_ROOT,
     state: prevState,
-    full: FULL, maxDepth: 12, skipDirPattern: SKIP_DIRS, syncDirs: SYNC_DIRS,
+    full: FULL, maxDepth: 12, skipDirPattern: SKIP_DIRS, syncDirs: [],
     delayMs: FILE_DELAY, fileDelayMs: FILE_DELAY,
     // 网盘删除 → 镜像 strm 同步删除（SYNC_PRUNE=0 可关；SYNC_PRUNE_DRY=1 只打印）
     prune: process.env.SYNC_PRUNE !== '0',
     pruneDry: process.env.SYNC_PRUNE_DRY === '1',
     fileConcurrency: Number(process.env.SYNC_CONCURRENCY || 8),
     listLocal: (relDir) => listLocalRemote(relDir),
-
+    // 删除前校验：真实列一遍该目录，若发现清单里没有的文件 → 说明全树清单漏项，本目录不删
+    verifyDirBeforePrune: async (relDir, ref) => {
+      if (!fastPath) return true;          // 逐目录 walk 本来就是真实数据
+      try {
+        const real = await listDirRemote(ref);   // 绕过 13h 缓存，取真实数据
+        const virtual = new Set((virtualKids.get(String(ref)) || []).map((e) => e.name));
+        const missing = real.filter((e) => !virtual.has(e.name));
+        if (missing.length) {
+          console.warn(`  校验：${relDir || '/'} 真实目录多出 ${missing.length} 个文件（清单漏项）`);
+          return false;
+        }
+        return true;
+      } catch (e) {
+        console.warn(`  校验失败 ${relDir || '/'}: ${String(e.message || e).slice(0, 50)}`);
+        return false;
+      }
+    },
 
   });
+  res.stats.downloaded += r2.stats.downloaded;
+  res.stats.pruned += r2.stats.pruned || 0;
+  res.stats.dirsPruned += r2.stats.dirsPruned || 0;
+  res.stats.skipped += r2.stats.skipped;
+  res.stats.failed += r2.stats.failed;
+  }
   downloaded += res.stats.downloaded;
   pruned += res.stats.pruned || 0;
   skipped += res.stats.skipped;
@@ -432,6 +636,14 @@ const listLocalRemote = async (relDir) => {
 }
 console.log(`完成：下载 ${downloaded}，跳过 ${skipped}，失败 ${failed}，清理孤儿 strm ${pruned}，目录缓存命中 ${cacheHits}，API 调用 ${apiCalls}`);
 if (failReasons.token || failReasons.timeout) console.log(`  失败原因：token ${failReasons.token} 次 / 网络超时 ${failReasons.timeout} 次`);
+// 保存目录映射（下一轮据此走全树清单快速路径，省掉逐目录列）
+try {
+  const body = JSON.stringify({ at: Math.floor(Date.now() / 1000), files: lastSnapCount || prevFileCount, dirs: dirMap });
+  if (TREE115.kind === 'repo') { /* repo 树不需要 */ }
+  else await TREE115.write(DIRMAP_REL, body);
+  console.log(`  目录映射已更新：${Object.keys(dirMap).length} 条`);
+} catch (e) { console.warn(`  目录映射写入失败：${e.message}`); }
+
 // 只在有结果时写回缓存（避免异常运行把缓存清空）
 if (Object.keys(dirCacheNext).length) {
   try { fs.writeFileSync(DIR_CACHE_FILE, JSON.stringify(dirCacheNext)); } catch { /* ignore */ }

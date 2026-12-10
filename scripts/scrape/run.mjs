@@ -1180,9 +1180,12 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
                 }
               } catch { /* 清理失败不影响主流程 */ }
             }
-            if (artBuf.stills && artBuf.stills.length) {
+            // 剧照命名必须和网盘一致（网盘是 extrafanart/fanartN.jpg）：
+            // 之前写 `${n}.jpg`，与源不同名 → 同步按「源里没有的就是多余」把它删掉，白写一遍。
+            // 另外只有网盘真的上传了剧照（caps.upload）才写树，否则同样会成为孤儿。
+            if (caps.upload && artBuf.stills && artBuf.stills.length) {
               let i = 0;
-              await mapLimit(artBuf.stills, 8, async (b) => { i += 1; const n = i; await tree.write(`${dirRel}/extrafanart/${n}.jpg`, b); });
+              await mapLimit(artBuf.stills, 8, async (b) => { i += 1; const n = i; await tree.write(`${dirRel}/extrafanart/fanart${n}.jpg`, b); });
             }
           } catch { /* ignore */ }
         }
