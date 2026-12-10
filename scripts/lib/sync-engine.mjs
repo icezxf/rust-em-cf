@@ -55,6 +55,8 @@ export async function runSync(adapter, opts = {}) {
       try { dirExisting = new Set(await listLocal(relDir)); } catch { dirExisting = null; }
     }
 
+    const expectFiles = new Set();   // 远端存在的旁挂文件（nfo/图/字幕/mediainfo…）
+
     for (const e of entries.filter((x) => !x.isDir)) {
       const ext = path.extname(e.name).toLowerCase();
       const localRel = joinRel(relDir, e.name);
@@ -83,6 +85,8 @@ export async function runSync(adapter, opts = {}) {
 
       // 非视频（旁挂/字幕/nfo/图片/原有 strm）：原样复制
       if (!shouldCopySidecar(e.name, e.size)) continue;
+      // 记录「远端存在、镜像里该有的旁挂文件」，供 prune 判断孤儿
+      expectFiles.add(path.basename(joinRel(relDir, e.name)));
       const localFile = path.join(outRoot, localRel);
       const sideExists = !dirExisting || dirExisting.has(path.basename(localRel));
       if (isFresh ? (sideExists && await isFresh(localRel, e)) : isFreshLocal(localFile, full)) { stats.skipped++; continue; }
@@ -105,24 +109,32 @@ export async function runSync(adapter, opts = {}) {
         else if (listLocal) localNames = await listLocal(relDir);
         else localNames = fs.readdirSync(path.join(outRoot, relDir));
       } catch { localNames = []; }
+      // 孤儿判定：.strm 不在期望集合里；旁挂文件（nfo/图/字幕/mediainfo/oshash）同理。
+      // 之前只清 .strm，网盘删掉片子后 nfo/poster/字幕会一直留着（镜像和网盘不一致）。
+      const SIDECAR_RE = /\.(nfo|jpg|jpeg|png|webp|json|srt|ass|ssa|vtt|txt|sup|idx|sub)$/i;
       const stray = localNames.filter((n) => /\.strm$/i.test(n) && !expectStrm.has(n));
+      const straySide = localNames.filter((n) => SIDECAR_RE.test(n) && !expectFiles.has(n));
       // 安全阀：一次性要删的量超过「现有 strm 的一半（且 ≥3 个）」→ 判为可疑（多半是列目录不全），跳过并告警
       const limit = Math.max(3, Math.ceil(localNames.filter((n) => /\.strm$/i.test(n)).length * 0.5));
-      if (stray.length > limit) {
+      if (stray.length + straySide.length > limit) {
         console.warn(`  跳过 prune（${relDir || '/'}）：待删 ${stray.length} 个 > 安全阀 ${limit}，疑似列目录不全`);
         localNames = [];
       }
       for (const name of localNames) {
-        if (!/\.strm$/i.test(name)) continue;
-        if (expectStrm.has(name)) continue;
+        const isStrm = /\.strm$/i.test(name);
+        const isSide = SIDECAR_RE.test(name);
+        if (!isStrm && !isSide) continue;
+        if (isStrm && expectStrm.has(name)) continue;
+        if (isSide && expectFiles.has(name)) continue;
         const rel = joinRel(relDir, name);
+        const label = isStrm ? '孤儿 strm' : '孤儿旁挂';
         if (pruneDry) {
-          console.log(`  [prune-dry] 将删除孤儿 strm: ${rel}`);
+          console.log(`  [prune-dry] 将删除${label}: ${rel}`);
         } else {
           try {
             await adapter.remove?.(rel);
-            console.log(`  删除孤儿 strm: ${rel}`);
-          } catch (e) { console.warn(`  删除孤儿 strm 失败 ${rel}: ${e.message}`); continue; }
+            console.log(`  删除${label}: ${rel}`);
+          } catch (e) { console.warn(`  删除${label}失败 ${rel}: ${e.message}`); continue; }
         }
         stats.pruned++;
       }
