@@ -653,9 +653,10 @@ export async function embyItemDetail(env: Env, id: string, token: string, origin
     const sid = Number(row.series_id) || 0;
     if (sid) {
       const se = await env.DB.prepare(
-        "SELECT fanart, logo_path, poster, genres, studios, mpaa, tmdb_id FROM items WHERE id = ?1",
+        "SELECT fanart, logo_path, poster, thumb_path, genres, studios, mpaa, tmdb_id FROM items WHERE id = ?1",
       ).bind(sid).first<{
         fanart: string | null; logo_path: string | null; poster: string | null;
+        thumb_path: string | null;
         genres: string | null; studios: string | null; mpaa: string | null;
         tmdb_id: string | null;
       }>();
@@ -673,6 +674,14 @@ export async function embyItemDetail(env: Env, id: string, token: string, origin
         dto.SeriesPrimaryImageTag = stag;
         dto.ParentPrimaryImageItemId = String(sid);
         dto.ParentPrimaryImageTag = stag;
+      }
+      // 缩略图继承（标准 Emby：子项靠 ParentThumbItemId + ParentThumbImageTag 取剧集缩略图，
+      // 缺这两个字段时部分客户端（官方 App / Infuse）集列表显示空白）
+      if (se?.thumb_path) {
+        const ttag = `thumb_${sid}`;
+        dto.SeriesThumbImageTag = ttag;
+        dto.ParentThumbItemId = String(sid);
+        dto.ParentThumbImageTag = ttag;
       }
       // logo（标准 Emby：子项靠 ParentLogoItemId / ParentLogoImageTag 显示剧集 logo）
       if (se?.logo_path) {
