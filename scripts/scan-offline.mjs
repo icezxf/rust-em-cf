@@ -660,15 +660,33 @@ async function scanLibrary(lib, existing) {
       } catch { /* ignore */ }
       // 外挂字幕：与 rust-em 同款字段，追加进 media_streams
       const extSubs = [];
+      // 多分片字幕按文件名里的 -cdN 归属到**对应的分片**：
+      // 整片字幕切成 N 份后时间轴各自从 0 开始，挂错分片会整体错位。
+      const partIdxOfSub = (name) => {
+        const m = String(name).match(/-cd(\d+)\.[^.]+$/i);
+        return m ? Number(m[1]) - 1 : -1;
+      };
       for (const sp of subtitles) {
         const stem = path.basename(sp).toLowerCase();
         if (!stem.includes(base.toLowerCase())) continue;
         const ext = (stem.split('.').pop() || '').toLowerCase();
         const lang = /\.(zh|chs|chi|cht)\b/.test(stem) || /[.\-_](zh|chs|chi|cht)\./.test(stem) ? 'chi'
           : /\.(en|eng)\b/.test(stem) || /[.\-_](en|eng)\./.test(stem) ? 'eng' : 'und';
-        extSubs.push({ Type: 'Subtitle', Codec: ext, Language: lang, IsDefault: false, IsForced: false,
+        const st = { Type: 'Subtitle', Codec: ext, Language: lang, IsDefault: false, IsForced: false,
           IsExternal: true, IsTextSubtitleStream: true, SupportsExternalStream: true, Protocol: 'File',
-          DisplayTitle: `外挂字幕 (${ext.toUpperCase()})`, Path: webPath(sp) });
+          DisplayTitle: `外挂字幕 (${ext.toUpperCase()})`, Path: webPath(sp) };
+        // 多分片且文件名带 -cdN → 塞进该分片自己的流里（不改条目级）
+        const pi = partsMediaList.length > 1 ? partIdxOfSub(path.basename(sp)) : -1;
+        if (pi >= 0 && partsMediaList[pi]) {
+          try {
+            const arr = partsMediaList[pi].mediaStreams ? JSON.parse(partsMediaList[pi].mediaStreams) : [];
+            st.Index = arr.length;
+            arr.push(st);
+            partsMediaList[pi].mediaStreams = JSON.stringify(arr);
+            continue;
+          } catch { /* 解析失败就退回条目级 */ }
+        }
+        extSubs.push(st);
       }
       let mergedStreams = (mi && mi.mediaStreams) ? mi.mediaStreams : '';
       if (extSubs.length) {
