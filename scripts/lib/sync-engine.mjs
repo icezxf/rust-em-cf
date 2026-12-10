@@ -99,7 +99,7 @@ export async function runSync(adapter, opts = {}) {
     const srcDirs = (entries || []).filter((x) => x.isDir);
 
     // 镜像现状（真实列目录）
-    const mirror = full ? await readMirror(relDir) : await readMirror(relDir);
+    const mirror = await readMirror(relDir);
     const mirrorFiles = mirror ? new Set(mirror.files) : null;
     const mirrorDirs = mirror ? new Set(mirror.dirs) : null;
 
@@ -115,8 +115,8 @@ export async function runSync(adapter, opts = {}) {
       if (adapter.isVideo(e, ext)) {
         const strmName = strmNameFor(e.name);
         const strmRel = joinRel(relDir, strmName);
-        // strm 每轮都重写：直链是按 pickcode 现拼的，网盘重传后 pickcode 会变，
-        // 靠「文件存在就跳过」会留下失效直链。写一个 strm 才 1 次请求，值得。
+        // 直链是按 pickcode 现拼的：网盘重传后 pickcode 会变，所以不能只看「文件存在」。
+        // 做法是先读现有 strm 比对内容（读比写便宜），不一致才重写。
         try {
           const url = await adapter.playUrl(e, joinRel(relDir, e.name));
           if (!url) { stats.failed++; return; }
@@ -146,8 +146,6 @@ export async function runSync(adapter, opts = {}) {
     });
 
     // 删镜像里多出来的文件（只删「源没列出来的」；镜像目录列不到就整个跳过）
-    if (prune && mirrorFiles) {
-    }
     if (prune && mirrorFiles) {
       for (const name of mirrorFiles) {
         if (expect.has(name)) continue;
