@@ -1227,7 +1227,6 @@ export async function webDriveAccounts(request: Request, env: Env): Promise<Resp
     // default 账号同时清旧表，否则 playback 还会读到
     if (name === "default") {
       try {
-        if (driver === "115") await env.DB.prepare("DELETE FROM v115_auth WHERE id=1").run();
         if (driver === "139") await env.DB.prepare("DELETE FROM settings WHERE key='drive139_auth'").run();
       } catch { /* ignore */ }
     }

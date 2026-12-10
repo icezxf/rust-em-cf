@@ -2,7 +2,7 @@ import { handleJavdb } from "./javdb";
 import { Fetcher } from "./fetcher";
 export { Fetcher };
 import { handleJav50Sub, handleJav50Work, handleJavzimuSub, handleSubtitleCatSub } from "./subtitles";
-import { refreshDue115 } from "./v115";
+import { loadToken, refreshDue115 } from "./v115";
 import { scrapeGetConfig, scrapeSaveConfig, scrapeTrigger, scrapeRuns, scrapeRecords, scrapeBrowse, scrapeUpdateRecord, scrapeAccounts } from "./scrape";
 import {
   embyAuthenticate,
@@ -824,9 +824,9 @@ async function dispatch(request: Request, env: Env, segments: string[], ctx?: Ex
   // 诊断：用亚太 DO 的出口去调 115 downurl，判断 590031 是不是机房 IP 造成
   if (segments[0] === "diag" && segments[1] === "115") {
     const pc = new URL(request.url).searchParams.get("pickcode") || "";
-    const row = await env.DB.prepare("SELECT access_token FROM v115_auth WHERE id=1").first<{ access_token: string }>();
-    const token = row?.access_token || "";
-    if (!token) return new Response(JSON.stringify({ error: "v115_auth 无 token" }), { headers: { "Content-Type": "application/json" } });
+    const tok = await loadToken(env);
+    const token = tok?.access_token || "";
+    if (!token) return new Response(JSON.stringify({ error: "115 未授权（drive_accounts 里没有可用 token）" }), { headers: { "Content-Type": "application/json" } });
     const body = new URLSearchParams({ pick_code: pc }).toString();
     const viaDo = await apacVia("https://proapi.115.com/open/ufile/downurl", {
       Authorization: `Bearer ${token}`,

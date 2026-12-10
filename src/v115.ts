@@ -190,15 +190,8 @@ async function readStoredToken(env: Env, account: string): Promise<V115Token | n
       }
     }
   } catch { /* 落到旧表兜底 */ }
-  // 老数据兜底（迁移完成后可以删掉这段和 v115_auth 表）
-  const row = await env.DB.prepare("SELECT uid, app_id, access_token, refresh_token, expires_at FROM v115_auth WHERE id = 1")
-    .first<{ uid: string; app_id: string; access_token: string; refresh_token: string; expires_at: number }>();
-  if (!row || !valid(row.access_token)) return null;
-  return {
-    uid: row.uid, app_id: row.app_id || DEFAULT_115_APPID,
-    access_token: row.access_token, refresh_token: valid(row.refresh_token) ? row.refresh_token : "",
-    expires_at: row.expires_at || 0,
-  };
+  // 没有 drive_accounts 记录就是没授权（v115_auth 旧表已废弃并删除）
+  return null;
 }
 
 /**
@@ -361,7 +354,6 @@ export async function clearToken(env: Env, account = "default"): Promise<void> {
     await env.DB.prepare("DELETE FROM drive_accounts WHERE driver='115' AND name=?1").bind(account || "default").run();
   } catch { /* ignore */ }
   if (account && account !== "default") return;
-  await env.DB.prepare("DELETE FROM v115_auth WHERE id = 1").run();
 }
 
 /** 调 115 开放平台 API：token 放 Authorization: Bearer 头；不同端点 GET/POST 不同 */

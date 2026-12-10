@@ -42,7 +42,7 @@ export async function migrateLegacy(env: Env): Promise<void> {
   const cnt = await env.DB.prepare("SELECT COUNT(*) AS n FROM drive_accounts").first<{ n: number }>();
   if ((cnt?.n ?? 0) > 0) return;
 
-  // 115：v115_auth 单行
+  // 115：早期 v115_auth 单行（表已废弃；表不存在时直接跳过）
   try {
     const r = await env.DB.prepare("SELECT uid,app_id,access_token,refresh_token,expires_at FROM v115_auth WHERE id=1")
       .first<{ uid: string; app_id: string; access_token: string; refresh_token: string; expires_at: number }>();
