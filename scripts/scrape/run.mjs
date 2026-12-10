@@ -969,6 +969,8 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
         // 与网盘同名同规则写旁挂文件，扫描器靠它们出元数据/封面/流信息
         const artBuf = extraArt || {};
         const sn = names.seasonNumber;
+        // 多分片时不写条目级 mediainfo：每片都有 <基名>-cdN-mediainfo.json，
+        // 再多一份 <基名>-mediainfo.json 只会让人误以为「多了一个 json」
         const sidecars = {
           // 剧集：集目录里的 .nfo 必须是 episodedetails（之前把 tvshow 的 xml 写成了集 nfo）
           '.nfo': kind === 'tv'
@@ -984,8 +986,10 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
             '-fanart.jpg': artBuf.fanart || null,
           })),
           // 电影用 mediainfo，剧集单集用 episodeMediainfo（之前只接了前者，剧集一直没写）
-          '-mediainfo.json': (artBuf.mediainfo || artBuf.episodeMediainfo)
-            ? Buffer.from(artBuf.mediainfo || artBuf.episodeMediainfo, 'utf8') : null,
+          // 多分片不写条目级这份：每片都有自己的 <基名>-cdN-mediainfo.json
+          '-mediainfo.json': (partOrder && partOrder.length > 1) ? null
+            : ((artBuf.mediainfo || artBuf.episodeMediainfo)
+              ? Buffer.from(artBuf.mediainfo || artBuf.episodeMediainfo, 'utf8') : null),
           // QMS 集目录只放 strm/nfo/mediainfo/集截图，封面类只在剧根写一次
           '.jpg': artBuf.episodeStill || null,
         };
@@ -1003,11 +1007,12 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
           const hasLocalSub = after.some((x) => !x.isDir
             && SUB_EXT.has(path.extname(x.name).toLowerCase())
             && x.name.toLowerCase().startsWith(realBase.toLowerCase()));
-          // 无论网盘上是否已有字幕，都要把字幕写进媒体树：
-          // 媒体树的字幕是给扫描器/客户端用的，缺了就会表现成「网盘里有、客户端没有字幕」。
+          // 刮削下载到字幕时，才写进媒体树（与其它元数据同一条 sidecar 路径）
           subBuffers[subName] = meta.subtitle.buf;
           if (hasLocalSub) {
-            console.log('     · 外挂字幕：成品目录已有字幕文件，跳过上传（仍写入媒体树）');
+            // 成品目录已有字幕：不再上传（也不回读网盘）。媒体树只写**本次刮削下载到**的字幕，
+            // 保持「树里的东西都是刮削产物」这一条口径。
+            console.log('     · 外挂字幕：成品目录已有字幕文件，跳过上传');
             subNote = ` + 字幕(${subName}，媒体树)`;
           } else {
             await putIfMissing(finalId, subName, meta.subtitle.buf);
