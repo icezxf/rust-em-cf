@@ -9,7 +9,7 @@ const FIELDS = `
   duration
   rating100
   studio { name }
-  performers { performer { name image_path images { url } } }
+  performers { performer { name gender aliases image_path images { url } } }
   tags { name }
   images { url }
   urls
@@ -48,7 +48,14 @@ export function toMeta(s) {
   const actors = (s.performers || []).map((p) => {
     const pf = p?.performer || {};
     const img = String(pf.image_path || (pf.images && pf.images[0]?.url) || '');
-    return { name: pf.name || '', thumb: /^https?:/i.test(img) ? img : (img ? `${endpoint.replace(/\/graphql$/, '')}/image/${img.replace(/^\/+/, '')}` : '') };
+    return {
+      name: pf.name || '',
+      thumb: /^https?:/i.test(img) ? img : (img ? `${endpoint.replace(/\/graphql$/, '')}/image/${img.replace(/^\/+/, '')}` : ''),
+      // QMS SceneToResult 用 gender 过滤（跳 MALE）；我们之前没取这个字段，
+      // 只好用日本男优名单猜，对欧美演员完全无效。
+      gender: String(pf.gender || '').toUpperCase(),
+      aliases: Array.isArray(pf.aliases) ? pf.aliases : [],
+    };
   }).filter((a) => a.name);
   return {
     code: (() => {
@@ -61,9 +68,15 @@ export function toMeta(s) {
       return String(s.id || '');
     })(),
     title: String(s.title || ''),
+    // QMS：OriginalTitle=Title、PlotOriginal=Details，NFO 里都要填
+    originalTitle: String(s.title || ''),
     plot: String(s.details || ''),
+    plotOriginal: String(s.details || ''),
     date: String(s.date || ''),
+    // StashDB 的 duration 单位是**秒**（QMS 注释 Duration int // 秒，且 Runtime = Duration/60）。
+    // 之前只给 runtime 数字、靠 NFO 里「>600 就当秒」猜，短于 10 分钟的片子会被当成分钟。
     runtime: Number(s.duration) || 0,
+    runtimeSec: Number(s.duration) || 0,
     studio: String(s.studio?.name || ''),
     label: String(s.studio?.name || ''),
     tags: (s.tags || []).map((t) => t?.name).filter(Boolean),

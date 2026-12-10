@@ -77,7 +77,13 @@ export async function scrapeWest(ctx, drive, _dirs, _direct, limit, pathCfg = {}
           if (meta) { meta.oshash = oshash; console.log(`     · StashDB 指纹命中：${oshash}`); }
         }
       } catch { /* ignore */ }
-      if (!meta) meta = await findByName(cleanTitle(c.name)).catch(() => null);
+      // QMS 只认 oshash（FindSceneByOshash），未命中就报错。
+      // 我们保留标题兜底（有些源没有 oshash 旁挂、directUrl 也取不到），
+      // 但必须显式告警——标题兜底在欧美命名混乱时容易错配。
+      if (!meta) {
+        console.log('     ⚠ 指纹未命中，退回标题匹配（QMS 不做这步，可能有错配风险）');
+        meta = await findByName(cleanTitle(c.name)).catch(() => null);
+      }
       if (!meta) { row.error = '识别失败（指纹/标题均未命中）'; report.push(row); console.log(`   ✗ ${c.name}`); continue; }
 
       // QMS：StashDB 命中后用 TPDB 补 poster/rating/plot/studio（面板配 key 才启用）
@@ -95,7 +101,14 @@ export async function scrapeWest(ctx, drive, _dirs, _direct, limit, pathCfg = {}
         // ===== QMS 后处理：演员过滤 → 共演进 genres/series → 特殊标签 → 缺失检查 =====
         {
           const avm = await import('./av-meta.mjs');
-          meta.actors = avm.filterFemaleActors(meta.actors);
+          // QMS SceneToResult：按 performer.gender 跳过 MALE（保留 FEMALE/TRANSGENDER_* 等）。
+          // 只有拿不到 gender 的老数据才退回「日本男优名单」过滤。
+          const withGender = (meta.actors || []).filter((a) => a && a.gender);
+          if (withGender.length) {
+            meta.actors = (meta.actors || []).filter((a) => String(a.gender || '').toUpperCase() !== 'MALE');
+          } else {
+            meta.actors = avm.filterFemaleActors(meta.actors);
+          }
           avm.applyEnsembleTag(meta);
           avm.detectExtraTags(meta, pathCfg.source || '');
           // QMS 欧美不走日文字典；翻译默认关闭（按用户取舍）

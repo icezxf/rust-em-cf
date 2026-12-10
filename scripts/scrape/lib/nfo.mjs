@@ -57,8 +57,11 @@ export function buildNfo(m, opt = {}) {
     // QMS 只有 <plot>，没有 <outline>
     L.push(`  <plot>${cdata(m.plot)}</plot>`);
   }
-  // runtime：MetaTube/TMDB 给的是分钟；也兼容秒
-  const rtMin = Number(m.runtime) > 0 ? (Number(m.runtime) > 600 ? toMin(m.runtime) : Math.round(Number(m.runtime))) : 0;
+  // runtime：MetaTube/TMDB 给的是分钟；StashDB/欧美明确给秒（runtimeSec）。
+  // 之前只靠「>600 就当秒」猜，短于 10 分钟的欧美片会被当成 500 分钟。
+  const rtMin = Number(m.runtimeSec) > 0
+    ? toMin(Number(m.runtimeSec))
+    : (Number(m.runtime) > 0 ? (Number(m.runtime) > 600 ? toMin(m.runtime) : Math.round(Number(m.runtime))) : 0);
   if (rtMin > 0) L.push(`  <runtime>${rtMin}</runtime>`);
   // QMS nfo.go：一律引用同目录的本地文件名（Emby 直接读文件，不抓 URL）
   // <poster> / <cover> 都指向 poster.jpg，<fanart> 指向 fanart.jpg
