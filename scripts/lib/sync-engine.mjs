@@ -153,10 +153,13 @@ export async function runSync(adapter, opts = {}) {
       const SIDECAR_RE = /\.(nfo|jpg|jpeg|png|webp|json|srt|ass|ssa|vtt|txt|sup|idx|sub)$/i;
       const stray = unknown ? [] : localNames.filter((n) => /\.strm$/i.test(n) && !expectStrm.has(n));
       const straySide = unknown ? [] : localNames.filter((n) => SIDECAR_RE.test(n) && !expectFiles.has(n));
-      // 安全阀：一次性要删的量超过「现有 strm 的一半（且 ≥3 个）」→ 判为可疑（多半是列目录不全），跳过并告警
-      const limit = Math.max(3, Math.ceil(localNames.filter((n) => /\.strm$/i.test(n)).length * 0.5));
+      // 安全阀：一次性要删的量超过「本目录现有文件的一半（且 ≥3 个）」→ 判为可疑（列目录不全），跳过。
+      // 分母不能用 strm 数：一个视频目录常有 1 strm + 5 旁挂，删 6 个但 strm 只有 1 →
+      // 旧逻辑 limit=3，6>3 就跳过，导致每个视频目录的清理都被误判。
+      const totalLocal = localNames.filter((n) => /\.strm$/i.test(n) || SIDECAR_RE.test(n)).length;
+      const limit = Math.max(3, Math.ceil(totalLocal * 0.5));
       if (!unknown && stray.length + straySide.length > limit) {
-        console.warn(`  跳过 prune（${relDir || '/'}）：待删 ${stray.length} 个 > 安全阀 ${limit}，疑似列目录不全`);
+        console.warn(`  跳过 prune（${relDir || '/'}）：待删 ${stray.length + straySide.length} 个 > 安全阀 ${limit}（本目录 ${totalLocal} 个文件），疑似列目录不全`);
         localNames = [];
       }
       for (const name of localNames) {
