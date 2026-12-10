@@ -90,20 +90,25 @@ function makeGraph(env) {
     return r;
   };
   /** 逐级建目录（Graph 不会自动建父级） */
+  // 目录存在性缓存：一次同步里同一个目录会被反复 ensure（每个文件写一次），
+  // 之前每次都逐层 GET，一条 10 层路径 × 7 个文件 = 70 次 OneDrive 请求。
+  const ensured = new Set();
   const ensureDir = async (relPath) => {
     const parts = trim(relPath).split('/').filter(Boolean);
     let cur = '';
     for (const p of parts) {
       const parentUrl = cur ? `${base}/root:/${enc(cur)}:/children` : `${base}/root/children`;
       cur = cur ? `${cur}/${p}` : p;
+      if (ensured.has(cur)) continue;
       const check = await call(`${base}/root:/${enc(cur)}`);
-      if (check.ok) continue;
+      if (check.ok) { ensured.add(cur); continue; }
       if (check.status !== 404) { const t = await check.text(); throw new Error(`OneDrive 查目录失败 ${check.status}: ${t.slice(0, 120)}`); }
       const mk = await call(parentUrl, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: p, folder: {}, '@microsoft.graph.conflictBehavior': 'fail' }),
       });
       if (!mk.ok && mk.status !== 409) { const t = await mk.text(); throw new Error(`OneDrive 建目录失败 ${mk.status}: ${t.slice(0, 120)}`); }
+      ensured.add(cur);
     }
     return cur;
   };
