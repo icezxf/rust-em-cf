@@ -29,6 +29,16 @@ async function writeMedia139(abs, buf) {
   if (TREE139.kind === 'repo') { fs.mkdirSync(path.dirname(abs), { recursive: true }); fs.writeFileSync(abs, buf); return; }
   await TREE139.write(rel139(abs), buf);
 }
+/** 元数据文件（state/index）读写：repo 走本地 fs，OneDrive 走媒体树 */
+async function readMeta139(abs) {
+  if (TREE139.kind === 'repo') { try { return fs.readFileSync(abs, 'utf8'); } catch { return ''; } }
+  const b = await TREE139.read(rel139(abs));
+  return b ? b.toString('utf8') : '';
+}
+async function writeMeta139(abs, text) {
+  if (TREE139.kind === 'repo') { fs.mkdirSync(path.dirname(abs), { recursive: true }); fs.writeFileSync(abs, text); return; }
+  await TREE139.write(rel139(abs), text);
+}
 import { openTreeAsync } from './lib/tree.mjs';
 import { strmAbs } from './lib/paths.mjs';
 import path from 'node:path';
@@ -326,7 +336,7 @@ async function downloadFile(fileId) {
 
 // ---- 增量状态：fileId -> 相对路径 ----
 let state = {};
-try { state = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')) || {}; } catch { state = {}; }
+try { state = JSON.parse(await readMeta139(STATE_FILE) || '{}') || {}; } catch { state = {}; }
 if (typeof state !== 'object' || Array.isArray(state)) state = {};
 const stateNext = FULL ? {} : { ...state };
 
@@ -357,8 +367,8 @@ async function main() {
     // 增量清单（媒体树在 OneDrive 时也用它推断「目标目录有哪些文件」，
     // 避免像 115 那样逐目录列 OneDrive；同时修正 prune 在本地无镜像时的误判）
     let SYNC_INDEX = {};
-    try { SYNC_INDEX = JSON.parse(fs.readFileSync(INDEX_FILE, 'utf8') || '{}'); } catch { SYNC_INDEX = {}; }
-    const listLocalRemote = (relDir) => {
+    try { SYNC_INDEX = JSON.parse(await readMeta139(INDEX_FILE) || '{}'); } catch { SYNC_INDEX = {}; }
+    const listLocalRemote = async (relDir) => {
       if (TREE139.kind === 'repo') return null;
       const prefix = relDir ? `${relDir}/` : '';
       const names = [];
@@ -368,7 +378,14 @@ async function main() {
         if (!rest || rest.includes('/')) continue;
         names.push(rest);
       }
-      return names.length ? names : null;   // null=未知 → 引擎跳过该目录 prune
+      if (names.length) return names;
+      // 清单里没有这个目录：首次同步（清单还没生成）时回退到实际列 OneDrive，
+      // 否则会一路返回 null → prune 全跳过 → 已删除的 strm 永远残留
+      try {
+        const rel = ['139', ACCOUNT, relDir].filter(Boolean).join('/');
+        const ents = await TREE139.list(rel);
+        return (ents || []).map((x) => String(typeof x === 'string' ? x : (x.name || x.path)).split('/').pop()).filter(Boolean);
+      } catch { return null; }
     };
 
     const adapter = {
@@ -383,7 +400,12 @@ async function main() {
         return `${PLAY_ORIGIN}/139/url/video?fileId=${encodeURIComponent(e.id)}&path=${encodeURIComponent(rel)}&acct=${encodeURIComponent(ACCOUNT)}`;
       },
       write: async (rel, content) => writeMedia139(path.join(OUT_ROOT, rel), content),
-      remove: async (rel) => safeUnlink(rel),
+      // 删除必须走媒体树（OneDrive），不能只删本地 fs —— 否则网盘已删的 strm
+      // 在镜像里永远残留。repo 树才走本地。
+      remove: async (rel) => {
+        if (TREE139.kind === 'repo') { safeUnlink(rel); return; }
+        await TREE139.remove(rel139(path.join(OUT_ROOT, rel)));
+      },
     };
     // 增量清单：repo 树用「签名（fileId|size|mtime）」判断是否需要重写。
     // 以前只判断「本地文件存在且非空」，网盘上改了内容的 nfo/图/字幕永远不会更新。
@@ -391,7 +413,7 @@ async function main() {
       rootRef: target.id, rootRel: target.rel, outRoot: OUT_ROOT,
       full: FULL, maxDepth: MAX_DEPTH, skipDirPattern: SKIP_DIRS,
       readIndex: async () => SYNC_INDEX,
-      writeIndex: async (o) => { fs.mkdirSync(path.dirname(INDEX_FILE), { recursive: true }); fs.writeFileSync(INDEX_FILE, JSON.stringify(o)); },
+      writeIndex: async (o) => { await writeMeta139(INDEX_FILE, JSON.stringify(o)); },
       sigOf: (e) => `${e.pickcode || e.ref || ''}|${e.size ?? ''}|${e.mtime ?? ''}`,
       sigMatch: (stored, e) => {
         if (!stored) return false;
@@ -423,7 +445,7 @@ async function main() {
   for (const [fid, rel] of Object.entries(stateNext)) {
     if (!fs.existsSync(path.join(OUT_ROOT, rel))) delete stateNext[fid];
   }
-  try { fs.writeFileSync(STATE_FILE, JSON.stringify(stateNext)); }
+  try { await writeMeta139(STATE_FILE, JSON.stringify(stateNext)); }
   catch (e) { console.warn(`状态写入失败: ${e.message}`); }
 
   console.log(`完成：生成 ${generated} 个 strm，复制 ${copied} 个旁挂文件，跳过 ${skipped}，失败 ${failed}，API 调用 ${apiCalls}`);
