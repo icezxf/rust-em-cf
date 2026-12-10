@@ -609,7 +609,9 @@ export async function embyItemDetail(env: Env, id: string, token: string, origin
     return json({ error: "not found" }, 404);
   }
   const udMap = await loadUserData(env, [row.id], userId);
-  const dto = itemDto(row, udMap.get(String(row.id)));
+  // 详情接口默认带上条目级流信息（客户端详情页要显示编码/HDR；
+  // 列表接口仍按 Fields=MediaStreams 控制，避免列表变大）
+  const dto = itemDto(row, udMap.get(String(row.id)), { streams: true });
   const t = itemType(row.type);
   // Series/Season 补上子项统计，客户端用来显示季数/集数
   if (t === "Series") {
