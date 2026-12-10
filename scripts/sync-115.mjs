@@ -366,6 +366,16 @@ const listLocalRemote = async (relDir) => {
       await writeMedia115(path.join(OUT_ROOT, rel), content);
       if (entry) SYNC_INDEX[rel] = sigOf(entry);   // 记录签名，下次同签名直接跳过远端写入
     },
+    // 全局 prune 删除孤儿文件（之前 115 没实现 remove，导致一个孤儿都删不掉）
+    remove: async (rel) => {
+      if (TREE115.kind === 'repo') { try { fs.unlinkSync(path.join(OUT_ROOT, rel)); } catch {} return; }
+      await TREE115.remove(rel);   // rel 已是相对媒体树的路径
+    },
+    // 删除空目录（QMS DelEmptyLocalDir）：OneDrive Graph DELETE 对空文件夹同样有效
+    removeDir: async (rel) => {
+      if (TREE115.kind === 'repo') { try { fs.rmdirSync(path.join(OUT_ROOT, rel)); } catch {} return; }
+      await TREE115.remove(rel);
+    },
   };
   // QMS 模式：不做「全树无变化就跳过」的短路（那会让残缺永久化）。
   // 每轮都新鲜地逐目录列源 + 用本轮清单全局 prune，简单且正确。

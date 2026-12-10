@@ -430,6 +430,11 @@ async function main() {
         if (TREE139.kind === 'repo') { safeUnlink(rel); return; }
         await TREE139.remove(rel139(path.join(OUT_ROOT, rel)));
       },
+      // 删除空目录（QMS DelEmptyLocalDir）
+      removeDir: async (rel) => {
+        if (TREE139.kind === 'repo') { try { fs.rmdirSync(path.join(OUT_ROOT, rel)); } catch {} return; }
+        await TREE139.remove(rel139(path.join(OUT_ROOT, rel)));
+      },
     };
     // 增量清单：repo 树用「签名（fileId|size|mtime）」判断是否需要重写。
     // 以前只判断「本地文件存在且非空」，网盘上改了内容的 nfo/图/字幕永远不会更新。

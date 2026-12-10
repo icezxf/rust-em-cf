@@ -189,6 +189,24 @@ export async function runSync(adapter, opts = {}) {
         } else if (adapter.listTargetDirs) subs = await adapter.listTargetDirs(relDir);
       } catch { subs = []; }
       for (const d of subs) await pruneWalk(joinRel(relDir, d), depth + 1);
+      // QMS DelEmptyLocalDir：删完文件+子目录后，若本目录已空则删除目录本身。
+      // 不删根目录（rootRel），只删子目录。
+      if (relDir && relDir !== rootRel && adapter.removeDir) {
+        // 用本轮已知的文件/子目录判断，不再重新读（远端树本地无文件、且刚删的文件缓存未更新）
+        const remainingFiles = names.filter((n) => {
+          const rel = joinRel(relDir, n);
+          return expectPaths.has(rel);   // 只保留本轮源里还在的
+        });
+        // 子目录：递归后仍存在的（removeDir 成功的已从 subs 里排除不了，保守按 subs 判断）
+        const stillHas = remainingFiles.length > 0 || subs.length > 0;
+        if (!stillHas) {
+          if (pruneDry) console.log(`  [prune-dry] 删除空目录: ${relDir}`);
+          else {
+            try { await adapter.removeDir(relDir); console.log(`  删除空目录: ${relDir}`); }
+            catch (e) { console.warn(`  删除空目录失败 ${relDir}: ${e.message}`); }
+          }
+        }
+      }
     }
     await pruneWalk(rootRel, 0);
   }
