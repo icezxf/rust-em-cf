@@ -393,6 +393,8 @@ const listLocalRemote = async (relDir) => {
     prune: process.env.SYNC_PRUNE !== '0',
     pruneDry: process.env.SYNC_PRUNE_DRY === '1',
     sigMatch,
+    // OneDrive 读写并发（115 API 仍由令牌桶限 1 QPS，不受影响）
+    fileConcurrency: Number(process.env.SYNC_CONCURRENCY || 8),
     // 把脚本自己维护的 SYNC_INDEX 接到引擎的增量机制上：
     // 这样引擎能用「索引驱动 prune」—— 不再遍历一遍目标树（那是同步慢的主因）。
     readIndex: async () => SYNC_INDEX,

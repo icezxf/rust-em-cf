@@ -54,7 +54,7 @@ export async function runSync(adapter, opts = {}) {
     // 给了这三个，引擎就按「签名是否变化」判断新鲜度（repo 树本来只会判断文件存在），
     // 没有则退回 isFresh / isFreshLocal。
     readIndex = null, writeIndex = null, sigOf = null, sigMatch = null, indexRel = '',
-    fileConcurrency = 4,   // 每目录内文件级并发（下载/写入都是 IO 等待；115 API 仍由令牌桶限 1 QPS）
+    fileConcurrency = 8,   // 文件级/目录级并发（OneDrive 读写无风控，卡的是 115 API 的 1 QPS 令牌桶）
   } = opts;
   const stats = { downloaded: 0, copied: 0, skipped: 0, failed: 0, dirs: 0, pruned: 0 };
   const stateNext = full || !state ? {} : { ...state };

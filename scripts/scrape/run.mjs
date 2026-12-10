@@ -550,7 +550,7 @@ async function writeStrmFile(pathCfg, driver, account, relPath, url, sidecars = 
     if (!buf || !buf.length || !name) continue;
     treeWrites.push([[safeDriver, account || 'default', baseDir + name].join('/'), buf, name]);
   }
-  await mapLimit(treeWrites, 4, async ([relFile, content, label]) => {
+  await mapLimit(treeWrites, 8, async ([relFile, content, label]) => {
     try { await tree.write(relFile, content); }
     catch (e) { console.log(`     ! ${label} 写入媒体树失败：${(e.message || '').slice(0, 60)}`); }
   });
@@ -576,7 +576,7 @@ async function writeShowArt(pathCfg, driver, account, showRel, art = {}, nfoXml 
   const tree = await mediaTree(pathCfg);
   const dirRel = [safeDriver, account || 'default', showRel].filter(Boolean).join('/');
   // 剧根封面/背景/logo 也是多个文件，同样并发写（4 路）
-  await mapLimit(showAssetEntries(art, nfoXml), 4, async ([name, buf]) => {
+  await mapLimit(showAssetEntries(art, nfoXml), 8, async ([name, buf]) => {
     try { await tree.write(`${dirRel}/${name}`, buf); } catch { /* ignore */ }
   });
 }
@@ -1131,7 +1131,7 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
         if (partOrder && partOrder.length > 1) {
           // 多分片：网盘里是 <基名>-cd1/-cd2…，strm 也一片一个（Emby 靠这个识别多 MediaSource）
           // 并发写（3）：远端媒体树每次写 2~3 秒，串行 4 片就是 10 秒起
-          const wrote = await mapLimit(partOrder.map((_, k) => k), 3, async (k) => {
+          const wrote = await mapLimit(partOrder.map((_, k) => k), 8, async (k) => {
             const pn = `${realBase}-cd${k + 1}${ext}`;
             const f = after.find((x) => !x.isDir && x.name.toLowerCase() === pn.toLowerCase());
             if (!f) {
@@ -1182,7 +1182,7 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
             }
             if (artBuf.stills && artBuf.stills.length) {
               let i = 0;
-              await mapLimit(artBuf.stills, 4, async (b) => { i += 1; const n = i; await tree.write(`${dirRel}/extrafanart/${n}.jpg`, b); });
+              await mapLimit(artBuf.stills, 8, async (b) => { i += 1; const n = i; await tree.write(`${dirRel}/extrafanart/${n}.jpg`, b); });
             }
           } catch { /* ignore */ }
         }

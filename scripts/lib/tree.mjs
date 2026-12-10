@@ -84,10 +84,32 @@ function makeGraph(env) {
     return cached.token;
   };
   const base = `https://graph.microsoft.com/v1.0/users/${encodeURIComponent(user)}/drive`;
+  // 429/503 退避重试：放开并发后偶发限流不能直接失败；
+  // Graph 会带 Retry-After，优先按它等。
   const call = async (url, init = {}) => {
-    const t = await token();
-    const r = await fetch(url, { ...init, headers: { ...(init.headers || {}), Authorization: `Bearer ${t}` }, signal: AbortSignal.timeout(60000) });
-    return r;
+    let lastErr = null;
+    for (let attempt = 0; attempt <= 4; attempt += 1) {
+      let r;
+      try {
+        const t = await token();
+        r = await fetch(url, { ...init, headers: { ...(init.headers || {}), Authorization: `Bearer ${t}` }, signal: AbortSignal.timeout(60000) });
+      } catch (e) {
+        lastErr = e;
+        if (attempt === 4) throw e;
+        await new Promise((x) => setTimeout(x, 800 * (attempt + 1)));
+        continue;
+      }
+      if (r.status === 429 || r.status === 503 || r.status === 504) {
+        if (attempt === 4) return r;
+        const ra = Number(r.headers.get('Retry-After') || 0);
+        const wait = ra > 0 ? Math.min(ra * 1000, 30000) : 1000 * Math.pow(2, attempt);
+        await new Promise((x) => setTimeout(x, wait));
+        continue;
+      }
+      return r;
+    }
+    if (lastErr) throw lastErr;
+    return fetch(url, init);
   };
   /** 逐级建目录（Graph 不会自动建父级） */
   // 目录存在性缓存：一次同步里同一个目录会被反复 ensure（每个文件写一次），
