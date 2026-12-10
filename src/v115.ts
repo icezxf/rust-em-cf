@@ -443,6 +443,7 @@ export async function getDirectUrl(
   pickcode: string,
   ua = UA,
   relay = "",
+  ctx?: { env: Env; account?: string },
 ): Promise<string | null> {
   if (!pickcode) return null;
   // ① 先走 EdgeOne 中继（Cloudflare 出口被 115 拉黑，只有它能拿到）
@@ -463,10 +464,15 @@ export async function getDirectUrl(
     data?: Record<string, { url?: { url?: string }; pick_code?: string }>;
   };
   if (j.code === 40140126 || j.code === 40140125 || j.code === 40140124) {
-    const fresh = await refreshToken(token.refresh_token, token.app_id, token.uid);
+    // 统一走 refreshTokenOnce：抢 D1 锁 + 二次读库 + 刷新后写回 D1。
+    // 以前这里直接调 refreshToken()，既不抢锁也不落库 —— 刷新后 refresh_token 被轮换却丢了，
+    // 下一个请求拿 D1 里的旧 refresh_token 就会「已失效」，只能重新授权。
+    if (!ctx) return null;
+    const fresh = await refreshTokenOnce(ctx.env, ctx.account || "default", token);
+    if (!fresh) return null;
     token.access_token = fresh.access_token;
     token.refresh_token = fresh.refresh_token;
-    return getDirectUrl(token, pickcode, ua);
+    return getDirectUrl(token, pickcode, ua, relay, ctx);
   }
   if (!j.state || !j.data) {
     // 把 115 的 code/message 带出去，上层才能区分「限流 770004」和「权限 590031」

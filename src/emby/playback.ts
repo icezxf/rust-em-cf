@@ -166,7 +166,7 @@ export async function resolveClientDirectLink(env: Env, row: ItemRow, clientUa: 
       const hitCached = directLinkCache.get(ck);
       if (hitCached && hitCached.exp > now) return hitCached.url;
       // 只用直连解析（中转生成的直链签名绑中转侧 IP，客户端用不了）
-      const link = await getDirectUrl(token, pc, ua, env.EDGEONE_RELAY || "").catch(() => "") || "";
+      const link = await getDirectUrl(token, pc, ua, env.EDGEONE_RELAY || "", { env }).catch(() => "") || "";
       if (link) {
         const ttl = Math.max(60, Math.min(v115Ttl(link) - 60, PLAY_CACHE_MAX_TTL));  // 跟签名有效期走（上限 45 分钟）
         directLinkCache.set(ck, { url: link, exp: now + ttl * 1000 });
@@ -887,7 +887,7 @@ export async function embyTrailerStream(request: Request, env: Env, id: string):
       const token = await loadV115Token(env);
       if (!token) return new Response("115 not authorized", { status: 503 });
       const ua = request.headers.get("User-Agent") || "Mozilla/5.0 (compatible; rust-em-cf/1.0)";
-      target = (await getDirectUrl(token, pc, ua, env.EDGEONE_RELAY || "")) || "";
+      target = (await getDirectUrl(token, pc, ua, env.EDGEONE_RELAY || "", { env })) || "";
       if (!target) return new Response("trailer resolve failed", { status: 502 });
     } catch { return new Response("trailer resolve failed", { status: 502 }); }
   }
@@ -1123,7 +1123,7 @@ export async function embyV115Video(request: Request, env: Env, ctx?: ExecutionC
   let target: string | null = null;
   let via = "downurl";
   const errs: string[] = [];
-  try { target = await getDirectUrl(token, pickcode, ua, env.EDGEONE_RELAY || ""); via = "downurl"; } catch (e) {
+  try { target = await getDirectUrl(token, pickcode, ua, env.EDGEONE_RELAY || "", { env }); via = "downurl"; } catch (e) {
     errs.push("downurl:" + String(e instanceof Error ? e.message : e).slice(0, 60));
   }
   // 不回退到中转：中转签发的直链绑定中转侧 IP，客户端取不到视频

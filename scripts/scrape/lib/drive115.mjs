@@ -193,6 +193,7 @@ export class Drive115 {
     }
   }
 
+  /** @deprecated 全局只有 Worker 能刷新 115 token；此方法保留但不再被调用 */
   async #refreshToken() {
     if (!this.refresh) throw new Error('115 token 失效且无 refresh_token，请重新授权');
     // 多进程并行时抢锁：拿不到就先等一会儿重读，别人刷过就不重复轮换
@@ -273,9 +274,8 @@ export class Drive115 {
           }
           if (got) continue;   // 用新 token 重试本次请求
         }
-        // ③ 兜底：自己刷（持同一把 D1 锁，不会与 Worker 并发）
-        await this.#refreshToken();
-        continue;
+        // ③ 不自己刷：全局只有 Worker 能刷新（refresh_token 一次性，多进程刷风险大）
+        throw new Error(`115 token 失效且 Worker 未能刷新（${j.code}）：等 Worker 下一轮刷新后重跑`);
       }
 
       // 115 的业务错误码是 9900xx（参数错误/操作失败），不能当成"服务器繁忙"重试

@@ -647,7 +647,7 @@ export async function webDebug(request: Request, env: Env): Promise<Response> {
       if (!token) return { ok: false, error: "115 未授权" };
       const ua = "Mozilla/5.0 (diagnostic)";
       const tries = await Promise.allSettled([
-        withTimeout(getDirectUrl(token, sample.pick_code, ua), 8000, "115 取链"),
+        withTimeout(getDirectUrl(token, sample.pick_code, ua, "", { env }), 8000, "115 取链"),
       ]);
       let link = "";
       for (const t of tries) if (t.status === "fulfilled" && t.value) { link = t.value; break; }
@@ -1969,7 +1969,7 @@ export async function webPlayCheck(request: Request, env: Env): Promise<Response
       out.src_kind = "115";
       const pc = new URL(src).searchParams.get("pickcode") || row.pick_code || "";
       const token = await loadV115Token(env);
-      target = token ? ((await raceTimeout(getDirectUrl(token, pc, PLAYCHECK_UA, env.EDGEONE_RELAY || ""), 12000, "115 取链")) || "") : "";
+      target = token ? ((await raceTimeout(getDirectUrl(token, pc, PLAYCHECK_UA, env.EDGEONE_RELAY || "", { env }), 12000, "115 取链")) || "") : "";
     } else {
       out.src_kind = "other";
       target = src;
