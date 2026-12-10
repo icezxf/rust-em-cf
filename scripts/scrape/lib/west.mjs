@@ -3,15 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { SOURCE_VIDEO_EXT } from '../../lib/media-ext.mjs';
 import { collectCandidates } from './av.mjs';
-import { configureStashDB, stashDbReady, findByName, findByOshash } from './stashdb.mjs';
-
-const cleanTitle = (name) => String(name || '')
-  .replace(/\.[a-z0-9]+$/i, '')
-  .replace(/[._]+/g, ' ')
-  .replace(/\b(19|20)\d{2}\b.*$/, '')
-  .replace(/\b(2160p|1080p|720p|4k|uhd|web[- ]?dl|bluray|remux|x264|x265|hevc|aac|dts)\b.*$/i, '')
-  .replace(/\s{2,}/g, ' ')
-  .trim();
+import { configureStashDB, stashDbReady, findByOshash } from './stashdb.mjs';
 
 export async function scrapeWest(ctx, drive, _dirs, _direct, limit, pathCfg = {}, preCands = null) {
   let sources = {};
@@ -77,13 +69,8 @@ export async function scrapeWest(ctx, drive, _dirs, _direct, limit, pathCfg = {}
           if (meta) { meta.oshash = oshash; console.log(`     · StashDB 指纹命中：${oshash}`); }
         }
       } catch { /* ignore */ }
-      // QMS 只认 oshash（FindSceneByOshash），未命中就报错。
-      // 我们保留标题兜底（有些源没有 oshash 旁挂、directUrl 也取不到），
-      // 但必须显式告警——标题兜底在欧美命名混乱时容易错配。
-      if (!meta) {
-        console.log('     ⚠ 指纹未命中，退回标题匹配（QMS 不做这步，可能有错配风险）');
-        meta = await findByName(cleanTitle(c.name)).catch(() => null);
-      }
+      // 严格对齐 QMS：只认 oshash（FindSceneByOshash），不做标题兜底 —— 欧美命名混乱，
+      // 标题匹配容易错配（匹配到别的片子比不匹配更糟）。未命中就记为失败，留待人工处理。
       if (!meta) { row.error = '识别失败（指纹/标题均未命中）'; report.push(row); console.log(`   ✗ ${c.name}`); continue; }
 
       // QMS：StashDB 命中后用 TPDB 补 poster/rating/plot/studio（面板配 key 才启用）

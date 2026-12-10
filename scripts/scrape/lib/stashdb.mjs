@@ -85,8 +85,10 @@ export function toMeta(s) {
     fanart: images[1] || '',
     images,
     urls: Array.isArray(s.urls) ? s.urls : [],
-    rating: Number(s.rating100) > 0 ? Number(s.rating100) / 10 : 0,
-    ratingSource: 'stashdb',
+    // 严格对齐 QMS SceneToResult：欧美 r.Rating = 0，评分只由 TPDB 补（applyPatch）。
+    // StashDB 的 rating100 是社区评分，QMS 明确不用它。
+    rating: 0,
+    ratingSource: '',
     source: 'StashDB',
     sceneId: String(s.id || ''),
   };
