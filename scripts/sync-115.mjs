@@ -404,6 +404,16 @@ const listLocalRemote = async (relDir) => {
     };
   } catch { return null; }
 };
+let dirMapDirty = 0;
+async function flushDirMap() {
+  dirMapDirty = 0;
+  try {
+    const body = JSON.stringify({ at: Math.floor(Date.now() / 1000), files: lastSnapCount || prevFileCount, dirs: dirMap });
+    if (TREE115.kind === 'repo') return;
+    await TREE115.write(DIRMAP_REL, body);
+  } catch { /* 落盘失败不影响同步，下轮退回逐目录 */ }
+}
+
 /**
  * 快速路径：先用 `cur=0` 全树文件清单（约 6 次调用）拿到所有文件，
  * 再用持久化的「pid → 目录名」映射拼出路径 —— 完全不需要逐目录列（196 次）。
@@ -411,10 +421,9 @@ const listLocalRemote = async (relDir) => {
  */
 let fastPath = false;
 let virtualKids = new Map();   // pid -> entries（从全树清单+目录映射合成）
-// 默认关闭快速路径：宁可慢（196 次逐目录 = 约 3~4 分钟）也要用真实数据。
-// 需要时用 SYNC_115_FASTPATH=1 显式开启（省到约 6 次调用，但有「清单漏项」的理论风险，
-// 开启后删除前仍会做真实目录校验）。
-if (!FULL && process.env.SYNC_115_FASTPATH === '1') {
+// 快速路径默认开启（6 次调用 vs 196 次）。SYNC_115_FASTPATH=0 可退回逐目录真实列。
+// 风险已用四道防线压到很低：count 校验 / 数量骤降保护 / pid 链校验 / 删除前真实目录校验。
+if (!FULL && process.env.SYNC_115_FASTPATH !== '0') {
   try {
     const snap = await listAllFiles(ROOT_CID || '0');
     if (snap.complete) lastSnapCount = snap.files.length;
@@ -477,8 +486,9 @@ if (!FULL && process.env.SYNC_115_FASTPATH === '1') {
       const arr = await listDir(ref);
       // 记录目录映射（pid → 名称/父pid），供下一轮走快速路径
       for (const e of arr) {
-        if (e.is_dir && e.fid) dirMap[String(e.fid)] = { n: e.name, p: key };
+        if (e.is_dir && e.fid) { dirMap[String(e.fid)] = { n: e.name, p: key }; dirMapDirty += 1; }
       }
+      if (dirMapDirty >= 60) await flushDirMap();   // 每 60 个目录落一次盘
       return arr.map((e) => ({ ...e, isDir: !!e.is_dir, ref: e.fid ?? e.pickcode ?? e.id }));
     },
     // QMS 全局 prune 用：列目标目录的子目录名
