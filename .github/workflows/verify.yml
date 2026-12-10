@@ -25,3 +25,5 @@ jobs:
         run: node scripts/scrape/probe11.mjs
       - name: javzimu full chain
         run: node scripts/scrape/probe12.mjs
+      - name: jav50 signed url from azure
+        run: node scripts/scrape/probe13.mjs
