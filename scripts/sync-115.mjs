@@ -297,7 +297,10 @@ async function listAllFiles(rootCid) {
  * 目录改名不会改 pid → 映射会过期，所以超过 7 天强制重建一次。
  */
 const DIRMAP_REL = `115/${ACCOUNT}/.dir-map.json`;
-const DIRMAP_MAX_AGE = 86400;   // 1 天：改名最迟一天内传播（每天重建一次映射，成本 196 次调用）
+// 映射有效期：过期后那一轮会退回逐目录 walk（约 18 分钟）来重建，成本较高。
+// 目录改名不会改 pid，所以映射会过期；改名很罕见，取 7 天折中。
+// 想立刻重建：SYNC_115_REBUILD_MAP=1
+const DIRMAP_MAX_AGE = 7 * 86400;
 let dirMap = {};
 let prevFileCount = 0;   // 上一轮全树清单的文件数（用于骤降检测）
 let lastSnapCount = 0;   // 本轮全树清单条数（落盘给下一轮比对）
@@ -308,8 +311,9 @@ let lastSnapCount = 0;   // 本轮全树清单条数（落盘给下一轮比对�
     dirMap = obj.dirs || {};
     prevFileCount = Number(obj.files) || 0;
     const at = Number(obj.at) || 0;
+    if (process.env.SYNC_115_REBUILD_MAP === '1') { dirMap = {}; console.log('  按 SYNC_115_REBUILD_MAP=1 强制重建目录映射'); }
     if (at && Math.floor(Date.now() / 1000) - at > DIRMAP_MAX_AGE) {
-      console.log('  目录映射已超过 1 天，本轮强制重建');
+      console.log('  目录映射已超过 7 天，本轮强制重建');
       dirMap = {};
     }
   } catch { dirMap = {}; }
