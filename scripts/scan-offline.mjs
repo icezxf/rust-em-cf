@@ -663,7 +663,9 @@ async function scanLibrary(lib, existing) {
       // 多分片字幕按文件名里的 -cdN 归属到**对应的分片**：
       // 整片字幕切成 N 份后时间轴各自从 0 开始，挂错分片会整体错位。
       const partIdxOfSub = (name) => {
-        const m = String(name).match(/-cd(\d+)\.[^.]+$/i);
+        // <基名>-cd2.zh.srt 里 -cd2 后面紧跟的是 ".zh.srt"（多个点），
+        // 所以不能要求「后面只有一个扩展名」。匹配 -cdN 后面跟 . 或 - 即可。
+        const m = String(name).match(/-cd(\d+)(?:[.\-_]|$)/i);
         return m ? Number(m[1]) - 1 : -1;
       };
       for (const sp of subtitles) {
