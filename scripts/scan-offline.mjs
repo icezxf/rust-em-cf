@@ -628,13 +628,10 @@ async function scanLibrary(lib, existing) {
         return m ? { size: m.size, runtime: m.runtime, mediaSource: m.mediaSource, mediaStreams: m.mediaStreams } : null;
       });
       const miBase = readMediainfo(base);
-      const mi = partMi.length
-        ? {
-            ...partMi[0],
-            runtime: partMi.reduce((acc, x) => acc + (Number(x.runtime) || 0), 0),
-            size: partMi.reduce((acc, x) => acc + (Number(x.size) || 0), 0),
-          }
-        : miBase;
+      // 对齐标准 Emby：Item 级时长/大小取**主源（第一个分片）**，不取合计。
+      // 取合计会让客户端「播放前显示总时长、播放后变成第一片时长」前后矛盾。
+      // 各分片自己的时长/大小仍存进 parts_media，由 API 按分片返回。
+      const mi = partMi.length ? { ...partMi[0] } : miBase;
       // 封面拼接素材：电影用影片海报+影片类型；剧集用**剧集海报+剧集类型**，且每部剧只记一次
       try {
         const absOf = (w) => (w ? (path.isAbsolute(w) ? w : path.join(ROOT, w)) : '');
