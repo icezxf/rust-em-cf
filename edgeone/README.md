@@ -98,6 +98,7 @@ EDGEONE_RELAY = "https://15.icefire000.qzz.io"
 | 路由 | 文件 | 用途 |
 |---|---|---|
 | `POST /115` | `functions/115.js` | 115 直链（CF 出口被 115 封，必须中继） |
+| `POST /139` | `functions/139.js` | 139 API 透传（Actions→139 常超时；EdgeOne 国内节点 ~0.5s） |
 | `POST /sub` | `functions/sub.js` | jav50 字幕（抓作品页 → 解析带 exp/sig 的签名 srtUrl → 下载） |
 
 ## 为什么字幕也要中继

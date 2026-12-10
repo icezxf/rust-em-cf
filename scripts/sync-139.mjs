@@ -110,6 +110,8 @@ let apiCalls = 0;
 // 走 Worker 代理：Actions（Azure）到 139 常 ETIMEDOUT，Worker 出口稳定
 const PROXY_ORIGIN = process.env.PLAY_ORIGIN || '';
 const PROXY_SECRET = process.env.CI_REFRESH_TOKEN || '';
+// EdgeOne 透传代理（国内节点，实测 0.5s vs Worker 3~6s）
+const EDGEONE_139 = process.env.EDGEONE_139_RELAY || 'https://15.icefire000.qzz.io/139';
 async function apiViaProxy(url, body) {
   const u = new URL(url);
   const path = u.pathname.replace(/^\/hcy/, '');
@@ -125,10 +127,29 @@ async function apiViaProxy(url, body) {
   return j.data;   // 139 原始响应
 }
 
+/** EdgeOne 纯透传：把脚本自己算好的签名 headers + body 原样转发 */
+async function apiViaEdgeOne(url, headers, rawBody) {
+  apiCalls += 1;
+  const r = await fetch(EDGEONE_139, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ url, method: 'POST', headers, body: rawBody }),
+    signal: AbortSignal.timeout(20000),
+  });
+  const j = await r.json().catch(() => ({}));
+  if (j && j.via === 'edgeone') {
+    let inner;
+    try { inner = JSON.parse(j.body || '{}'); } catch { throw new Error(`139 非 JSON: ${(j.body || '').slice(0, 80)}`); }
+    return { status: j.status, text: JSON.stringify(inner), inner };
+  }
+  throw new Error(`EdgeOne 代理异常: ${(j && j.error) || r.status}`);
+}
+
 async function api(url, body) {
   const raw = JSON.stringify(body);
-  // 只有个人云 host 的请求走代理；路由发现（user-njs）直连即可
-  const useProxy = PROXY_ORIGIN && PROXY_SECRET && url.includes('personal-kd-njs.yun.139.com');
+  // Worker 代理已弃用（EdgeOne 更快）；保留函数但默认关闭，避免两层代理叠加。
+  // 只有显式设 SYNC139_USE_WORKER=1 时才用。
+  const useProxy = process.env.SYNC139_USE_WORKER === '1' && PROXY_ORIGIN && PROXY_SECRET && url.includes('personal-kd-njs.yun.139.com');
   if (useProxy) {
     for (let attempt = 0; attempt <= RETRY_MAX; attempt += 1) {
       try {
@@ -175,11 +196,23 @@ async function api(url, body) {
       'x-yun-svc-type': '1',
     };
     try {
-      // 超时 15s：139 正常响应 <1s，30s 只会让“卡死”的连接白等半分钟
-      const r = await fetch(url, { method: 'POST', headers, body: raw, signal: AbortSignal.timeout(15000) });
-      apiCalls++;
-      const text = await r.text();
-      if (r.status === 401) throw new ApiError('139 授权已失效，请更新 D139_AUTHORIZATION');
+      // 优先级：EdgeOne 透传（国内节点 ~0.5s）→ 直连（Azure 常超时）
+      let text, status;
+      const useEdge = url.includes('personal-kd-njs.yun.139.com') && !CHECK_URL;
+      if (useEdge) {
+        try {
+          const eo = await apiViaEdgeOne(url, headers, raw);
+          text = eo.text; status = eo.status;
+        } catch (e) { /* EdgeOne 失败 → 退回直连 */ }
+      }
+      if (text === undefined) {
+        // 超时 15s：139 正常响应 <1s，30s 只会让“卡死”的连接白等半分钟
+        const r = await fetch(url, { method: 'POST', headers, body: raw, signal: AbortSignal.timeout(15000) });
+        status = r.status;
+        text = await r.text();
+        apiCalls++;
+      }
+      if (status === 401) throw new ApiError('139 授权已失效，请更新 D139_AUTHORIZATION');
       let j;
       try { j = JSON.parse(text); }
       catch { throw new ApiError(`非 JSON 响应: ${text.slice(0, 120)}`, r.status >= 500 || r.status === 429); }
@@ -187,7 +220,7 @@ async function api(url, body) {
       if (code === 'AUTH_EXPIRED' || String(code) === '9101') {
         throw new ApiError('139 授权已失效，请更新 D139_AUTHORIZATION');
       }
-      if (!r.ok) throw new ApiError(`HTTP ${r.status}`, r.status >= 500 || r.status === 429);
+      if (status >= 400) throw new ApiError(`HTTP ${status}`, status >= 500 || status === 429);
       // code 为 0 / "0" / "0000" / 200 都算成功；其余视为业务错误
       if (j.success === false || (code !== undefined && code !== null && code !== ''
           && !(Number(code) === 0 || Number(code) === 200))) {
