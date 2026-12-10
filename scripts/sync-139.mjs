@@ -200,7 +200,8 @@ async function listDirRemote(parentId) {
       imageThumbnailStyleList: ['Small', 'Large'],
       orderBy: 'updated_at',
       orderDirection: 'DESC',
-      pageInfo: { pageCursor: cursor, pageSize: 100 },
+      // 实测 139 单页上限远大于 100（一次曾返回 145 条），放到 500 可少翻几页
+      pageInfo: { pageCursor: cursor, pageSize: 500 },
       parentFileId: parentId,
     });
     const items = Array.isArray(data.items) ? data.items : [];

@@ -120,7 +120,7 @@ export async function make139Driver({ authorization, logger = console } = {}) {
     for (let page = 0; page < 100; page++) {
       const data = await call('/file/list', {
         parentFileId: parent,
-        pageInfo: { pageCursor: cursor, pageSize: 100 },
+        pageInfo: { pageCursor: cursor, pageSize: 500 },   // 实测单页可 >100
         orderBy: 'updated_at', orderDirection: 'DESC',
       }, parent);
       for (const it of (data?.items || [])) {
