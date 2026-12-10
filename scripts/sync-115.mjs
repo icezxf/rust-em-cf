@@ -281,11 +281,14 @@ async function listAllFiles(rootCid) {
 const DIRMAP_REL = `115/${ACCOUNT}/.dir-map.json`;
 const DIRMAP_MAX_AGE = 7 * 86400;
 let dirMap = {};
+let prevFileCount = 0;   // 上一轮全树清单的文件数（用于骤降检测）
+let lastSnapCount = 0;   // 本轮全树清单条数（落盘给下一轮比对）
 {
   try {
     const raw = TREE115.kind === 'repo' ? '' : String((await TREE115.read(DIRMAP_REL)) || '');
     const obj = raw ? JSON.parse(raw) : {};
     dirMap = obj.dirs || {};
+    prevFileCount = Number(obj.files) || 0;
     const at = Number(obj.at) || 0;
     if (at && Math.floor(Date.now() / 1000) - at > DIRMAP_MAX_AGE) {
       console.log('  目录映射已超过 7 天，本轮强制重建');
@@ -411,6 +414,7 @@ let virtualKids = new Map();   // pid -> entries（从全树清单+目录映射�
 if (!FULL) {
   try {
     const snap = await listAllFiles(ROOT_CID || '0');
+    if (snap.complete) lastSnapCount = snap.files.length;
     // 校验：每个文件的 pid 都必须能沿「父pid」链走到根，否则映射不可信 → 退回逐目录
     const rootId = String(ROOT_CID || '0');
     const resolves = (pid) => {
@@ -426,6 +430,10 @@ if (!FULL) {
     const unknownPid = snap.files.some((f) => !resolves(f.pid));
     if (!snap.complete) {
       console.log(`  全树清单不完整（${snap.files.length}/${snap.expected}）→ 走逐目录 walk`);
+    } else if (prevFileCount > 0 && snap.files.length < prevFileCount * 0.5) {
+      // 数量骤降（少于上轮一半）→ 多半是接口返回异常/过滤规则变了。
+      // 若信了它，镜像里「源没有的」会被大量误删，所以直接退回逐目录走真实数据。
+      console.log(`  全树清单数量骤降（${snap.files.length} < 上轮 ${prevFileCount} 的一半）→ 判为异常，走逐目录 walk`);
     } else if (unknownPid) {
       console.log('  全树清单里有未知目录 → 走逐目录 walk（本轮会补全目录映射）');
     } else {
@@ -533,7 +541,7 @@ if (!FULL) {
 console.log(`完成：下载 ${downloaded}，跳过 ${skipped}，失败 ${failed}，清理孤儿 strm ${pruned}，目录缓存命中 ${cacheHits}，API 调用 ${apiCalls}`);
 // 保存目录映射（下一轮据此走全树清单快速路径，省掉逐目录列）
 try {
-  const body = JSON.stringify({ at: Math.floor(Date.now() / 1000), dirs: dirMap });
+  const body = JSON.stringify({ at: Math.floor(Date.now() / 1000), files: lastSnapCount || prevFileCount, dirs: dirMap });
   if (TREE115.kind === 'repo') { /* repo 树不需要 */ }
   else await TREE115.write(DIRMAP_REL, body);
   console.log(`  目录映射已更新：${Object.keys(dirMap).length} 条`);
