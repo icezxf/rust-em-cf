@@ -179,9 +179,10 @@ export async function runSync(adapter, opts = {}) {
   // ===== 全局 prune：独立遍历目标树，删掉本轮源清单里不存在的文件（QMS 模式）=====
   if (prune) {
     const SIDECAR_RE = /\.(nfo|jpg|jpeg|png|webp|json|srt|ass|ssa|vtt|txt|sup|idx|sub|strm)$/i;
+    /** @returns {boolean} 该目录现在是否已空（被删除 或 本来无内容） */
     async function pruneWalk(relDir, depth) {
-      if (depth > maxDepth) return;
-      if (untrustedDirs.has(relDir)) return;   // 源目录列为空/失败 → 不可信，跳过
+      if (depth > maxDepth) return false;
+      if (untrustedDirs.has(relDir)) return false;   // 源目录列为空/失败 → 不可信，跳过
       let names = null;
       // repo 树：目标就在本地 fs，直接列；远端树：用调用方的 listLocal（QMS 的 filepath.Walk 语义）
       try {
@@ -191,10 +192,8 @@ export async function runSync(adapter, opts = {}) {
         } else names = await getLocal(relDir);
       } catch { names = null; }
       // 目标目录列不出来 → 跳过（绝不猜着删）
-      if (!Array.isArray(names)) return;
-      // 保护只在「源目录列空/列失败」时生效（untrustedDirs，见上）。
-      // 不再用「待删>50%」当安全阀：源里整个视频被删时，它的 strm+5 个旁挂会一起成为孤儿，
-      // 一次删 6 个是正常的；50% 阈值会误伤这种正常删除（QMS 也是信任完整源扫描、照删）。
+      if (!Array.isArray(names)) return false;
+      // 删除孤儿：源里已不存在的 strm/旁挂。信任本轮完整源扫描（QMS 同款，不用 50% 阈值）。
       for (const name of names) {
         if (!SIDECAR_RE.test(name)) continue;
         const rel = joinRel(relDir, name);
@@ -203,7 +202,7 @@ export async function runSync(adapter, opts = {}) {
         try { await adapter.remove?.(rel); stats.pruned++; console.log(`  删除孤儿: ${rel}`); }
         catch (e) { console.warn(`  删除孤儿失败 ${rel}: ${e.message}`); }
       }
-      // 递归子目录：从目标侧拿子目录名（listLocal 只返回文件名，需要 adapter 提供列目录）
+      // 递归子目录（并发），拿到「每个子目录是否已空」
       let subs = [];
       try {
         if (fs.existsSync(path.join(outRoot, relDir))) {
@@ -211,28 +210,22 @@ export async function runSync(adapter, opts = {}) {
             .filter((x) => x.isDirectory()).map((x) => x.name);
         } else if (adapter.listTargetDirs) subs = await adapter.listTargetDirs(relDir);
       } catch { subs = []; }
-      await mapLimit(subs, Math.max(2, fileConcurrency), async (d) => {
-        await pruneWalk(joinRel(relDir, d), depth + 1);
+      const childEmptied = await mapLimit(subs, Math.max(2, fileConcurrency), async (d) => {
+        return await pruneWalk(joinRel(relDir, d), depth + 1);
       });
-      // QMS DelEmptyLocalDir：删完文件+子目录后，若本目录已空则删除目录本身。
-      // 不删根目录（rootRel），只删子目录。
-      if (relDir && relDir !== rootRel && adapter.removeDir) {
-        // 用本轮已知的文件/子目录判断，不再重新读（远端树本地无文件、且刚删的文件缓存未更新）
-        const remainingFiles = names.filter((n) => {
-          const rel = joinRel(relDir, n);
-          return expectPaths.has(rel);   // 只保留本轮源里还在的
-        });
-        // 子目录：递归后仍存在的（removeDir 成功的已从 subs 里排除不了，保守按 subs 判断）
-        const stillHas = remainingFiles.length > 0 || subs.length > 0;
-        if (!stillHas) {
-          if (pruneDry) console.log(`  [prune-dry] 删除空目录: ${relDir}`);
-          else {
-            try { await adapter.removeDir(relDir); console.log(`  删除空目录: ${relDir}`); }
-            catch (e) { console.warn(`  删除空目录失败 ${relDir}: ${e.message}`); }
-          }
-        }
+      // 关键修正：判断本目录是否为空，要看「子目录递归后是否真的空了」，
+      // 不能再用删之前的 subs.length（否则子目录删掉后父目录永远不算空，整条链残留）。
+      const remainingFiles = names.filter((n) => expectPaths.has(joinRel(relDir, n)));
+      const anyChildLeft = childEmptied.some((r) => r !== true);
+      const empty = remainingFiles.length === 0 && !anyChildLeft;
+      if (empty && relDir && relDir !== rootRel && adapter.removeDir) {
+        if (pruneDry) { console.log(`  [prune-dry] 删除空目录: ${relDir}`); return true; }
+        try { await adapter.removeDir(relDir); console.log(`  删除空目录: ${relDir}`); stats.dirsPruned = (stats.dirsPruned || 0) + 1; return true; }
+        catch (e) { console.warn(`  删除空目录失败 ${relDir}: ${e.message}`); return false; }
       }
+      return empty;
     }
+
     await pruneWalk(rootRel, 0);
   }
 
