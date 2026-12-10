@@ -594,7 +594,16 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
   if (segments[0] === "Items" && segments.length === 3 && segments[2] === "PlaybackInfo") {
     const token = tokenFromRequest(request) || "";
     const ua = request.headers.get("user-agent") || "";
-    return embyPlaybackInfo(env, segments[1], token, new URL(request.url).origin, user.id, user.is_admin === 1, ctx, ua, new URL(request.url).searchParams.get("MediaSourceId") || "");
+    // MediaSourceId 可能在 query，也可能在 POST body（Emby 标准是 POST + JSON）。
+    // 只读 query 会导致「客户端选了 cd2，播放还是 cd1」。
+    let mediaSourceId = new URL(request.url).searchParams.get("MediaSourceId") || "";
+    if (!mediaSourceId && request.method === "POST") {
+      try {
+        const body = await request.clone().json() as { MediaSourceId?: string };
+        mediaSourceId = String(body?.MediaSourceId || "");
+      } catch { /* 没有 body 或不是 JSON */ }
+    }
+    return embyPlaybackInfo(env, segments[1], token, new URL(request.url).origin, user.id, user.is_admin === 1, ctx, ua, mediaSourceId);
   }
   if (segments[0] === "Items" && segments.length === 3 && segments[2] === "Download") return embyDownload(request, env, segments[1]);
   if (segments[0] === "Items" && segments.length === 3 && segments[2] === "LocalTrailers") return embyLocalTrailers(env, segments[1], new URL(request.url).origin);
