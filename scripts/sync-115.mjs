@@ -306,12 +306,7 @@ let downloaded = 0, skipped = 0, failed = 0, cacheHits = 0, apiCalls = 0
 let pruned = 0;
 
 console.log(`115 OAuth 同步 -> strm/115/${ACCOUNT}/ （${FULL ? '全量' : '增量'}）`);
-// 整体超时保护：正常 1 分钟内完成，30 分钟还没结束说明卡死了，强制退出避免占着并发锁
-const GUARD = setTimeout(() => {
-  console.error('115 同步超过 30 分钟，强制退出（防止并发锁被永久占用）');
-  process.exit(2);
-}, 30 * 60 * 1000);
-GUARD.unref();
+// 不设脚本级超时：大库同步本就需要较长时间，由 workflow 的 timeout-minutes 兜底
 
 // 加载同步清单（远端树时用它做增量判断；repo 树仍走本地 mtime）
 if (TREE115.kind !== 'repo' && !FULL) {

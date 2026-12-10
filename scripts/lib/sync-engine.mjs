@@ -9,6 +9,22 @@ import { isFreshLocal, shouldCopySidecar, strmNameFor } from './sync-shared.mjs'
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, Number(ms) || 0));
 
+/** 有限并发执行（下载旁挂 / 写 OneDrive 都是 IO 等待，并发能大幅提速；不碰 115 的 1 QPS） */
+async function mapLimit(items, limit, fn) {
+  const list = [...(items || [])];
+  const out = new Array(list.length);
+  let next = 0;
+  const workers = Array.from({ length: Math.max(1, Math.min(limit, list.length)) }, async () => {
+    for (;;) {
+      const i = next++;
+      if (i >= list.length) return;
+      out[i] = await fn(list[i], i).catch((e) => { console.warn(`  并发任务失败: ${(e && e.message || e).slice(0, 80)}`); return null; });
+    }
+  });
+  await Promise.all(workers);
+  return out;
+}
+
 /**
  * @param {object} adapter
  *   list(dirRef) -> [{name, isDir, size, mtime, ref, pickcode}]
@@ -38,6 +54,7 @@ export async function runSync(adapter, opts = {}) {
     // 给了这三个，引擎就按「签名是否变化」判断新鲜度（repo 树本来只会判断文件存在），
     // 没有则退回 isFresh / isFreshLocal。
     readIndex = null, writeIndex = null, sigOf = null, sigMatch = null, indexRel = '',
+    fileConcurrency = 4,   // 每目录内文件级并发（下载/写入都是 IO 等待；115 API 仍由令牌桶限 1 QPS）
   } = opts;
   const stats = { downloaded: 0, copied: 0, skipped: 0, failed: 0, dirs: 0, pruned: 0 };
   const stateNext = full || !state ? {} : { ...state };
@@ -94,7 +111,9 @@ export async function runSync(adapter, opts = {}) {
 
     const expectFiles = new Set();   // 远端存在的旁挂文件（nfo/图/字幕/mediainfo…）
 
-    for (const e of entries.filter((x) => !x.isDir)) {
+    // 每目录内文件级并发：新鲜度判断 / 下载旁挂 / 写 OneDrive 都是 IO 等待，
+    // 并发 4 路能大幅提速；115 的列目录仍走令牌桶 1 QPS（不受影响）。
+    await mapLimit(entries.filter((x) => !x.isDir), fileConcurrency, async (e) => {
       const ext = path.extname(e.name).toLowerCase();
       const localRel = joinRel(relDir, e.name);
 
@@ -110,7 +129,7 @@ export async function runSync(adapter, opts = {}) {
             ? (existsInTree && await isFresh(strmRel, e))
             : (prevRel === strmRel && isFreshLocal(localFile, full)));
         expectPaths.add(strmRel);
-        if (freshVideo) { stats.skipped++; if (state) stateNext[e.ref] = strmRel; continue; }
+        if (freshVideo) { stats.skipped++; if (state) stateNext[e.ref] = strmRel; return; }
         try {
           const url = await adapter.playUrl(e, joinRel(relDir, e.name));
           await adapter.write(strmRel, url, e);
@@ -121,34 +140,38 @@ export async function runSync(adapter, opts = {}) {
           if (onVideoDone) await onVideoDone(e, strmRel, prevRel);
         } catch (err) { console.warn(`  写入失败 ${strmRel}: ${err.message}`); stats.failed++; dirFailed = true; }
         if (fileDelayMs) await sleep(fileDelayMs);
-        continue;
+        return;
       }
 
       // 非视频（旁挂/字幕/nfo/图片/原有 strm）：原样复制
-      if (!shouldCopySidecar(e.name, e.size)) continue;
+      if (!shouldCopySidecar(e.name, e.size)) return;
       expectPaths.add(localRel);   // 全局期望清单（QMS 模式）
-      // 记录「远端存在、镜像里该有的旁挂文件」，供 prune 判断孤儿
       expectFiles.add(path.basename(joinRel(relDir, e.name)));
       const localFile = path.join(outRoot, localRel);
       const sideExists = !dirExisting || dirExisting.has(path.basename(localRel));
       if (useIdx ? idxHit(localRel, e)
-        : (isFresh ? (sideExists && await isFresh(localRel, e)) : isFreshLocal(localFile, full))) { stats.skipped++; continue; }
+        : (isFresh ? (sideExists && await isFresh(localRel, e)) : isFreshLocal(localFile, full))) { stats.skipped++; return; }
       try {
         const buf = await adapter.download(e);
-        if (!buf) { stats.failed++; continue; }
+        if (!buf) { stats.failed++; return; }
         await adapter.write(localRel, buf, e);
         if (useIdx) idx[localRel] = sigOf(e);
         stats.copied++;
       } catch (err) { console.warn(`  复制失败 ${localRel}: ${err.message}`); stats.failed++; dirFailed = true; }
       if (fileDelayMs) await sleep(fileDelayMs);
-    }
+    });
 
-    for (const d of entries.filter((x) => x.isDir)) {
-      if (skipDirPattern && skipDirPattern.test(d.name)) { console.log(`  跳过非媒体目录 ${d.name}`); continue; }
-      if (syncDirs.length && depth === 0 && !syncDirs.some((p) => p === d.name || p.startsWith(d.name + '/'))) continue;
+    // 目录级并发：多个目录并行处理。115 的列目录走令牌桶（1 QPS 自动串行化），
+    // 所以并发只会让 OneDrive 读写重叠，不会突破 115 的限流。
+    const dirs = entries.filter((x) => x.isDir).filter((d) => {
+      if (skipDirPattern && skipDirPattern.test(d.name)) { console.log(`  跳过非媒体目录 ${d.name}`); return false; }
+      if (syncDirs.length && depth === 0 && !syncDirs.some((p) => p === d.name || p.startsWith(d.name + '/'))) return false;
+      return true;
+    });
+    await mapLimit(dirs, Math.max(2, fileConcurrency), async (d) => {
       await walk(d.ref, joinRel(relDir, d.name), depth + 1);
       if (delayMs) await sleep(delayMs);
-    }
+    });
   }
 
   await walk(rootRef, rootRel, 0);
@@ -188,7 +211,9 @@ export async function runSync(adapter, opts = {}) {
             .filter((x) => x.isDirectory()).map((x) => x.name);
         } else if (adapter.listTargetDirs) subs = await adapter.listTargetDirs(relDir);
       } catch { subs = []; }
-      for (const d of subs) await pruneWalk(joinRel(relDir, d), depth + 1);
+      await mapLimit(subs, Math.max(2, fileConcurrency), async (d) => {
+        await pruneWalk(joinRel(relDir, d), depth + 1);
+      });
       // QMS DelEmptyLocalDir：删完文件+子目录后，若本目录已空则删除目录本身。
       // 不删根目录（rootRel），只删子目录。
       if (relDir && relDir !== rootRel && adapter.removeDir) {
