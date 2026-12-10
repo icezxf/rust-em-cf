@@ -457,6 +457,9 @@ async function main() {
         return Math.abs(a - b) <= 2;                          // 2 秒容差
       },
       listLocal: listLocalRemote,
+    // 139 的 getDownloadUrl 没有令牌桶，并发过高会让 API 请求频率翻倍；
+    // 用 2 路（仅重叠 CDN 传输与 OneDrive 写入），保守不触发 139 风控。
+    fileConcurrency: Number(process.env.SYNC139_CONCURRENCY || 2),
       delayMs: 300, fileDelayMs: 150,
     // 网盘删除 → 镜像 strm 同步删除（SYNC_PRUNE=0 可关；SYNC_PRUNE_DRY=1 只打印）
     prune: process.env.SYNC_PRUNE !== '0',
