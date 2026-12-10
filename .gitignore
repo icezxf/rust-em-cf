@@ -9,6 +9,7 @@ dist/
 /.sync-115-state.json
 !/strm/**/.sync-state.json
 !/strm/**/.sync-index.json
+!/strm/**/.file-snapshot.json
 .env
 .env.*
 !.env.example

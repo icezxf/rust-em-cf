@@ -107,7 +107,7 @@ let refreshToken = REFRESH;
 const RETRY_MAX = 2;              // 重试次数
 const RETRY_DELAY = 60_000;       // 首次退避 60 秒（QMS OpenlistRetryDelay 默认值）
 
-async function api(endpoint, params = {}, method = 'GET') {
+async function api(endpoint, params = {}, method = 'GET', raw = false) {
   const q = new URLSearchParams(params);
   const isGet = method === 'GET';
   const doFetch = async (tok) => {
@@ -149,7 +149,7 @@ async function api(endpoint, params = {}, method = 'GET') {
     if (j.code === 770004 || j.code === 406) { await sleep(5000); throw new Error(`115 限流 ${j.code}`); }
     throw new Error(`115 API ${endpoint} 失败: ${j.code} ${j.message || j.errno || ''}`);
   }
-  return j.data;
+  return raw ? j : j.data;
 }
 
 /** 目录缓存：fid -> { at, entries }，默认 13 小时命中（115 接口慢，缓存是唯一可行的提速手段） */
@@ -215,6 +215,49 @@ async function downloadFile(pickcode) {
   return buf;
 }
 
+/**
+ * 全树文件清单：`cur=0&show_dir=0` 让 115 递归返回该目录下**所有层级**的文件
+ * （默认参数只返回直接子项）。带 count 可校验完整性，1150/页分页。
+ * 用途：整棵树「有没有变」用一份清单就能判断，不必逐目录重列。
+ */
+const SNAPSHOT_REL = `115/${ACCOUNT}/.file-snapshot.json`;
+async function listAllFiles(rootCid) {
+  const PAGE = 1150;
+  const out = [];
+  let expected = -1;
+  let complete = true;
+  for (let page = 0; page < 500; page += 1) {
+    const offset = page * PAGE;
+    let j = await api('/open/ufile/files', {
+      cid: rootCid, limit: String(PAGE), offset: String(offset), show_dir: '0', cur: '0',
+    }, 'GET', true);
+    let data = j && j.data;
+    // 115 偶发返回空页（不是真的到结尾）：等 300ms 重试一次
+    if (!Array.isArray(data) || data.length === 0) {
+      await sleep(300);
+      j = await api('/open/ufile/files', {
+        cid: rootCid, limit: String(PAGE), offset: String(offset), show_dir: '0', cur: '0',
+      }, 'GET', true);
+      data = j && j.data;
+    }
+    const arr = Array.isArray(data) ? data : [];
+    for (const e of arr) {
+      out.push({
+        fid: String(e.fid || ''), name: String(e.fn || ''), pid: String(e.pid || ''),
+        size: Number(e.fs) || 0, mtime: Number(e.upt) || Number(e.uppt) || 0, sha1: String(e.sha1 || ''),
+      });
+    }
+    if (page === 0 && j && typeof j.count === 'number') expected = j.count;
+    if (arr.length < PAGE) break;
+    await sleep(FILE_DELAY);
+  }
+  if (expected >= 0 && out.length !== expected) {
+    complete = false;
+    console.warn(`  ⚠ 全树清单不完整：拿到 ${out.length} / count ${expected}`);
+  }
+  return { files: out, complete, expected };
+}
+
 // ---- 主流程 ----
 let downloaded = 0, skipped = 0, failed = 0, cacheHits = 0, apiCalls = 0
 let pruned = 0;
@@ -260,6 +303,47 @@ const listLocalRemote = async (relDir) => {
       if (entry) SYNC_INDEX[rel] = sigOf(entry);   // 记录签名，下次同签名直接跳过远端写入
     },
   };
+  // ===== 先用「全树文件清单」判断整棵树有没有变 =====
+  // 没变就直接跳过（省掉逐目录列目录），变了才走下面的完整增量流程。
+  // 注意：这份清单同时是 prune 的精确依据（清单里没有的 fid = 网盘已删除）。
+  if (!FULL) {
+    try {
+      const snap = await listAllFiles(ROOT_CID || '0');
+      if (snap.complete) {
+        const sigOfSnap = (f) => `${f.size}|${f.mtime}|${f.sha1}`;
+        // 读上一轮快照（远端树要用 tree.read，所以是 async）
+        let prev = {};
+        try {
+          const raw = TREE115.kind === 'repo'
+            ? (fs.existsSync(SNAPSHOT_REL) ? fs.readFileSync(SNAPSHOT_REL, 'utf8') : '')
+            : String((await TREE115.read(SNAPSHOT_REL)) || '');
+          prev = raw ? (JSON.parse(raw) || {}) : {};
+        } catch { prev = {}; }
+        const prevIds = Object.keys(prev);
+        const changed = prevIds.length !== snap.files.length
+          || snap.files.some((f) => !prev[f.fid] || prev[f.fid] !== sigOfSnap(f));
+        console.log(`  全树清单：${snap.files.length} 个文件（上一轮 ${prevIds.length}）→ ${changed ? '有变化' : '无变化'}`);
+        if (!changed) {
+          console.log('  整棵树无变化，跳过逐目录扫描');
+          // 仍写回快照（保证格式/时间对齐）并退出
+          const next = {};
+          for (const f of snap.files) next[f.fid] = sigOfSnap(f);
+          try {
+            const body = JSON.stringify(next);
+            if (TREE115.kind === 'repo') fs.writeFileSync(SNAPSHOT_REL, body);
+            else await TREE115.write(SNAPSHOT_REL, body);
+          } catch { /* ignore */ }
+          console.log('完成：整树无变化，本次无需写入');
+          process.exit(0);
+        }
+      } else {
+        console.log('  全树清单不完整 → 走完整逐目录流程');
+      }
+    } catch (e) {
+      console.warn(`  全树清单获取失败（${(e.message || '').slice(0, 50)}）→ 走完整逐目录流程`);
+    }
+  }
+
   // fileId → 镜像路径：跨轮从树里读（重命名/移动后能删掉旧 strm）
   let prevState = {};
   try {
@@ -296,6 +380,21 @@ console.log(`完成：下载 ${downloaded}，跳过 ${skipped}，失败 ${failed
 if (Object.keys(dirCacheNext).length) {
   try { fs.writeFileSync(DIR_CACHE_FILE, JSON.stringify(dirCacheNext)); } catch { /* ignore */ }
 }
+// 写回全树文件快照：下一轮用「count/1150 次清单调用」判断整树是否变化
+try {
+  const snap = await listAllFiles(ROOT_CID || '0');
+  if (snap.complete) {
+    const next = {};
+    for (const f of snap.files) next[f.fid] = `${f.size}|${f.mtime}|${f.sha1}`;
+    const body = JSON.stringify(next);
+    if (TREE115.kind === 'repo') fs.writeFileSync(SNAPSHOT_REL, body);
+    else await TREE115.write(SNAPSHOT_REL, body);
+    console.log(`  全树快照已更新：${snap.files.length} 个文件`);
+  } else {
+    console.warn('  全树快照未更新（清单不完整）');
+  }
+} catch (e) { console.warn(`  全树快照写入失败：${(e.message || '').slice(0, 50)}`); }
+
 // 保存同步清单（远端树才有意义）：一次写入代替成千上万次远端写
 if (TREE115.kind !== 'repo' && Object.keys(SYNC_INDEX).length) {
   try {
