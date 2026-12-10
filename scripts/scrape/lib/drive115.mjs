@@ -238,7 +238,13 @@ export class Drive115 {
         continue;
       }
 
-      if (TOKEN_FAIL_CODES.has(j.code)) { await this.#refreshToken(); continue; }
+      if (TOKEN_FAIL_CODES.has(j.code)) {
+        // 优先回读 D1：Worker 每 5 分钟刷新会作废旧 token，回读就能继续；
+        // 回读不到才自己刷（会轮换一次性 refresh_token，尽量少做）
+        if (await this.#reloadFromD1()) continue;
+        await this.#refreshToken();
+        continue;
+      }
 
       // 115 的业务错误码是 9900xx（参数错误/操作失败），不能当成"服务器繁忙"重试
       const bizError = typeof j.code === 'number' && j.code >= 990000;

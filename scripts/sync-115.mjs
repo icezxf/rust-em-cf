@@ -108,6 +108,36 @@ if (!ACCESS) {
 }
 
 let token = ACCESS;
+
+/**
+ * 回读 D1 里的最新 115 token。
+ * Worker 每 5 分钟跑一次 refreshDue115（剩余 <30 分钟就换新），换新会让旧 access_token 立刻失效，
+ * 所以跑得久的同步脚本中途必然撞上 40140126 —— 这时不能报错，读新 token 重试即可。
+ */
+async function reloadTokenFromD1() {
+  const dbId = process.env.CF_D1_DATABASE_ID;
+  const cfToken = process.env.CLOUDFLARE_API_TOKEN;
+  const acct = process.env.CLOUDFLARE_ACCOUNT_ID;
+  if (!dbId || !cfToken || !acct) return false;
+  try {
+    const r = await fetch(`https://api.cloudflare.com/client/v4/accounts/${acct}/d1/database/${dbId}/query`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${cfToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sql: `SELECT credentials FROM drive_accounts WHERE driver='115' AND name='${ACCOUNT.replace(/'/g, "''")}' LIMIT 1` }),
+      signal: AbortSignal.timeout(15000),
+    });
+    const j = await r.json();
+    const raw = j?.result?.[0]?.results?.[0]?.credentials;
+    if (!raw) return false;
+    const c = JSON.parse(raw);
+    if (c?.access_token && c.access_token !== token) {
+      token = c.access_token;
+      console.log('  token 已被 Worker 刷新，已回读新 token 继续');
+      return true;
+    }
+    return false;
+  } catch { return false; }
+}
 let refreshToken = REFRESH;
 
 /** 115 open API 请求：token 放 Authorization: Bearer 头 */
@@ -135,7 +165,11 @@ async function api(endpoint, params = {}, method = 'GET', raw = false) {
     j = await doFetch(token);
     // 限流/服务异常：退避后重试；token 失效交给 Worker 刷新
     if (j.code === 40140123 || j.code === 40140124 || j.code === 40140125 || j.code === 40140126) {
-      // 刷新只由 Worker 负责（提前刷新 + 条件落库）；脚本不再自己刷，避免烧掉一次性 refresh_token
+      // 多半是 Worker 定时刷新把旧 token 作废了：回读 D1 拿新 token 后重试，
+      // 而不是整轮同步失败（以前就是这里导致「只同步了一部分」）
+      const reloaded = await reloadTokenFromD1();
+      if (reloaded && attempt < RETRY_MAX) continue;
+      // 刷新只由 Worker 负责（提前刷新 + 条件落库）；脚本不自己刷，避免烧掉一次性 refresh_token
       throw new Error(`115 token 已失效(${j.code})：等 Worker 定时刷新后再跑，或在面板重新授权`);
     }
     if (isRateLimited(j.code)) {
