@@ -44,18 +44,21 @@ export async function scrapeWest(ctx, drive, _dirs, _direct, limit, pathCfg = {}
       let meta = null;
       try {
         const { computeOshash } = await import('./oshash.mjs');
-        // ① 源目录里的 oshash-*.txt 旁挂（最快）
-        if (c.isDir && typeof drive.listDir === 'function') {
+        // ① 优先用 mediainfo 探测时同一份头尾字节算出的 oshash（QMS service_en.go 顺序：
+        //    ProbeVideoByURL → pr.Oshash → 匹配）。
+        //    这既省一次请求（mediainfo 本来就要），也避免旁挂过期导致错配
+        //    （片子换了、旧的 oshash-*.txt 还在）。
+        if (probePromise) {
+          const pr = await probePromise.catch(() => null);
+          if (pr && pr.oshash) oshash = pr.oshash;
+        }
+        // ② 探测拿不到（无直链/ffprobe 失败）才用源目录的 oshash-*.txt 旁挂
+        if (!oshash && c.isDir && typeof drive.listDir === 'function') {
           dirInside = await drive.listDir(c.handle || c.id).catch(() => []);
           const f = dirInside.find((x) => !x.isDir && /^oshash-([0-9a-f]{8,16})\.txt$/i.test(x.name));
           if (f) oshash = (f.name.match(/^oshash-([0-9a-f]+)\.txt$/i) || [])[1] || '';
         }
-        // ② 探测时顺手算的 oshash（同一份头尾字节，不额外请求）
-        if (!oshash && probePromise) {
-          const pr = await probePromise.catch(() => null);
-          if (pr && pr.oshash) oshash = pr.oshash;
-        }
-        // ③ 兜底：自己取头尾算（统一走 mediainfo 的实现）
+        // ③ 最后兜底：自己取头尾算（统一走 mediainfo 的实现）
         if (!oshash) {
           if (c.isDir && dirInside && typeof drive.directUrl === 'function') {
             const vid = dirInside.find((x) => !x.isDir && SOURCE_VIDEO_EXT.has(path.extname(x.name).toLowerCase()));
