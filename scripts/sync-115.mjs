@@ -31,7 +31,8 @@ import { strmAbs } from './lib/paths.mjs';
 import path from 'node:path';
 import { VIDEO_EXT } from './lib/media-ext.mjs';
 import { MAX_SIDECAR_BYTES } from './lib/sync-shared.mjs';
-import { throttle115, v115Fetch, isRateLimited } from './lib/v115-client.mjs';
+// 115 的所有 API 请求都必须先 await throttle115.take()（1 QPS 令牌桶）
+import { throttle115 } from './lib/v115-client.mjs';
 import { runSync } from './lib/sync-engine.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -182,7 +183,6 @@ async function api(endpoint, params = {}, method = 'GET', raw = false) {
     init.signal = AbortSignal.timeout(30000);
     apiCalls++;
     const r = await fetch(url, init);
-    apiCalls++;
     return r.json();
   };
   let j;
