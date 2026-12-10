@@ -52,6 +52,16 @@ export async function runSync(adapter, opts = {}) {
   const idxHit = (rel, e) => (sigMatch ? sigMatch(idx[rel], e) : idx[rel] === sigOf(e));
 
   const joinRel = (a, b) => [a, b].filter(Boolean).join('/').replace(/^\/+/, '');
+  // listLocal 结果缓存：同一个目录在「新鲜度判断」和「prune」各调一次，
+  // 远端树（OneDrive）每次列都要 1~2s，缓存后一个目录只列一次。
+  const listLocalCache = new Map();
+  const getLocal = async (relDir) => {
+    if (listLocalCache.has(relDir)) return listLocalCache.get(relDir);
+    let v = null;
+    try { v = await listLocal(relDir); } catch { v = null; }
+    listLocalCache.set(relDir, v);
+    return v;
+  };
 
   async function walk(dirRef, relDir, depth) {
     if (depth > maxDepth) { console.warn(`  跳过过深目录 ${relDir || '/'}`); return; }
@@ -67,7 +77,7 @@ export async function runSync(adapter, opts = {}) {
     let dirExisting = null;
     if (listLocal) {
       try {
-        const got = await listLocal(relDir);
+        const got = await getLocal(relDir);
         // 返回 null/非数组 = 调用方不知道这个目录里有什么（例如只用清单推断），
         // 此时不要当成“空目录”，否则 prune 会把所有文件当孤儿删掉
         dirExisting = Array.isArray(got) ? new Set(got) : null;
@@ -132,7 +142,7 @@ export async function runSync(adapter, opts = {}) {
       try {
         if (dirExisting) localNames = [...dirExisting];
         else if (listLocal) {
-          const got = await listLocal(relDir);
+          const got = await getLocal(relDir);
           if (Array.isArray(got)) localNames = [...got];
           else if (got == null) unknown = true;   // ← 不能把 null 当数组用
         } else localNames = fs.readdirSync(path.join(outRoot, relDir));
