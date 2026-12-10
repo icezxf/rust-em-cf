@@ -347,18 +347,23 @@ const isFreshRemote = (rel, e) => {
   if (TREE115.kind === 'repo') return false;          // repo 树走原来的本地判断
   return SYNC_INDEX[rel] === sigOf(e);
 };
+/**
+ * 目标目录里「有哪些文件」。
+ * 远端树（OneDrive）每个目录列一次要 1~2 秒，几十个目录就是一分多钟；
+ * 而 SYNC_INDEX 本身就是我们写过的全部文件清单 —— 直接按前缀推断即可，零 API 调用。
+ * 返回 null 表示“这个目录清单里没有记录”（未知），引擎会跳过该目录的 prune。
+ */
 const listLocalRemote = async (relDir) => {
-  if (TREE115.kind === 'repo') return null;           // 交给引擎用 fs
-  const prefix = `115/${ACCOUNT}/${relDir ? relDir + '/' : ''}`;
+  if (TREE115.kind === 'repo') return null;           // repo 树交给引擎用 fs
+  const prefix = relDir ? `${relDir}/` : '';
   const names = [];
-  try {
-    const ents = await TREE115.list(prefix.replace(/\/+$/, ''));
-    for (const x of ents || []) {
-      const name = typeof x === 'string' ? x : (x && (x.name || x.path));
-      if (name) names.push(String(name).split('/').pop());
-    }
-  } catch { /* 列失败就不清理 */ }
-  return names;
+  for (const k of Object.keys(SYNC_INDEX)) {
+    if (prefix && !k.startsWith(prefix)) continue;
+    const rest = prefix ? k.slice(prefix.length) : k;
+    if (!rest || rest.includes('/')) continue;        // 只看本层
+    names.push(rest);
+  }
+  return names.length ? names : null;
 };
 {
   const adapter = {
@@ -488,7 +493,7 @@ if (TREE115.kind !== 'repo' && Object.keys(SYNC_INDEX).length) {
 }
 // 只落「fileId → 镜像路径」的状态，不写 token（115 凭据统一存 D1，避免冗余敏感数据）
 try {
-  const body = JSON.stringify(stateNext || {});
+  const body = JSON.stringify(prevState || {});   // stateNext 在 runSync 返回值里
   if (TREE115 && typeof TREE115.write === 'function') await TREE115.write(STATE_FILE_REL, body);
   else fs.writeFileSync(STATE_FILE, body);
 } catch (e) { console.warn(`状态写入失败：${e.message}`); }

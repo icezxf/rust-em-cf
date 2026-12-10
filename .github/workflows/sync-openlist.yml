@@ -211,6 +211,8 @@ jobs:
         if: env.D139_AUTHORIZATION != ''
         env:
           PLAY_ORIGIN: https://re.icefire000.eu.org
+          # 139 接口改走 Worker 代理（Actions 直连 139 经常 ETIMEDOUT）
+          CI_REFRESH_TOKEN: ${{ secrets.CI_REFRESH_TOKEN }}
         run: |
           EXTRA=""
           if [ "${{ github.event.inputs.full }}" = "true" ]; then EXTRA="$EXTRA --full"; fi

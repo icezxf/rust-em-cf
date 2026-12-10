@@ -65,7 +65,12 @@ export async function runSync(adapter, opts = {}) {
     // 远端树：每个目录列一次，既用于「清单说写过但文件其实没了」的校验，也用于 prune
     let dirExisting = null;
     if (listLocal) {
-      try { dirExisting = new Set(await listLocal(relDir)); } catch { dirExisting = null; }
+      try {
+        const got = await listLocal(relDir);
+        // 返回 null/非数组 = 调用方不知道这个目录里有什么（例如只用清单推断），
+        // 此时不要当成“空目录”，否则 prune 会把所有文件当孤儿删掉
+        dirExisting = Array.isArray(got) ? new Set(got) : null;
+      } catch { dirExisting = null; }
     }
 
     const expectFiles = new Set();   // 远端存在的旁挂文件（nfo/图/字幕/mediainfo…）

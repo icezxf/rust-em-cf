@@ -5,7 +5,7 @@ import { json, nowSec, sha256, tokenFromRequest } from "./util";
 import { dispatchWorkflow } from "./github";
 import { allowedLibs } from "./perms";
 import { getDirectUrl, loadToken as loadV115Token, forceRefreshToken } from "./v115";
-import { directById as d139Direct } from "./drive139";
+import { directById as d139Direct, proxyApi as d139ProxyApi } from "./drive139";
 import { githubRaw } from "./emby/shared";
 
 async function requireUser(request: Request, env: Env): Promise<UserRow | null> {
@@ -974,6 +974,16 @@ async function ciAuthorized(request: Request, env: Env): Promise<boolean> {
   let diff = 0;
   for (let i = 0; i < want.length; i += 1) diff |= want.charCodeAt(i) ^ got.charCodeAt(i);
   return diff === 0;
+}
+
+/** CI 代理：POST /139/api { path, body, account } —— 让 Worker 代为调用 139 接口 */
+export async function webCi139Proxy(request: Request, env: Env): Promise<Response> {
+  if (!await ciAuthorized(request, env)) return json({ error: "unauthorized" }, 401);
+  const b = (await request.json().catch(() => ({}))) as { path?: string; body?: unknown; account?: string };
+  const path = String(b.path || "");
+  if (!path.startsWith("/")) return json({ ok: false, error: "bad path" }, 400);
+  const r = await d139ProxyApi(env, path, b.body ?? {}, b.account || "default");
+  return json(r);
 }
 
 export async function webV115Refresh(request: Request, env: Env): Promise<Response> {

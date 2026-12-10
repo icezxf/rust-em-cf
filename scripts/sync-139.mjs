@@ -107,8 +107,36 @@ let host = '';
 let apiCalls = 0;
 
 /** 统一 POST：每次请求单独签名，限流/网络错误退避重试 */
+// 走 Worker 代理：Actions（Azure）到 139 常 ETIMEDOUT，Worker 出口稳定
+const PROXY_ORIGIN = process.env.PLAY_ORIGIN || '';
+const PROXY_SECRET = process.env.CI_REFRESH_TOKEN || '';
+async function apiViaProxy(url, body) {
+  const u = new URL(url);
+  const path = u.pathname.replace(/^\/hcy/, '');
+  const r = await fetch(`${PROXY_ORIGIN}/139/api`, {
+    method: 'POST',
+    headers: { 'X-CI-Token': PROXY_SECRET, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ path, body, account: ACCOUNT }),
+    signal: AbortSignal.timeout(30000),
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!j || j.ok === false) throw new Error(`139 代理失败: ${(j && j.error) || r.status}`);
+  return j.data;   // 139 原始响应
+}
+
 async function api(url, body) {
   const raw = JSON.stringify(body);
+  if (PROXY_ORIGIN && PROXY_SECRET) {
+    for (let attempt = 0; attempt <= RETRY_MAX; attempt += 1) {
+      try {
+        const j = await apiViaProxy(url, body);
+        return j?.data;   // 与直连口径一致：返回响应里的 data
+      } catch (e) {
+        if (attempt >= RETRY_MAX) throw e;
+        await sleep(RETRY_DELAY * (attempt + 1));
+      }
+    }
+  }
   for (let attempt = 0; attempt <= RETRY_MAX; attempt++) {
     const ts = beijingTs();
     const rand = randomStr(16);
@@ -144,7 +172,8 @@ async function api(url, body) {
       'x-yun-svc-type': '1',
     };
     try {
-      const r = await fetch(url, { method: 'POST', headers, body: raw, signal: AbortSignal.timeout(30000) });
+      // 超时 15s：139 正常响应 <1s，30s 只会让“卡死”的连接白等半分钟
+      const r = await fetch(url, { method: 'POST', headers, body: raw, signal: AbortSignal.timeout(15000) });
       apiCalls++;
       const text = await r.text();
       if (r.status === 401) throw new ApiError('139 授权已失效，请更新 D139_AUTHORIZATION');
@@ -254,7 +283,7 @@ async function getDownloadUrl(fileId) {
 async function downloadFile(fileId) {
   const url = await getDownloadUrl(fileId);
   if (!url) return null;
-  const r = await fetch(url, { signal: AbortSignal.timeout(60000) });
+  const r = await fetch(url, { signal: AbortSignal.timeout(20000) });   // 旁挂文件都很小，20s 足够
   if (!r.ok) return null;
   return Buffer.from(await r.arrayBuffer());
 }

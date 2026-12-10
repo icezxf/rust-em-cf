@@ -615,6 +615,23 @@ export async function pathToId(env: Env, path: string): Promise<string | null> {
 }
 
 /** 公开：列出目录内容（与 115 的 listDir / OpenList 的 listDir 同接口） */
+/**
+ * CI 代理：把 139 API 调用交给 Worker 执行。
+ * GitHub Actions（Azure eastus）到 personal-kd-njs.yun.139.com 经常 ETIMEDOUT，
+ * 而 Worker 出口稳定（播放解析一直正常），所以同步脚本改走这里。
+ */
+export async function proxyApi(
+  env: Env, path: string, body: unknown, account = "default",
+): Promise<{ ok: boolean; data?: unknown; error?: string }> {
+  const ctx = await makeCtx(env, account);
+  if (!ctx) return { ok: false, error: "139 未授权" };
+  const host = await personalHost(ctx);
+  if (!host) return { ok: false, error: "139 host 解析失败" };
+  const j = await signedRequest(ctx, `${host}${path}`, body);
+  if (!j) return { ok: false, error: "139 无响应" };
+  return { ok: true, data: j };
+}
+
 export async function listDir(env: Env, path: string): Promise<{ name: string; isDir: boolean; id: string }[]> {
   const ctx = await makeCtx(env);
   if (!ctx) return [];
