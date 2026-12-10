@@ -52,10 +52,24 @@ export function solveSvgCaptcha(svg: string): string {
 }
 
 /** jav50 字幕直链代理 */
-export async function handleJav50Sub(code: string, lang: string, via?: FetchVia): Promise<Response> {
+export async function handleJav50Sub(code: string, lang: string, via?: FetchVia, relay = ''): Promise<Response> {
   const c = String(code || '').trim().toLowerCase().replace(/[\s_]+/g, '-');
   if (!c) return json({ error: 'missing code' }, 400);
   const l = ['zh-Hans', 'zh-Hant', 'en'].includes(lang) ? lang : 'zh-Hans';
+  // ① 优先走 EdgeOne 中继：jav50 现在只给带 exp/sig 的临时链接（裸 URL 404），
+  //    而且对 Cloudflare / GitHub 出口有地域限制（451）。中继负责「抓作品页→取签名→下载」。
+  if (relay) {
+    try {
+      const base = String(relay).replace(/\/+$/, '');
+      const r = await fetch(`${base}/sub`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: c.toUpperCase(), lang: l }),
+      });
+      const j = (await r.json()) as { ok?: boolean; text?: string; error?: string };
+      if (j?.ok && j.text && /-->/.test(j.text)) return srt(stripAds(j.text));
+    } catch { /* 中继失败再走下面的直连/DO */ }
+  }
   const target = `https://jav50.com/subtitles/${c}-${l}.srt`;
   const out = via
     ? await via(target, { Referer: 'https://jav50.com/' })

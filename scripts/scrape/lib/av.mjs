@@ -377,7 +377,15 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
                   sub = await j50Sub(meta.code || c.code);
                   if (sub) sub.source = 'jav50';
                 } catch { /* 换下一个源 */ }
-                // ② javzimu：网友上传版本多，但要解验证码
+                // ② subtitlecat：Actions 直连就能拿到（覆盖窄，但无验证码、稳定）
+                if (!sub) {
+                  try {
+                    const { fetchSubtitleCatDirect } = await import('./subtitles.mjs');
+                    sub = await fetchSubtitleCatDirect(meta.code || c.code);
+                    if (sub) sub.source = 'subtitlecat';
+                  } catch { /* 忽略 */ }
+                }
+                // ③ javzimu：网友上传版本多，但要解 SVG 验证码（Actions 出口可用）
                 if (!sub) {
                   try {
                     const { fetchSubtitle } = await import('./subtitles.mjs');

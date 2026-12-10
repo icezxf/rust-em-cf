@@ -170,19 +170,51 @@ export async function downloadSubtitle(code, { prefer = ['zh-Hans', 'zh-Hant'] }
       }
     }
   }
-  // ② 直连（本地/家庭 IP）
+  // ② 直连：先走**签名链接**（2026-12 起 jav50 要求 exp/sig，裸 URL 一律 404）
   for (const lang of prefer) {
-    const r = await get(subtitleUrl(code, lang));
-    if (!r || !r.ok) continue;
-    const raw = Buffer.from(await r.arrayBuffer());
-    if (!raw.length || raw.length > 8 * 1024 * 1024) continue;
-    const text = stripAds(raw.toString('utf-8'));
-    if (!/-->/.test(text)) continue;
-    return { ext: 'srt', buf: Buffer.from(text, 'utf-8'), lang };
+    const signed = await signedSubtitleUrl(code, lang).catch(() => '');
+    const urls = signed ? [signed, subtitleUrl(code, lang)] : [subtitleUrl(code, lang)];
+    for (const u of urls) {
+      const r = await get(u);
+      if (!r || !r.ok) continue;
+      const raw = Buffer.from(await r.arrayBuffer());
+      if (!raw.length || raw.length > 8 * 1024 * 1024) continue;
+      const text = stripAds(raw.toString('utf-8'));
+      if (!/-->/.test(text)) continue;
+      return { ext: 'srt', buf: Buffer.from(text, 'utf-8'), lang };
+    }
   }
   return null;
 }
 
 export function clearCache() {
   cache.clear();
+}
+
+/**
+ * 从作品页解析**签名**字幕地址。
+ * 2026-12 起 jav50 改了：直接 GET /subtitles/<code>-<lang>.srt 一律 404，
+ * 页面里会给带 exp/sig 的临时链接，例如：
+ *   /subtitles/sone-299-zh-Hans.srt?exp=1796875200&sig=xxxx
+ * 所以必须先抓作品页，取出 srtUrl 再下载（exp 有时效，取到就立刻下）。
+ */
+export async function signedSubtitleUrl(code, lang = 'zh-Hans') {
+  const c = String(code || '').trim().toUpperCase();
+  const page = `${BASE}/zh-Hans/work/${encodeURIComponent(c)}`;
+  const r = await get(page);
+  if (!r || !r.ok) return '';
+  const raw = await r.text();
+  // 页面里的 JSON 是转义过的（\"lang\":\"zh-Hans\"），先还原再解析
+  const html = raw.replace(/\\"/g, '"').replace(/&amp;/g, '&').replace(/\\u0026/g, '&');
+  // 形如 {"lang":"zh-Hans","label":"简体中文 (JAVSub)",...,"srtUrl":"/subtitles/xxx.srt?exp=..&sig=.."}
+  const items = [...html.matchAll(/\{"lang":"([a-zA-Z-]+)"[^{}]*?"srtUrl":"([^"]+)"/g)]
+    .map((m) => ({ lang: m[1], url: m[2] }));
+  if (!items.length) return '';
+  const pick = items.find((x) => x.lang === lang)
+    || items.find((x) => x.lang === 'zh-Hant')
+    || items.find((x) => x.lang === 'zh')
+    || items.find((x) => x.lang === 'en')
+    || items[0];
+  if (!pick?.url) return '';
+  return pick.url.startsWith('http') ? pick.url : `${BASE}${pick.url}`;
 }

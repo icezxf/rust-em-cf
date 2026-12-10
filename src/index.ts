@@ -871,7 +871,7 @@ async function dispatch(request: Request, env: Env, segments: string[], ctx?: Ex
   if (segments[0] === "sub") {
     const u = new URL(request.url);
     const code = (u.searchParams.get("code") || "").trim();
-    if (segments[1] === "jav50") return handleJav50Sub(code, u.searchParams.get("lang") || "zh-Hans", apacVia);
+    if (segments[1] === "jav50") return handleJav50Sub(code, u.searchParams.get("lang") || "zh-Hans", apacVia, env.EDGEONE_RELAY || "");
     if (segments[1] === "jav50work") return handleJav50Work(code, apacVia);
     if (segments[1] === "subtitlecat") return handleSubtitleCatSub(code);
     if (segments[1] === "javzimu") return handleJavzimuSub(code);
