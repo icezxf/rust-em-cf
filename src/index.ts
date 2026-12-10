@@ -389,6 +389,9 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
     }
   }
 
+  // CI 专用接口：用 X-CI-Token 共享密钥鉴权，不走 Emby 用户鉴权（必须在 gate 之前）
+  if (path === "/139/api" && method === "POST") return webCi139Proxy(request, env);
+
   // Emby 的 Branding 是公开接口（登录页就用），必须在鉴权之前返回，
   // 否则客户端拿到 401 会认为服务器不可用，表现为「登录没反应」
   if (path === "/Branding/Configuration") {
@@ -682,8 +685,6 @@ async function handleWeb(request: Request, env: Env, segments: string[]): Promis
   if (path === "/api/115/auth/poll") return webV115AuthPoll(request, env);
   if (path === "/api/115/auth/clear" && method === "POST") return webV115Clear(request, env);
   if (path === "/api/115/refresh" && method === "POST") return webV115Refresh(request, env);
-  // CI 代理 139 接口（Actions → 139 常超时，改走 Worker 出口）
-  if (path === "/139/api" && method === "POST") return webCi139Proxy(request, env);
   if (path === "/api/115/raw") return webV115Raw(request, env);
   if (path === "/api/playlog") return webPlayLog(request, env);
   if (path === "/api/playcheck") return webPlayCheck(request, env);
