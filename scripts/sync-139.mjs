@@ -312,7 +312,18 @@ async function main() {
       readIndex: async () => { try { return JSON.parse(fs.readFileSync(INDEX_FILE, 'utf8') || '{}'); } catch { return {}; } },
       writeIndex: async (o) => { fs.mkdirSync(path.dirname(INDEX_FILE), { recursive: true }); fs.writeFileSync(INDEX_FILE, JSON.stringify(o)); },
       sigOf: (e) => `${e.pickcode || e.ref || ''}|${e.size ?? ''}|${e.mtime ?? ''}`,
-      sigMatch: (stored, e) => stored === `${e.pickcode || e.ref || ''}|${e.size ?? ''}|${e.mtime ?? ''}` || stored === String(e.pickcode || e.ref || ''),
+      sigMatch: (stored, e) => {
+        if (!stored) return false;
+        const id = String(e.pickcode || e.ref || '');
+        if (stored === id) return true;                       // 刮削侧只登记 id
+        const [sid, ssize, smtime] = String(stored).split('|');
+        if (sid !== id) return false;
+        if (String(e.size ?? '') !== String(ssize ?? '')) return false;
+        const a = Number(smtime) || 0;
+        const b = Number(e.mtime) || 0;
+        if (!a || !b) return true;
+        return Math.abs(a - b) <= 2;                          // 2 秒容差
+      },
       delayMs: 300, fileDelayMs: 150,
     // 网盘删除 → 镜像 strm 同步删除（SYNC_PRUNE=0 可关；SYNC_PRUNE_DRY=1 只打印）
     prune: process.env.SYNC_PRUNE !== '0',

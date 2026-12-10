@@ -62,7 +62,15 @@ const sigOf = (e) => `${e.pickcode || e.ref || ''}|${e.size ?? ''}|${e.mtime ?? 
 const sigMatch = (stored, e) => {
   if (!stored) return false;
   const pc = String(e.pickcode || e.ref || '');
-  return stored === sigOf(e) || stored === pc;
+  if (stored === pc) return true;                 // 刮削侧只登记 pickcode
+  const [spc, ssize, smtime] = String(stored).split('|');
+  if (spc !== pc) return false;
+  if (String(e.size ?? '') !== String(ssize ?? '')) return false;   // 大小必须一致
+  const a = Number(smtime) || 0;
+  const b = Number(e.mtime) || 0;
+  if (!a || !b) return true;                      // 任一侧没时间就不比时间
+  // 2 秒容差（cloud139 同款）：避免时间戳舍入差异导致反复重写
+  return Math.abs(a - b) <= 2;
 };
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36';
