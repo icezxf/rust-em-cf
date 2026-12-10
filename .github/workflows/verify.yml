@@ -21,3 +21,5 @@ jobs:
         run: node scripts/scrape/probe9.mjs
       - name: subtitle sources from azure
         run: node scripts/scrape/probe10.mjs
+      - name: javzimu from azure
+        run: node scripts/scrape/probe11.mjs
