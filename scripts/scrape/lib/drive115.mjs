@@ -72,6 +72,7 @@ export class Drive115 {
     this.token = opt.accessToken || '';
     this.refresh = opt.refreshToken || '';
     this.uid = opt.uid || '';
+    this.account = opt.account || process.env.V115_ACCOUNT || process.env.SYNC_ACCOUNT || '';
     this.appid = opt.appid || '100197303';
     this.stateFile = opt.stateFile || '';
     this.verbose = !!opt.verbose;
@@ -86,6 +87,7 @@ export class Drive115 {
       accessToken: env.V115_ACCESS_TOKEN || '',
       refreshToken: env.V115_REFRESH_TOKEN || '',
       uid: env.V115_UID || '',
+      account: env.V115_ACCOUNT || env.SYNC_ACCOUNT || '',
       appid: env.V115_APPID || '100197303',
       stateFile: env.V115_STATE_FILE || '',
       qps: Number(opt.qps || env.V115_QPS || 1),
@@ -129,7 +131,7 @@ export class Drive115 {
     const account = process.env.CLOUDFLARE_ACCOUNT_ID;
     if (!dbId || !token || !account) return 'nolock';
     const now = Math.floor(Date.now() / 1000);
-    const sql = `INSERT INTO settings(key,value) VALUES('v115_refresh_lock:${this.uid || 'default'}','${now}')
+    const sql = `INSERT INTO settings(key,value) VALUES('v115_refresh_lock:${this.account || this.uid || 'default'}','${now}')
       ON CONFLICT(key) DO UPDATE SET value='${now}'
       WHERE CAST(settings.value AS INTEGER) < ${now - ttlSec}`;
     try {
@@ -155,7 +157,7 @@ export class Drive115 {
       const r = await fetch(`https://api.cloudflare.com/client/v4/accounts/${account}/d1/database/${dbId}/query`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sql: "SELECT credentials FROM drive_accounts WHERE driver='115' LIMIT 1" }),
+        body: JSON.stringify({ sql: `SELECT credentials FROM drive_accounts WHERE driver='115' AND name='${(this.account || 'default').replace(/'/g, "''")}' LIMIT 1` }),
         signal: AbortSignal.timeout(15000),
       });
       const j = await r.json();
