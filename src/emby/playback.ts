@@ -146,8 +146,12 @@ export async function resolveClientDirectLink(env: Env, row: ItemRow, clientUa: 
   if (!src) return "";
   try {
     if (/\/115\/url\/video(?!139)/i.test(src)) {
-      let pc = row.pick_code || "";
-      if (!pc) { try { pc = new URL(src).searchParams.get("pickcode") || ""; } catch { /* ignore */ } }
+      // 必须优先用**传进来的 src**（多分片时它是该片自己的 strm URL），
+      // 再退回条目级 pick_code。反过来会导致 cd2/cd3/cd4 全部签成 cd1 的直链
+      // （客户端里表现为「选了 cd2，播放的还是 cd1」）。
+      let pc = "";
+      try { pc = new URL(src).searchParams.get("pickcode") || ""; } catch { /* ignore */ }
+      if (!pc) pc = row.pick_code || "";
       if (!pc) return "";
       // 多账号：优先用 strm URL 里的 acct 参数（同步时写入），
       // 老数据没有该参数时退回按 strm 路径前缀推断
