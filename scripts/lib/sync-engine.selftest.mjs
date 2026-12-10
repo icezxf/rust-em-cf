@@ -88,5 +88,35 @@ const ad5 = { ...ad2, list: async (ref) => tree4[ref] || [], remove: async (rel)
 await runSync(ad5, { rootRef: '/', outRoot: out3, full: true, prune: true });
 ok(removed5.length === 4, `源完整列出时多个孤儿应删除，实际删 ${removed5.length}`);
 
+// 索引驱动 prune：不遍历目标树也能删掉源里已不存在的文件/目录
+{
+  const out6 = fs.mkdtempSync(path.join(os.tmpdir(), 'sync-idxprune-'));
+  const idx6 = { 'd/a.strm': 'A|1|0', 'd/b.nfo': 'B|1|0', 'd2/c.strm': 'C|1|0' };
+  const removed6 = [], removedDirs6 = [];
+  const ad6 = {
+    list: async (ref) => ref === '/' ? [{ name: 'd', isDir: true, ref: 'd1' }]
+      : ref === 'd1' ? [{ name: 'a.mkv', isDir: false, size: 1, ref: 'fa', pickcode: 'A', mtime: 0 }] : [],
+    isVideo: (_e, ext) => ext === '.mkv',
+    playUrl: async () => 'http://x/a.mkv',
+    download: async () => Buffer.from('m'),
+    write: async () => {},
+    remove: async (rel) => { removed6.push(rel); },
+    removeDir: async (rel) => { removedDirs6.push(rel); },
+  };
+  let saved6 = null;
+  await runSync(ad6, {
+    rootRef: '/', outRoot: out6, prune: true,
+    readIndex: async () => ({ ...idx6 }),
+    writeIndex: async (o) => { saved6 = o; },
+    sigOf: (e) => `${e.pickcode || ''}|${e.size ?? ''}|${e.mtime ?? ''}`,
+  });
+  ok(removed6.includes('d/b.nfo'), '索引驱动 prune 应删除源里已无的旁挂');
+  ok(removed6.includes('d2/c.strm'), '索引驱动 prune 应删除源里已无的 strm（整个目录被删）');
+  ok(!removed6.includes('d/a.strm'), '索引驱动 prune 不应删除源里仍在的文件');
+  ok(removedDirs6.includes('d2'), '索引驱动 prune 应删除空目录 d2');
+  ok(!removedDirs6.includes('d'), '索引驱动 prune 不应删除仍有文件的目录 d');
+  ok(Object.keys(saved6 || {}).length === 1 && saved6['d/a.strm'], '索引应在删除后同步清理');
+}
+
 console.log(`sync-engine 自检：${pass} 通过 / ${fail} 失败`);
 process.exit(fail ? 1 : 0);

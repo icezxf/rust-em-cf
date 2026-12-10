@@ -69,6 +69,17 @@ export async function runSync(adapter, opts = {}) {
   const idxHit = (rel, e) => (sigMatch ? sigMatch(idx[rel], e) : idx[rel] === sigOf(e));
 
   const joinRel = (a, b) => [a, b].filter(Boolean).join('/').replace(/^\/+/, '');
+  /** 某个相对路径所在目录（或任一祖先）的源扫描是否不可信（列空/列失败） */
+  function idxDirUntrusted(rel) {
+    const parts = String(rel || '').split('/');
+    let cur = '';
+    for (let i = 0; i < parts.length - 1; i += 1) {
+      cur = cur ? `${cur}/${parts[i]}` : parts[i];
+      if (untrustedDirs.has(cur)) return true;
+    }
+    return false;
+  }
+
   // 本轮「源里真实存在的文件」全集（相对路径）。QMS 做法：全列源记入内存缓存，
   // 同步结束后独立 walk 目标树，凡是本轮清单里没有的文件就删。
   // 关键：不能用「遍历源目录时顺手 prune」——源里整个目录被删时根本不会 walk 到它，
@@ -176,8 +187,46 @@ export async function runSync(adapter, opts = {}) {
 
   await walk(rootRef, rootRel, 0);
 
+  // ===== 索引驱动 prune（优先）：完全不用遍历目标树 =====
+  // 增量清单就是我们写过的所有文件；源里已经没有的，逐个删掉即可。
+  // 之前是「再遍历一遍目标树」（每目录 1.5~2s × 几百目录 = 十几分钟），这是 115 同步慢的主因。
+  if (prune && useIdx) {
+    const SIDECAR_RE2 = /\.(nfo|jpg|jpeg|png|webp|json|srt|ass|ssa|vtt|txt|sup|idx|sub|strm)$/i;
+    const toDelete = [];
+    for (const rel of Object.keys(idx)) {
+      if (!SIDECAR_RE2.test(rel)) continue;
+      if (expectPaths.has(rel)) continue;   // 本轮源里还有 → 保留
+      if (idxDirUntrusted(rel)) continue;   // 所在目录源列空/失败 → 不可信，跳过
+      toDelete.push(rel);
+    }
+    for (const rel of toDelete) {
+      if (pruneDry) { console.log(`  [prune-dry] 删除孤儿: ${rel}`); stats.pruned++; delete idx[rel]; continue; }
+      try { await adapter.remove?.(rel); stats.pruned++; console.log(`  删除孤儿: ${rel}`); delete idx[rel]; }
+      catch (e) { console.warn(`  删除孤儿失败 ${rel}: ${e.message}`); }
+    }
+    // 空目录：按「被删路径的祖先目录」从深到浅判断，目录下既无剩余清单项、也无本轮期望 → 删
+    const dirSet = new Set();
+    for (const rel of toDelete) {
+      const parts = rel.split('/');
+      for (let i = parts.length - 1; i > 0; i -= 1) dirSet.add(parts.slice(0, i).join('/'));
+    }
+    const orderedDirs = [...dirSet].sort((a, b) => b.split('/').length - a.split('/').length);
+    for (const d of orderedDirs) {
+      if (!d || d === rootRel || untrustedDirs.has(d)) continue;
+      const hasIdx = Object.keys(idx).some((k) => k.startsWith(d + '/'));
+      if (hasIdx) continue;
+      let hasExpect = false;
+      for (const p of expectPaths) { if (p.startsWith(d + '/')) { hasExpect = true; break; } }
+      if (hasExpect) continue;
+      if (pruneDry) { console.log(`  [prune-dry] 删除空目录: ${d}`); continue; }
+      try { await adapter.removeDir?.(d); console.log(`  删除空目录: ${d}`); stats.dirsPruned = (stats.dirsPruned || 0) + 1; }
+      catch (e) { console.warn(`  删除空目录失败 ${d}: ${e.message}`); }
+    }
+    console.log(`  索引驱动 prune：删除 ${stats.pruned} 个孤儿文件、${stats.dirsPruned || 0} 个空目录（未遍历目标树）`);
+  }
+
   // ===== 全局 prune：独立遍历目标树，删掉本轮源清单里不存在的文件（QMS 模式）=====
-  if (prune) {
+  if (prune && !(useIdx && Object.keys(idx).length > 0)) {
     const SIDECAR_RE = /\.(nfo|jpg|jpeg|png|webp|json|srt|ass|ssa|vtt|txt|sup|idx|sub|strm)$/i;
     /** @returns {boolean} 该目录现在是否已空（被删除 或 本来无内容） */
     async function pruneWalk(relDir, depth) {
