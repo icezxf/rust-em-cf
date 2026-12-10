@@ -120,6 +120,12 @@ export async function runSync(adapter, opts = {}) {
         try {
           const url = await adapter.playUrl(e, joinRel(relDir, e.name));
           if (!url) { stats.failed++; return; }
+          // 已存在且内容一致 → 跳过写入（读一个小文本比写便宜；不依赖任何持久化状态）
+          const exists = mirrorFiles && mirrorFiles.has(strmName);
+          if (!full && exists && adapter.readText) {
+            const cur = await adapter.readText(strmRel).catch(() => null);
+            if (cur != null && String(cur).trim() === String(url).trim()) { stats.skipped++; return; }
+          }
           await adapter.write(strmRel, url, e);
           stats.downloaded++;
         } catch (err) { console.warn(`  写 strm 失败 ${strmRel}: ${String(err.message || err).slice(0, 60)}`); stats.failed++; }

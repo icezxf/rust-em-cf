@@ -564,19 +564,27 @@ if (!FULL && process.env.SYNC_115_FASTPATH !== '0') {
       const origin = process.env.PLAY_ORIGIN || 'https://re.icefire000.eu.org';
       return `${origin}/115/url/video?pickcode=${encodeURIComponent(e.pickcode || '')}&path=${encodeURIComponent(rel)}&acct=${encodeURIComponent(ACCOUNT)}`;
     },
+    // 读镜像里的文本（用于 strm 内容比对，避免每轮白写 424 个文件）
+    readText: async (rel) => {
+      if (TREE115.kind === 'repo') { try { return fs.readFileSync(path.join(OUT_ROOT, rel), 'utf8'); } catch { return null; } }
+      try { const b = await TREE115.read(rel115(path.join(OUT_ROOT, rel))); return b ? b.toString('utf8') : null; } catch { return null; }
+    },
     write: async (rel, content, entry) => {
       await writeMedia115(path.join(OUT_ROOT, rel), content);
       if (entry) SYNC_INDEX[rel] = sigOf(entry);   // 记录签名，下次同签名直接跳过远端写入
     },
-    // 全局 prune 删除孤儿文件（之前 115 没实现 remove，导致一个孤儿都删不掉）
+    // 全局 prune 删除孤儿文件。
+    // rel 是「相对同步根」的路径（如 片片/测试/.../1.jpg），媒体树里还要补上 115/<账号> 前缀；
+    // 之前直接 TREE115.remove(rel) 少了前缀 → Graph DELETE 404 → 而 404 被当成功，
+    // 于是日志显示“已删除”但文件其实还在，每轮重复删同一批。
     remove: async (rel) => {
       if (TREE115.kind === 'repo') { try { fs.unlinkSync(path.join(OUT_ROOT, rel)); } catch {} return; }
-      await TREE115.remove(rel);   // rel 已是相对媒体树的路径
+      await TREE115.remove(rel115(path.join(OUT_ROOT, rel)));
     },
-    // 删除空目录（QMS DelEmptyLocalDir）：OneDrive Graph DELETE 对空文件夹同样有效
+    // 删除空目录（QMS DelEmptyLocalDir）：Graph DELETE 对文件夹递归生效
     removeDir: async (rel) => {
       if (TREE115.kind === 'repo') { try { fs.rmdirSync(path.join(OUT_ROOT, rel)); } catch {} return; }
-      await TREE115.remove(rel);
+      await TREE115.remove(rel115(path.join(OUT_ROOT, rel)));
     },
   };
   // QMS 模式：不做「全树无变化就跳过」的短路（那会让残缺永久化）。
@@ -602,7 +610,7 @@ if (!FULL && process.env.SYNC_115_FASTPATH !== '0') {
     // 网盘删除 → 镜像 strm 同步删除（SYNC_PRUNE=0 可关；SYNC_PRUNE_DRY=1 只打印）
     prune: process.env.SYNC_PRUNE !== '0',
     pruneDry: process.env.SYNC_PRUNE_DRY === '1',
-    fileConcurrency: Number(process.env.SYNC_CONCURRENCY || 8),
+    fileConcurrency: Number(process.env.SYNC_CONCURRENCY || 16),
     listLocal: (relDir) => listLocalRemote(relDir),
     // 删除前校验：真实列一遍该目录，若发现清单里没有的文件 → 说明全树清单漏项，本目录不删
     verifyDirBeforePrune: async (relDir, ref) => {
