@@ -39,6 +39,9 @@ const ROOT = path.resolve(import.meta.dirname, '..');
 const ACCOUNT = (process.env.SYNC_ACCOUNT || 'default').trim() || 'default';
 const OUT_ROOT = strmAbs('115', ACCOUNT);   // 镜像到 <媒体库根>/115/<账号>/
 // ROOT 级状态文件也加账号后缀，避免多账号互相覆盖 token
+// 状态文件放进树里（115/<账号>/.sync-state.json）：以前放仓库根目录、
+// 而 workflow 只 git add strm/115，所以它每轮都是空的、fileId→路径 映射跨轮无效。
+const STATE_FILE_REL = `115/${ACCOUNT}/.sync-state.json`;
 const STATE_FILE = path.join(ROOT, `.sync-115-${ACCOUNT}-state.json`);
 // 放在 strm/115/<账号>/ 下，随同步一起提交，CI 才有缓存可用
 const DIR_CACHE_FILE = path.join(OUT_ROOT, '.dir-cache.json');
@@ -244,8 +247,18 @@ const listLocalRemote = async (relDir) => {
       if (entry) SYNC_INDEX[rel] = sigOf(entry);   // 记录签名，下次同签名直接跳过远端写入
     },
   };
+  // fileId → 镜像路径：跨轮从树里读（重命名/移动后能删掉旧 strm）
+  let prevState = {};
+  try {
+    const raw = TREE115.kind === 'repo'
+      ? (fs.existsSync(STATE_FILE) ? fs.readFileSync(STATE_FILE, 'utf8') : '')
+      : String((await TREE115.read(STATE_FILE_REL)) || '');
+    prevState = raw ? JSON.parse(raw) : {};
+    if (Object.keys(prevState).length) console.log(`  同步状态：${Object.keys(prevState).length} 条`);
+  } catch { prevState = {}; }
   const res = await runSync(adapter, {
     rootRef: ROOT_CID, rootRel: ROOT_REL, outRoot: OUT_ROOT,
+    state: prevState,
     full: FULL, maxDepth: 12, skipDirPattern: SKIP_DIRS, syncDirs: SYNC_DIRS,
     delayMs: FILE_DELAY, fileDelayMs: FILE_DELAY,
     // 网盘删除 → 镜像 strm 同步删除（SYNC_PRUNE=0 可关；SYNC_PRUNE_DRY=1 只打印）
@@ -276,4 +289,9 @@ if (TREE115.kind !== 'repo' && Object.keys(SYNC_INDEX).length) {
     console.log(`  同步清单已更新：${Object.keys(SYNC_INDEX).length} 条`);
   } catch (e) { console.warn(`  同步清单写入失败：${e.message}`); }
 }
-fs.writeFileSync(STATE_FILE, JSON.stringify({ token, refreshToken, uid: UID, appid: APPID, at: Math.floor(Date.now() / 1000) }));
+// 只落「fileId → 镜像路径」的状态，不写 token（115 凭据统一存 D1，避免冗余敏感数据）
+try {
+  const body = JSON.stringify(stateNext || {});
+  if (TREE115 && typeof TREE115.write === 'function') await TREE115.write(STATE_FILE_REL, body);
+  else fs.writeFileSync(STATE_FILE, body);
+} catch (e) { console.warn(`状态写入失败：${e.message}`); }

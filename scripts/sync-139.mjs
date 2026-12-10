@@ -39,7 +39,7 @@ const ROOT = path.resolve(import.meta.dirname, '..');
 const ACCOUNT = (process.env.SYNC_ACCOUNT || 'default').trim() || 'default';
 const OUT_ROOT = strmAbs('139', ACCOUNT);   // 镜像到 <媒体库根>/139/<账号>/
 // ROOT 级状态文件加账号后缀，避免多账号互相覆盖
-const STATE_FILE = path.join(ROOT, `.sync-139-${ACCOUNT}-state.json`);
+const STATE_FILE = path.join(OUT_ROOT, '.sync-state.json');   // 放进镜像目录，随 strm 一起提交才有跨轮价值
 const ROUTE_URL = 'https://user-njs.yun.139.com/user/route/qryRoutePolicy';
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
 import { VIDEO_EXT } from './lib/media-ext.mjs';
@@ -294,9 +294,16 @@ async function main() {
       write: async (rel, content) => writeMedia139(path.join(OUT_ROOT, rel), content),
       remove: async (rel) => safeUnlink(rel),
     };
+    // 增量清单：repo 树用「签名（fileId|size|mtime）」判断是否需要重写。
+    // 以前只判断「本地文件存在且非空」，网盘上改了内容的 nfo/图/字幕永远不会更新。
+    const INDEX_FILE = path.join(OUT_ROOT, '.sync-index.json');
+
     const res = await runSync(adapter, {
       rootRef: target.id, rootRel: target.rel, outRoot: OUT_ROOT,
       full: FULL, maxDepth: MAX_DEPTH, skipDirPattern: SKIP_DIRS,
+      readIndex: async () => { try { return JSON.parse(fs.readFileSync(INDEX_FILE, 'utf8') || '{}'); } catch { return {}; } },
+      writeIndex: async (o) => { fs.mkdirSync(path.dirname(INDEX_FILE), { recursive: true }); fs.writeFileSync(INDEX_FILE, JSON.stringify(o)); },
+      sigOf: (e) => `${e.ref || ''}|${e.size ?? ''}|${e.mtime ?? ''}`,
       delayMs: 300, fileDelayMs: 150,
     // 网盘删除 → 镜像 strm 同步删除（SYNC_PRUNE=0 可关；SYNC_PRUNE_DRY=1 只打印）
     prune: process.env.SYNC_PRUNE !== '0',

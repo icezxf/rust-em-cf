@@ -34,9 +34,20 @@ export async function runSync(adapter, opts = {}) {
     isFresh = null,
     // listLocal(relDir) -> string[]：列出目标目录里已有的文件名（远端树用）
     listLocal = null,
+    // 通用增量清单：readIndex() -> {rel: sig}、writeIndex(obj)、sigOf(entry) -> string
+    // 给了这三个，引擎就按「签名是否变化」判断新鲜度（repo 树本来只会判断文件存在），
+    // 没有则退回 isFresh / isFreshLocal。
+    readIndex = null, writeIndex = null, sigOf = null, indexRel = '',
   } = opts;
   const stats = { downloaded: 0, copied: 0, skipped: 0, failed: 0, dirs: 0, pruned: 0 };
   const stateNext = full || !state ? {} : { ...state };
+  // 增量清单：full 时不读（强制全部重写）
+  let idx = {};
+  if (!full && readIndex) {
+    try { idx = (await readIndex()) || {}; } catch { idx = {}; }
+    console.log(`  增量清单：${Object.keys(idx).length} 条（命中则跳过写入）`);
+  }
+  const useIdx = !full && Boolean(readIndex && writeIndex && sigOf);
 
   const joinRel = (a, b) => [a, b].filter(Boolean).join('/').replace(/^\/+/, '');
 
@@ -67,13 +78,16 @@ export async function runSync(adapter, opts = {}) {
         const localFile = path.join(outRoot, strmRel);
         const prevRel = state ? state[e.ref] : undefined;
         const existsInTree = !dirExisting || dirExisting.has(path.basename(strmRel));
-        const freshVideo = isFresh
-          ? (existsInTree && await isFresh(strmRel, e))
-          : (prevRel === strmRel && isFreshLocal(localFile, full));
+        const freshVideo = useIdx
+          ? (idx[strmRel] === sigOf(e))
+          : (isFresh
+            ? (existsInTree && await isFresh(strmRel, e))
+            : (prevRel === strmRel && isFreshLocal(localFile, full)));
         if (freshVideo) { stats.skipped++; if (state) stateNext[e.ref] = strmRel; continue; }
         try {
           const url = await adapter.playUrl(e, joinRel(relDir, e.name));
           await adapter.write(strmRel, url, e);
+          if (useIdx) idx[strmRel] = sigOf(e);
           if (state) stateNext[e.ref] = strmRel;
           if (prevRel && prevRel !== strmRel) await adapter.remove?.(prevRel);
           stats.downloaded++;
@@ -89,11 +103,13 @@ export async function runSync(adapter, opts = {}) {
       expectFiles.add(path.basename(joinRel(relDir, e.name)));
       const localFile = path.join(outRoot, localRel);
       const sideExists = !dirExisting || dirExisting.has(path.basename(localRel));
-      if (isFresh ? (sideExists && await isFresh(localRel, e)) : isFreshLocal(localFile, full)) { stats.skipped++; continue; }
+      if (useIdx ? idx[localRel] === sigOf(e)
+        : (isFresh ? (sideExists && await isFresh(localRel, e)) : isFreshLocal(localFile, full))) { stats.skipped++; continue; }
       try {
         const buf = await adapter.download(e);
         if (!buf) { stats.failed++; continue; }
         await adapter.write(localRel, buf, e);
+        if (useIdx) idx[localRel] = sigOf(e);
         stats.copied++;
       } catch (err) { console.warn(`  复制失败 ${localRel}: ${err.message}`); stats.failed++; dirFailed = true; }
       if (fileDelayMs) await sleep(fileDelayMs);
@@ -137,6 +153,7 @@ export async function runSync(adapter, opts = {}) {
           } catch (e) { console.warn(`  删除${label}失败 ${rel}: ${e.message}`); continue; }
         }
         stats.pruned++;
+        if (useIdx) delete idx[rel];
       }
     }
 
@@ -149,5 +166,9 @@ export async function runSync(adapter, opts = {}) {
   }
 
   await walk(rootRef, rootRel, 0);
+  if (useIdx && writeIndex) {
+    try { await writeIndex(idx); console.log(`  增量清单已更新：${Object.keys(idx).length} 条`); }
+    catch (e) { console.warn(`  增量清单写入失败：${e.message}`); }
+  }
   return { stats, stateNext };
 }
