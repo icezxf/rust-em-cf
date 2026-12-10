@@ -67,6 +67,17 @@ export async function runSync(adapter, opts = {}) {
   const useIdx = !full && Boolean(readIndex && writeIndex && sigOf);
   // 默认严格比对；调用方可给 sigMatch 放宽（例如刮削只登记 pickcode）
   const idxHit = (rel, e) => (sigMatch ? sigMatch(idx[rel], e) : idx[rel] === sigOf(e));
+  // 索引定期落盘：整轮跑完才写的话，一旦被杀（取消/超时/断网）进度全丢，
+  // 下一轮又要全量重下 —— 我们之前就卡在这个恶性循环里。
+  let idxDirty = 0;
+  const idxFlushEvery = Number(opts.indexFlushEvery || 50);
+  const idxTouch = async () => {
+    idxDirty += 1;
+    if (useIdx && writeIndex && idxFlushEvery > 0 && idxDirty >= idxFlushEvery) {
+      idxDirty = 0;
+      try { await writeIndex(idx); } catch { /* 落盘失败不影响继续 */ }
+    }
+  };
 
   const joinRel = (a, b) => [a, b].filter(Boolean).join('/').replace(/^\/+/, '');
   /** 某个相对路径所在目录（或任一祖先）的源扫描是否不可信（列空/列失败） */
@@ -145,6 +156,7 @@ export async function runSync(adapter, opts = {}) {
           const url = await adapter.playUrl(e, joinRel(relDir, e.name));
           await adapter.write(strmRel, url, e);
           if (useIdx) idx[strmRel] = sigOf(e);
+          await idxTouch();
           if (state) stateNext[e.ref] = strmRel;
           if (prevRel && prevRel !== strmRel) await adapter.remove?.(prevRel);
           stats.downloaded++;
@@ -168,6 +180,7 @@ export async function runSync(adapter, opts = {}) {
         await adapter.write(localRel, buf, e);
         if (useIdx) idx[localRel] = sigOf(e);
         stats.copied++;
+        await idxTouch();
       } catch (err) { console.warn(`  复制失败 ${localRel}: ${err.message}`); stats.failed++; dirFailed = true; }
       if (fileDelayMs) await sleep(fileDelayMs);
     });

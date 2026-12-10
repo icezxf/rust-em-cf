@@ -398,7 +398,15 @@ const listLocalRemote = async (relDir) => {
     // 把脚本自己维护的 SYNC_INDEX 接到引擎的增量机制上：
     // 这样引擎能用「索引驱动 prune」—— 不再遍历一遍目标树（那是同步慢的主因）。
     readIndex: async () => SYNC_INDEX,
-    writeIndex: async (o) => { SYNC_INDEX = o; },
+    // 落盘：引擎每 50 个变更 flush 一次，中途被杀也不会丢进度
+    writeIndex: async (o) => {
+      SYNC_INDEX = o;
+      try {
+        const body = JSON.stringify(o);
+        if (TREE115.kind === 'repo') fs.writeFileSync(INDEX_REL, body);
+        else await TREE115.write(INDEX_REL, body);
+      } catch { /* 落盘失败不阻断同步 */ }
+    },
     sigOf,
     isFresh: (rel, e) => {
       const fresh = isFreshRemote(rel, e);
