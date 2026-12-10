@@ -172,6 +172,27 @@ export class Drive115 {
     } catch { return false; }
   }
 
+  /** 单飞刷新：并发 401 只让一个请求去刷，其余等同一结果；30 秒冷却期不再重复刷 */
+  async #ensureTokenRefresh() {
+    if (this._refreshFlight) return this._refreshFlight;
+    if (Date.now() < (this._refreshCooldown || 0)) return false;
+    this._refreshFlight = (async () => {
+      try {
+        if (await this.#reloadFromD1()) return true;
+        if (!(await this.#askWorkerRefresh())) return false;
+        for (let i = 0; i < 10; i += 1) {
+          await sleep(1000);
+          if (await this.#reloadFromD1()) return true;
+        }
+        return false;
+      } finally {
+        this._refreshFlight = null;
+        this._refreshCooldown = Date.now() + 30_000;
+      }
+    })();
+    return this._refreshFlight;
+  }
+
   /** 请 Worker 刷新 token（Worker 是唯一刷新方；CI 用共享密钥鉴权） */
   async #askWorkerRefresh() {
     const origin = process.env.PLAY_ORIGIN || 'https://re.icefire000.eu.org';
@@ -263,19 +284,10 @@ export class Drive115 {
       }
 
       if (TOKEN_FAIL_CODES.has(j.code)) {
-        // ① 先回读 D1：Worker 定时刷新会换新 token，回读即可继续
-        if (await this.#reloadFromD1()) continue;
-        // ② 回读不到 → 请 Worker 刷新（唯一刷新方），再回读
-        if (await this.#askWorkerRefresh()) {
-          let got = false;
-          for (let i = 0; i < 10; i += 1) {
-            await sleep(1000);
-            if (await this.#reloadFromD1()) { got = true; break; }
-          }
-          if (got) continue;   // 用新 token 重试本次请求
-        }
-        // ③ 不自己刷：全局只有 Worker 能刷新（refresh_token 一次性，多进程刷风险大）
-        throw new Error(`115 token 失效且 Worker 未能刷新（${j.code}）：等 Worker 下一轮刷新后重跑`);
+        // 单飞 + 冷却：并发/连续撞 401 时只允许一个去请求 Worker 刷新，
+        // 避免「每秒十几次刷新请求」把 refresh_token 反复轮换、把 token 打死。
+        if (await this.#ensureTokenRefresh()) continue;
+        throw new Error(`115 token 失效且 Worker 未能刷新（${j.code}）：刷新冷却中或 Worker 未刷新，稍后重试`);
       }
 
       // 115 的业务错误码是 9900xx（参数错误/操作失败），不能当成"服务器繁忙"重试
