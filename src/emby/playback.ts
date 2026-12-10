@@ -288,7 +288,10 @@ export async function fullMediaSource(row: ItemRow, env: Env, clientUa: string, 
     st.SubtitleLocationType = ext ? "ExternalFile" : "InternalStream";
     st.IsExternalUrl = false;
     if (ext && st.DeliveryUrl == null) {
-      st.DeliveryUrl = `/Videos/${row.id}/${msId}/Subtitles/${st.Index}/Stream`;
+      // 标准 Emby 的 DeliveryUrl 带扩展名（Stream.srt）；部分客户端按它判断字幕格式，
+      // 少了后缀会当成未知类型而不显示字幕菜单。我们的路由两种形式都支持。
+      const extName = String(st.Codec || "srt").toLowerCase();
+      st.DeliveryUrl = `/Videos/${row.id}/${msId}/Subtitles/${st.Index}/Stream.${extName === "subrip" ? "srt" : extName}`;
     }
   }
   // 关键：客户端（尤其 Yamby/爆米花）常忽略 DefaultSubtitleStreamIndex，
