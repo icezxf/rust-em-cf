@@ -208,7 +208,8 @@ async function api(url, body) {
     try {
       // 优先级：EdgeOne 透传（国内节点 ~0.5s）→ 直连（Azure 常超时）
       let text, status;
-      const useEdge = url.includes('personal-kd-njs.yun.139.com') && !CHECK_URL;
+      // 个人云 API 与路由发现都走 EdgeOne（Azure 直连 user-njs 也常 ETIMEDOUT）
+      const useEdge = /yun\.139\.com/.test(url) && !CHECK_URL;
       if (useEdge) {
         try {
           const eo = await apiViaEdgeOne(url, headers, raw);
@@ -225,7 +226,7 @@ async function api(url, body) {
       if (status === 401) throw new ApiError('139 授权已失效，请更新 D139_AUTHORIZATION');
       let j;
       try { j = JSON.parse(text); }
-      catch { throw new ApiError(`非 JSON 响应: ${text.slice(0, 120)}`, r.status >= 500 || r.status === 429); }
+      catch { throw new ApiError(`非 JSON 响应: ${text.slice(0, 120)}`, status >= 500 || status === 429); }
       const code = j?.code;
       if (code === 'AUTH_EXPIRED' || String(code) === '9101') {
         throw new ApiError('139 授权已失效，请更新 D139_AUTHORIZATION');
@@ -252,17 +253,28 @@ async function api(url, body) {
   throw new Error('unreachable');
 }
 
-/** 路由发现：data.routePolicyList 中 modName=personal 的 httpsUrl */
+/**
+ * personal host：默认用固定域名 personal-kd-njs.yun.139.com/hcy（实测长期稳定）。
+ * 路由发现接口（user-njs /user/route/qryRoutePolicy）对 header 敏感：
+ * 经 EdgeOne/Worker 代理会 success:false，Azure 直连又常 ETIMEDOUT —— 是最不稳的一环。
+ * 因此默认跳过它；只有显式设 SYNC139_DISCOVER_HOST=1 时才做动态路由发现。
+ */
 async function discoverHost() {
-  const data = await api(ROUTE_URL, {
-    userInfo: { userType: 1, accountType: 1, accountName: AUTH.account },
-    modAddrType: 1,
-  });
-  const list = Array.isArray(data.routePolicyList) ? data.routePolicyList : [];
-  const personal = list.find((x) => String(x?.modName || '').toLowerCase() === 'personal');
-  const url = String(personal?.httpsUrl || personal?.httpUrl || '').replace(/\/+$/, '');
-  if (!url) throw new Error('路由发现失败：未找到 personal 的 httpsUrl');
-  return url;
+  if (process.env.SYNC139_DISCOVER_HOST !== '1') {
+    console.log('  使用固定 personal host：https://personal-kd-njs.yun.139.com/hcy');
+    return 'https://personal-kd-njs.yun.139.com/hcy';
+  }
+  try {
+    const data = await api(ROUTE_URL, {
+      userInfo: { userType: 1, accountType: 1, accountName: AUTH.account },
+      modAddrType: 1,
+    });
+    const list = Array.isArray(data.routePolicyList) ? data.routePolicyList : [];
+    const personal = list.find((x) => String(x?.modName || '').toLowerCase() === 'personal');
+    const url = String(personal?.httpsUrl || personal?.httpUrl || '').replace(/\/+$/, '');
+    if (url) return url;
+  } catch (e) { console.warn(`  动态路由发现失败，回退固定 host：${(e.message || '').slice(0, 60)}`); }
+  return 'https://personal-kd-njs.yun.139.com/hcy';
 }
 
 /** 列目录：pageCursor 分页，返回 { name, id, isDir }[] */
