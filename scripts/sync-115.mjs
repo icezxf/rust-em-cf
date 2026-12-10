@@ -310,26 +310,39 @@ const listLocalRemote = async (relDir) => {
     try {
       const snap = await listAllFiles(ROOT_CID || '0');
       if (snap.complete) {
-        const sigOfSnap = (f) => `${f.size}|${f.mtime}|${f.sha1}`;
+        // 签名含 pid：文件被移动到别的目录时 pid 会变，否则会被误判成“无变化”
+        const sigOfSnap = (f) => `${f.pid}|${f.size}|${f.mtime}|${f.sha1}`;
         // 读上一轮快照（远端树要用 tree.read，所以是 async）
         let prev = {};
+        let prevAt = 0;
         try {
           const raw = TREE115.kind === 'repo'
             ? (fs.existsSync(SNAPSHOT_REL) ? fs.readFileSync(SNAPSHOT_REL, 'utf8') : '')
             : String((await TREE115.read(SNAPSHOT_REL)) || '');
-          prev = raw ? (JSON.parse(raw) || {}) : {};
+          const obj = raw ? (JSON.parse(raw) || {}) : {};
+          prev = obj.files || obj;          // 兼容旧格式（纯 fid→sig）
+          prevAt = Number(obj.at) || 0;
         } catch { prev = {}; }
+        // 快照超过 7 天 → 强制完整跑一次：目录改名这类变化清单里看不到（pid/文件名都不变）
+        const stale = prevAt > 0 && (Math.floor(Date.now() / 1000) - prevAt) > 7 * 86400;
+        if (stale) console.log('  快照已超过 7 天，本次强制完整同步');
         const prevIds = Object.keys(prev);
-        const changed = prevIds.length !== snap.files.length
+        const changed = stale || prevIds.length !== snap.files.length
           || snap.files.some((f) => !prev[f.fid] || prev[f.fid] !== sigOfSnap(f));
         console.log(`  全树清单：${snap.files.length} 个文件（上一轮 ${prevIds.length}）→ ${changed ? '有变化' : '无变化'}`);
+        if (changed) {
+          // 关键：目录缓存是 13h 盲缓存，检测到变化时必须让它失效，
+          // 否则“发现了变化”却在逐目录阶段读到旧缓存 → 新文件依然看不到
+          for (const k of Object.keys(dirCache)) delete dirCache[k];
+          console.log('  已清空目录缓存（本次强制重新列目录）');
+        }
         if (!changed) {
           console.log('  整棵树无变化，跳过逐目录扫描');
           // 仍写回快照（保证格式/时间对齐）并退出
           const next = {};
           for (const f of snap.files) next[f.fid] = sigOfSnap(f);
           try {
-            const body = JSON.stringify(next);
+            const body = JSON.stringify({ at: Math.floor(Date.now() / 1000), files: next });
             if (TREE115.kind === 'repo') fs.writeFileSync(SNAPSHOT_REL, body);
             else await TREE115.write(SNAPSHOT_REL, body);
           } catch { /* ignore */ }
@@ -385,8 +398,8 @@ try {
   const snap = await listAllFiles(ROOT_CID || '0');
   if (snap.complete) {
     const next = {};
-    for (const f of snap.files) next[f.fid] = `${f.size}|${f.mtime}|${f.sha1}`;
-    const body = JSON.stringify(next);
+    for (const f of snap.files) next[f.fid] = `${f.pid}|${f.size}|${f.mtime}|${f.sha1}`;
+    const body = JSON.stringify({ at: Math.floor(Date.now() / 1000), files: next });
     if (TREE115.kind === 'repo') fs.writeFileSync(SNAPSHOT_REL, body);
     else await TREE115.write(SNAPSHOT_REL, body);
     console.log(`  全树快照已更新：${snap.files.length} 个文件`);
