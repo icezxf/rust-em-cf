@@ -865,7 +865,7 @@ async function dispatch(request: Request, env: Env, segments: string[], ctx?: Ex
     return new Response(JSON.stringify({ relay: relayResult, do_direct: { status: viaDo.status, body: doResult } }), { headers: { "Content-Type": "application/json" } });
   }
   if (segments[0] === "javdb") {
-    return handleJavdb(request, segments, apacVia);
+    return handleJavdb(request, segments, apacVia, env.EDGEONE_RELAY || "");
   }
   // 字幕代理：jav50 对 Actions 451、javzimu 对 Actions 是 CF 挑战，Worker 出口都能过
   if (segments[0] === "sub") {

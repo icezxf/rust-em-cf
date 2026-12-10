@@ -34,6 +34,7 @@ export async function handleJavdb(
   request: Request,
   segments: string[],
   via?: FetchVia,
+  relay = '',
 ): Promise<Response> {
   if (segments[1] !== 'search') return json({ error: 'not found' }, 404);
   const q = (new URL(request.url).searchParams.get('q') || '').trim();
@@ -70,6 +71,23 @@ export async function handleJavdb(
     }
   } catch {
     upstream = 0;
+  }
+  // ② 中继兜底：Cloudflare 偶尔拿到限流页（200 但没有评分），换 EdgeOne 出口再试一次
+  if (relay) {
+    try {
+      const base = String(relay).replace(/\/+$/, '');
+      const r = await fetch(`${base}/javdb`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ q }),
+      });
+      const j = (await r.json()) as { rating?: number; votes?: number; hasScore?: boolean; status?: number };
+      if (j?.hasScore && Number(j.rating) > 0) {
+        const res = json({ code: q, rating: Number(j.rating), votes: Number(j.votes) || 0, upstream: Number(j.status) || 200, via: 'edgeone' });
+        if (cache && !nocache) { try { await cache.put(cacheKey, res.clone()); } catch { /* ignore */ } }
+        return res;
+      }
+    } catch { /* 中继也失败就按没拿到处理 */ }
   }
   // 上游失败也返回 200 + rating 0，让调用方按「没拿到」处理，而不是抛错
   return json({ code: q, rating: 0, votes: 0, upstream });
