@@ -41,8 +41,15 @@ export async function tpdbPatch(oshash, { key = '', endpoint = '' } = {}) {
       const sc = scenes[0];
       if (!sc) return null;
       const patch = {};
-      const poster = sc.posters?.large || sc.posters?.full || '';
+      const poster = sc.posters?.large || sc.posters?.full || sc.poster || '';
       if (poster) patch.poster = poster;
+      // TPDB 自带横版背景图（background{full,large,medium,small}）—— 这是欧美 fanart 的正道，
+      // 之前只取 posters，把 background 整个丢了，导致 StashDB 只给 1 张图时没有 fanart。
+      const bg = sc.background?.large || sc.background?.full || sc.background?.medium || sc.background?.small || sc.back_image || '';
+      if (bg) patch.background = bg;
+      // 场景图（竖版/横版待判）与预告片
+      if (sc.image) patch.image = sc.image;
+      if (sc.trailer) patch.trailer = sc.trailer;
       if (Number(sc.rating) > 0) patch.rating = Number(sc.rating);
       const plot = sc.description || '';
       if (plot) patch.plot = plot;
@@ -61,5 +68,16 @@ export function applyPatch(meta, patch) {
   if (Number(patch.rating) > 0) meta.rating = patch.rating;
   if (!meta.plot && patch.plot) meta.plot = patch.plot;
   if (!meta.studio && patch.studio) meta.studio = patch.studio;
+  // 背景图：作为 fanart 的候选（更优先于用海报兜底）
+  if (patch.background) {
+    meta.tpdbBackground = patch.background;
+    if (!meta.fanart) meta.fanart = patch.background;
+  }
+  // 场景图：作为剧照候选（QMS 用 StashDB 的 scene.Images[1:]，TPDB 这张可以补进去）
+  if (patch.image) {
+    meta.extraStills = Array.isArray(meta.extraStills) ? meta.extraStills : [];
+    if (!meta.extraStills.includes(patch.image)) meta.extraStills.push(patch.image);
+  }
+  if (!meta.trailer && patch.trailer) meta.trailer = patch.trailer;
   return meta;
 }

@@ -116,7 +116,12 @@ export async function scrapeWest(ctx, drive, _dirs, _direct, limit, pathCfg = {}
         try {
           const { tpdbPatch, applyPatch } = await import('./tpdb.mjs');
           const patch = await tpdbPatch(oshash, { key: tpdbCfg.key, endpoint: tpdbCfg.endpoint });
-          if (patch) { applyPatch(meta, patch); console.log('     · TPDB 补丁已应用'); }
+          if (patch) {
+            applyPatch(meta, patch);
+            console.log(`     · TPDB 补丁已应用${patch.background ? '（含背景图）' : ''}${patch.image ? '（含场景图）' : ''}`);
+            // TPDB 的 background 是横版背景图 → 优先作为 fanart 来源
+            if (meta.tpdbBackground) meta.backdrops = [meta.tpdbBackground, ...(meta.backdrops || [])];
+          }
         } catch { /* 失败只告警不中断 */ }
       }
 
@@ -192,6 +197,14 @@ export async function scrapeWest(ctx, drive, _dirs, _direct, limit, pathCfg = {}
         console.log(`     ⏸ 元数据致命缺失，跳过整理（QMS paused）`);
       } else if (mode === 'all') {
         const art = await ctx.downloadArtwork(meta, { stillsMax: pathCfg.stillsMax || 0 });
+        // 剧照：TPDB 的 image（场景图）+ StashDB 的第 2 张起图片。
+        // QMS 欧美剧照只来自 StashDB scene.Images[1:]，往往为空；TPDB 的 image 能补一张。
+        if ((pathCfg.stillsMax || 0) > 0 && Array.isArray(meta.extraStills) && meta.extraStills.length) {
+          const want = Math.min(Number(pathCfg.stillsMax) || 0, meta.extraStills.length);
+          const bufs = await Promise.all(meta.extraStills.slice(0, want).map((u) => ctx.fetchImage(u).catch(() => null)));
+          for (const b of bufs) if (b && !art.stills.some((x) => x.length === b.length)) art.stills.push(b);
+          if (art.stills.length) console.log(`     · 剧照：${art.stills.length} 张（含 TPDB 场景图）`);
+        }
             // ===== QMS 图片分类：按宽高重挑 poster/fanart/thumb（覆盖 downloadArtwork 的粗分） =====
             try {
               const avm = await import('./av-meta.mjs');
