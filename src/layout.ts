@@ -7,8 +7,8 @@
  *    改布局时除了改这里，还要把库里存量值一起迁移（见 HANDOFF「换目录」小节）
  */
 export const STRM_DIR = 'strm';
-export const COVERS_DIR = 'meta/covers';
-export const THUMBS_DIR = 'meta/thumbs';
+// 封面已挪到媒体树（OneDrive）根下的 covers/；仓库里不再存
+export const COVERS_DIR = 'covers';
 
 /** `strm/...`；rel 为空时就是媒体根 */
 export const strmPath = (rel = '') => {
@@ -17,7 +17,6 @@ export const strmPath = (rel = '') => {
 };
 
 export const coversPath = (name: string) => `${COVERS_DIR}/${name}`;
-export const thumbsPath = (name: string) => `${THUMBS_DIR}/${name}`;
 
 /** 是否在媒体根下 */
 export const isStrmPath = (p: string) => p === STRM_DIR || p.startsWith(`${STRM_DIR}/`);

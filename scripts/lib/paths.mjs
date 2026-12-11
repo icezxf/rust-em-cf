@@ -9,10 +9,8 @@
  *   REPO_ROOT     仓库根（默认 脚本上两级）
  *   STRM_DIR      媒体库根目录（默认 strm）—— D1 里 strm_path 的前缀也来自这里
  *   META_DIR      元数据根（默认 meta）
- *   COVERS_DIR    封面目录（默认 meta/covers，Worker 按 <key>.jpg 取）
- *   THUMBS_DIR    缩略图目录（默认 meta/thumbs）
+ *   （封面已挪到媒体树 covers/，不再有仓库目录）
  *   SCRAPE_DIR    刮削中间产物（默认 meta/scrape）
- *   ACTORS_DIR    演员头像缓存（默认 meta/actors）
  */
 import path from 'node:path';
 
@@ -28,10 +26,7 @@ export const LAYOUT = Object.freeze({
   root: ROOT,
   strm: dir('STRM_DIR', 'strm'),
   meta: dir('META_DIR', 'meta'),
-  covers: dir('COVERS_DIR', 'meta/covers'),
-  thumbs: dir('THUMBS_DIR', 'meta/thumbs'),
   scrape: dir('SCRAPE_DIR', 'meta/scrape'),
-  actors: dir('ACTORS_DIR', 'meta/actors'),
 });
 
 /** D1 / Worker 里 `strm_path`、`libraries.path` 的前缀（带结尾斜杠），例如 `strm/` */
@@ -54,8 +49,5 @@ export const repoRel = (absPath) => path.relative(LAYOUT.root, absPath).split(pa
 
 export const strmAbs = (...parts) => path.join(LAYOUT.root, LAYOUT.strm, ...parts);
 export const metaAbs = (...parts) => path.join(LAYOUT.root, LAYOUT.meta, ...parts);
-export const coversAbs = (...parts) => path.join(LAYOUT.root, LAYOUT.covers, ...parts);
-export const thumbsAbs = (...parts) => path.join(LAYOUT.root, LAYOUT.thumbs, ...parts);
 export const scrapeAbs = (...parts) => path.join(LAYOUT.root, LAYOUT.scrape, ...parts);
-export const actorsAbs = (...parts) => path.join(LAYOUT.root, LAYOUT.actors, ...parts);
 

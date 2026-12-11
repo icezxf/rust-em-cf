@@ -72,8 +72,7 @@ scripts/        GitHub Actions 用脚本
   thumbs.mjs                                      缩略图（源：meta/covers）
   covers.mjs                                      拼接封面
 
-meta/           元数据（由 Actions 生成并提交）
-  covers/  海报      thumbs/  缩略图      scrape/  刮削候选图
+（无 meta/ 目录：拼接封面已挪到媒体树的 covers/，缩略图整套已移除）
 
 （无 strm/ 目录：媒体树在 OneDrive，D1 里的 strm_path 只是逻辑前缀）
 

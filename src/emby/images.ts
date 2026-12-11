@@ -12,7 +12,7 @@ import { getDirectUrl, loadToken as loadV115Token } from "../v115";
 import { accountFromPath } from "../driveaccounts";
 import { boxsetId } from "./people";
 
-import { PNG, githubRaw, thumbRaw } from "./shared";
+import { PNG, coverBytes, githubRaw } from "./shared";
 
 /** /Items/{id}/RemoteImages：刮削客户端请求远程图片 */
 export async function embyRemoteImages(env: Env, id: string): Promise<Response> {
@@ -43,8 +43,7 @@ export async function embyImage(env: Env, rawId: string, type: string, index?: n
     const coverId = id.replace(/_cover$/i, "");
     const coverPath = coversPath(`${coverId}.jpg`);
     let raw = null as Response | null;
-    if (size && (size.w > 0 || size.h > 0)) raw = await thumbRaw(coverPath, env, ctx);
-    if (!raw) raw = await githubRaw(coverPath, env, ctx);
+    if (!raw) raw = await coverBytes(coverPath, env, ctx);
     if (raw) {
       return new Response(raw.body, {
         headers: {
@@ -143,7 +142,6 @@ export async function embyImage(env: Env, rawId: string, type: string, index?: n
         // 图片留在 GitHub 仓库，Worker 用 GH_TOKEN 从 raw 代理读取；
         // 要小图时先试预生成的缩略图（省流量）
         let response: Response | null = null;
-        if (size && (size.w > 0 || size.h > 0)) response = await thumbRaw(path, env, ctx);
         if (!response) response = await githubRaw(path, env, ctx);
         if (response) {
           const type = response.headers.get("Content-Type") || (/\.png$/i.test(path) ? "image/png" : "image/jpeg");
@@ -222,9 +220,8 @@ export async function embyPersonImage(env: Env, rawId: string, ctx?: ExecutionCo
     } catch { /* fall through */ }
   }
   if (thumb) {
-    // 先试缩略图，再试原图
-    const t = await thumbRaw(thumb, env, ctx);
-    const raw = t || await githubRaw(thumb, env, ctx);
+    // 缩略图缓存已移除：直接用原图（封面/海报本身不大，边缘缓存足够）
+    const raw = await githubRaw(thumb, env, ctx);
     if (raw) {
       return new Response(raw.body, {
         headers: { "Content-Type": raw.headers.get("Content-Type") || "image/jpeg", "Cache-Control": "public, max-age=86400" },

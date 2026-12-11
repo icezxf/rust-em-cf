@@ -10,7 +10,6 @@ import {
   removeUserSessions, stopPlaying, updatePlaying, userByToken,
 } from "../db";
 import type { Env, ItemRow, LibraryRow, SessionRow, UserRow } from "../types";
-import { thumbsPath } from '../layout';
 import { intParam, isoDate, json, nowSec, sha256, tokenFromRequest } from "../util";
 import { allowedLibs, libFilterClause } from "../perms";
 import { resolve139, directById as d139Direct } from "../drive139";
@@ -35,25 +34,6 @@ export const PNG = Uint8Array.from([
  */
 /** 与 scripts/thumbs.mjs 一致的 thumb key：sha1(repoPath) 前 16 位 */
 
-export async function thumbKeyOf(repoPath: string): Promise<string> {
-  const data = new TextEncoder().encode(repoPath.replace(/^\/+/, ""));
-  const digest = await crypto.subtle.digest("SHA-1", data);
-  return Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 16);
-}
-
-/**
- * 客户端要小图（maxWidth/maxHeight）时，优先返回预生成的缩略图。
- * Cloudflare 免费版没有图片缩放，缩略图在 GitHub Actions 里用 sharp 预生成。
- */
-// 必须与 scripts/thumbs.mjs 的 THUMB_VERSION 一致（生成方式变更时同步改）
-export const THUMB_VERSION = "v4-nostretch";
-
-export async function thumbRaw(repoPath: string, env: Env, ctx?: ExecutionContext): Promise<Response | null> {
-  try {
-    const key = await thumbKeyOf(repoPath + THUMB_VERSION);
-    return await githubRaw(thumbsPath(`${key}.jpg`), env, ctx);
-  } catch { return null; }
-}
 
 /** 找到这条路径所属的、绑定了驱动的媒体库（取最长的前缀匹配） */
 async function libraryRootForPath(
@@ -104,6 +84,24 @@ async function libraryBytes(
     return { body: await r.arrayBuffer(), type: r.headers.get("content-type") || "image/jpeg" };
   }
   return null;
+}
+
+/**
+ * 读拼接封面（genre_/tag_/boxset_/lib_）：现在存在**媒体树**根下 covers/ 里。
+ * 先按媒体后端（OneDrive）取；取不到再回退旧位置 meta/covers（仓库），兼容历史数据。
+ */
+export async function coverBytes(repoPath: string, env: Env, ctx?: ExecutionContext): Promise<Response | null> {
+  const rel = String(repoPath || "").replace(/^meta\/covers\//, "").replace(/^covers\//, "").replace(/^\/+/, "");
+  if (!rel) return null;
+  try {
+    const { getMediaBackend, graphBytes } = await import("../graph");
+    const mb = await getMediaBackend(env);
+    if (mb.backend === "onedrive") {
+      const r = await graphBytes(env, mb.root, `covers/${rel}`);
+      if (r) return r;
+    }
+  } catch { /* 回退 */ }
+  return await githubRaw(repoPath, env, ctx);
 }
 
 export async function githubRaw(repoPath: string, env: Env, ctx?: ExecutionContext): Promise<Response | null> {

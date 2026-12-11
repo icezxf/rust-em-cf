@@ -15,12 +15,11 @@
  * 逻辑（NFO/分组/剧集识别/mtime 增量/稳定 ID）与原实现一致，只是数据源换成仓库文件。
  */
 import fs from 'node:fs';
-import { LAYOUT, strmAbs, coversAbs, strmPrefix } from './lib/paths.mjs';
+import { LAYOUT, strmAbs, strmPrefix } from './lib/paths.mjs';
 import path from 'node:path';
 import { getBaseStem, cdPartNum } from './lib/media-ext.mjs';
 import { execFileSync } from 'node:child_process';
 import { generateCovers } from './covers.mjs';
-import { generateThumbs } from './thumbs.mjs';
 import { openTreeAsync } from './lib/tree.mjs';
 import { parseNfo } from './lib/nfo-parse.mjs';
 import { parseMediainfo } from './scrape/lib/mediainfo.mjs';
@@ -34,6 +33,7 @@ let STRM_ROOT = STRM_BASE;              // 当前媒体库的绝对命名空间�
 // 下面的扫描逻辑仍按「绝对路径」当货币，只是读取改走 readTextSync()/listDirSync()。
 // 异步入口：repo/onedrive 直接返回；139 会先建索引（meta/tree/139-<账号>.json）
 let TREE = await openTreeAsync();
+const ROOT_TREE = TREE;   // 媒体根（封面写这里；activateLibrary 之后 TREE 会切到各库）
 let IS_REMOTE = TREE.kind !== 'repo';
 let REMOTE = null;
 /** 同一 (驱动|账号|根) 只开一次树、建一次索引 */
@@ -151,7 +151,6 @@ const dirExistsSync = (abs) => {
   return REMOTE?.dirs.has(relOf(abs)) || false;
 };
 let MEDIA_ROOT = STRM_ROOT;              // 媒体根：当前库的绝对根（仓库 strm/ 或 带前缀）
-const COVERS_DIR = coversAbs();
 const FULL = process.argv.includes('--full');
 // 扫描逻辑版本：只要改动了扫描/解析逻辑就 +1。
 // 与 D1 settings.scan_logic_version 不一致时，本轮自动强制全量一次（否则 delta 会一直跳过，
@@ -955,21 +954,22 @@ async function scanLibrary(lib, existing) {
 
   // 生成拼接封面（先于写库，封面文件会一起提交）
   console.log('\n生成拼接封面...');
-  const coverResult = await generateCovers(coverItems, COVERS_DIR);
+  const coverResult = await generateCovers(coverItems, { tree: ROOT_TREE, dir: 'covers' });
   // 全量模式：删掉已不存在条目的拼接封面（分片模式绝不删，避免误删其他库）
   if (EFFECTIVE_FULL && Array.isArray(coverResult.keys) && coverResult.keys.length > 0) {
     const keep = new Set(coverResult.keys.map((k) => String(k)));
     let pruned = 0;
     try {
-      for (const f of fs.readdirSync(COVERS_DIR)) {
-        const base = f.replace(/\.(jpg|jpeg|png|webp|hash)$/i, '');
-        if (!keep.has(base)) { try { fs.unlinkSync(join(COVERS_DIR, f)); pruned++; } catch { /* ignore */ } }
+      const ents = await ROOT_TREE.list('covers').catch(() => []);
+      for (const e of ents) {
+        if (e.dir) continue;
+        const base = String(e.name).replace(/\.(jpg|jpeg|png|webp|hash)$/i, '');
+        if (!keep.has(base)) { try { await ROOT_TREE.remove(`covers/${e.name}`); pruned++; } catch { /* ignore */ } }
       }
     } catch { /* ignore */ }
     if (pruned) console.log(`  全量模式：清理 ${pruned} 个失效封面文件`);
   }
   // 预生成手机端海报缩略图（CF 免费版没有图片缩放）
-  await generateThumbs();
   // 记录可用封面，供 Worker 决定是否给类型/标签挂图片
   statements.push('DELETE FROM covers');
   const nowCover = Math.floor(Date.now() / 1000);

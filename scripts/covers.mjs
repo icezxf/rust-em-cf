@@ -8,12 +8,11 @@
  *  - 单元格 400×600，JPEG 质量 75
  *  - 只使用顶层条目（Movie/Series）的海报，Season/Episode 不参与
  *
- * 输出：meta/covers/{lib_N,genre_xxx,tag_xxx,boxset_xxx}.jpg
+ * 输出：**媒体树** covers/{lib_N,genre_xxx,tag_xxx,boxset_xxx}.jpg
+ *      （以前写仓库 meta/covers，媒体树搬到 OneDrive 后跟着挪过去）
  * 类型/标签同时生成库内版本 genre_l{lib}_{名}.jpg，避免跨库混图。
  */
-import fs from 'node:fs';
 import crypto from 'node:crypto';
-import path from 'node:path';
 
 const CELL_W = 400;
 const CELL_H = 600;
@@ -62,8 +61,8 @@ export function collectCoverJobs(items) {
 }
 
 /** 预处理一张图到指定尺寸（cover 裁剪，居中），返回 layer 对象 */
-async function prepareLayer(sharp, imgPath, x, y, w, h) {
-  const input = await sharp(imgPath)
+async function prepareLayer(sharp, imgBuf, x, y, w, h) {
+  const input = await sharp(imgBuf)
     .resize(w, h, { fit: 'cover', position: 'centre' })
     .toFormat('jpeg', { quality: QUALITY })
     .toBuffer();
@@ -74,26 +73,37 @@ async function prepareLayer(sharp, imgPath, x, y, w, h) {
  * 生成所有封面到 outDir；返回 { generated, skipped, failed }
  * 已存在且源图未变的跳过（用 .hash 记录）
  */
-export async function generateCovers(items, outDir) {
+export async function generateCovers(items, { tree, dir = 'covers' } = {}) {
+  if (!tree || typeof tree.write !== 'function') {
+    console.log('  [covers] 没有可写的媒体树，跳过封面生成');
+    return { generated: 0, skipped: 0, failed: 0, keys: [] };
+  }
   let sharp;
   try { sharp = (await import('sharp')).default; }
   catch { console.log('  [covers] 未安装 sharp，跳过封面生成'); return { generated: 0, skipped: 0, failed: 0, keys: [] }; }
 
-  fs.mkdirSync(outDir, { recursive: true });
   const jobs = collectCoverJobs(items);
   let generated = 0, skipped = 0, failed = 0;
   const written = [];
 
   for (const [key, job] of jobs) {
-    const paths = job.paths.filter((p) => fs.existsSync(p));
-    if (!paths.length) continue;
-    const outPath = path.join(outDir, `${key}.jpg`);
-    const hashPath = `${outPath}.hash`;
-    // 用相对路径做 hash，保证不同机器/不同 runner 上结果一致（避免每次重建）
-    const hash = paths.map((p) => path.relative(process.cwd(), p)).join('|');
-    if (fs.existsSync(outPath) && fs.existsSync(hashPath)) {
-      try { if (fs.readFileSync(hashPath, 'utf8') === hash) { skipped++; written.push(key); continue; } } catch { /* 重新生成 */ }
+    // 源图在媒体树里（items.poster 形如 strm/115/1616/...，树根下是 115/1616/...），
+    // 逐个读出来；读不到的跳过（对应条目海报缺失）。
+    const treeRel = (p) => String(p).replace(/^strm\//, '').replace(/^\/+/, '');
+    const bufs = [];
+    for (const p of job.paths) {
+      try { const b = await tree.read(treeRel(p)); if (b) bufs.push({ p, buf: b }); } catch { /* 跳过 */ }
     }
+    if (!bufs.length) continue;
+    const paths = bufs.map((x) => x.p);
+    const relJpg = `${dir}/${key}.jpg`;
+    const relHash = `${dir}/${key}.hash`;
+    // 用相对路径做 hash，保证不同机器/不同 runner 上结果一致（避免每次重建）
+    const hash = paths.join('|');
+    try {
+      const prev = await tree.read(relHash);
+      if (prev && prev.toString('utf8') === hash) { skipped++; written.push(key); continue; }
+    } catch { /* 读不到就重新生成 */ }
 
     try {
       let canvasW, canvasH, layout;
@@ -118,13 +128,15 @@ export async function generateCovers(items, outDir) {
       // sharp 是流水线语义：所有图层一次性传入 composite，逐次调用会互相覆盖
       const layers = [];
       for (const cell of layout) {
-        layers.push(await prepareLayer(sharp, cell.p, cell.x, cell.y, CELL_W, CELL_H));
+        const hit = bufs.find((b) => b.p === cell.p);
+        if (!hit) continue;
+        layers.push(await prepareLayer(sharp, hit.buf, cell.x, cell.y, CELL_W, CELL_H));
       }
       const out = await sharp({
         create: { width: canvasW, height: canvasH, channels: 3, background: { r: 20, g: 20, b: 20 } },
       }).composite(layers).jpeg({ quality: QUALITY }).toBuffer();
-      fs.writeFileSync(outPath, out);
-      fs.writeFileSync(hashPath, hash);
+      await tree.write(relJpg, out);
+      await tree.write(relHash, Buffer.from(hash, 'utf8'));
       written.push(key);
       generated++;
     } catch (e) {
@@ -134,10 +146,7 @@ export async function generateCovers(items, outDir) {
   }
   // keys 必须包含"已存在但本次跳过"的封面，否则 D1 covers 表会漏掉这些 key，
   // 客户端拿不到库/类型的封面图（表现为"媒体库只显示一张图/没封面"）。
-  const allKeys = [];
-  for (const [key] of jobs) {
-    if (fs.existsSync(path.join(outDir, `${key}.jpg`))) allKeys.push(key);
-  }
+  const allKeys = [...new Set(written)];
   console.log(`  [covers] 生成 ${generated}，跳过 ${skipped}，失败 ${failed}，可用 ${allKeys.length}`);
   return { generated, skipped, failed, keys: allKeys };
 }

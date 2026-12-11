@@ -7,7 +7,7 @@
  * ── shared.ts   基础工具 / DTO 构造 / 边缘缓存 / 图片读取 ─────────────────
  *   edgeJson                    带边缘缓存的 JSON 响应包装（多数端点都走它）
  *   itemDto / viewDto / userDto 各实体的 DTO 构造
- *   githubRaw / thumbRaw        读私有仓库资源（图片、strm）
+ *   githubRaw                   读私有仓库资源（图片、strm）
  *   playCacheKey / signatureTtl 播放缓存键与签名有效期解析
  *
  * ── playback.ts 播放链路（客户端播放相关的改动都在这）───────────────────
