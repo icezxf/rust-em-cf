@@ -1910,14 +1910,16 @@ function askAccountDialog({ title = "添加账号", withApp = false, defaultName
     }
     const m = openModal(title,
       '<label class="flabel" for="acc-name-input">账号名</label>' +
-      '<input id="acc-name-input" autocomplete="off" placeholder="如 main" value="' + esc(defaultName) + '">' +
+      '<input id="acc-name-input" autocomplete="off" placeholder="必填，如 1616 / main" value="' + esc(defaultName) + '">' +
+      '<p class="error" id="acc-err"></p>' +
       (withApp ? '<label class="flabel" for="acc-app-input">应用</label><select id="acc-app-input">' +
         apps.map((a) => '<option value="' + esc(a.id) + '"' + (a.id === "100197303" ? " selected" : "") + '>' + esc(a.name || a.id) + (a.id === "100197303" ? "（推荐）" : "") + '</option>').join("") + '</select>' +
         '<p class="hint">必须用 OpenList 这个应用扫码：只有它有取直链的权限，其它应用能读目录但播不了</p>' : ""),
       '<button class="btn-primary small" id="acc-ok" type="button">生成二维码</button>',
       (v) => resolve(v || null));
     const submit = () => {
-      const name = String(m.q("#acc-name-input").value || "").trim().replace(/[^a-zA-Z0-9_-]/g, "") || "default";
+      const name = String(m.q("#acc-name-input").value || "").trim().replace(/[^a-zA-Z0-9_-]/g, "");
+      if (!name) { const hint = m.q("#acc-err"); if (hint) hint.textContent = "请填写账号名（不要留空，避免生成看不懂的 default 账号）"; return; }
       const appSel = m.q("#acc-app-input");
       m.settle({ name, appId: appSel ? appSel.value : "" });
       m.close();
