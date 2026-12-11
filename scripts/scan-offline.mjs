@@ -188,18 +188,20 @@ function d1Query(sql) {
 
 /* ---------- OneDrive delta 游标（只存微软维护的字符串，不存文件清单） ---------- */
 const DELTA_KEY = 'onedrive_delta';
-function readDeltaLink() {
+const LIBSIG_KEY = 'scan_lib_sig';       // 媒体库配置指纹：配置变了必须重扫（delta 只看树）
+function readSetting(key) {
   try {
-    const rows = d1Query(`SELECT value FROM settings WHERE key='${DELTA_KEY}'`);
+    const rows = d1Query(`SELECT value FROM settings WHERE key='${key}'`);
     return rows.length ? String(rows[0].value || '') : '';
   } catch { return ''; }
 }
-function saveDeltaLink(link) {
-  if (!link) return;
+function saveSetting(key, value) {
+  if (!value) return;
   try {
-    d1Exec(`INSERT INTO settings (key,value) VALUES ('${DELTA_KEY}','${String(link).replace(/'/g, "''")}') ON CONFLICT(key) DO UPDATE SET value=excluded.value;\n`);
-  } catch (e) { console.warn('保存 delta 游标失败（不影响本次结果）:', e.message); }
+    d1Exec(`INSERT INTO settings (key,value) VALUES ('${key}','${String(value).replace(/'/g, "''")}') ON CONFLICT(key) DO UPDATE SET value=excluded.value;\n`);
+  } catch (e) { console.warn(`保存 ${key} 失败（不影响本次结果）:`, e.message); }
 }
+const readDeltaLink = () => readSetting(DELTA_KEY);
 /** 某个库是否受这些变化路径影响（只要有一条变化落在它的路径下就要重扫） */
 function libAffected(lib, changedRels) {
   const paths = (lib.paths || []).map((x) => String(x || '').replace(/^\/+|\/+$/g, '')).filter(Boolean);
@@ -872,12 +874,28 @@ async function scanLibrary(lib, existing) {
   let deltaNext = '';
   const skipLibIds = new Set();
   let forceFull = false;
-  if (!FULL && TREE.kind === 'onedrive' && typeof TREE.delta === 'function') {
+  // 库配置指纹：新增/删除库、改路径/类型/驱动后，即使媒体树没变也必须重扫
+  const libSig = JSON.stringify(libraries.map((l) => [l.id, l.type, String(l.driver || ''), String(l.account || ''), String(l.root || ''), (l.paths || []).slice().sort()]));
+  const prevLibSig = readSetting(LIBSIG_KEY);
+  const libsChanged = prevLibSig !== libSig;
+  if (libsChanged && prevLibSig && !FULL) {
+    forceFull = true;
+    console.log('媒体库配置有变化（新增/删除/改路径/改类型）→ 本轮全量扫描');
+  }
+  // 所有库都必须落在这棵 OneDrive 树里，delta 的「无变化」才可信；
+  // 有库单独指定了别的驱动/根，就保守处理：不跳过。
+  const allCoveredByDelta = libraries.every((l) => {
+    const d = String(l.driver || '').trim().toLowerCase();
+    return !d || d === 'onedrive';
+  });
+
+  if (!FULL && TREE.kind === 'onedrive' && typeof TREE.delta === 'function' && allCoveredByDelta) {
+    // 有库配置变化时已经决定全量，这里只需顺便把游标往前推一格（不依赖本轮变化项）
     const prev = readDeltaLink();
     try {
       const d = await TREE.delta(prev);
       deltaNext = d.deltaLink || '';
-      if (!d.full) {
+      if (!d.full && !forceFull) {
         if (!d.items.length) {
           console.log('媒体树无变化（delta 未返回任何新增/修改/删除）→ 跳过本次扫描');
           process.exit(0);
@@ -889,20 +907,17 @@ async function scanLibrary(lib, existing) {
           console.log(`媒体树有 ${deletions.length} 处删除 → 本轮改为全量扫描（删除项不带路径，且只有全量会清理失效条目）`);
         } else {
           for (const lib of libraries) {
-            // 只有「继承全局 onedrive 根」的库才能用 delta 路径判断；其它驱动保守重扫
-            const driver = String(lib.driver || '').trim().toLowerCase();
-            if (driver && driver !== 'onedrive') continue;
             if (!libAffected(lib, changed)) skipLibIds.add(lib.id);
           }
           console.log(`媒体树有 ${changed.length} 处新增/修改 → 只重扫受影响的库（跳过 ${skipLibIds.size} 个未变化库）`);
         }
-      } else {
-        console.log('delta 首次运行/游标失效 → 本轮全量扫描，完成后写入游标');
       }
     } catch (e) {
       console.warn(`delta 检查失败（${String(e.message || e).slice(0, 60)}）→ 退回全量扫描`);
       deltaNext = '';
     }
+  } else if (!FULL && !allCoveredByDelta) {
+    console.log('有媒体库不在全局 OneDrive 树下 → 本轮不做 delta 跳过，照常扫描');
   }
   const EFFECTIVE_FULL = FULL || forceFull;
 
@@ -919,8 +934,9 @@ async function scanLibrary(lib, existing) {
     if (skipLibIds.has(lib.id)) { console.log(`跳过未变化的库: ${lib.name}`); continue; }
     await scanLibrary(lib, existing);
   }
-  // 扫描全部成功后才推进游标：中途抛错则下轮重试，不会漏掉变化
-  if (deltaNext) saveDeltaLink(deltaNext);
+  // 扫描全部成功后才推进游标/配置指纹：中途抛错则下轮重试，不会漏掉变化
+  if (deltaNext) saveSetting(DELTA_KEY, deltaNext);
+  saveSetting(LIBSIG_KEY, libSig);
 
   // 生成拼接封面（先于写库，封面文件会一起提交）
   console.log('\n生成拼接封面...');
