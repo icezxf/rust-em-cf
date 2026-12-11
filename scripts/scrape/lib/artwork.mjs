@@ -43,8 +43,12 @@ export async function classifyArtwork(art, meta, fetchImage, { validatePoster = 
   }
 
   const images = Array.isArray(meta && meta.images) ? meta.images.filter(Boolean) : [];
-  // QMS 用全部候选（不 slice(1)）；images 为空时日系退化为 [poster, fanart]
-  const pool = images.length ? images.slice() : (poolWithPoster ? [meta.poster, meta.fanart].filter(Boolean) : []);
+  // 先把已经下载到内存的图放进候选队首：
+  // downloadArtwork 用的是带尺寸参数的 URL（sized(url,780)），与这里的原始 URL 不同 →
+  // fetchImage 的缓存按完整 URL 命中不了，直接重下会白下两遍。
+  const preloaded = [art.poster, art.fanart].filter(Boolean);
+  const pool = [...preloaded, ...images];
+  if (!pool.length && poolWithPoster) pool.push(...[meta.poster, meta.fanart].filter(Boolean));
   if (!pool.length) return out;
 
   const cls = await avm.classifyImages(pool, fetchImage || (async () => null));
