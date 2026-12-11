@@ -126,3 +126,6 @@ export async function setSetting(key, value) {
 export function d1Ready(env = process.env) {
   return Boolean(env.CF_D1_DATABASE_ID && env.CLOUDFLARE_API_TOKEN && env.CLOUDFLARE_ACCOUNT_ID);
 }
+
+/** SQL 字符串转义（单引号翻倍 + 截断），拼 SQL 时统一用它 */
+export const q2 = (v) => String(v == null ? '' : v).replace(/'/g, "''").slice(0, 300);
