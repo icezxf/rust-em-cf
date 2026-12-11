@@ -126,7 +126,7 @@ jobs:
         # 按 (driver, account) 分片：同账号的多个 kind 在同一个 job 内串行，
         # 不同账号/驱动并行 —— 保证 115 同一账号全程只有 1 个进程调 API（1 QPS 不破）。
         # kind≠all 时 plan 被跳过、shards 为空 → 用单 kind fallback。
-        shard: ${{ fromJSON(needs.plan.outputs.shards || format('[{"key":"{0}","kinds":["{0}"],"pathIds":[]}]', inputs.kind)) }}
+        shard: ${{ fromJSON(needs.plan.outputs.shards || '[{"key":"single","kinds":[],"pathIds":[]}]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -195,11 +195,13 @@ jobs:
           TPDB_API_KEY: ${{ secrets.TPDB_API_KEY }}
           SHARD_KINDS: ${{ join(matrix.shard.kinds, ' ') }}
           SHARD_PATH_IDS: ${{ join(matrix.shard.pathIds, ',') }}
+          INPUT_KIND: ${{ inputs.kind }}
         run: |
           # 同账号的多个 kind 串行跑（一个进程内 next 令牌桶 = 1 QPS）；
           # 用 path-ids 限定只跑本 shard 的路径，避免重复处理别的账号。
           EXTRA_PATHS="${SHARD_PATH_IDS:-${{ inputs.path_ids }}}"
-          for kind in $SHARD_KINDS; do
+          KINDS="${SHARD_KINDS:-$INPUT_KIND}"
+          for kind in $KINDS; do
             echo "=== 刮削 $kind (shard ${{ matrix.shard.key }}) ==="
             node scripts/scrape/run.mjs \
               --kind="$kind" \
