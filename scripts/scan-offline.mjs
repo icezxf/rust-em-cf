@@ -85,11 +85,14 @@ async function buildRemoteIndex(roots = ['']) {
   if (!IS_REMOTE) return null;
   const dirs = new Map(); const texts = new Map(); const stats = new Map();
   const t0 = Date.now();
-  // 并发拉索引：OneDrive Graph 是延迟受限（每次 0.3~0.5s），串行 120 个请求就是 40+ 秒。
-  // 目录列举并发 6、文本读取并发 8（Graph 有节流但很宽松，tree 内部有重试）
+  // 并发拉索引：OneDrive Graph 是延迟受限（每次 0.3~0.5s），串行几百个请求就是 100+ 秒。
+  // OneDrive 没有 115 那种风控，Graph 429 也由 tree.call 内部按 Retry-After 退避重试，
+  // 所以并发可以开得比 115 大得多。
+  const DIR_CONCURRENCY = Number(process.env.SCAN_DIR_CONCURRENCY || 12);
+  const TEXT_CONCURRENCY = Number(process.env.SCAN_TEXT_CONCURRENCY || 16);
   const dirQueue = [...(roots.length ? roots : [''])];
   const textQueue = [];
-  await Promise.all(Array.from({ length: 6 }, async () => {
+  await Promise.all(Array.from({ length: DIR_CONCURRENCY }, async () => {
     for (;;) {
       const rel = dirQueue.shift();
       if (rel === undefined) break;
@@ -99,11 +102,14 @@ async function buildRemoteIndex(roots = ['']) {
       for (const e of ents) {
         if (e.dir) { dirQueue.push(e.rel); continue; }
         stats.set(e.rel, { size: e.size || 0, mtimeMs: e.mtimeMs || Date.now() });
-        if (/\.(strm|nfo|json|srt|ass|ssa|vtt)$/i.test(e.name)) textQueue.push(e.rel);
+        // 只有这三类内容会被读：strm（取直链）、nfo（元数据）、-mediainfo.json（时长/流）。
+        // 字幕（srt/ass/ssa/vtt）只用文件名登记外挂字幕，内容从来不读 —— 之前把它们也拉进来
+        // 白白多读几百个文件，是扫描慢的主要原因之一。
+        if (/\.(strm|nfo|json)$/i.test(e.name)) textQueue.push(e.rel);
       }
     }
   }));
-  await Promise.all(Array.from({ length: 8 }, async () => {
+  await Promise.all(Array.from({ length: TEXT_CONCURRENCY }, async () => {
     for (;;) {
       const rel = textQueue.shift();
       if (rel === undefined) break;
