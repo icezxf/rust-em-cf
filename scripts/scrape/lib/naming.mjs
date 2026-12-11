@@ -329,10 +329,10 @@ export function buildNames({ kind = 'movie', meta = {}, pathCfg = {}, sourceName
   };
 
   const folderTpl = String(pathCfg.folderTemplate || pathCfg.naming || '').trim()
-    // 目录模板默认值（对齐 QMS 前端两条路径各自的 DEFAULT_NAME_TEMPLATE）：
-    //   AppAvPaths.vue  → {resolution}/{actors}/{code}
-    //   AppAvenPaths.vue → {resolution}/{actors}/{title}   ← 欧美用标题（欧美没有番号）
-    || (isScreenMedia ? DEFAULT_FOLDER_TEMPLATE : (kind === 'west' ? '{resolution}/{actors}/{title}' : '{resolution}/{actors}/{code}'));
+    // 目录模板默认值：日系/欧美统一用 {code}（按用户要求）。
+    // 注：QMS 前端 aven 的默认是 {title}，这里刻意选 {code}——
+    // 欧美没有官方番号，code 为「片商-日期」（如 VR Bangers-20231124），稳定且能去重排序。
+    || (isScreenMedia ? DEFAULT_FOLDER_TEMPLATE : '{resolution}/{actors}/{code}');
   const fileTplCfg = String(pathCfg.fileTemplate || '').trim();
   const fileTpl = fileTplCfg || (isScreenMedia ? (isTv ? DEFAULT_TV_FILE_TEMPLATE : DEFAULT_MOVIE_FILE_TEMPLATE) : '');
 
