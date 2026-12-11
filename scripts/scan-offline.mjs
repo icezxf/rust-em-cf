@@ -858,25 +858,20 @@ async function scanLibrary(lib, existing) {
     console.warn(`读取 D1 媒体库失败（本次跳过媒体库扫描）: ${e.message}`);
   }
 
-  console.log(`本地目录扫描开始（${FULL ? '全量' : '增量'}，配置 ${libraries.length} 个库）`);
   for (const lib of libraries) {
     if (!lib.id || !lib.type || !lib.paths?.length) throw new Error(`媒体库配置不完整: ${JSON.stringify(lib)}`);
   }
-  let existing = new Map();
-  if (!FULL) {
-    try {
-      const rows = d1Query("SELECT strm_path, mtime, type, parts, length(parts_media) AS pm FROM items WHERE strm_path NOT LIKE 'series:%' AND strm_path NOT LIKE 'season:%';");
-      existing = new Map(rows.map((r) => [r.strm_path, { mtime: Number(r.mtime) || 0, type: r.type, parts: (() => { try { return JSON.parse(r.parts || '[]').length; } catch { return 0; } })(), pm: Number(r.pm) || 0 }]));
-      console.log(`增量水位: 已有 ${existing.size} 个条目`);
-    } catch (e) { console.warn(`读取水位失败，改为全量: ${e.message}`); }
-  }
+
   // ===== OneDrive delta：只扫「真正有变化」的库 =====
   // 用微软官方 delta（游标由微软维护），不保存任何文件清单：
   //   · 没有任何变化 → 整轮扫描直接跳过（约 2 秒）
-  //   · 有变化 → 只重扫变化路径所属的库，其余库跳过
-  //   · 游标失效（410）/ 首次运行 → 退回全量扫描，并在成功后写入新游标
+  //   · 只有新增/修改 → 只重扫变化路径所属的库，其余库跳过
+  //   · 有删除 → delta 的删除项不带 name / parentReference.path，无法定位到库；
+  //     而只有全量模式才会清理 D1 里已失效的条目 → 本轮强制走全量
+  //   · 游标失效（410）/ 首次运行 → 退回全量扫描，成功后写入新游标
   let deltaNext = '';
-  let skipLibIds = new Set();
+  const skipLibIds = new Set();
+  let forceFull = false;
   if (!FULL && TREE.kind === 'onedrive' && typeof TREE.delta === 'function') {
     const prev = readDeltaLink();
     try {
@@ -887,15 +882,20 @@ async function scanLibrary(lib, existing) {
           console.log('媒体树无变化（delta 未返回任何新增/修改/删除）→ 跳过本次扫描');
           process.exit(0);
         }
-        const changed = d.items.map((x) => x.rel);
-        const changedSet = new Set(changed);
-        for (const lib of libraries) {
-          // 只有「继承全局 onedrive 根」的库才能用 delta 路径判断；其它驱动保守重扫
-          const driver = String(lib.driver || '').trim().toLowerCase();
-          if (driver && driver !== 'onedrive') continue;
-          if (!libAffected(lib, changed)) skipLibIds.add(lib.id);
+        const deletions = d.items.filter((x) => x.deleted);
+        const changed = d.items.filter((x) => !x.deleted && x.rel).map((x) => x.rel);
+        if (deletions.length) {
+          forceFull = true;
+          console.log(`媒体树有 ${deletions.length} 处删除 → 本轮改为全量扫描（删除项不带路径，且只有全量会清理失效条目）`);
+        } else {
+          for (const lib of libraries) {
+            // 只有「继承全局 onedrive 根」的库才能用 delta 路径判断；其它驱动保守重扫
+            const driver = String(lib.driver || '').trim().toLowerCase();
+            if (driver && driver !== 'onedrive') continue;
+            if (!libAffected(lib, changed)) skipLibIds.add(lib.id);
+          }
+          console.log(`媒体树有 ${changed.length} 处新增/修改 → 只重扫受影响的库（跳过 ${skipLibIds.size} 个未变化库）`);
         }
-        console.log(`媒体树有 ${changedSet.size} 处变化 → 只重扫受影响的库（跳过 ${skipLibIds.size} 个未变化库）`);
       } else {
         console.log('delta 首次运行/游标失效 → 本轮全量扫描，完成后写入游标');
       }
@@ -904,17 +904,29 @@ async function scanLibrary(lib, existing) {
       deltaNext = '';
     }
   }
+  const EFFECTIVE_FULL = FULL || forceFull;
+
+  console.log(`本地目录扫描开始（${EFFECTIVE_FULL ? '全量' : '增量'}，配置 ${libraries.length} 个库）`);
+  let existing = new Map();
+  if (!EFFECTIVE_FULL) {
+    try {
+      const rows = d1Query("SELECT strm_path, mtime, type, parts, length(parts_media) AS pm FROM items WHERE strm_path NOT LIKE 'series:%' AND strm_path NOT LIKE 'season:%';");
+      existing = new Map(rows.map((r) => [r.strm_path, { mtime: Number(r.mtime) || 0, type: r.type, parts: (() => { try { return JSON.parse(r.parts || '[]').length; } catch { return 0; } })(), pm: Number(r.pm) || 0 }]));
+      console.log(`增量水位: 已有 ${existing.size} 个条目`);
+    } catch (e) { console.warn(`读取水位失败，改为全量: ${e.message}`); }
+  }
   for (const lib of libraries) {
     if (skipLibIds.has(lib.id)) { console.log(`跳过未变化的库: ${lib.name}`); continue; }
     await scanLibrary(lib, existing);
   }
   // 扫描全部成功后才推进游标：中途抛错则下轮重试，不会漏掉变化
   if (deltaNext) saveDeltaLink(deltaNext);
+
   // 生成拼接封面（先于写库，封面文件会一起提交）
   console.log('\n生成拼接封面...');
   const coverResult = await generateCovers(coverItems, COVERS_DIR);
   // 全量模式：删掉已不存在条目的拼接封面（分片模式绝不删，避免误删其他库）
-  if (FULL && Array.isArray(coverResult.keys) && coverResult.keys.length > 0) {
+  if (EFFECTIVE_FULL && Array.isArray(coverResult.keys) && coverResult.keys.length > 0) {
     const keep = new Set(coverResult.keys.map((k) => String(k)));
     let pruned = 0;
     try {
@@ -960,7 +972,7 @@ async function scanLibrary(lib, existing) {
 
   // 全量模式：删掉本次扫描没再出现的剧集类条目（孤儿 Series/Season/Episode）。
   // 只在 FULL 下做，避免分片扫描把其他库的条目误删。
-  if (FULL && keptTvPaths.size) {
+  if (EFFECTIVE_FULL && keptTvPaths.size) {
     let removed = 0;
     for (const [libId, set] of keptTvPaths) {
       const list = [...set].map((x) => esc(x)).join(',');
