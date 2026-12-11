@@ -12,7 +12,7 @@
       fields: ["kindPick", "mode", "organizeMethod", "source", "dest", "folderTemplate", "fileTemplate", "secondary", "categoryRules", "libRootDriver", "libRootPath", "minSize", "generateStrm", "cleanupSource"] },
     { id: "av", label: "日系 AV", icon: "i-user", kinds: ["av"], sources: ["javstash", "javdb", "jav8", "jav50", "hbook", "metatube"],
       fields: ["mode", "organizeMethod", "source", "dest", "naming", "removeWords", "minSize", "exts", "stills", "skipNoAvatar", "generateStrm", "cleanupSource", "isVr", "actorSets"] },
-    { id: "west", label: "欧美", icon: "i-user", kinds: ["west"], sources: ["stashdb", "tpdb"],
+    { id: "west", label: "欧美", icon: "i-user", kinds: ["west"], sources: ["stashdb", "tpdb", "translate"],
       fields: ["mode", "organizeMethod", "source", "dest", "naming", "removeWords", "minSize", "exts", "stills", "skipNoAvatar", "generateStrm", "cleanupSource", "actorSets"] },
   ];
 
@@ -54,7 +54,7 @@
       { v: "organize", t: "仅整理（按已有元数据移动）" },
     ] },
   };
-  const SOURCE_LABEL = { tmdb: "TMDB", javstash: "JavStash", javdb: "JavDB", jav8: "Jav8", stashdb: "StashDB", tpdb: "TPDB", metatube: "MetaTube" };
+  const SOURCE_LABEL = { tmdb: "TMDB", javstash: "JavStash", javdb: "JavDB", jav8: "Jav8", stashdb: "StashDB", tpdb: "TPDB", metatube: "MetaTube", translate: "DeepL 翻译" };
   // 每个数据源的配置项：fields=输入框；toggle=是否显示启用开关；defaultOn=默认启用
   const SOURCE_SPEC = {
     tmdb: { fields: { key: { label: "API Key", ph: "TMDB API Key" } } },
@@ -66,6 +66,10 @@
     metatube: { fields: { server: { label: "服务器地址", ph: "https://metatube.example.com" } }, toggle: true, defaultOn: false },
     stashdb: { fields: { key: { label: "API Key", ph: "stash-box API Key" }, endpoint: { label: "服务地址", ph: "https://stashdb.org/graphql" } } },
     tpdb: { fields: { key: { label: "API Key", ph: "TPDB API Key" }, endpoint: { label: "服务地址", ph: "" } } },
+    translate: { fields: {
+      key: { label: "DeepL API Key", ph: "DeepL-Auth-Key（:fx 结尾为免费版）" },
+      target: { label: "目标语言", ph: "zh（默认简体中文）" }
+    }, toggle: true, defaultOn: false, note: "开启后把标题/简介/标签批量翻成中文（一次 API 翻多条）；默认关闭" },
   };
   const DRIVERS = [
     { v: "115", label: "115" },

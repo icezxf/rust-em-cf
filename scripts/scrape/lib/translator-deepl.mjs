@@ -129,7 +129,7 @@ export function readTranslateConfig(cfg = {}, env = process.env) {
   // 也兼容顶层 translate
   const merged = { ...t, ...((cfg.translate) || {}) };
   return {
-    enabled: merged.enabled === true || (typeof merged.enabled === 'string' && merged.enabled === 'true'),
+    enabled: merged.enabled === true || merged.enabled === 1 || (typeof merged.enabled === 'string' && (merged.enabled === 'true' || merged.enabled === '1')),
     key: String(merged.key || env.DEEPL_API_KEY || '').trim(),
     target: merged.target || 'zh',
     sourceLang: merged.sourceLang || 'EN',
