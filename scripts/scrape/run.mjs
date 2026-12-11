@@ -957,13 +957,26 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
         }
       } catch (e) { console.log(`     ! 删除旧 ${name} 失败：${(e.message || '').slice(0, 50)}`); }
     }
-    try {
-      await drive.upload(dirId, name, buf);
-      set.set(name.toLowerCase(), { sha1: mySha1, size: buf.length });
-      invalidateDir(dirId);
-      uploaded.push(label || name);
-      return true;
-    } catch (e) { console.log(`     ! 上传失败 ${name}：${e.message}`); return false; }
+    // 115 上传走 OSS STS：签名/临时凭证有效期短，偶发「Access denied by bucket policy」。
+    // 重试时 drive.upload 内部会重新 uploadInit + uploadToken 拿新签名，通常第二次就成功。
+    let lastErr = null;
+    for (let attempt = 1; attempt <= 3; attempt += 1) {
+      try {
+        await drive.upload(dirId, name, buf);
+        set.set(name.toLowerCase(), { sha1: mySha1, size: buf.length });
+        invalidateDir(dirId);
+        uploaded.push(label || name);
+        return true;
+      } catch (e) {
+        lastErr = e;
+        if (attempt < 3) {
+          console.log(`     ! 上传 ${name} 失败（${String(e.message || e).slice(0, 50)}），${attempt}/3 重试…`);
+          await new Promise((r) => setTimeout(r, 1000 * attempt));
+        }
+      }
+    }
+    console.log(`     ! 上传失败 ${name}：${String(lastErr && lastErr.message || lastErr).slice(0, 80)}`);
+    return false;
   };
 
   if (caps.upload) {
