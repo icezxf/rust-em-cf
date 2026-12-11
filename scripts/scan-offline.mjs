@@ -603,7 +603,12 @@ async function scanLibrary(lib, existing) {
       // 优先用同步阶段记下的源文件修改时间，其次本地 mtime
       const mtime = SOURCE_MTIME[web] || Math.floor(st.mtimeMs / 1000);
       const old = existing.get(web);
-      if (!FULL && old && old.mtime >= mtime && old.type && old.type !== 'Series' && old.type !== 'Season'
+      // 旁挂（-mediainfo.json / poster / nfo）新增不会改变 strm 的 mtime，
+      // 只看 mtime 会导致「库里永远没有媒体信息」—— 所以这里额外要求：
+      // 若该条目在媒体树里已有 -mediainfo.json，而库里的 media_streams 还是空的，就必须重扫。
+      const miAvailable = mediainfoMap.has(String(baseStem).toLowerCase());
+      const miStale = miAvailable && !(Number(old && old.ms) > 0) && partsList.length === 1;
+      if (!FULL && old && old.mtime >= mtime && !miStale && old.type && old.type !== 'Series' && old.type !== 'Season'
         && (Number(old.parts) || 0) === (partsList.length > 1 ? partsList.length : 0)
         // 多分片但 parts_media 还空着的旧行要重写（否则客户端里各分片媒体信息仍然一样）
         // 多分片条目不参与增量跳过：它的 Item 级时长/大小取自主源，
@@ -932,8 +937,8 @@ async function scanLibrary(lib, existing) {
   let existing = new Map();
   if (!EFFECTIVE_FULL) {
     try {
-      const rows = d1Query("SELECT strm_path, mtime, type, parts, length(parts_media) AS pm FROM items WHERE strm_path NOT LIKE 'series:%' AND strm_path NOT LIKE 'season:%';");
-      existing = new Map(rows.map((r) => [r.strm_path, { mtime: Number(r.mtime) || 0, type: r.type, parts: (() => { try { return JSON.parse(r.parts || '[]').length; } catch { return 0; } })(), pm: Number(r.pm) || 0 }]));
+      const rows = d1Query("SELECT strm_path, mtime, type, parts, length(parts_media) AS pm, length(media_streams) AS ms FROM items WHERE strm_path NOT LIKE 'series:%' AND strm_path NOT LIKE 'season:%';");
+      existing = new Map(rows.map((r) => [r.strm_path, { mtime: Number(r.mtime) || 0, type: r.type, parts: (() => { try { return JSON.parse(r.parts || '[]').length; } catch { return 0; } })(), pm: Number(r.pm) || 0, ms: Number(r.ms) || 0 }]));
       console.log(`增量水位: 已有 ${existing.size} 个条目`);
     } catch (e) { console.warn(`读取水位失败，改为全量: ${e.message}`); }
   }
