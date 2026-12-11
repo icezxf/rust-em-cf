@@ -5,7 +5,7 @@
  * 改了 title.mjs 或 naming.mjs 必须跑，退出码非 0 表示有用例失败。
  */
 import { parseName, seasonFromName, hasExplicitSeason, extractTmdbId } from './title.mjs';
-import { buildNames, episodeCompanions, parseCategoryRules, pickCategory } from './naming.mjs';
+import { buildNames, episodeCompanions, parseCategoryRules, pickCategory, classifyResolution } from './naming.mjs';
 
 let pass = 0;
 const fails = [];
@@ -174,4 +174,14 @@ if (fails.length) {
   for (const f of fails) console.log('  ✗ ' + f + '\n');
   process.exit(1);
 }
+// 分辨率：必须与 QMS probe.go:502 classifyResolution 完全一致（max(w,h) 分级）
+for (const [w, h, want] of [[7680,3840,'8K'],[7168,3584,'7K'],[5760,2880,'6K'],[4800,2400,'5K'],
+  [3840,2160,'4K'],[4320,2160,'4K'],[2560,1440,'2K'],[1920,1080,'1080p'],[1280,720,'720p'],
+  [854,480,'480p'],[720,576,'720p']]) {
+  eq(`classifyResolution(${w}x${h})`, classifyResolution(w, h), want);
+}
+// VR 左右分屏：宽度是主体，必须按宽判定（欧美之前只看高度会判低一档）
+eq('classifyResolution(7680x3840) VR', classifyResolution(7680, 3840), '8K');
+eq('classifyResolution(3840x1920) VR', classifyResolution(3840, 1920), '4K');
+
 console.log(`✓ 全部通过：${pass} 个用例`);

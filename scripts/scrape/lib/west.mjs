@@ -47,6 +47,7 @@ export async function scrapeWest(ctx, drive, _dirs, _direct, limit, pathCfg = {}
       let dirInside = null;
       let meta = null;
       let probeHeight = 0;
+      let probeWidth = 0;
       let probeIsHDR = false;      // 探测出的 HDR（QMS buildExtraTags 要用）
       let probeSubZh = false;      // 探测出的中文字幕轨
       let probeSubCount = 0;       // 字幕轨数（开头探测块已算，这里保留供复用）
@@ -65,6 +66,7 @@ export async function scrapeWest(ctx, drive, _dirs, _direct, limit, pathCfg = {}
           const streamsX = msx.MediaStreams || (msx.MediaSourceInfo && msx.MediaSourceInfo.MediaStreams) || [];
           const vX = streamsX.find((x) => String(x?.Type || '').toLowerCase() === 'video') || {};
           probeHeight = Number(vX.Height) || 0;
+          probeWidth = Number(vX.Width) || 0;
           const pix = `${vX.PixelFormat || ''} ${vX.ColorTransfer || ''} ${vX.ColorPrimaries || ''}`;
           probeIsHDR = /10le|12le|smpte2084|arib-std-b67/i.test(pix);
           probeSubZh = streamsX.some((x) => String(x?.Type || '').toLowerCase() === 'subtitle'
@@ -163,7 +165,12 @@ export async function scrapeWest(ctx, drive, _dirs, _direct, limit, pathCfg = {}
       meta.kind = 'west';   // buildNfo 据此写 <uniqueid type="stashdb">（QMS 欧美口径）
       try {
         const avm = await import('./av-meta.mjs');
-        if (probeHeight) meta.resolution = (await import('./image-ops.mjs')).resolutionBadge(probeHeight) || `${probeHeight}p`;
+        // 分辨率判定与日系/QMS 完全统一：classifyResolution 用 max(w,h) 分级。
+        // 之前欧美单独用 resolutionBadge(height)（只看高度）→ VR 左右分屏会判低一档
+        // （7680x3840 的 8K VR 被算成 5K，实测出现过 -6K.mp4 被改名成 -5K.mp4）。
+        const { classifyResolution } = await import('./naming.mjs');
+        const resVal = classifyResolution(probeWidth, probeHeight);
+        if (resVal) meta.resolution = resVal;
         if (probeIsHDR) meta.isHDR = true;
         if (probeSubZh) { meta.hasSubtitle = true; meta.hasChineseSub = true; }
         // QMS buildExtraTagsN（欧美）：ExtraTagUncensored 只在无码时加「无码」，
@@ -211,7 +218,7 @@ export async function scrapeWest(ctx, drive, _dirs, _direct, limit, pathCfg = {}
           }
         }
         try {
-          const { cropPosterFromFanart, addBadges, resolutionBadge, resizeToMin } = await import('./image-ops.mjs');
+          const { cropPosterFromFanart, addBadges, resizeToMin } = await import('./image-ops.mjs');
           if (!art.poster && art.fanart) {
             const cropped = await cropPosterFromFanart(art.fanart);
             if (cropped) art.poster = cropped;
@@ -219,9 +226,9 @@ export async function scrapeWest(ctx, drive, _dirs, _direct, limit, pathCfg = {}
           if (art.poster) {
             art.poster = await resizeToMin(art.poster);
             const labels = [];
-            meta.resolution = resolutionBadge(probeHeight) || (probeHeight ? `${probeHeight}p` : '');
-            const res = resolutionBadge(probeHeight);
-            if (res) labels.push(res);
+            // 角标档位与日系 watermark 一致（4K/5K/6K/7K/8K），meta.resolution 已在前文算好
+            const res = String(meta.resolution || '').toUpperCase();
+            if (['4K', '5K', '6K', '7K', '8K'].includes(res)) labels.push(res);
             if (labels.length) art.poster = await addBadges(art.poster, labels);
           }
         } catch { /* ignore */ }
