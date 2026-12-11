@@ -40,7 +40,8 @@ async function skipIfTreeUnchanged() {
     return false;
   }
 }
-if (await skipIfTreeUnchanged()) process.exit(0);
+// 默认不跳过（安全优先）；要提速需与 scan-offline 同时开 SCAN_DELTA_SKIP=1
+if (process.env.SCAN_DELTA_SKIP === '1' && await skipIfTreeUnchanged()) process.exit(0);
 
 const { make139Driver } = await import('./scrape/lib/drive/d139.mjs');
 const auth = await import('./scrape/lib/d139-auth.mjs').then((m) => m.loadAuth?.() || null).catch(() => null);

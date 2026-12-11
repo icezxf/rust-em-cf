@@ -889,7 +889,13 @@ async function scanLibrary(lib, existing) {
     return !d || d === 'onedrive';
   });
 
-  if (!FULL && TREE.kind === 'onedrive' && typeof TREE.delta === 'function' && allCoveredByDelta) {
+  // 默认【不跳过】：宁可每次完整扫一遍，也不冒「该更新的没更新」的风险。
+  // 需要提速时显式设置 SCAN_DELTA_SKIP=1（此时上面的配置指纹/覆盖性校验才会生效）。
+  const USE_DELTA_SKIP = process.env.SCAN_DELTA_SKIP === '1';
+  if (!USE_DELTA_SKIP && !FULL) {
+    console.log('delta 跳过未启用（默认全程扫描，安全优先；要提速设 SCAN_DELTA_SKIP=1）');
+  }
+  if (USE_DELTA_SKIP && !FULL && TREE.kind === 'onedrive' && typeof TREE.delta === 'function' && allCoveredByDelta) {
     // 有库配置变化时已经决定全量，这里只需顺便把游标往前推一格（不依赖本轮变化项）
     const prev = readDeltaLink();
     try {
@@ -916,7 +922,7 @@ async function scanLibrary(lib, existing) {
       console.warn(`delta 检查失败（${String(e.message || e).slice(0, 60)}）→ 退回全量扫描`);
       deltaNext = '';
     }
-  } else if (!FULL && !allCoveredByDelta) {
+  } else if (USE_DELTA_SKIP && !FULL && !allCoveredByDelta) {
     console.log('有媒体库不在全局 OneDrive 树下 → 本轮不做 delta 跳过，照常扫描');
   }
   const EFFECTIVE_FULL = FULL || forceFull;
