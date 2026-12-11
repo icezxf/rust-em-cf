@@ -154,6 +154,52 @@ function oneDriveTree(rootRel, env) {
         .filter((e) => !String(e.name).startsWith('.'))
         .map((e) => ({ name: e.name, dir: Boolean(e.folder), size: Number(e.size) || 0, mtimeMs: Date.parse(e.lastModifiedDateTime) || 0, rel: norm(`${norm(rel)}/${e.name}`) }));
     },
+    /**
+     * OneDrive 增量枚举（微软官方 delta）。
+     * 传上一轮 deltaLink 时只返回「变化项」；不传则全量枚举（首次/游标失效）。
+     * 只保存一个微软维护的游标字符串，不保存任何文件清单 —— 不存在「缓存不准」的风险。
+     * 返回 { items:[{rel,dir,size,mtimeMs,deleted}], deltaLink, full }
+     */
+    async delta(prevLink = '') {
+      const rootRelPath = trim(rootRel);
+      const sel = '$select=name,folder,size,lastModifiedDateTime,parentReference,deleted&$top=200';
+      let url = prevLink || (rootRelPath
+        ? `${g.base}/root:/${enc(rootRelPath)}:/delta?${sel}`
+        : `${g.base}/root/delta?${sel}`);
+      const items = [];
+      let deltaLink = '';
+      for (let page = 0; page < 500; page += 1) {
+        const r = await g.call(url);
+        if (r.status === 410) {
+          const e = new Error('delta 游标已失效（410）');
+          e.code = 'DELTA_EXPIRED';
+          throw e;
+        }
+        if (!r.ok) throw new Error(`OneDrive delta 失败 ${r.status}`);
+        const j = await r.json();
+        for (const it of j.value || []) {
+          const parentPath = String((it.parentReference && it.parentReference.path) || '');
+          const relParent = parentPath.replace(/^\/drive\/root:/, '').replace(/^\/+/, '');
+          let rel = [relParent, it.name].filter(Boolean).join('/');
+          if (rootRelPath) {
+            if (rel === rootRelPath) continue;                    // 根目录自身
+            if (!rel.startsWith(rootRelPath + '/')) continue;     // 不属于本树
+            rel = rel.slice(rootRelPath.length + 1);
+          }
+          items.push({
+            rel: norm(rel),
+            dir: Boolean(it.folder),
+            size: Number(it.size) || 0,
+            mtimeMs: Date.parse(it.lastModifiedDateTime) || 0,
+            deleted: Boolean(it.deleted),
+          });
+        }
+        if (j['@odata.deltaLink']) deltaLink = j['@odata.deltaLink'];
+        url = j['@odata.nextLink'] || '';
+        if (!url) break;
+      }
+      return { items, deltaLink, full: !prevLink };
+    },
     async read(rel) {
       const r = await g.call(`${g.base}/root:/${enc(full(rel))}:/content`);
       if (!r.ok) return null;

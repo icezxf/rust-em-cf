@@ -186,6 +186,27 @@ function d1Query(sql) {
   return JSON.parse(out)[0]?.results || [];
 }
 
+/* ---------- OneDrive delta 游标（只存微软维护的字符串，不存文件清单） ---------- */
+const DELTA_KEY = 'onedrive_delta';
+function readDeltaLink() {
+  try {
+    const rows = d1Query(`SELECT value FROM settings WHERE key='${DELTA_KEY}'`);
+    return rows.length ? String(rows[0].value || '') : '';
+  } catch { return ''; }
+}
+function saveDeltaLink(link) {
+  if (!link) return;
+  try {
+    d1Exec(`INSERT INTO settings (key,value) VALUES ('${DELTA_KEY}','${String(link).replace(/'/g, "''")}') ON CONFLICT(key) DO UPDATE SET value=excluded.value;\n`);
+  } catch (e) { console.warn('保存 delta 游标失败（不影响本次结果）:', e.message); }
+}
+/** 某个库是否受这些变化路径影响（只要有一条变化落在它的路径下就要重扫） */
+function libAffected(lib, changedRels) {
+  const paths = (lib.paths || []).map((x) => String(x || '').replace(/^\/+|\/+$/g, '')).filter(Boolean);
+  if (!paths.length) return true;                       // 没配路径 → 保守重扫
+  return changedRels.some((rel) => paths.some((p) => rel === p || rel.startsWith(p + '/')));
+}
+
 /* ---------- 路径辅助 ---------- */
 // 绝对路径 -> 仓库相对路径 strm/...（Worker 据此拼 GitHub raw URL 代理图片）
 const webPath = (abs) => {
@@ -849,7 +870,46 @@ async function scanLibrary(lib, existing) {
       console.log(`增量水位: 已有 ${existing.size} 个条目`);
     } catch (e) { console.warn(`读取水位失败，改为全量: ${e.message}`); }
   }
-  for (const lib of libraries) await scanLibrary(lib, existing);
+  // ===== OneDrive delta：只扫「真正有变化」的库 =====
+  // 用微软官方 delta（游标由微软维护），不保存任何文件清单：
+  //   · 没有任何变化 → 整轮扫描直接跳过（约 2 秒）
+  //   · 有变化 → 只重扫变化路径所属的库，其余库跳过
+  //   · 游标失效（410）/ 首次运行 → 退回全量扫描，并在成功后写入新游标
+  let deltaNext = '';
+  let skipLibIds = new Set();
+  if (!FULL && TREE.kind === 'onedrive' && typeof TREE.delta === 'function') {
+    const prev = readDeltaLink();
+    try {
+      const d = await TREE.delta(prev);
+      deltaNext = d.deltaLink || '';
+      if (!d.full) {
+        if (!d.items.length) {
+          console.log('媒体树无变化（delta 未返回任何新增/修改/删除）→ 跳过本次扫描');
+          process.exit(0);
+        }
+        const changed = d.items.map((x) => x.rel);
+        const changedSet = new Set(changed);
+        for (const lib of libraries) {
+          // 只有「继承全局 onedrive 根」的库才能用 delta 路径判断；其它驱动保守重扫
+          const driver = String(lib.driver || '').trim().toLowerCase();
+          if (driver && driver !== 'onedrive') continue;
+          if (!libAffected(lib, changed)) skipLibIds.add(lib.id);
+        }
+        console.log(`媒体树有 ${changedSet.size} 处变化 → 只重扫受影响的库（跳过 ${skipLibIds.size} 个未变化库）`);
+      } else {
+        console.log('delta 首次运行/游标失效 → 本轮全量扫描，完成后写入游标');
+      }
+    } catch (e) {
+      console.warn(`delta 检查失败（${String(e.message || e).slice(0, 60)}）→ 退回全量扫描`);
+      deltaNext = '';
+    }
+  }
+  for (const lib of libraries) {
+    if (skipLibIds.has(lib.id)) { console.log(`跳过未变化的库: ${lib.name}`); continue; }
+    await scanLibrary(lib, existing);
+  }
+  // 扫描全部成功后才推进游标：中途抛错则下轮重试，不会漏掉变化
+  if (deltaNext) saveDeltaLink(deltaNext);
   // 生成拼接封面（先于写库，封面文件会一起提交）
   console.log('\n生成拼接封面...');
   const coverResult = await generateCovers(coverItems, COVERS_DIR);
