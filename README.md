@@ -67,7 +67,7 @@ scripts/        GitHub Actions 用脚本
 
 （无 strm/ 目录：媒体树在 OneDrive，D1 里的 strm_path 只是逻辑前缀）
 
-src/schema.ts   D1 建表（唯一来源，20 张表 + 16 索引；Worker 首次用时自动执行）
+src/infra/schema.ts   D1 建表（唯一来源，19 张表 + 16 索引；Worker 首次用时自动执行）
 .github/workflows/  7 个自动化流程
 ```
 
