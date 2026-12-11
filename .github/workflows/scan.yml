@@ -10,7 +10,6 @@ on:
       # 面板与 Worker 源码：改了就该重新部署（之前漏了，导致前端开关不生效）
       - 'public/**'
       - 'src/**'
-      - 'schema.sql'
       - 'wrangler.toml'
   schedule:
     - cron: '17 2,14 * * *'   # UTC，约北京时间 10:17 / 22:17；高峰会延迟

@@ -3,6 +3,7 @@
  * strm/<驱动目录>/<账号名>/<同步目录>/...
  * 凭据按驱动自己存 JSON，互不干扰。
  */
+import { ensureSchema } from './schema';
 import type { Env } from "./types";
 import { strmPath as buildStrmPath } from './layout';
 
@@ -29,16 +30,8 @@ export function safeName(n: string): string {
 }
 
 export async function ensureTable(env: Env): Promise<void> {
-  await env.DB.prepare(
-    `CREATE TABLE IF NOT EXISTS drive_accounts (
-       id INTEGER PRIMARY KEY AUTOINCREMENT,
-       driver TEXT NOT NULL,
-       name TEXT NOT NULL,
-       credentials TEXT NOT NULL DEFAULT '{}',
-       created_at INTEGER,
-       UNIQUE(driver, name)
-     )`,
-  ).run();
+  // 建表统一在 src/schema.ts（唯一来源），这里保留函数名给既有调用点
+  await ensureSchema(env);
 }
 
 /** 首次调用时把旧的单账号凭据迁进来（115 / 139 / OpenList 实例） */

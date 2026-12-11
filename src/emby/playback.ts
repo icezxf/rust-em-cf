@@ -2,6 +2,7 @@ import {
   authenticate, createSession, createToken, deleteToken, listSessions,
   removeUserSessions, stopPlaying, updatePlaying, userByToken,
 } from "../db";
+import { ensureSchema } from '../schema';
 import type { Env, ItemRow, LibraryRow, SessionRow, UserRow } from "../types";
 import { intParam, isoDate, json, nowSec, sha256, tokenFromRequest } from "../util";
 import { allowedLibs, libFilterClause } from "../perms";
@@ -549,12 +550,9 @@ function logPlay(
     try {
       await run();
     } catch {
-      // 表不存在则建一次再写（避免部署前必须手动建表）
+      // 表不存在则统一建表后重试（src/schema.ts 是唯一来源）
       try {
-        await env.DB.prepare(
-          "CREATE TABLE IF NOT EXISTS play_log (id INTEGER PRIMARY KEY AUTOINCREMENT, " +
-          "ts INTEGER NOT NULL, item_id TEXT, driver TEXT, path TEXT, ms INTEGER, ok INTEGER)",
-        ).run();
+        await ensureSchema(env);
         await run();
       } catch { return; }
     }

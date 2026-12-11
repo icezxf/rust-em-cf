@@ -75,9 +75,9 @@ scripts/        GitHub Actions 用脚本
 meta/           元数据（由 Actions 生成并提交）
   covers/  海报      thumbs/  缩略图      scrape/  刮削候选图
 
-strm/           仅作 D1 路径前缀（媒体树实际在 OneDrive，本地不再存放文件）
+（无 strm/ 目录：媒体树在 OneDrive，D1 里的 strm_path 只是逻辑前缀）
 
-schema.sql      D1 建表（20 张业务表，从线上库导出，作 DDL 参考）
+src/schema.ts   D1 建表（唯一来源，20 张表 + 16 索引；Worker 首次用时自动执行）
 .github/workflows/  7 个自动化流程
 ```
 
@@ -102,7 +102,7 @@ schema.sql      D1 建表（20 张业务表，从线上库导出，作 DDL 参�
 1. **建 D1**
    ```bash
    npx wrangler d1 create rust-em-cf-db      # 记下 database_id，填进 wrangler.toml
-   npx wrangler d1 execute rust-em-cf-db --remote --file=schema.sql
+   # 建表已自动化：src/schema.ts 会在 Worker 首次访问数据库时执行（IF NOT EXISTS）
    ```
 2. **Worker Secrets**（`npx wrangler secret put <NAME>`）
    - `GITHUB_TOKEN` 读私有仓库的图片/strm

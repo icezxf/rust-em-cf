@@ -1,3 +1,4 @@
+import { ensureSchema } from "./schema";
 import type { Env, SessionRow, UserRow } from "./types";
 import { clampIterations, hashPassword, nowSec, randomId, sha256, verifyPassword } from "./util";
 
@@ -165,8 +166,8 @@ export async function setSetting(env: Env, key: string, value: string): Promise<
   try {
     await env.DB.prepare(sql).bind(key, value).run();
   } catch {
-    // 兼容没跑过最新 schema 的旧库
-    await env.DB.prepare("CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT)").run();
+    // 兼容旧库：统一建表（src/schema.ts），再重试一次
+    await ensureSchema(env);
     await env.DB.prepare(sql).bind(key, value).run();
   }
 }
