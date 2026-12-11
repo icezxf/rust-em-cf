@@ -85,11 +85,11 @@ async function buildRemoteIndex(roots = ['']) {
   if (!IS_REMOTE) return null;
   const dirs = new Map(); const texts = new Map(); const stats = new Map();
   const t0 = Date.now();
-  // 并发拉索引：OneDrive Graph 是延迟受限（每次 0.3~0.5s），串行几百个请求就是 100+ 秒。
-  // OneDrive 没有 115 那种风控，Graph 429 也由 tree.call 内部按 Retry-After 退避重试，
-  // 所以并发可以开得比 115 大得多。
-  const DIR_CONCURRENCY = Number(process.env.SCAN_DIR_CONCURRENCY || 12);
-  const TEXT_CONCURRENCY = Number(process.env.SCAN_TEXT_CONCURRENCY || 16);
+  // 并发拉索引：OneDrive Graph 是延迟受限（每次约 2s 往返），串行几百个请求就是 100+ 秒。
+  // 实测并发 12 会触发 Graph 节流（日本4k 312 目录：6→12 并发反而 106.8s→117.5s），
+  // 所以默认仍用 6/8；要调可用 SCAN_DIR_CONCURRENCY / SCAN_TEXT_CONCURRENCY 覆盖。
+  const DIR_CONCURRENCY = Number(process.env.SCAN_DIR_CONCURRENCY || 6);
+  const TEXT_CONCURRENCY = Number(process.env.SCAN_TEXT_CONCURRENCY || 8);
   const dirQueue = [...(roots.length ? roots : [''])];
   const textQueue = [];
   await Promise.all(Array.from({ length: DIR_CONCURRENCY }, async () => {
