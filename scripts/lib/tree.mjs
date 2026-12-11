@@ -303,7 +303,9 @@ export async function openTreeAsync({ backend, env = process.env, forceIndex = f
   const b = backend || resolveMedia(env).backend;
   if (b === '139') {
     const { make139Tree } = await import('./tree-139.mjs');
-    const t = await make139Tree({ account: env.MEDIA_ACCOUNT || 'default', root: env.MEDIA_ROOT || '/', force: forceIndex });
+    const acct = String(env.MEDIA_ACCOUNT || '').trim();
+      if (!acct) throw new Error('139 媒体树缺少账号（MEDIA_ACCOUNT 为空）：不做 default 兜底');
+      const t = await make139Tree({ account: acct, root: env.MEDIA_ROOT || '/', force: forceIndex });
     if (index) await t.index({ depth: Number(env.MEDIA_INDEX_DEPTH || 6) });
     return t;
   }

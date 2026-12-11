@@ -36,8 +36,13 @@ import { throttle115 } from './lib/v115-client.mjs';
 import { runSync } from './lib/sync-engine.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
-// 账号名由 Actions 传入 SYNC_ACCOUNT，缺省 default；输出根加上账号层
-const ACCOUNT = (process.env.SYNC_ACCOUNT || 'default').trim() || 'default';
+// 账号名由 Actions 从面板（sync_config）传入 SYNC_ACCOUNT；输出根加上账号层
+const ACCOUNT = String(process.env.SYNC_ACCOUNT || '').trim();
+// 不设兜底账号：账号由工作流从面板（sync_config）注入，为空说明配置缺失，直接报错
+if (!ACCOUNT) {
+  console.error(`缺少 SYNC_ACCOUNT：请检查面板里 115 同步配置的账号名（不做 default 兜底）`);
+  process.exit(1);
+}
 const OUT_ROOT = strmAbs('115', ACCOUNT);   // 镜像到 <媒体库根>/115/<账号>/
 // ROOT 级状态文件也加账号后缀，避免多账号互相覆盖 token
 // 状态文件放进树里（115/<账号>/.sync-state.json）：以前放仓库根目录、
@@ -121,7 +126,7 @@ async function askWorkerRefresh() {
   const secret = process.env.CI_REFRESH_TOKEN || '';
   if (!secret) return false;
   try {
-    const r = await fetch(`${origin}/api/115/refresh?account=${encodeURIComponent(ACCOUNT || 'default')}`, {
+    const r = await fetch(`${origin}/api/115/refresh?account=${encodeURIComponent(ACCOUNT)}`, {
       method: 'POST',
       headers: { 'X-CI-Token': secret },
       signal: AbortSignal.timeout(30000),

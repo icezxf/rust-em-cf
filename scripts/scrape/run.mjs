@@ -289,7 +289,10 @@ async function cmdPlan() {
   const groups = new Map();
   for (const r of plan.filter((x) => x.ok)) {
     const driver = r.driver || '115';
-    const acct = String((r.account || process.env.V115_ACCOUNT || process.env.SYNC_ACCOUNT || 'default') || 'default');
+    const acct = String(r.account || process.env.V115_ACCOUNT || process.env.SYNC_ACCOUNT || '').trim();
+    if (driver === '115' && !acct) {
+      throw new Error('115 路径缺少账号：scrape_config.paths[].account 为空（不做 default 兜底）');
+    }
     // 只有 115 需要按账号串行限流；其它驱动（139/openlist）各自独立，按 driver 分即可
     const key = driver === '115' ? `115:${acct}` : `${driver}`;
     if (!groups.has(key)) groups.set(key, { driver, account: acct, kinds: [], pathIds: [], total: 0 });
@@ -554,7 +557,7 @@ async function writeStrmFile(pathCfg, driver, account, relPath, url, sidecars = 
   // 否则多分片会写出一个 <条目基名>.strm（野文件），而 -cd1/-cd2 反而没有 strm
   const base = baseOverride || relPath.replace(/\.[a-z0-9]+$/i, '');
   const strmRel = relPath.replace(/\.[a-z0-9]+$/i, '');
-  const rel = [safeDriver, account || 'default', strmRel + '.strm'].join('/');
+  const rel = [safeDriver, reqAccount(driver, account), strmRel + '.strm'].filter(Boolean).join('/');
   await tree.write(rel, url + '\n');
   // 元数据旁挂文件：扫描器 scan-offline 依赖它们读 year/genres/plot/流信息
   const baseDir = base.includes('/') ? base.slice(0, base.lastIndexOf('/') + 1) : '';
@@ -565,12 +568,12 @@ async function writeStrmFile(pathCfg, driver, account, relPath, url, sidecars = 
     if (!content) continue;
     // suffix 以 "=" 开头表示固定文件名（AV 的 poster.jpg/fanart.jpg），仍写在影片所在目录
     const relFile = suffix.startsWith('=') ? baseDir + suffix.slice(1) : base + suffix;
-    treeWrites.push([[safeDriver, account || 'default', relFile].join('/'), content, suffix]);
+    treeWrites.push([[safeDriver, reqAccount(driver, account), relFile].filter(Boolean).join('/'), content, suffix]);
   }
   // 额外文件（外挂字幕等）：和旁挂同一个目录、同一次写入，不再单独再开一棵树
   for (const [name, buf] of Object.entries(extraFiles)) {
     if (!buf || !buf.length || !name) continue;
-    treeWrites.push([[safeDriver, account || 'default', baseDir + name].join('/'), buf, name]);
+    treeWrites.push([[safeDriver, reqAccount(driver, account), baseDir + name].filter(Boolean).join('/'), buf, name]);
   }
   await mapLimit(treeWrites, 8, async ([relFile, content, label]) => {
     try { await tree.write(relFile, content); }
@@ -596,7 +599,7 @@ async function writeStrmFile(pathCfg, driver, account, relPath, url, sidecars = 
 async function writeShowArt(pathCfg, driver, account, showRel, art = {}, nfoXml = '') {
   const safeDriver = driver === 'openlist' ? 'openlist' : driver;
   const tree = await mediaTree(pathCfg);
-  const dirRel = [safeDriver, account || 'default', showRel].filter(Boolean).join('/');
+  const dirRel = [safeDriver, reqAccount(driver, account), showRel].filter(Boolean).join('/');
   // 剧根封面/背景/logo 也是多个文件，同样并发写（4 路）
   await mapLimit(showAssetEntries(art, nfoXml), 8, async ([name, buf]) => {
     try { await tree.write(`${dirRel}/${name}`, buf); } catch { /* ignore */ }
@@ -675,6 +678,26 @@ function loadCachedMeta(driver, srcId) {
  * dry_run 时只算目标路径并打印，不建目录、不移动、不改名、不上传。
  * 返回 { ok, destPath, message }
  */
+/**
+ * 媒体树里的账号目录段（<驱动>/<账号>/...）。
+ * 不设 'default' 兜底：账号为空时要立刻报错，否则会写到一个谁都不认识的目录里
+ * （repo 后端例外，本地测试可能没有账号）。
+ */
+/** 同上，但给「直接拿到 account 字符串」的调用点用（不做 default 兜底） */
+function reqAccount(driver, account) {
+  const a = String(account || '').trim();
+  if (a) return a;
+  if (String(driver || '') === 'repo') return '';
+  throw new Error(`${driver || '未知驱动'} 账号为空：媒体树路径无法定位（不做 default 兜底）`);
+}
+
+function accountSegment(pathCfg, drive) {
+  const a = String((pathCfg && pathCfg.account) || process.env.V115_ACCOUNT || process.env.SYNC_ACCOUNT || '').trim();
+  if (a) return a;
+  if (String(drive && drive.kind || '') === 'repo') return '';
+  throw new Error(`${drive && drive.kind || '未知驱动'} 账号为空：媒体树路径无法定位（不做 default 兜底）`);
+}
+
 async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraArt) {
   // 这两个容器要跨「旁挂上传」和「strm 写入」两个块使用，必须在函数作用域声明
   // （曾经在后面的块里声明，导致 mediainfo 阶段报 partMediainfo is not defined）
@@ -1204,7 +1227,7 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
         if (kind !== 'tv' && artBuf.logo) {
           try {
             const tree = await mediaTree(pathCfg);
-            const dirRel = [drive.kind, pathCfg.account || 'default', destRoot, ...destParts].filter(Boolean).join('/');
+            const dirRel = [drive.kind, accountSegment(pathCfg, drive), destRoot, ...destParts].filter(Boolean).join('/');
             await tree.write(`${dirRel}/clearlogo.png`, artBuf.logo);
           } catch { /* ignore */ }
         }
@@ -1212,7 +1235,7 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
         if (kind !== 'tv') {
           try {
             const tree = await mediaTree(pathCfg);
-            const dirRel = [drive.kind, pathCfg.account || 'default', destRoot, ...destParts].filter(Boolean).join('/');
+            const dirRel = [drive.kind, accountSegment(pathCfg, drive), destRoot, ...destParts].filter(Boolean).join('/');
             if (meta.oshash) {
               await tree.write(`${dirRel}/oshash-${meta.oshash}.txt`, String(meta.oshash));
               // 清掉旧的 oshash 旁挂（来源站修正后哈希会变，旧文件名会一直残留，

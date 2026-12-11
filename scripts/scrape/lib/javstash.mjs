@@ -2,10 +2,11 @@
  * JavStash（stash-box）GraphQL 客户端：按番号搜场景。
  *
  * 只做两件事：搜索、把结果整理成我们 NFO 需要的字段。
- * 密钥来自环境变量 JAVSTASH_API_KEY（GitHub Secrets / 本地 .env）。
+ * 端点固定为官方实例（唯一实例，没有多实例/自建需求）；密钥来自面板
+ * scrape_config.sources.javstash.key（见 av.mjs），不再读环境变量。
  */
 
-const ENDPOINT = process.env.JAVSTASH_ENDPOINT || 'https://javstash.org/graphql';
+const ENDPOINT = 'https://javstash.org/graphql';
 import { isJapanese, containsChinese } from './av-meta.mjs';
 
 const BASE_FIELDS = `

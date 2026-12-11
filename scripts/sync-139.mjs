@@ -45,8 +45,13 @@ import path from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
-// 账号名由 Actions 传入 SYNC_ACCOUNT，缺省 default
-const ACCOUNT = (process.env.SYNC_ACCOUNT || 'default').trim() || 'default';
+// 账号名由 Actions 从面板（sync_config）传入 SYNC_ACCOUNT
+const ACCOUNT = String(process.env.SYNC_ACCOUNT || '').trim();
+// 不设兜底账号：账号由工作流从面板（sync_config）注入，为空说明配置缺失，直接报错
+if (!ACCOUNT) {
+  console.error(`缺少 SYNC_ACCOUNT：请检查面板里 139 同步配置的账号名（不做 default 兜底）`);
+  process.exit(1);
+}
 const OUT_ROOT = strmAbs('139', ACCOUNT);   // 镜像到 <媒体库根>/139/<账号>/
 // ROOT 级状态文件加账号后缀，避免多账号互相覆盖
 const STATE_FILE = path.join(OUT_ROOT, '.sync-state.json');   // 放进镜像目录，随 strm 一起提交才有跨轮价值

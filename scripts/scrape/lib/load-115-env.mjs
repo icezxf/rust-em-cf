@@ -58,13 +58,17 @@ if (!cred || !cred.access_token) {
   process.exit(0);
 }
 
+if (!row.name || !String(row.name).trim()) {
+  console.error('115 账号名为空（drive_accounts.name）：请在面板里给账号命名，不做 default 兜底');
+  process.exit(1);
+}
 const lines = [
   `V115_UID=${cred.uid || ''}`,
   `V115_APPID=${cred.app_id || cred.appid || '100197303'}`,
   `V115_ACCESS_TOKEN=${cred.access_token}`,
   `V115_REFRESH_TOKEN=${cred.refresh_token || ''}`,
-  `V115_ACCOUNT=${row.name || 'default'}`,
-  `SYNC_ACCOUNT=${row.name || 'default'}`,
+  `V115_ACCOUNT=${row.name}`,
+  `SYNC_ACCOUNT=${row.name}`,
 ];
 const envFile = process.env.GITHUB_ENV;
 if (envFile) fs.appendFileSync(envFile, lines.join('\n') + '\n');

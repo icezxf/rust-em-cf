@@ -73,6 +73,9 @@ export class Drive115 {
     this.refresh = opt.refreshToken || '';
     this.uid = opt.uid || '';
     this.account = opt.account || process.env.V115_ACCOUNT || process.env.SYNC_ACCOUNT || '';
+    // 不设兜底账号：账号必须来自面板配置/环境变量。空账号会静默查到别的记录
+    // （之前 115 里那个幽灵 'default' 账号就是这么来的）。
+    if (!this.account) throw new Error('115 账号为空：请检查 scrape_config.paths[].account（不做 default 兜底）');
     this.appid = opt.appid || '100197303';
     this.stateFile = opt.stateFile || '';
     this.verbose = !!opt.verbose;
@@ -135,7 +138,7 @@ export class Drive115 {
     const account = process.env.CLOUDFLARE_ACCOUNT_ID;
     if (!dbId || !token || !account) return 'nolock';
     const now = Math.floor(Date.now() / 1000);
-    const sql = `INSERT INTO settings(key,value) VALUES('v115_refresh_lock:${this.account || this.uid || 'default'}','${now}')
+    const sql = `INSERT INTO settings(key,value) VALUES('v115_refresh_lock:${this.account}','${now}')
       ON CONFLICT(key) DO UPDATE SET value='${now}'
       WHERE CAST(settings.value AS INTEGER) < ${now - ttlSec}`;
     try {
@@ -161,7 +164,7 @@ export class Drive115 {
       const r = await fetch(`https://api.cloudflare.com/client/v4/accounts/${account}/d1/database/${dbId}/query`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sql: `SELECT credentials FROM drive_accounts WHERE driver='115' AND name='${(this.account || 'default').replace(/'/g, "''")}' LIMIT 1` }),
+        body: JSON.stringify({ sql: `SELECT credentials FROM drive_accounts WHERE driver='115' AND name='${this.account.replace(/'/g, "''")}' LIMIT 1` }),
         signal: AbortSignal.timeout(15000),
       });
       const j = await r.json();
@@ -203,7 +206,7 @@ export class Drive115 {
     const secret = process.env.CI_REFRESH_TOKEN || '';
     if (!secret) return false;
     try {
-      const r = await fetch(`${origin}/api/115/refresh?account=${encodeURIComponent(this.account || 'default')}`, {
+      const r = await fetch(`${origin}/api/115/refresh?account=${encodeURIComponent(this.account)}`, {
         method: 'POST',
         headers: { 'X-CI-Token': secret },
         signal: AbortSignal.timeout(30000),

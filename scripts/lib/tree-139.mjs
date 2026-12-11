@@ -36,7 +36,7 @@ async function d1Auth139(account) {
     });
     const j = await r.json();
     const row = j.result?.[0]?.results?.[0];
-    if (!row || !row.credentials) return { error: `D1 drive_accounts 里没有 driver=139 的账号（account=${account || 'default'}）` };
+    if (!row || !row.credentials) return { error: `D1 drive_accounts 里没有 driver=139 的账号（account=${account}）` };
     const cred = JSON.parse(row.credentials || '{}');
     const auth = String(cred.authorization || '').replace(/^Basic\s+/i, '').trim();
     return auth ? { auth } : { error: 'D1 里的 139 账号没有 authorization 字段' };
@@ -53,7 +53,8 @@ export async function make139Tree({ account = '', root = '/', maxAgeMs = 6 * 360
   }
   const drive = await make139Driver({ authorization: auth, logger: { log() {} } });
   const rootRel = trim(root);
-  const file = path.join(idxDir(), `139-${account || 'default'}.json`);
+  if (!String(account || '').trim()) throw new Error('139 账号为空：无法定位索引文件（不做 default 兜底）');
+  const file = path.join(idxDir(), `139-${String(account).trim()}.json`);
 
   let idx = { at: 0, root: rootRel, dirs: {}, files: {} };
   try { idx = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* 无缓存 */ }
