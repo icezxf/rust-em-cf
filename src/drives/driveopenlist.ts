@@ -3,7 +3,7 @@
  * 允许配置多个实例（地址 + 用户名 + 密码），按实例解析 /d/ 路径为直链。
  * 解析逻辑与现有 resolveOpenlistDirect 一致，但实例可配置。
  */
-import type { Env } from "./types";
+import type { Env } from "../infra/types";
 
 const PLAY_UA = "Mozilla/5.0 (compatible; rust-em-cf/1.0)";
 

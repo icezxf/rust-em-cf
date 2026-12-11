@@ -1,12 +1,12 @@
-import { authenticate, createToken, getSetting, setSetting, updatePassword, userByToken } from "./db";
-import { strmPath } from './layout';
-import type { Env, ItemRow, LibraryRow, UserRow } from "./types";
-import { json, nowSec, sha256, tokenFromRequest } from "./util";
-import { dispatchWorkflow } from "./github";
-import { allowedLibs } from "./perms";
-import { getDirectUrl, loadToken as loadV115Token, forceRefreshToken } from "./v115";
-import { directById as d139Direct, proxyApi as d139ProxyApi } from "./drive139";
-import { githubRaw } from "./emby/shared";
+import { authenticate, createToken, getSetting, setSetting, updatePassword, userByToken } from "../infra/db";
+import { strmPath } from '../infra/layout';
+import type { Env, ItemRow, LibraryRow, UserRow } from "../infra/types";
+import { json, nowSec, sha256, tokenFromRequest } from "../infra/util";
+import { dispatchWorkflow } from "../infra/github";
+import { allowedLibs } from "../infra/perms";
+import { getDirectUrl, loadToken as loadV115Token, forceRefreshToken } from "../drives/v115";
+import { directById as d139Direct, proxyApi as d139ProxyApi } from "../drives/drive139";
+import { githubRaw } from "../emby/shared";
 
 async function requireUser(request: Request, env: Env): Promise<UserRow | null> {
   const token = tokenFromRequest(request);
@@ -396,9 +396,9 @@ export async function webReqLog(request: Request, env: Env): Promise<Response> {
 }
 
 /* ---------- 网盘驱动管理（139 / OpenList） ---------- */
-import { getAuth as get139Auth, setAuth as set139Auth, refreshAuth as refresh139Auth, qrStart, qrPoll, listDir as d139ListDir, getAuth as d139Auth } from "./drive139";
-import { listAccounts as listOL, saveAccounts as saveOL, listDir as olListDir, firstAccount as olFirst } from "./driveopenlist";
-import { listAccounts as listDriveAccounts, upsertAccount as upsertDriveAccount, deleteAccount as deleteDriveAccount, renameAccount } from "./driveaccounts";
+import { getAuth as get139Auth, setAuth as set139Auth, refreshAuth as refresh139Auth, qrStart, qrPoll, listDir as d139ListDir, getAuth as d139Auth } from "../drives/drive139";
+import { listAccounts as listOL, saveAccounts as saveOL, listDir as olListDir, firstAccount as olFirst } from "../drives/driveopenlist";
+import { listAccounts as listDriveAccounts, upsertAccount as upsertDriveAccount, deleteAccount as deleteDriveAccount, renameAccount } from "../drives/driveaccounts";
 
 export async function webDrive139Auth(request: Request, env: Env): Promise<Response> {
   if (!await requireAdmin(request, env)) return json({ error: "unauthorized" }, 401);
@@ -843,7 +843,7 @@ import {
   DEFAULT_115_APPID, clearToken as clearV115Token, exchangeToken,
   getQrCode, loadToken, qrStatus, pollTokenDirect, saveToken, V115_APPS,
   listDir,
-} from "./v115";
+} from "../drives/v115";
 
 /** 发起授权：生成二维码，verifier 暂存在 settings 表（等轮询/换token用） */
 export async function webV115AuthStart(request: Request, env: Env): Promise<Response> {

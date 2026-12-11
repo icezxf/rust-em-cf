@@ -11,7 +11,7 @@
  */
 import type { Env } from './types';
 import { json } from './util';
-import { requireAdmin } from './web';
+import { requireAdmin } from '../api/web';
 import { getOdCreds, graphList, graphDriveInfo, graphMkdir } from './graph';
 
 export interface RootConfig {
@@ -134,7 +134,7 @@ export async function libraryRootSave(request: Request, env: Env): Promise<Respo
 async function browse139(env: Env, path: string): Promise<Response> {
   const p = trim(path);
   try {
-    const { listDir } = await import('./drive139');
+    const { listDir } = await import('../drives/drive139');
     const items = await listDir(env, p ? `/${p}` : '/');
     return json({
       driver: '139',
@@ -150,7 +150,7 @@ async function browse139(env: Env, path: string): Promise<Response> {
 async function browseOpenList(env: Env, path: string): Promise<Response> {
   const p = trim(path);
   try {
-    const { listAccounts, listDir } = await import('./driveopenlist');
+    const { listAccounts, listDir } = await import('../drives/driveopenlist');
     const accounts = await listAccounts(env);
     if (!accounts.length) return json({ error: 'OpenList 还没配实例（设置 → 同步 → OpenList 账号）' }, 400);
     const acc = accounts[0];
@@ -236,7 +236,7 @@ export async function libraryRootMkdir(request: Request, env: Env): Promise<Resp
     return json({ error: '139 还没接建目录接口，先在 139 客户端建好再回来选' }, 400);
   }
   if (driver === 'openlist' || driver === 'alist') {
-    const { listAccounts, mkdir } = await import('./driveopenlist');
+    const { listAccounts, mkdir } = await import('../drives/driveopenlist');
     const accounts = await listAccounts(env);
     if (!accounts.length) return json({ error: 'OpenList 还没配实例' }, 400);
     const full = [trim(b.path), name].filter(Boolean).join('/');

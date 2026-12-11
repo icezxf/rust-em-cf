@@ -46,23 +46,14 @@ Emby 客户端：拿到 302 → 直连网盘 CDN 播放
 ## 仓库结构
 
 ```
-src/            Worker 服务端（13 个文件）
-  index.ts        路由入口
-  emby/           Emby API 兼容层（按职责拆分）
-    index.ts        统一出口（re-export）
-    shared.ts       基础工具 / DTO 构造 / 边缘缓存
-    playback.ts     播放链路：PlaybackInfo / 302 直链 / 字幕 / 预热
-    items.ts        条目列表 / 详情 / 分集 / 筛选 / 搜索 / 相似
-    images.ts       条目图片 / 人物图片 / 远程图片
-    users.ts        认证 / 用户 / 会话 / 播放进度 / 收藏 / 已看
-    people.ts       人物 / 合集(BoxSet)
-  web.ts          管理端 API
-  v115.ts         115 驱动（OAuth / 令牌刷新 / 直链）
-  drive139.ts     移动云盘驱动
-  driveopenlist.ts OpenList 驱动
-  driveaccounts.ts 多账号表  db.ts D1  db 层
-  perms.ts        库权限    util.ts 工具
-
+src/            Worker（Cloudflare），按职责分组
+  index.ts      入口 / 路由分发
+  api/          web.ts（面板/管理 API）、scrape.ts（刮削配置）
+  drives/       网盘驱动：v115 / drive139 / driveopenlist / driveaccounts
+  infra/        db / graph / github / fetcher / layout / schema / perms / subtitles / syncroot / types / util
+  emby/         Emby 兼容层（items / images / playback / people / users / shared）
+  javdb.ts      JavDB 评分抓取
+  
 public/         网页前端（index.html / app.js / style.css / qrcode.min.js）
 
 scripts/        GitHub Actions 用脚本

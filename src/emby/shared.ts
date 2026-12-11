@@ -8,14 +8,14 @@ export function productionYearOf(row: any): number | null {
 import {
   authenticate, createSession, createToken, deleteToken, listSessions,
   removeUserSessions, stopPlaying, updatePlaying, userByToken,
-} from "../db";
-import type { Env, ItemRow, LibraryRow, SessionRow, UserRow } from "../types";
-import { intParam, isoDate, json, nowSec, sha256, tokenFromRequest } from "../util";
-import { allowedLibs, libFilterClause } from "../perms";
-import { resolve139, directById as d139Direct } from "../drive139";
-import { resolveOpenList } from "../driveopenlist";
-import { getDirectUrl, loadToken as loadV115Token } from "../v115";
-import { accountFromPath } from "../driveaccounts";
+} from "../infra/db";
+import type { Env, ItemRow, LibraryRow, SessionRow, UserRow } from "../infra/types";
+import { intParam, isoDate, json, nowSec, sha256, tokenFromRequest } from "../infra/util";
+import { allowedLibs, libFilterClause } from "../infra/perms";
+import { resolve139, directById as d139Direct } from "../drives/drive139";
+import { resolveOpenList } from "../drives/driveopenlist";
+import { getDirectUrl, loadToken as loadV115Token } from "../drives/v115";
+import { accountFromPath } from "../drives/driveaccounts";
 
 
 export const PNG = Uint8Array.from([
@@ -64,17 +64,17 @@ async function libraryBytes(
   const rel = clean.slice(lib.base.length).replace(/^\/+/, "");
   if (!rel) return null;
   if (lib.driver === "onedrive") {
-    const { graphBytes } = await import("../graph");
+    const { graphBytes } = await import("../infra/graph");
     const r = await graphBytes(env, lib.root, rel);
     if (!r) return null;
     return { body: await r.arrayBuffer(), type: r.headers.get("content-type") || "image/jpeg" };
   }
   if (lib.driver === "openlist") {
-    const { fileBytes } = await import("../driveopenlist");
+    const { fileBytes } = await import("../drives/driveopenlist");
     return await fileBytes(env, [lib.root, rel].filter(Boolean).join("/"));
   }
   if (lib.driver === "139" || lib.driver === "mcloud") {
-    const { pathToId, directById } = await import("../drive139");
+    const { pathToId, directById } = await import("../drives/drive139");
     const id = await pathToId(env, `/${rel}`);
     if (!id) return null;
     const url = await directById(env, id);
@@ -106,10 +106,10 @@ export async function githubRaw(repoPath: string, env: Env, ctx?: ExecutionConte
         }
       } catch { /* 落到全局根处理 */ }
       try {
-        const { getMediaBackend } = await import("../graph");
+        const { getMediaBackend } = await import("../infra/graph");
         const cfg = await getMediaBackend(env);   // { backend, root }
         if (cfg.backend === "onedrive" && cfg.root) {
-          const { graphBytes } = await import("../graph");
+          const { graphBytes } = await import("../infra/graph");
           const rel = clean.replace(/^strm\//, "");
           const od = await graphBytes(env, cfg.root, rel);
           if (!od) return null;                   // 后端是网盘：取不到就是没有，不回落到 GitHub
@@ -119,7 +119,7 @@ export async function githubRaw(repoPath: string, env: Env, ctx?: ExecutionConte
           return new Response(buf, { status: 200, headers: h });
         }
         if (cfg.backend === "openlist" && cfg.root) {
-          const { fileBytes } = await import("../driveopenlist");
+          const { fileBytes } = await import("../drives/driveopenlist");
           const rel = clean.replace(/^strm\//, "");
           const f = await fileBytes(env, [cfg.root, rel].filter(Boolean).join("/"));
           if (!f) return null;

@@ -7,9 +7,9 @@
  * 真正的抓取/整理/上传全在 Actions 里跑，这里不做重活。
  * 目录浏览复用现成接口（/api/115/browse、/api/drive/139/browse、/api/drive/openlist/browse）。
  */
-import type { Env, UserRow } from "./types";
-import { json } from "./util";
-import { dispatchWorkflow } from "./github";
+import type { Env, UserRow } from "../infra/types";
+import { json } from "../infra/util";
+import { dispatchWorkflow } from "../infra/github";
 
 /**
  * 鉴权自己实现，不从 web.ts 导入任何东西（刮削模块与主功能零耦合）。
@@ -283,7 +283,7 @@ export async function scrapeBrowse(request: Request, env: Env): Promise<Response
 
   try {
     if (driver === "openlist" || driver === "alist") {
-      const { listAccounts, listDir } = await import("./driveopenlist");
+      const { listAccounts, listDir } = await import("../drives/driveopenlist");
       const accounts = await listAccounts(env);
       if (!accounts.length) return json({ error: "OpenList 未配置实例" }, 400);
       const acc = account ? (accounts.find((a) => a.name === account) || accounts[0]) : accounts[0];
@@ -297,7 +297,7 @@ export async function scrapeBrowse(request: Request, env: Env): Promise<Response
       });
     }
     if (driver === "139" || driver === "mcloud") {
-      const { listDir } = await import("./drive139");
+      const { listDir } = await import("../drives/drive139");
       const items = await listDir(env, path);
       return json({
         driver, path,
@@ -362,7 +362,7 @@ export async function scrapeAccounts(request: Request, env: Env): Promise<Respon
   const driver = String(url.searchParams.get("driver") || "115").toLowerCase();
   try {
     if (driver === "openlist" || driver === "alist") {
-      const { listAccounts } = await import("./driveopenlist");
+      const { listAccounts } = await import("../drives/driveopenlist");
       const list = await listAccounts(env);
       return json({ driver, accounts: list.map((a) => ({ name: a.name, label: `${a.name} · ${a.address}` })) });
     }

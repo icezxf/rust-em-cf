@@ -3,7 +3,7 @@
  * 只做「解析直链」，不含登录 UI（扫码在 web 层）。
  * 凭据：Authorization 令牌（形如 base64(prefix:account:token)，含过期时间）。
  */
-import type { Env } from "./types";
+import type { Env } from "../infra/types";
 
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
 const ROUTE_URL = "https://user-njs.yun.139.com/user/route/qryRoutePolicy";

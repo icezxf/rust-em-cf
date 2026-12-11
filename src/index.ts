@@ -1,9 +1,9 @@
 import { handleJavdb } from "./javdb";
-import { Fetcher } from "./fetcher";
+import { Fetcher } from "./infra/fetcher";
 export { Fetcher };
-import { handleJav50Sub, handleJav50Work, handleJavzimuSub, handleSubtitleCatSub } from "./subtitles";
-import { loadToken, refreshDue115 } from "./v115";
-import { scrapeGetConfig, scrapeSaveConfig, scrapeTrigger, scrapeRuns, scrapeRecords, scrapeBrowse, scrapeUpdateRecord, scrapeAccounts } from "./scrape";
+import { handleJav50Sub, handleJav50Work, handleJavzimuSub, handleSubtitleCatSub } from "./infra/subtitles";
+import { loadToken, refreshDue115 } from "./drives/v115";
+import { scrapeGetConfig, scrapeSaveConfig, scrapeTrigger, scrapeRuns, scrapeRecords, scrapeBrowse, scrapeUpdateRecord, scrapeAccounts } from "./api/scrape";
 import {
   embyAuthenticate,
   embyBoxSetDetail,
@@ -52,11 +52,11 @@ import {
   searchHints,
   emptyResult,
   requireUser,
-} from "./emby";
-import { libraryRootGet, libraryRootSave, libraryRootBrowse, libraryRootMkdir, onedriveCredentials, onedriveTest } from "./syncroot";
-import type { Env } from "./types";
-import { intParam, json, normalizeEmbyRequest, redactQuery, redactSecret, tokenFromRequest } from "./util";
-import { allowedLibs, canAccessLib, itemLibraryId } from "./perms";
+} from "./emby/index";
+import { libraryRootGet, libraryRootSave, libraryRootBrowse, libraryRootMkdir, onedriveCredentials, onedriveTest } from "./infra/syncroot";
+import type { Env } from "./infra/types";
+import { intParam, json, normalizeEmbyRequest, redactQuery, redactSecret, tokenFromRequest } from "./infra/util";
+import { allowedLibs, canAccessLib, itemLibraryId } from "./infra/perms";
 import {
   webMedia,
   webRepoList,
@@ -108,7 +108,7 @@ import {
   webDrive139Debug,
   webDrive139Browse,
   webOpenListAccounts,
-} from "./web";
+} from "./api/web";
 
 const WORKER_VERSION = "p0-security-20261202";
 

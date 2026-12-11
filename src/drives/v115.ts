@@ -10,7 +10,7 @@
  * API 基址：https://proapi.115.com
  * 参考：icezxf/QMS backend/internal/v115open
  */
-import type { Env } from "./types";
+import type { Env } from "../infra/types";
 
 const AUTH_API = "https://passportapi.115.com";
 const QR_API = "https://qrcodeapi.115.com";

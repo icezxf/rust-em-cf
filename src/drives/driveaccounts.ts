@@ -3,9 +3,9 @@
  * strm/<驱动目录>/<账号名>/<同步目录>/...
  * 凭据按驱动自己存 JSON，互不干扰。
  */
-import { ensureSchema } from './schema';
-import type { Env } from "./types";
-import { strmPath as buildStrmPath } from './layout';
+import { ensureSchema } from '../infra/schema';
+import type { Env } from "../infra/types";
+import { strmPath as buildStrmPath } from '../infra/layout';
 
 export type DriveDriver = "115" | "139" | "openlist";
 
