@@ -84,6 +84,7 @@ const relOf = (abs) => path.relative(STRM_ROOT, abs).split(path.sep).join('/');
 async function buildRemoteIndex(roots = ['']) {
   if (!IS_REMOTE) return null;
   const dirs = new Map(); const texts = new Map(); const stats = new Map();
+  let listFailed = 0;   // 列目录失败次数：>0 时本轮不做清理（索引可能不完整，不能据此删库里的条目）
   const t0 = Date.now();
   // 并发拉索引：OneDrive Graph 是延迟受限（每次约 2s 往返），串行几百个请求就是 100+ 秒。
   // 实测并发 12 会触发 Graph 节流（日本4k 312 目录：6→12 并发反而 106.8s→117.5s），
@@ -97,7 +98,7 @@ async function buildRemoteIndex(roots = ['']) {
       const rel = dirQueue.shift();
       if (rel === undefined) break;
       let ents = [];
-      try { ents = await TREE.list(rel); } catch { ents = []; }
+      try { ents = await TREE.list(rel); } catch { ents = []; listFailed += 1; }
       dirs.set(rel, ents);
       for (const e of ents) {
         if (e.dir) { dirQueue.push(e.rel); continue; }
@@ -119,7 +120,8 @@ async function buildRemoteIndex(roots = ['']) {
       } catch { /* 单个失败不影响索引 */ }
     }
   }));
-  REMOTE = { dirs, texts, stats };
+  REMOTE = { dirs, texts, stats, degraded: listFailed > 0 };
+  if (listFailed) console.warn(`  ! ${listFailed} 个目录列失败 → 本轮该库不做失效条目清理`);
   console.log(`[tree] ${TREE.kind} 索引完成：${dirs.size} 个目录 / ${stats.size} 个文件 / ${texts.size} 个文本（${((Date.now() - t0) / 1000).toFixed(1)}s）`);
   return REMOTE;
 }
@@ -288,7 +290,9 @@ const statements = [];
 const seriesRatingFixup = new Set();
 // 本次扫描实际生成的剧集类 strm_path（Series/Season/Episode）。
 // 全量模式下据此删除已不存在的旧条目（比如 ID 规则变更后遗留的孤儿）。
-const keptTvPaths = new Map(); // libId -> Set<strm_path>
+const keptTvPaths = new Map();  // libId -> Set<strm_path>（本次写入/合成的剧集类条目）
+const scannedPaths = new Map(); // libId -> Set<strm_path>（本轮在媒体树里真实存在的全部条目，含跳过的）
+const libPrunable = new Set();  // 可以安全清理失效条目的库（索引完整、确实扫过）
 // 被合并进「多分片条目」的非首片路径：这些 strm_path 不该再单独占一行，扫描后要删掉
 const mergedAway = new Map(); // libId -> Set<strm_path>
 const coverItems = [];
@@ -602,6 +606,12 @@ async function scanLibrary(lib, existing) {
       const st = statSync(abs);
       // 优先用同步阶段记下的源文件修改时间，其次本地 mtime
       const mtime = SOURCE_MTIME[web] || Math.floor(st.mtimeMs / 1000);
+      // 登记「本轮真实存在」的路径（跳过的也要算，否则清理会误删未变化的条目）
+      {
+        let set = scannedPaths.get(lib.id);
+        if (!set) { set = new Set(); scannedPaths.set(lib.id, set); }
+        set.add(web);
+      }
       const old = existing.get(web);
       // 旁挂（-mediainfo.json / poster / nfo）新增不会改变 strm 的 mtime，
       // 只看 mtime 会导致「库里永远没有媒体信息」—— 所以这里额外要求：
@@ -836,6 +846,9 @@ async function scanLibrary(lib, existing) {
     }
   }
   console.log(`  完成: ${scanned} 个条目写入${skipped ? `，${skipped} 个未变化跳过` : ''}`);
+  // 索引完整（没有列目录失败）才允许清理本库的失效条目
+  if (!(REMOTE && REMOTE.degraded)) libPrunable.add(lib.id);
+  else console.log('  ! 本库索引不完整，跳过失效条目清理');
 }
 
 (async () => {
@@ -998,19 +1011,24 @@ async function scanLibrary(lib, existing) {
     if (total) console.log(`  多分片：清理 ${total} 条被合并的旧条目（cd2/cd3… 不再单独成行）`);
   }
 
-  // 全量模式：删掉本次扫描没再出现的剧集类条目（孤儿 Series/Season/Episode）。
-  // 只在 FULL 下做，避免分片扫描把其他库的条目误删。
-  if (EFFECTIVE_FULL && keptTvPaths.size) {
+  // 清理失效条目：只对「本轮真的扫过、且索引完整」的库做，且用「本轮树里真实存在的全部路径」
+  // 作为保留集合（含被增量跳过的条目），避免误删未变化的条目。
+  // 之前只在全量模式做 → 增量扫描时改名/换目录后旧条目永远残留（D1 里能看到幽灵条目）。
+  {
     let removed = 0;
-    for (const [libId, set] of keptTvPaths) {
-      const list = [...set].map((x) => esc(x)).join(',');
-      if (!list) continue;
+    for (const [libId, keepSet] of scannedPaths) {
+      if (!libPrunable.has(libId)) continue;
+      const union = new Set(keepSet);
+      const tv = keptTvPaths.get(libId);
+      if (tv) for (const x of tv) union.add(x);       // Series/Season/Episode 等合成行也要保留
+      if (!union.size) continue;                       // 空集合绝不删（防索引事故）
+      const list = [...union].map((x) => esc(x)).join(',');
       statements.push(
         `DELETE FROM items WHERE library_id = ${libId} AND type IN ('Series','Season','Episode','Movie') AND strm_path NOT IN (${list})`,
       );
       removed++;
     }
-    if (removed) console.log(`  全量模式：将清理 ${removed} 个媒体库中已失效的条目（含电影）`);
+    if (removed) console.log(`  将清理 ${removed} 个媒体库中已失效的条目（按库、索引完整时才做）`);
   }
 
   // 兜底：把历史遗留的 TMDB original 地址统一改成 w500（正常情况 0 行受影响）
