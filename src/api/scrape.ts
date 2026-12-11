@@ -309,7 +309,7 @@ export async function scrapeBrowse(request: Request, env: Env): Promise<Response
     }
     if (driver === "115") {
       // 115 复用已有浏览函数，但把字段统一成 id/cid/path（前端下钻依赖它）
-      const { webV115Browse } = await import("./web");
+      const { webV115Browse } = await import("./web/v115");
       const r = await webV115Browse(request, env, url);
       const d = (await r.json()) as { error?: string; entries?: Array<{ name: string; fid?: string }> };
       if (d.error) return json({ error: d.error }, 400);

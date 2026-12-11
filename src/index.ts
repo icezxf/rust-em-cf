@@ -1,9 +1,21 @@
-import { handleJavdb } from "./javdb";
+import {
+  handleJavdb } from "./javdb";
 import { Fetcher } from "./infra/fetcher";
 export { Fetcher };
-import { handleJav50Sub, handleJav50Work, handleJavzimuSub, handleSubtitleCatSub } from "./infra/subtitles";
-import { loadToken, refreshDue115 } from "./drives/v115";
-import { scrapeGetConfig, scrapeSaveConfig, scrapeTrigger, scrapeRuns, scrapeRecords, scrapeBrowse, scrapeUpdateRecord, scrapeAccounts } from "./api/scrape";
+import { handleJav50Sub,
+  handleJav50Work,
+  handleJavzimuSub,
+  handleSubtitleCatSub } from "./infra/subtitles";
+import { loadToken,
+  refreshDue115 } from "./drives/v115";
+import { scrapeGetConfig,
+  scrapeSaveConfig,
+  scrapeTrigger,
+  scrapeRuns,
+  scrapeRecords,
+  scrapeBrowse,
+  scrapeUpdateRecord,
+  scrapeAccounts } from "./api/scrape";
 import {
   embyAuthenticate,
   embyBoxSetDetail,
@@ -52,11 +64,23 @@ import {
   searchHints,
   emptyResult,
   requireUser,
-} from "./emby/index";
-import { libraryRootGet, libraryRootSave, libraryRootBrowse, libraryRootMkdir, onedriveCredentials, onedriveTest } from "./infra/syncroot";
+  } from "./emby/index";
+import { libraryRootGet,
+  libraryRootSave,
+  libraryRootBrowse,
+  libraryRootMkdir,
+  onedriveCredentials,
+  onedriveTest } from "./infra/syncroot";
 import type { Env } from "./infra/types";
-import { intParam, json, normalizeEmbyRequest, redactQuery, redactSecret, tokenFromRequest } from "./infra/util";
-import { allowedLibs, canAccessLib, itemLibraryId } from "./infra/perms";
+import { intParam,
+  json,
+  normalizeEmbyRequest,
+  redactQuery,
+  redactSecret,
+  tokenFromRequest } from "./infra/util";
+import { allowedLibs,
+  canAccessLib,
+  itemLibraryId } from "./infra/perms";
 import {
   webMedia,
   webRepoList,
@@ -76,39 +100,20 @@ import {
   webDeleteUser,
   webSetUserLibraries,
   webDebug,
-  webV115Status,
-  webV115Apps,
-  webV115AuthStart,
-  webV115AuthPoll,
-  webV115Clear,
-  webV115Refresh,
-  webCi139Proxy,
-  webV115Raw,
   webPlayLog,
   webPlayCheck,
   webSyncDirs,
   webSyncDirsSave,
-  webDriveAccounts,
-  webActorAvatars,
-  webActorDetail,
-  webActorSetAvatar,
-  webActors,
-  webActorsRefresh,
   webEditUser,
-  webV115Browse,
-  webOpenListBrowse,
   webHome,
   webAuthLog,
   webGhBlob,
   webReqLog,
-  webDrive139Auth,
-  webDrive139Refresh,
-  webDrive139QrStart,
-  webDrive139QrPoll,
-  webDrive139Debug,
-  webDrive139Browse,
-  webOpenListAccounts,
 } from "./api/web";
+import { webV115AuthStart, webV115AuthPoll, webV115Apps, webV115Status, webV115Refresh, webV115Clear, webV115Browse, webV115Raw } from "./api/web/v115";
+import { webDriveAccounts, webDrive139Auth, webDrive139Debug, webDrive139Browse, webDrive139QrStart, webDrive139QrPoll, webDrive139Refresh, webCi139Proxy, webOpenListAccounts, webOpenListBrowse } from "./api/web/drives";
+import { webActors, webActorDetail, webActorAvatars, webActorSetAvatar, webActorsRefresh } from "./api/web/actors";
+
 
 const WORKER_VERSION = "p0-security-20261202";
 

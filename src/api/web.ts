@@ -1,21 +1,21 @@
-import { authenticate, createToken, getSetting, setSetting, updatePassword, userByToken } from "../infra/db";
+import { authenticate, createToken, userByToken } from "../infra/db";
 import { strmPath } from '../infra/layout';
 import type { Env, ItemRow, LibraryRow, UserRow } from "../infra/types";
 import { json, nowSec, sha256, tokenFromRequest } from "../infra/util";
 import { dispatchWorkflow } from "../infra/github";
 import { allowedLibs } from "../infra/perms";
-import { getDirectUrl, loadToken as loadV115Token, forceRefreshToken } from "../drives/v115";
-import { directById as d139Direct, proxyApi as d139ProxyApi } from "../drives/drive139";
+import { getDirectUrl, loadToken as loadV115Token } from "../drives/v115";
+import { directById as d139Direct } from "../drives/drive139";
 import { githubRaw } from "../emby/shared";
 
-async function requireUser(request: Request, env: Env): Promise<UserRow | null> {
+export async function requireUser(request: Request, env: Env): Promise<UserRow | null> {
   const token = tokenFromRequest(request);
   if (!token) return null;
   return await userByToken(env, token);
 }
 
 // 播放自检用的固定 UA：签链和探测都用它（115 直链绑 UA）
-const PLAYCHECK_UA = "EmbyPlayCheck/1.0";
+export const PLAYCHECK_UA = "EmbyPlayCheck/1.0";
 
 export async function requireAdmin(request: Request, env: Env): Promise<UserRow | null> {
   const token = tokenFromRequest(request);
@@ -396,128 +396,15 @@ export async function webReqLog(request: Request, env: Env): Promise<Response> {
 }
 
 /* ---------- 网盘驱动管理（139 / OpenList） ---------- */
-import { getAuth as get139Auth, setAuth as set139Auth, refreshAuth as refresh139Auth, qrStart, qrPoll, listDir as d139ListDir, getAuth as d139Auth } from "../drives/drive139";
-import { listAccounts as listOL, saveAccounts as saveOL, listDir as olListDir, firstAccount as olFirst } from "../drives/driveopenlist";
-import { listAccounts as listDriveAccounts, upsertAccount as upsertDriveAccount, deleteAccount as deleteDriveAccount, renameAccount } from "../drives/driveaccounts";
+import { getAuth as d139Auth } from "../drives/drive139";
+import { listDir as olListDir, firstAccount as olFirst } from "../drives/driveopenlist";
+import { listAccounts as listDriveAccounts, upsertAccount as upsertDriveAccount, renameAccount } from "../drives/driveaccounts";
 
-export async function webDrive139Auth(request: Request, env: Env): Promise<Response> {
-  if (!await requireAdmin(request, env)) return json({ error: "unauthorized" }, 401);
-  const m = request.method;
-  if (m === "GET") {
-    const auth = await get139Auth(env);
-    // 多账号：凭据可能只存在 drive_accounts（settings 里没有），两者都算已配置
-    let names: string[] = [];
-    try { names = (await listDriveAccounts(env, "139")).map((r) => r.name); } catch { /* ignore */ }
-    return json({
-      configured: Boolean(auth) || names.length > 0,
-      expires: auth?.expires ? new Date(auth.expires).toISOString() : null,
-      accounts: names,
-    });
-  }
-  if (m === "POST") {
-    const body = (await request.json().catch(() => ({}))) as { authorization?: string };
-    if (!body.authorization?.trim()) return json({ error: "missing authorization" }, 400);
-    await set139Auth(env, body.authorization);
-    await sync139Account(env, body.authorization.trim());
-    return json({ ok: true });
-  }
-  if (m === "DELETE") {
-    const name = safeName(String(new URL(request.url).searchParams.get("name") || ""));
-    if (!name) return json({ error: "缺少账号名 name（不做 default 兜底）" }, 400);
-    await env.DB.prepare("DELETE FROM settings WHERE key = 'drive139_auth'").run();
-    await deleteDriveAccount(env, "139", name).catch(() => {});
-    return json({ ok: true });
-  }
-  return json({ error: "method not allowed" }, 405);
-}
 
-export async function webDrive139Debug(request: Request, env: Env): Promise<Response> {
-  if (!await requireAdmin(request, env)) return json({ error: "unauthorized" }, 403);
-  const row = await env.DB.prepare("SELECT value FROM settings WHERE key='d139_debug'").first<{value:string}>();
-  return json({ log: row?.value || "" });
-}
 
-/** 139 目录浏览（与 115 的 webV115Browse 同模式） */
-export async function webDrive139Browse(request: Request, env: Env, url: URL): Promise<Response> {
-  if (!await requireAdmin(request, env)) return json({ error: "forbidden" }, 403);
-  const path = (url.searchParams.get("path") || "").trim();
-  try {
-    const auth = await d139Auth(env);
-    if (!auth) return json({ error: "移动云盘未授权" }, 400);
-    const entries = await d139ListDir(env, path);
-    return json({
-      path,
-      entries: entries.map((e) => ({ name: e.name, id: e.id, path: [path, e.name].filter(Boolean).join("/"), isDir: e.isDir })),
-    });
-  } catch (e) {
-    return json({ error: String(e instanceof Error ? e.message : e).slice(0, 200) }, 500);
-  }
-}
 
-export async function webDrive139QrStart(request: Request, env: Env): Promise<Response> {
-  if (!await requireAdmin(request, env)) return json({ error: "unauthorized" }, 401);
-  const r = await qrStart();
-  return json(r);
-}
 
-export async function webDrive139QrPoll(request: Request, env: Env): Promise<Response> {
-  if (!await requireAdmin(request, env)) return json({ error: "unauthorized" }, 401);
-  const u = new URL(request.url);
-  const token = String(u.searchParams.get("token") || "");
-  const account = safeName(String(u.searchParams.get("account") || ""));
-  if (!token) return json({ status: "failed", message: "缺少 token" }, 400);
-  if (!account) return json({ status: "failed", message: "缺少账号名 account（不做 default 兜底）" }, 400);
-  const r = await qrPoll(env, token, account);
-  if (r.authorization) {
-    await upsertDriveAccount(env, "139", account, { authorization: r.authorization }).catch(() => {});
-  }
-  return json({ ...r, saved: Boolean(r.authorization) });
-}
 
-export async function webDrive139Refresh(request: Request, env: Env): Promise<Response> {
-  if (!await requireAdmin(request, env)) return json({ error: "unauthorized" }, 401);
-  const ok = await refresh139Auth(env);
-  return json({ ok: !!ok });
-}
-
-export async function webOpenListAccounts(request: Request, env: Env): Promise<Response> {
-  if (!await requireAdmin(request, env)) return json({ error: "unauthorized" }, 401);
-  const m = request.method;
-  if (m === "GET") {
-    const rows = await listOL(env);
-    // 管理员要求明文显示：密码回传（本接口已 requireAdmin）；token 是会话令牌不回
-    return json({ Items: rows.map((a) => ({ id: a.id, name: a.name, address: a.address, username: a.username, password: a.password })) });
-  }
-  if (m === "POST") {
-    const b = (await request.json().catch(() => ({}))) as {
-      id?: number; name?: string; address?: string; username?: string; password?: string;
-    };
-    if (!b.name || !b.address || !b.username || !b.password) return json({ error: "缺少字段" }, 400);
-    const all = await listOL(env);
-    const id = b.id || (Math.max(0, ...all.map((a) => a.id)) + 1);
-    const item = { id, name: b.name, address: b.address, username: b.username, password: b.password, token: "", tokenAt: 0 };
-    const idx = all.findIndex((a) => a.id === id);
-    if (idx >= 0) all[idx] = item; else all.push(item);
-    await saveOL(env, all);
-    // 同步进统一账号表：账号名即实例名（仓库目录用）
-    await upsertDriveAccount(env, "openlist", b.name, {
-      address: b.address, username: b.username, password: b.password, token: "", tokenAt: 0,
-    }).catch(() => {});
-    return json({ ok: true, id });
-  }
-  if (m === "DELETE") {
-    const id = Number(new URL(request.url).searchParams.get("id"));
-    const before = await listOL(env);
-    const gone = before.find((a) => a.id === id);
-    const all = before.filter((a) => a.id !== id);
-    await saveOL(env, all);
-    if (gone?.name) await deleteDriveAccount(env, "openlist", gone.name).catch(() => {});
-    return json({ ok: true });
-  }
-  return json({ error: "method not allowed" }, 405);
-}
-
-/** 临时工具：由 Worker 代为上传 Git blob（本机到 GitHub 的大请求会被中间层丢弃） */
 export async function webGhBlob(request: Request, env: Env): Promise<Response> {
   const user = await requireAdmin(request, env);
   if (!user) return json({ error: "forbidden" }, 403);
@@ -587,11 +474,11 @@ export async function webMedia(request: Request, env: Env, ctx?: ExecutionContex
 }
 
 /** 把库里存的仓库相对路径改写成图片代理地址（面板 <img> 直接可用） */
-const mediaUrl = (p: string | null | undefined) =>
+export const mediaUrl = (p: string | null | undefined) =>
   p ? `/api/media?p=${encodeURIComponent(p.replace(/^\/+/, ""))}` : "";
 
 /** 把一条 item 的图片字段全部改成代理地址 */
-function rewriteItemImages<T extends Record<string, unknown>>(row: T): T {
+export function rewriteItemImages<T extends Record<string, unknown>>(row: T): T {
   const out = { ...row } as Record<string, unknown>;
   for (const k of ["poster", "fanart", "logo_path", "thumb_path", "banner_path"]) {
     const v = out[k];
@@ -846,32 +733,7 @@ import {
 } from "../drives/v115";
 
 /** 发起授权：生成二维码，verifier 暂存在 settings 表（等轮询/换token用） */
-export async function webV115AuthStart(request: Request, env: Env): Promise<Response> {
-  if (!await requireAdmin(request, env)) return json({ error: "unauthorized" }, 401);
-  let appId = DEFAULT_115_APPID;
-  let account = "";
-  try {
-    const body = await request.json().catch(() => ({})) as { app_id?: string; account?: string };
-    if (body.app_id && /^\d+$/.test(body.app_id)) appId = body.app_id;
-    account = safeName(String(body.account || ""));
-  } catch { /* 无 body */ }
-  // 账号名必填：之前空名字会落成 'default'，在 115 里造出一个谁都不认识的账号
-  if (!account) return json({ error: "缺少账号名 account（不做 default 兜底）" }, 400);
-  try {
-    const qr = await getQrCode(appId);
-    await setSetting(env, "v115_pending", JSON.stringify({
-      uid: qr.uid, time: qr.time, sign: qr.sign, verifier: qr.verifier, app_id: appId,
-      account, at: Math.floor(Date.now() / 1000),
-    }));
-    return json({ qrcode: qr.qrcode, uid: qr.uid });
-  } catch (e) {
-    return json({ error: String(e instanceof Error ? e.message : e) }, 500);
-  }
-}
-
-/** 轮询扫码状态；status=2 时自动换 token 并保存 */
-/** 115 授权成功后把凭据同步进 drive_accounts（sync 用账号表分发） */
-async function sync115Account(env: Env, tok: unknown, account = "default"): Promise<void> {
+export async function sync115Account(env: Env, tok: unknown, account = "default"): Promise<void> {
   try {
     const t = tok as { uid?: string; app_id?: string; access_token?: string; refresh_token?: string; expires_at?: number };
     if (!t?.access_token) return;
@@ -883,99 +745,14 @@ async function sync115Account(env: Env, tok: unknown, account = "default"): Prom
 }
 
 /** 139 授权成功/设置后同步进账号表 */
-async function sync139Account(env: Env, authorization: string): Promise<void> {
+export async function sync139Account(env: Env, authorization: string): Promise<void> {
   try {
     if (!authorization) return;
     await upsertDriveAccount(env, "139", "default", { authorization });
   } catch { /* ignore */ }
 }
 
-export async function webV115AuthPoll(request: Request, env: Env): Promise<Response> {
-  if (!await requireAdmin(request, env)) return json({ error: "unauthorized" }, 401);
-  const pending = JSON.parse((await getSetting(env, "v115_pending")) || "null") as {
-    uid: string; time: number; sign: string; verifier: string; app_id: string; account?: string; at: number;
-  } | null;
-  if (!pending) return json({ status: -1, error: "没有进行中的授权，请先获取二维码" });
-  if (Math.floor(Date.now() / 1000) - pending.at > 300) {
-    return json({ status: 5, error: "二维码已过期，请重新获取" });
-  }
-  try {
-    // 优先直接尝试换 token（绕过 qrcodeapi/get/status，该域名从海外访问常超时）
-    const direct = await pollTokenDirect(pending.uid, pending.verifier, pending.app_id);
-    if (direct.token) {
-      await saveToken(env, direct.token, pending.account || "default");
-      await sync115Account(env, direct.token, pending.account || "default");
-      await setSetting(env, "v115_pending", "");
-      return json({ status: 2, ok: true });
-    }
-    // 没拿到 token：用 status 接口判断真实状态。
-    // 115 在「还没扫码」时会返回「老乡验证失败」，那不是错误，不能当失败处理。
-    let status = -1;
-    try { status = await qrStatus(pending.uid, pending.time, pending.sign); } catch { /* 超时忽略 */ }
-
-    if (status === 2) {
-      // 已扫码确认：再换一次 token
-      const retry = await pollTokenDirect(pending.uid, pending.verifier, pending.app_id);
-      if (retry.token) {
-        await saveToken(env, retry.token, pending.account || "default");
-        await sync115Account(env, retry.token, pending.account || "default");
-        await setSetting(env, "v115_pending", "");
-        return json({ status: 2, ok: true });
-      }
-      return json({ status: 1, pending: true, error: retry.error || "已扫码，正在换取令牌" });
-    }
-    if (status === 3 || status === 5) return json({ status: 5, error: "二维码已过期，请重新获取" });
-
-    const weird = /老乡验证失败|验证失败/i.test(direct.error || "");
-    if (direct.pending || weird || status === 0 || status === 1) {
-      return json({ status: 1, pending: true });
-    }
-    return json({ status: -1, error: direct.error || "授权失败" });
-  } catch (e) {
-    return json({ status: -1, error: String(e instanceof Error ? e.message : e) });
-  }
-}
-
-/** 可选 AppID 列表 */
-export async function webV115Apps(request: Request, env: Env): Promise<Response> {
-  if (!await requireAdmin(request, env)) return json({ error: "unauthorized" }, 401);
-  return json({ apps: V115_APPS });
-}
-
-/** 授权状态 */
-export async function webV115Status(request: Request, env: Env): Promise<Response> {
-  if (!await requireAdmin(request, env)) return json({ error: "unauthorized" }, 401);
-  try {
-    const tok = await loadToken(env);
-    // 多账号：凭据在 drive_accounts，v115_auth 可能为空
-    let accs: { name: string; uid?: string; expires_at?: number }[] = [];
-    try {
-      const rows = await listDriveAccounts(env, "115");
-      const nowSec = Math.floor(Date.now() / 1000);
-      accs = rows.map((r) => {
-        let uid = "", exp = 0;
-        try { const c = JSON.parse(r.credentials); uid = String(c.uid || ""); exp = Number(c.expires_at || 0); } catch { /* ignore */ }
-        // valid 表示这条凭据的 access_token 现在还能用（过期即无效，
-        // 前端徽标要用这个，否则凭据失效也会显示"已授权"）
-        return { name: r.name, uid, expires_at: exp, valid: exp > nowSec };
-      });
-    } catch { /* ignore */ }
-    return json({
-      // 注意：只看账号表会把"凭据存在但已失效"误报成已授权
-      authorized: !!tok,
-      uid: tok?.uid || accs[0]?.uid || "",
-      app_id: tok?.app_id || "",
-      expires_at: tok?.expires_at || accs[0]?.expires_at || 0,
-      accounts: accs,
-    });
-  } catch (e) {
-    return json({ authorized: false, error: String(e instanceof Error ? e.message : e) });
-  }
-}
-
-/** 清除授权 */
-/** CI（刮削/同步）用的共享密钥鉴权：X-CI-Token 必须等于 wrangler secret CI_REFRESH_TOKEN */
-async function ciAuthorized(request: Request, env: Env): Promise<boolean> {
+export async function ciAuthorized(request: Request, env: Env): Promise<boolean> {
   const want = String((env as unknown as Record<string, unknown>).CI_REFRESH_TOKEN || "");
   if (!want) return false;                     // 没配置就一律拒绝（fail closed）
   const got = request.headers.get("X-CI-Token") || "";
@@ -987,45 +764,12 @@ async function ciAuthorized(request: Request, env: Env): Promise<boolean> {
 }
 
 /** CI 代理：POST /139/api { path, body, account } —— 让 Worker 代为调用 139 接口 */
-export async function webCi139Proxy(request: Request, env: Env): Promise<Response> {
-  if (!await ciAuthorized(request, env)) return json({ error: "unauthorized" }, 401);
-  const b = (await request.json().catch(() => ({}))) as { path?: string; body?: unknown; account?: string };
-  const path = String(b.path || "");
-  if (!path.startsWith("/")) return json({ ok: false, error: "bad path" }, 400);
-  const r = await d139ProxyApi(env, path, b.body ?? {}, b.account || "default");
-  return json(r);
-}
 
-export async function webV115Refresh(request: Request, env: Env): Promise<Response> {
-  // 管理端按钮用登录态；CI 用共享密钥（刮削发现 token 过期时来请求刷新）
-  const viaCi = await ciAuthorized(request, env);
-  const ok = viaCi || Boolean(await requireAdmin(request, env));
-  if (!ok) return json({ error: "unauthorized" }, 401);
-  const account = safeName(String(new URL(request.url).searchParams.get("account") || "default"));
-  // CI 侧（刮削/同步自动请求）不强制轮换：token 还够用就直接复用，
-  // 否则并发反复请求会让 refresh_token 不断轮换、旧 token 立刻失效而互相打死。
-  const force = !viaCi || new URL(request.url).searchParams.get("force") === "1";
-  try {
-    const r = await forceRefreshToken(env, account, force);
-    return json(r);
-  } catch (e) {
-    return json({ ok: false, error: String(e instanceof Error ? e.message : e).slice(0, 160) }, 500);
-  }
-}
 
-export async function webV115Clear(request: Request, env: Env): Promise<Response> {
-  if (!await requireAdmin(request, env)) return json({ error: "unauthorized" }, 401);
-  await clearV115Token(env);
-  return json({ ok: true });
-}
-
-/* ============ 同步目录配置 ============ */
-// 同步配置：每个驱动可有多个账号，每个账号有自己的目录列表。
-// 路径规则：strm/<driver>/<account>/<同步目录>/...
-type SyncAccount = { name: string; dirs: string[] };
+export type SyncAccount = { name: string; dirs: string[] };
 /** 键是驱动键（v115 / v139 / openlist / 以后加的盘），值是该驱动下的同步账号与目录 */
-type SyncConfig = Record<string, SyncAccount[]>;
-const SYNC_CONFIG_KEY = "sync_config";
+export type SyncConfig = Record<string, SyncAccount[]>;
+export const SYNC_CONFIG_KEY = "sync_config";
 
 /**
  * 同步驱动注册表：面板的分组、账号归属、目录保存都按这张表来，**不再写死在三个数组字面量里**。
@@ -1047,13 +791,13 @@ const SYNC_DRIVERS: SyncDriverInfo[] = [
   { key: "gdrive", label: "Google Drive", driver: "gdrive", browse: "path", syncer: false },
   { key: "dropbox", label: "Dropbox", driver: "dropbox", browse: "path", syncer: false },
 ];
-const SYNC_KEYS = SYNC_DRIVERS.map((d) => d.key);
+export const SYNC_KEYS = SYNC_DRIVERS.map((d) => d.key);
 const KEY_OF_DRIVER: Record<string, string> = Object.fromEntries(SYNC_DRIVERS.map((d) => [d.driver, d.key]));
 /** drive_accounts.driver → 同步配置键（未知驱动原样用） */
-const driverKey = (driver: string) => KEY_OF_DRIVER[String(driver || "").toLowerCase()] || String(driver || "").toLowerCase();
-const emptySyncConfig = (): SyncConfig => Object.fromEntries(SYNC_KEYS.map((k) => [k, []]));
+export const driverKey = (driver: string) => KEY_OF_DRIVER[String(driver || "").toLowerCase()] || String(driver || "").toLowerCase();
+export const emptySyncConfig = (): SyncConfig => Object.fromEntries(SYNC_KEYS.map((k) => [k, []]));
 /** 库的路径前缀：<驱动>/<账号>/<根>（空串=继承全局媒体库根） */
-const libraryPrefix = (driver: string, account: string, root: string): string => {
+export const libraryPrefix = (driver: string, account: string, root: string): string => {
   const parts: string[] = [];
   if (driver) {
     parts.push(driver === "115" ? "115" : driver);
@@ -1063,12 +807,12 @@ const libraryPrefix = (driver: string, account: string, root: string): string =>
   return parts.join("/");
 };
 /** 媒体库可以绑定的媒体树驱动（空 = 继承全局媒体库根）；115 的树还没实现，先不放进来 */
-const LIB_DRIVERS = ["onedrive", "139", "openlist"];
-const safeName = (n: string) => String(n || "").trim().replace(/[^a-zA-Z0-9_-]/g, "") || "default";
+export const LIB_DRIVERS = ["onedrive", "139", "openlist"];
+export const safeName = (n: string) => String(n || "").trim().replace(/[^a-zA-Z0-9_-]/g, "") || "default";
 // 配置里的驱动键 ≠ 仓库目录名：v115→115、v139→139、openlist→openlist
 const DRIVER_DIR: Record<string, string> = { v115: "115", v139: "139", openlist: "openlist" };
 
-async function readSyncConfig(env: Env): Promise<SyncConfig> {
+export async function readSyncConfig(env: Env): Promise<SyncConfig> {
   const row = await env.DB.prepare("SELECT value FROM settings WHERE key = ?1").bind(SYNC_CONFIG_KEY).first<{ value: string }>();
   if (row?.value) {
     try {
@@ -1110,7 +854,7 @@ async function readSyncConfig(env: Env): Promise<SyncConfig> {
  * 仓库目录改名：strm/<驱动>/<旧账号>/ → strm/<驱动>/<新账号>/
  * 只搬位置，blob 复用（不重新上传内容）。分批提交避免单个 tree 过大。
  */
-async function migrateRepoAccount(
+export async function migrateRepoAccount(
   env: Env, driver: string, oldName: string, newName: string,
 ): Promise<{ ok: boolean; moved?: number; error?: string }> {
   const token = env.GH_TOKEN || "";
@@ -1184,7 +928,7 @@ async function migrateRepoAccount(
 }
 
 /** 账号改名后同步更新媒体库里指向旧路径的配置 */
-async function renameLibraryPaths(env: Env, driver: string, oldName: string, newName: string): Promise<number> {
+export async function renameLibraryPaths(env: Env, driver: string, oldName: string, newName: string): Promise<number> {
   const rows = await env.DB.prepare("SELECT id, local_dir, paths FROM libraries").all<{ id: number; local_dir: string | null; paths: string | null }>();
   let n = 0;
   for (const r of rows.results) {
@@ -1210,68 +954,6 @@ async function renameLibraryPaths(env: Env, driver: string, oldName: string, new
  * 网盘账号管理：GET 列表 / POST 改名 / DELETE 删除。
  * 账号名同时是仓库目录名，改名会同步搬 strm/<驱动>/<旧名>/ → <新名>/。
  */
-export async function webDriveAccounts(request: Request, env: Env): Promise<Response> {
-  if (!await requireAdmin(request, env)) return json({ error: "unauthorized" }, 401);
-  const url = new URL(request.url);
-  const driver = String(url.searchParams.get("driver") || "");
-  const m = request.method;
-  if (m === "GET") {
-    const rows = await listDriveAccounts(env, driver || undefined);
-    return json({
-      Items: rows.map((a) => {
-        let meta = "";
-        try {
-          const c = JSON.parse(a.credentials);
-          if (a.driver === "115") meta = c.uid ? `UID ${String(c.uid).slice(0, 10)}…` : "";
-          else if (a.driver === "139") meta = c.authorization ? "已授权" : "";
-          else meta = c.address || "";
-        } catch { /* ignore */ }
-        return { driver: a.driver, name: a.name, meta, credentials: a.credentials };
-      }),
-    });
-  }
-  if (m === "POST") {
-    const b = (await request.json().catch(() => ({}))) as { driver?: string; from?: string; to?: string };
-    if (!b.driver || !b.from || !b.to) return json({ error: "缺少字段" }, 400);
-    const to = safeName(b.to);
-    if (to === safeName(b.from)) return json({ ok: true, renamed: false });
-    const ok = await renameAccount(env, b.driver, b.from, to).catch(() => false);
-    if (!ok) return json({ error: "改名失败：目标账号名已存在" }, 400);
-    // 仓库目录跟着搬（驱动目录名与配置键不同：115/139/openlist）
-    const key = driverKey(b.driver);
-    const r = await migrateRepoAccount(env, key, safeName(b.from), to);
-    let libs = 0;
-    if (r.ok) libs = await renameLibraryPaths(env, key, safeName(b.from), to);
-    // 同步配置里的账号名也要跟着改
-    try {
-      const cfg = await readSyncConfig(env);
-      let changed = false;
-      for (const d of Object.keys(cfg)) {
-        for (const a of cfg[d]) {
-          if (a.name === safeName(b.from) && (d === key)) { a.name = to; changed = true; }
-        }
-      }
-      if (changed) {
-        await env.DB.prepare("INSERT INTO settings(key,value) VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=?2")
-          .bind(SYNC_CONFIG_KEY, JSON.stringify(cfg)).run();
-      }
-    } catch { /* ignore */ }
-    return json({ ok: r.ok, moved: r.moved || 0, libs, error: r.error });
-  }
-  if (m === "DELETE") {
-    const name = safeName(String(url.searchParams.get("name") || ""));
-    if (!driver || !name) return json({ error: "缺少 driver/name" }, 400);
-    await deleteDriveAccount(env, driver, name).catch(() => {});
-    // default 账号同时清旧表，否则 playback 还会读到
-    if (name === "default") {
-      try {
-        if (driver === "139") await env.DB.prepare("DELETE FROM settings WHERE key='drive139_auth'").run();
-      } catch { /* ignore */ }
-    }
-    return json({ ok: true });
-  }
-  return json({ error: "method not allowed" }, 405);
-}
 
 export async function webSyncDirs(request: Request, env: Env): Promise<Response> {
   const admin = await requireAdmin(request, env);
@@ -1350,214 +1032,26 @@ export async function webSyncDirsSave(request: Request, env: Env): Promise<Respo
 }
 
 /* ============ 115 目录浏览（逐层选择器） ============ */
-export async function webV115Browse(request: Request, env: Env, url: URL): Promise<Response> {
-  if (!await requireAdmin(request, env)) return json({ error: "forbidden" }, 403);
-  const cid = (url.searchParams.get("cid") || "0").trim();
-  try {
-    const tok = await loadToken(env);
-    if (!tok) return json({ error: "115 未授权" }, 400);
-    const entries = await listDir(tok, cid || "0", { env });
-    return json({ cid, entries: entries.filter((e: { is_dir: boolean }) => e.is_dir).map((e) => ({ name: e.name, fid: e.fid || "", isDir: true })) });
-  } catch (e) {
-    return json({ error: String(e instanceof Error ? e.message : e).slice(0, 200) }, 500);
-  }
-}
 
-/* ============ 演员管理 ============ */
-export async function webActors(request: Request, env: Env, url: URL): Promise<Response> {
-  if (!await requireAdmin(request, env)) return json({ error: "unauthorized" }, 401);
-  const libRaw = url.searchParams.get("library_id") || "";
-  const libIds = libRaw.split(",").map((x) => Number(x.trim())).filter((x) => Number.isFinite(x) && x > 0);
-  const libs = await env.DB.prepare("SELECT id, name, type FROM libraries ORDER BY sort_order, id").all<{ id: number; name: string; type: string }>();
-  type ActorRow = { id: number; type: string; series_id: number; library_id: number; actors: string };
-  let rows: ActorRow[] = [];
-  if (libIds.length) {
-    rows = await env.DB.prepare(`SELECT id, type, series_id, library_id, actors FROM items WHERE actors IS NOT NULL AND actors != '' AND library_id IN (${libIds.map(() => "?").join(",")})`).bind(...libIds).all<ActorRow>().then((r) => r.results);
-  } else {
-    rows = await env.DB.prepare("SELECT id, type, series_id, library_id, actors FROM items WHERE actors IS NOT NULL AND actors != ''").all<ActorRow>().then((r) => r.results);
-  }
-  const names = new Set<string>();
-  const workSets = new Map<string, Set<string>>();
-  const libSets = new Map<string, Set<number>>();
-  for (const r of rows) {
-    let list: { name?: string }[] = [];
-    try { list = JSON.parse(r.actors) as { name?: string }[]; } catch { continue; }
-    // 单集折叠成剧集：同一个剧里的 40 集只算 1 部作品。
-    // 剧集本身（type=Series）也必须用 s{id}：它的 id 就是单集里的 series_id，
-    // 之前用 i{id}，和单集的 s{series_id} 成了两个不同的 key，
-    // 于是「剧集行本身也带演员」的那些人作品数会多 1 部（电影没这问题，所以看着时对时错）。
-    const workKey = Number(r.series_id)
-      ? `s${r.series_id}`
-      : r.type === "Series" ? `s${r.id}` : `i${r.id}`;
-    const seen = new Set<string>();
-    for (const a of list) {
-      if (!a?.name) continue;
-      names.add(a.name);
-      // 同一部作品里既当演员又当导演只算一部
-      const k = a.name.toLowerCase().trim();
-      if (seen.has(k)) continue;
-      seen.add(k);
-      let set = workSets.get(k);
-      if (!set) { set = new Set<string>(); workSets.set(k, set); }
-      set.add(workKey);
-      let ls = libSets.get(k);
-      if (!ls) { ls = new Set<number>(); libSets.set(k, ls); }
-      ls.add(Number(r.library_id));
-    }
-  }
-  const persons = await env.DB.prepare(
-    "SELECT id, name, overview, birthday, deathday, birthplace, thumb, gender, tmdb_id, imdb_id, production_year, height_cm, weight_kg, measurements, cup_size, known_for_department FROM persons",
-  ).all<Record<string, unknown>>().then((r) => r.results);
-  const byName = new Map<string, Record<string, unknown>>();
-  for (const p of persons) byName.set(String(p.name).toLowerCase().trim(), p);
-  // 只有「真资料」才算有档案；光有个 tmdb_id 不算
-  const hasProfile = (p: Record<string, unknown> | undefined) =>
-    !!(p && (p.overview || p.birthday || p.birthplace || Number(p.height_cm) > 0 || p.measurements));
-  const hasProvider = (p: Record<string, unknown> | undefined) => !!(p && (p.tmdb_id || p.imdb_id));
-  const items = [...names].sort((a, b) => a.localeCompare(b, "zh")).map((name) => {
-    const p = byName.get(name.toLowerCase().trim());
-    return {
-      name,
-      inPersons: !!p,
-      personId: p?.id || null,
-      hasProfile: hasProfile(p),
-      hasProvider: hasProvider(p),
-      hasThumb: !!(p?.thumb),
-      thumbTag: p?.thumb ? shortTag(String(p.thumb)) : "",
-      overview: String(p?.overview || "").slice(0, 100),
-      birthday: p?.birthday || null,
-      birthplace: p?.birthplace || null,
-      gender: p?.gender ?? null,
-      heightCm: p?.height_cm || null,
-      weightKg: p?.weight_kg || null,
-      measurements: p?.measurements || null,
-      cupSize: p?.cup_size || null,
-      workCount: workSets.get(name.toLowerCase().trim())?.size || 0,
-      libraryIds: [...(libSets.get(name.toLowerCase().trim()) || [])].sort((a, b) => a - b),
-    };
-  });
-  return json({
-    libraries: libs.results,
-    selected: libIds,
-    total: items.length,
-    withProfile: items.filter((x) => x.hasProfile).length,
-    withProvider: items.filter((x) => x.hasProvider).length,
-    withThumb: items.filter((x) => x.hasThumb).length,
-    items,
-  });
-}
 
-export async function webActorDetail(request: Request, env: Env, url: URL): Promise<Response> {
-  if (!await requireUser(request, env)) return json({ error: "forbidden" }, 403);
-  const name = (url.searchParams.get("name") || "").trim();
-  if (!name) return json({ error: "name required" }, 400);
-  const p = await env.DB.prepare(
-    `SELECT id, name, original_title, overview, birthday, deathday, birthplace, gender,
-            height_cm, weight_kg, measurements, cup_size, known_for_department,
-            tmdb_id, imdb_id, thumb, tags, production_year, home_page_url, provider_ids, taglines
-       FROM persons WHERE lower(trim(name)) = lower(trim(?1)) LIMIT 1`,
-  ).bind(name).first<Record<string, unknown>>();
-  const rows = await env.DB.prepare(
-    `SELECT id, title, type, year, poster, rating, series_id, series FROM items
-      WHERE actors LIKE ?1 ORDER BY COALESCE(year,'') DESC, title LIMIT 300`,
-  ).bind(`%"name":"${name}"%`).all<{
-    id: number; title: string; type: string; year: string;
-    poster: string | null; rating: number; series_id: number; series: string | null;
-  }>();
-  // 单集折叠回剧集：演员页的「作品」应该显示剧/电影，而不是几十集
-  const seriesIds = new Set<number>();
-  for (const r of rows.results) {
-    if (r.type === "Episode" && Number(r.series_id)) seriesIds.add(Number(r.series_id));
-  }
-  const sMap = new Map<number, { id: number; title: string; year: string; poster: string | null; rating: number }>();
-  if (seriesIds.size) {
-    const ids = [...seriesIds];
-    const sRows = await env.DB.prepare(
-      `SELECT id, title, year, poster, rating FROM items WHERE id IN (${ids.map(() => "?").join(",")})`,
-    ).bind(...ids).all<{ id: number; title: string; year: string; poster: string | null; rating: number }>();
-    for (const s of sRows.results) sMap.set(Number(s.id), s);
-  }
-  const seen = new Set<number>();
-  const works: { id: number; title: string; type: string; year: string; rating: number; poster: string }[] = [];
-  for (const r of rows.results) {
-    const isEp = r.type === "Episode" && Number(r.series_id);
-    const id = isEp ? Number(r.series_id) : Number(r.id);
-    if (seen.has(id)) continue;
-    seen.add(id);
-    const s = isEp ? sMap.get(id) : undefined;
-    const hasPoster = isEp ? !!s?.poster : !!r.poster;
-    works.push({
-      id,
-      title: isEp ? (s?.title || r.series || r.title) : r.title,
-      type: isEp ? "Series" : r.type,
-      year: (isEp ? s?.year : r.year) || "",
-      rating: Number(isEp ? s?.rating : r.rating) || 0,
-      poster: hasPoster ? `/emby/Items/${id}/Images/Primary?maxWidth=300&quality=90` : "",
-    });
-  }
-  return json({
-    name: String(p?.name || name),
-    personId: p?.id || null,
-    overview: String(p?.overview || ""),
-    birthday: String(p?.birthday || ""),
-    deathday: String(p?.deathday || ""),
-    birthplace: String(p?.birthplace || ""),
-    gender: p?.gender ?? null,
-    heightCm: p?.height_cm || null,
-    weightKg: p?.weight_kg || null,
-    measurements: String(p?.measurements || ""),
-    cupSize: String(p?.cup_size || ""),
-    department: String(p?.known_for_department || ""),
-    originalTitle: String(p?.original_title || ""),
-    productionYear: Number(p?.production_year) || 0,
-    tags: (() => { try { const t = JSON.parse(String(p?.tags || "[]")); return Array.isArray(t) ? t.map(String) : []; } catch { return []; } })(),
-    homepage: String(p?.home_page_url || ""),
-    links: (() => {
-      const out: { name: string; url: string }[] = [];
-      let pids: Record<string, string> = {};
-      try { pids = p?.provider_ids ? JSON.parse(String(p.provider_ids)) as Record<string, string> : {}; } catch { /* ignore */ }
-      const add = (name: string, url: string) => { if (url && !out.some((x) => x.url === url)) out.push({ name, url }); };
-      const jv = String(pids.JavStash || "").trim();
-      const sd = String(pids.StashDB || "").trim();
-      const tp = String(pids.TPDB || "").trim();
-      if (jv) add("JavStash", `https://javstash.org/performers/${jv}`);
-      if (sd) add("StashDB", `https://stashdb.org/performers/${sd}`);
-      if (tp) add("TPDB", `https://theporndb.net/performers/${tp}`);
-      const home = String(p?.home_page_url || "").trim();
-      if (home) add("主页", home);
-      const wp = String(pids.Wikipedia || "").trim();
-      if (wp) add("Wikipedia", wp.startsWith("http") ? wp : `https://${wp}`);
-      const wd = String(pids.Wikidata || "").trim();
-      if (wd) add("Wikidata", `https://www.wikidata.org/wiki/${wd}`);
-      return out;
-    })(),
-    thumb: String(p?.thumb || ""),
-    thumbTag: p?.thumb ? shortTag(String(p.thumb)) : "",
-    works,
-    total: works.length,
-  });
-}
-
-/* ---------- 演员头像：候选图 + 回写 actor-em ---------- */
-
-const AVATAR_SHARDS = 128;
-const ACTOR_EM_RAW = "https://raw.githubusercontent.com/icezxf/actor-em/main/data";
+export const AVATAR_SHARDS = 128;
+export const ACTOR_EM_RAW = "https://raw.githubusercontent.com/icezxf/actor-em/main/data";
 
 /** 分片算法必须与 actor-em 的 scripts/build_avatar_index.py / site app.js 完全一致 */
-function shardOf(s: string): number {
+export function shardOf(s: string): number {
   let sum = 0;
   for (let i = 0; i < s.length; i++) sum += s.charCodeAt(i);
   return sum % AVATAR_SHARDS;
 }
 
-function shortTag(s: string): string {
+export function shortTag(s: string): string {
   let h = 0;
   for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
   return Math.abs(h).toString(36).slice(0, 6);
 }
 
 /** 与 actor-em 的 BuildKey 一致：javstash → stashdb → tpdb */
-function actorKey(pids: Record<string, unknown>, name: string): string {
+export function actorKey(pids: Record<string, unknown>, name: string): string {
   for (const [k, prefix] of [["JavStash", "javstash"], ["StashDB", "stashdb"], ["TPDB", "tpdb"]] as const) {
     const v = String(pids[k] ?? "").trim().toLowerCase();
     if (v) return `${prefix}:${v}`;
@@ -1566,114 +1060,7 @@ function actorKey(pids: Record<string, unknown>, name: string): string {
 }
 
 /** GET /api/actor/avatars?name=  →  candidate images from StashDB / JavStash */
-export async function webActorAvatars(request: Request, env: Env, url: URL): Promise<Response> {
-  if (!await requireUser(request, env)) return json({ error: "forbidden" }, 403);
-  const name = (url.searchParams.get("name") || "").trim();
-  if (!name) return json({ error: "name required" }, 400);
-  const p = await env.DB.prepare(
-    "SELECT name, thumb, provider_ids FROM persons WHERE lower(trim(name)) = lower(trim(?1)) LIMIT 1",
-  ).bind(name).first<{ name: string; thumb: string | null; provider_ids: string | null }>();
-  let pids: Record<string, unknown> = {};
-  try { pids = p?.provider_ids ? JSON.parse(p.provider_ids) as Record<string, unknown> : {}; } catch { /* ignore */ }
 
-  const sources = [
-    { site: "JavStash", dir: "avatars_jav", id: String(pids.JavStash ?? "").trim() },
-    { site: "StashDB", dir: "avatars_stash", id: String(pids.StashDB ?? "").trim() },
-  ].filter((x) => x.id);
-
-  const candidates: { site: string; url: string }[] = [];
-  const seen = new Set<string>();
-  for (const src of sources) {
-    try {
-      const r = await fetch(`${ACTOR_EM_RAW}/${src.dir}/${shardOf(src.id)}.json`, {
-        signal: AbortSignal.timeout(15000),
-      });
-      if (!r.ok) continue;
-      const data = await r.json() as Record<string, string[]>;
-      for (const u of data[src.id] || []) {
-        if (!u || !/^https?:\/\//i.test(u) || seen.has(u)) continue;
-        seen.add(u);
-        candidates.push({ site: src.site, url: u });
-      }
-    } catch { /* 单个来源失败不阻塞 */ }
-  }
-
-  return json({
-    name: p?.name || name,
-    key: actorKey(pids, p?.name || name),
-    current: p?.thumb || "",
-    candidates,
-  });
-}
-
-/** POST /api/actor/avatar { name, url } → 本地立即生效 + 回写 actor-em */
-export async function webActorSetAvatar(request: Request, env: Env): Promise<Response> {
-  if (!await requireAdmin(request, env)) return json({ error: "forbidden" }, 403);
-  const body = await request.json().catch(() => ({})) as { name?: string; url?: string };
-  const name = String(body.name || "").trim();
-  const img = String(body.url || "").trim();
-  if (!name || !/^https?:\/\//i.test(img)) return json({ error: "参数不合法" }, 400);
-
-  const p = await env.DB.prepare(
-    "SELECT id, provider_ids FROM persons WHERE lower(trim(name)) = lower(trim(?1)) LIMIT 1",
-  ).bind(name).first<{ id: number; provider_ids: string | null }>();
-  if (!p) return json({ error: "演员不在 persons 表里，先刷新一次数据" }, 404);
-
-  // 1) 本地立即生效，不用等 actor-em 的流水线
-  await env.DB.prepare("UPDATE persons SET thumb = ?1 WHERE id = ?2").bind(img, p.id).run();
-
-  // 2) 同步回 actor-em：派发 avatar-pick，由那边的 workflow 写 choices + 应用到两套库 + 重建页面
-  let pids: Record<string, unknown> = {};
-  try { pids = p.provider_ids ? JSON.parse(p.provider_ids) as Record<string, unknown> : {}; } catch { /* ignore */ }
-  const key = actorKey(pids, name);
-  let dispatched = false;
-  let dispatchError = "";
-  if (key && env.GH_TOKEN) {
-    const repo = env.ACTOR_REPO || "icezxf/actor-em";
-    try {
-      const r = await fetch(`https://api.github.com/repos/${repo}/dispatches`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${env.GH_TOKEN}`,
-          Accept: "application/vnd.github+json",
-          "Content-Type": "application/json",
-          "User-Agent": "rust-em-cf",
-        },
-        body: JSON.stringify({ event_type: "avatar-pick", client_payload: { key, image: img } }),
-        signal: AbortSignal.timeout(15000),
-      });
-      dispatched = r.ok;
-      if (!r.ok) dispatchError = `${r.status} ${(await r.text()).slice(0, 120)}`;
-    } catch (e) {
-      dispatchError = String((e as Error).message || e);
-    }
-  } else if (!key) {
-    dispatchError = "没有 JavStash/StashDB/TPDB ID，无法定位 actor-em 记录";
-  } else {
-    dispatchError = "GH_TOKEN 未配置";
-  }
-
-  return json({ ok: true, localUpdated: true, dispatched, key, error: dispatchError || undefined });
-}
-
-export async function webActorsRefresh(request: Request, env: Env): Promise<Response> {
-  if (!await requireAdmin(request, env)) return json({ error: "forbidden" }, 403);
-  const token = env.GH_TOKEN;
-  if (!token) return json({ error: "GH_TOKEN 未配置" }, 400);
-  const body = await request.json().catch(() => ({})) as { library_ids?: number[]; only_names?: string[]; mode?: string };
-  const inputs: Record<string, string> = { mode: body.mode === "full" ? "full" : "incremental" };
-  if (Array.isArray(body.library_ids) && body.library_ids.length) inputs.library_ids = body.library_ids.join(",");
-  if (Array.isArray(body.only_names) && body.only_names.length) {
-    const names = body.only_names.map((x) => String(x).trim()).filter((x) => x && !x.includes(","));
-    if (names.length > 400) return json({ error: "一次最多 400 位，请分批刷新" }, 400);
-    if (names.length) inputs.only_names = names.join(",");
-  }
-  const r = await dispatchWorkflow(env, { wf: "actor-sync.yml", inputs });
-  if (!r.ok) return json({ error: `触发失败 ${r.status}: ${r.error || ""}` }, 500);
-  return json({ ok: true, inputs });
-}
-
-/* ============ 管理员编辑用户 ============ */
 export async function webEditUser(request: Request, env: Env, id: number): Promise<Response> {
   const admin = await requireAdmin(request, env);
   if (!admin) return json({ error: "forbidden" }, 403);
@@ -1700,27 +1087,6 @@ export async function webEditUser(request: Request, env: Env, id: number): Promi
 }
 
 /** GET /api/drive/openlist/browse?path=xxx —— 浏览 OpenList 的 /strm 目录（同步目录选择器用） */
-export async function webOpenListBrowse(request: Request, env: Env, url: URL): Promise<Response> {
-  if (!await requireAdmin(request, env)) return json({ error: "forbidden" }, 403);
-  const sub = (url.searchParams.get("path") || "").replace(/^\/+|\/+$/g, "");
-  const accountId = Number(url.searchParams.get("account_id") || 0);
-  try {
-    const acc = await olFirst(env);
-    if (!acc) return json({ error: "未配置 OpenList 实例" }, 400);
-    const path = sub ? `/strm/${sub}` : "/strm";
-    const entries = await olListDir(env, accountId || acc.id, path);
-    return json({
-      path: sub,
-      entries: entries.filter((e) => e.isDir).map((e) => ({
-        name: e.name, path: sub ? `${sub}/${e.name}` : e.name,
-      })),
-    });
-  } catch (e) {
-    return json({ error: String(e instanceof Error ? e.message : e).slice(0, 200) }, 500);
-  }
-}
-
-/** GET /api/home?library_id=N —— 网页版首页数据（含可直接用的图片URL） */
 export async function webHome(request: Request, env: Env, url: URL): Promise<Response> {
   const user = await requireUser(request, env);
   if (!user) return json({ error: "forbidden" }, 403);
@@ -1835,111 +1201,6 @@ export async function webHome(request: Request, env: Env, url: URL): Promise<Res
 }
 
 /** 临时诊断：返回 115 downurl 的原始响应，定位「115 resolve failed」 */
-export async function webV115Raw(request: Request, env: Env): Promise<Response> {
-  const user = await requireAdmin(request, env);
-  if (!user) return json({ error: "forbidden" }, 403);
-  const pc = new URL(request.url).searchParams.get("pickcode") || "";
-  if (!pc) return json({ error: "need pickcode" }, 400);
-  const token = await loadV115Token(env);
-  if (!token) return json({ error: "no token" }, 503);
-  const uaParam = new URL(request.url).searchParams.get("ua");
-  const ua = uaParam || request.headers.get("User-Agent") || "QEMU/1.0";
-  const out: Record<string, unknown> = { ua, uid: token.uid, app_id: token.app_id, has_access: !!token.access_token };
-  try {
-    const r = await fetch("https://proapi.115.com/open/ufile/downurl", {
-      method: "POST",
-      headers: { "Authorization": `Bearer ${token.access_token}`, "Content-Type": "application/x-www-form-urlencoded", "User-Agent": ua },
-      body: new URLSearchParams({ pick_code: pc }).toString(),
-      signal: AbortSignal.timeout(20000),
-    });
-    out.downurl_status = r.status;
-    out.downurl_body = (await r.text()).slice(0, 500);
-  } catch (e) {
-    out.downurl_error = String(e instanceof Error ? e.message : e);
-  }
-  // 变体 A：user_id 传数字 ID（user/info 里的 user_id），而不是 QR 返回的哈希 uid
-  const numUid = new URL(request.url).searchParams.get("uid") || "";
-  try {
-    const body = numUid ? { pick_code: pc, user_id: numUid } : { pick_code: pc, user_id: token.uid };
-    const r2 = await fetch("https://proapi.115.com/open/ufile/downurl", {
-      method: "POST",
-      headers: { "Authorization": `Bearer ${token.access_token}`, "Content-Type": "application/x-www-form-urlencoded", "User-Agent": ua },
-      body: new URLSearchParams(body).toString(),
-      signal: AbortSignal.timeout(20000),
-    });
-    out.downurl_with_uid = (await r2.text()).slice(0, 400);
-    out.downurl_with_uid_used = numUid || token.uid;
-  } catch (e) { out.downurl_with_uid_err = String(e); }
-  // 变体 B：video/play（m3u8 播放地址）
-  try {
-    const r3 = await fetch(`https://proapi.115.com/open/video/play?pick_code=${encodeURIComponent(pc)}`, {
-      headers: { "Authorization": `Bearer ${token.access_token}`, "User-Agent": ua },
-      signal: AbortSignal.timeout(20000),
-    });
-    out.video_play = (await r3.text()).slice(0, 400);
-  } catch (e) { out.video_play_err = String(e); }
-  // 变体 C：文件详情（确认 pickcode 是否还有效）
-  try {
-    const r4 = await fetch(`https://proapi.115.com/open/ufile/detail?pick_code=${encodeURIComponent(pc)}`, {
-      headers: { "Authorization": `Bearer ${token.access_token}`, "User-Agent": ua },
-      signal: AbortSignal.timeout(20000),
-    });
-    out.detail = (await r4.text()).slice(0, 400);
-  } catch (e) { out.detail_err = String(e); }
-  // 若给了 cid：列目录原始字段（含 pc=pick_code），用来比对库里存的 pick_code 是否过期
-  const cid = new URL(request.url).searchParams.get("cid");
-  if (cid) {
-    try {
-      const lim = new URL(request.url).searchParams.get("limit") || "30";
-      const r5 = await fetch(`https://proapi.115.com/open/ufile/files?cid=${encodeURIComponent(cid)}&limit=${encodeURIComponent(lim)}&show_dir=${new URL(request.url).searchParams.get("files_only") ? "0" : "1"}&o=file_name&asc=1`, {
-        headers: { "Authorization": `Bearer ${token.access_token}`, "User-Agent": ua },
-        signal: AbortSignal.timeout(20000),
-      });
-      const j5 = (await r5.json()) as { data?: Array<Record<string, unknown>> };
-      // 原样返回前 3 条的字段，避免猜字段名
-      out.files_raw = (j5.data || []).slice(0, 40).map((f) => ({ fn: f.fn, fc: f.fc, pc: f.pc, fs: f.fs }));
-    } catch (e) { out.files_err = String(e); }
-  }
-  // 账号信息探测：看是否 VIP 过期 / 被风控
-  for (const path of ["/open/user/info", "/open/user/status", "/open/ufile/info"]) {
-    try {
-      const rr = await fetch(`https://proapi.115.com${path}`, {
-        headers: { "Authorization": `Bearer ${token.access_token}`, "User-Agent": ua },
-        signal: AbortSignal.timeout(15000),
-      });
-      out["user" + path.replace(/\W/g, "_")] = (await rr.text()).slice(0, 3000);
-    } catch (e) { out["user_err" + path.replace(/\W/g, "_")] = String(e).slice(0, 80); }
-  }
-  // 搜索：用一个当前真实存在的文件验证 downurl 是否与 pickcode 新旧有关
-  const kw = new URL(request.url).searchParams.get("search");
-  if (kw) {
-    try {
-      const r6 = await fetch("https://proapi.115.com/open/ufile/search", {
-        method: "POST",
-        headers: { "Authorization": `Bearer ${token.access_token}`, "Content-Type": "application/x-www-form-urlencoded", "User-Agent": ua },
-        body: new URLSearchParams({ search_value: kw, limit: "8", offset: "0" }).toString(),
-        signal: AbortSignal.timeout(20000),
-      });
-      const j6 = (await r6.json()) as { state?: boolean; data?: Array<Record<string, unknown>>; message?: string; code?: number };
-      out.search_state = j6.state; out.search_msg = j6.message; out.search_code = j6.code;
-      const arr = (j6.data ?? []) as Array<Record<string, unknown>>;
-      out.search_hits = arr.slice(0, 5).map((f) => ({ fn: f.fn, fc: f.fc, pc: f.pc }));
-      const first = arr.find((f) => f.pc && String(f.fc) === "1");
-      if (first) {
-        const r7 = await fetch("https://proapi.115.com/open/ufile/downurl", {
-          method: "POST",
-          headers: { "Authorization": `Bearer ${token.access_token}`, "Content-Type": "application/x-www-form-urlencoded", "User-Agent": ua },
-          body: new URLSearchParams({ pick_code: String(first.pc) }).toString(),
-          signal: AbortSignal.timeout(20000),
-        });
-        out.search_downurl = (await r7.text()).slice(0, 300);
-      }
-    } catch (e) { out.search_err = String(e); }
-  }
-  return json(out);
-}
-
-/** 播放埋点查询：最近 50 条（用于定位拖动卡顿走的是哪条路径） */
 export async function webPlayLog(request: Request, env: Env): Promise<Response> {
   const user = await requireAdmin(request, env);
   if (!user) return json({ error: "forbidden" }, 403);
@@ -1965,7 +1226,7 @@ export async function webPlayLog(request: Request, env: Env): Promise<Response> 
  * 播放链路体检：从 Worker（Cloudflare 边缘）侧实测 CDN 的 TTFB 与下载速度。
  * 用来区分「我们服务慢」和「网盘 CDN 慢」——用户拖动卡顿时排查。
  */
-function raceTimeout<T>(p: Promise<T>, ms: number, label: string): Promise<T> {
+export function raceTimeout<T>(p: Promise<T>, ms: number, label: string): Promise<T> {
   return Promise.race([
     p,
     new Promise<T>((_, rej) => setTimeout(() => rej(new Error(`${label} 超时`)), ms)),
