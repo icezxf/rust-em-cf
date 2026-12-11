@@ -149,6 +149,7 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
       let probeSubCount = 0;
       let probeSubZh = false;
       let probeIsHDR = false;
+      let vidName = '';        // 主视频文件名，外挂字幕按同基名匹配（提到外层，字幕块要用）
       let directUrl = '';
       const partVideos = [];   // 所有分片（多 cd 时逐片算 oshash 用）
 
@@ -164,7 +165,7 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
           directUrl = await drive.directUrl(c.id || c.fid).catch(() => '');
         }
         // 找主视频 + 收集所有分片（多 cd 时逐片算 oshash，JavStash 是按每个文件存指纹的）
-        let vidId = null, vidName = '', vidPick = '';
+        let vidId = null, vidPick = '';
         let vidSize = 0;
         if (c.isDir) {
           let cur = dirInside || [];
