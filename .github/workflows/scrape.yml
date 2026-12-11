@@ -193,6 +193,7 @@ jobs:
           JAVSTASH_API_KEY: ${{ secrets.JAVSTASH_API_KEY }}
           STASHDB_API_KEY: ${{ secrets.STASHDB_API_KEY }}
           TPDB_API_KEY: ${{ secrets.TPDB_API_KEY }}
+          V115_UPLOAD_DEBUG: '1'   # 上传专项诊断（脱敏），定位 OSS bucket policy 问题
           SHARD_KINDS: ${{ join(matrix.shard.kinds, ' ') }}
           SHARD_PATH_IDS: ${{ join(matrix.shard.pathIds, ',') }}
           INPUT_KIND: ${{ inputs.kind }}

@@ -98,6 +98,10 @@ export class Drive115 {
   log(...a) {
     if (this.verbose) console.log('  [115]', ...a);
   }
+  /** 上传专项诊断：V115_UPLOAD_DEBUG=1 时输出（不依赖 verbose） */
+  upDebug(...a) {
+    if (process.env.V115_UPLOAD_DEBUG === '1') console.log('  [115-UPLOAD]', ...a);
+  }
 
   /** 把刷新后的 token 写回 D1（drive_accounts 与 v115_auth 两处，单一口径） */
   async #persistTokens(expiresIn) {
@@ -427,6 +431,7 @@ export class Drive115 {
     if (signKey && signVal) { params.sign_key = signKey; params.sign_val = signVal; }
     const data = await this.api('/open/upload/init', params, 'POST');
     this.log(`uploadInit ${fileName} status=${data && data.status}`);
+    this.upDebug(`uploadInit ${fileName} status=${data && data.status} bucket=${data?.bucket || ''} obj=${String(data?.object || '').slice(0, 16)} cb=${data?.callback ? '有' : '无'}`);
     return { data, fileName, buf };
   }
 
@@ -445,8 +450,11 @@ export class Drive115 {
       AccessKeySecret: pick('AccessKeySecret', 'access_key_secret', 'AccessKeySecrett', 'access_key_secrett'),
       SecurityToken: pick('SecurityToken', 'security_token', 'SessionToken'),
     };
-    // 诊断：只打印字段是否存在，不打印值
-    this.log(`upload/get_token: endpoint=${tok.Endpoint ? '有' : '无'} ak=${tok.AccessKeyId ? '有' : '无'} sk=${tok.AccessKeySecret ? '有' : '无'} sts=${tok.SecurityToken ? '有' : '无'}`);
+    // 诊断：打印 STS 关键元信息（脱敏：AK 只留前缀，有效期完整，绝不打印密钥/token 值）
+    const exp = pick('Expiration', 'expiration', 'expire');
+    const akPrefix = String(tok.AccessKeyId || '').slice(0, 12);
+    const stsLen = String(tok.SecurityToken || '').length;
+    this.upDebug(`upload/get_token: ep=${tok.Endpoint || '(空)'} ak=${akPrefix}… sk=${tok.AccessKeySecret ? '有' : '无'} stsLen=${stsLen} exp=${exp || '(无)'}`);
     return tok;
   }
 
@@ -496,9 +504,17 @@ export class Drive115 {
       }
     }
     // 小文件（NFO/JPG）单次 PUT 即可；OSS 单 PUT 上限 5GB
-    const res = await client.put(String(data.object), buf, { headers });
+    let res;
+    try {
+      res = await client.put(String(data.object), buf, { headers });
+    } catch (e) {
+      // OSS 上传失败诊断：doc 化错误字段，便于对比「昨天成功/今天失败」的运行时差异
+      this.upDebug(`upload ${fileName} OSS 失败: code=${e.code} ec=${e.ecCode} status=${e.status} requestId=${e.requestId} host=${e.hostId} ` +
+        `obj=${String(data.object || '').slice(0, 16)} bucket=${data.bucket || ''} cb=${headers['x-oss-callback'] ? '有' : '无'} cbVar=${headers['x-oss-callback-var'] ? '有' : '无'}`);
+      throw e;
+    }
     const fileId = pickFileId(res) || (data.file_id || '');
-    this.log(`upload ${fileName} ok fileId=${fileId || '(见 callback)'}`);
+    this.upDebug(`upload ${fileName} ok fileId=${fileId || '(见 callback)'} obj=${String(data.object || '').slice(0, 16)}`);
     return { fileId, status, mode: 'oss', raw: res };
   }
 
