@@ -18,6 +18,7 @@
 import { execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import { scrapeAbs } from '../lib/paths.mjs';
+import { d1Query as d1QueryShared } from '../lib/d1.mjs';
 import { openTreeAsync } from '../lib/tree.mjs';
 
 // 媒体库树（仓库 / OneDrive）：整次运行只打开一次，写入侧全部走它
@@ -90,33 +91,12 @@ const SUB_EXT = new Set(['.ass', '.srt', '.ssa', '.vtt', '.sup', '.idx', '.sub']
 const KIND_LABEL = { movie: '电影', tv: '剧集', av: '日系AV', west: '欧美' };
 
 /* ---------- D1 ---------- */
-function d1Query(sql) {
-  const dbId = process.env.CF_D1_DATABASE_ID;
-  const token = process.env.CLOUDFLARE_API_TOKEN;
-  const account = process.env.CLOUDFLARE_ACCOUNT_ID;
-  if (!dbId || !token || !account) throw new Error('缺少 CF_D1_DATABASE_ID / CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID');
-  const wrangler = path.join(ROOT, 'node_modules', 'wrangler', 'bin', 'wrangler.js');
-  // 直接用 node 调 wrangler 并强制 IPv4：默认 npx 会在部分网络下走 IPv6 → "fetch failed"
-  const args = ['--no-network-family-autoselection', '--dns-result-order=ipv4first', wrangler,
-    'd1', 'execute', dbId, '--remote', '--json', '--command', sql];
-  let lastErr = '';
-  for (let i = 0; i < 4; i++) {
-    try {
-      const out = execFileSync(process.execPath, args, {
-        cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: 120000,
-        env: { ...process.env, CLOUDFLARE_API_TOKEN: token, CLOUDFLARE_ACCOUNT_ID: account },
-      });
-      const idx = out.indexOf('[');
-      return JSON.parse(out.slice(idx))[0]?.results || [];
-    } catch (e) {
-      lastErr = String((e && (e.stderr || e.message)) || e).slice(0, 200);
-      execFileSync('sleep', ['3']);
-    }
-  }
-  throw new Error('D1 查询失败: ' + lastErr);
+// D1 访问统一走 scripts/lib/d1.mjs（REST 直连，比 spawn wrangler 快 4~5 倍）
+async function d1Query(sql) {
+  return d1QueryShared(sql);
 }
 
-function loadConfig() {
+async function loadConfig() {
   // 调试模式：--source 直接给源目录，完全不碰 D1（本地/无 CF 凭据也能跑）
   if (SOURCE_OVERRIDE) {
     return {
@@ -125,7 +105,7 @@ function loadConfig() {
       net: { qps115: 1, ossConcurrency: 3 }, defaults: { dryRun: true, concurrency: 1 },
     };
   }
-  const rows = d1Query("SELECT value FROM settings WHERE key='scrape_config'");
+  const rows = await d1Query("SELECT value FROM settings WHERE key='scrape_config'");
   if (!rows.length || !rows[0].value) {
   
     throw new Error('D1 settings 里没有 scrape_config（先在刮削面板保存一次配置，或用 --source 调试）');
@@ -149,7 +129,7 @@ async function withDrive(fn, driverCfg = {}) {
   if (kind === '139' || kind === 'mcloud') {
     // 139 走我们自己的直连驱动（OpenList-Worker 的 139 put/move 是空实现）
     try {
-      const rows = d1Query("SELECT credentials FROM drive_accounts WHERE driver='139' LIMIT 1");
+      const rows = await d1Query("SELECT credentials FROM drive_accounts WHERE driver='139' LIMIT 1");
       const cred = rows.length ? JSON.parse(rows[0].credentials) : null;
       extra = { authorization: cred?.authorization || '' };
     } catch { /* 拿不到就让驱动报错 */ }
@@ -158,7 +138,7 @@ async function withDrive(fn, driverCfg = {}) {
   if (kind === 'openlist' || kind === 'alist') {
     // OpenList 的地址/账号存在 settings.openlist_accounts（与播放侧共用一个账号池）
     try {
-      const rows = d1Query("SELECT value FROM settings WHERE key='openlist_accounts'");
+      const rows = await d1Query("SELECT value FROM settings WHERE key='openlist_accounts'");
       const arr = rows.length ? JSON.parse(rows[0].value) : [];
       const acc = (Array.isArray(arr) ? arr : []).find((a) => a.address) || {};
       extra = { address: acc.address, username: acc.username, password: acc.password, token: acc.token };
@@ -220,7 +200,7 @@ function countVideo(list) {
 
 /* ---------- 子命令 ---------- */
 async function cmdPlan() {
-  const cfg = loadConfig();
+  const cfg = await loadConfig();
   const want = KIND && KIND !== 'all' ? [KIND] : null;
   const paths = cfg.paths.filter((p) => p.enabled && (!want || want.includes(p.kind))
     && (!PATH_IDS.length || PATH_IDS.includes(p.id)));
@@ -658,10 +638,10 @@ function secondaryDir(cfg, meta, kind) {
 }
 
 /** 复用库里已有的元数据（QMS 用 scrape_items 复用，避免每集/每次重查 TMDB） */
-function loadCachedMeta(driver, srcId) {
+async function loadCachedMeta(driver, srcId) {
   if (CACHE_DAYS <= 0) return null;
   try {
-    const rows = d1Query(`SELECT meta_json, updated_at FROM scrape_items WHERE driver='${q2(driver)}' AND src_id='${q2(srcId)}' LIMIT 1`);
+    const rows = await d1Query(`SELECT meta_json, updated_at FROM scrape_items WHERE driver='${q2(driver)}' AND src_id='${q2(srcId)}' LIMIT 1`);
     if (!rows.length) return null;
     const age = Date.now() / 1000 - Number(rows[0].updated_at || 0);
     if (age > CACHE_DAYS * 86400) return null;
@@ -1385,7 +1365,7 @@ async function ensureDir(drive, parentId, name) {
 }
 
 /* ---------- 元数据表（供仅整理 / 重跑复用） ---------- */
-function upsertItems(driver, pathId, kind, rows) {
+async function upsertItems(driver, pathId, kind, rows) {
   if (!rows.length) return;
   const now = Math.floor(Date.now() / 1000);
   const q = (v) => String(v == null ? '' : v).replace(/'/g, "''").slice(0, 2000);
@@ -1404,7 +1384,7 @@ function upsertItems(driver, pathId, kind, rows) {
       `attempts=CASE WHEN excluded.status IN ('failed','no_match') THEN scrape_items.attempts + 1 ELSE 0 END, ` +
       `updated_at=excluded.updated_at`;
   }).join('; ');
-  try { d1Query(sql); } catch (e) { console.log(`  元数据入库失败：${e.message}`); }
+  try { await d1Query(sql); } catch (e) { console.log(`  元数据入库失败：${e.message}`); }
 }
 
 /** 仅整理：读 scrape_items 里待整理的条目，按模板移动到目标目录 */
@@ -1414,7 +1394,7 @@ async function organizeOnly(drive, pathCfg, limit) {
   try {
     // 失败/无匹配的条目会重试，但不超过 MAX_ATTEMPTS 次（--force 时忽略上限）
     const cap = FORCE ? 0 : MAX_ATTEMPTS;
-    rows = d1Query(`SELECT * FROM scrape_items WHERE path_id='${pathId.replace(/'/g, "''")}' ` +
+    rows = await d1Query(`SELECT * FROM scrape_items WHERE path_id='${pathId.replace(/'/g, "''")}' ` +
       `AND status IN ('scraped','failed','no_match') AND (${cap} = 0 OR attempts < ${cap}) ORDER BY id DESC LIMIT ${limit}`);
   } catch (e) { console.log(`  [organize] 读元数据失败：${e.message}`); return; }
 
@@ -1429,10 +1409,10 @@ async function organizeOnly(drive, pathCfg, limit) {
       const org = await organizeOne(drive, pathCfg, { kind: r.kind || KIND, name: r.src_name, id: r.src_id, isDir: false }, meta, xml, posterBuf);
       const st = org.ok ? 'moved' : 'failed';
       const reason = String(org.message || '').replace(/'/g, "''").slice(0, 300);
-      d1Query(`UPDATE scrape_items SET status='${st}', failed_reason='${reason}', ` +
+      await d1Query(`UPDATE scrape_items SET status='${st}', failed_reason='${reason}', ` +
         `attempts=CASE WHEN '${st}'='moved' THEN 0 ELSE attempts + 1 END, ` +
         `updated_at=${Math.floor(Date.now() / 1000)} WHERE id=${Number(r.id)}`);
-      d1Query(`INSERT INTO scrape_records (path_id,kind,driver,src_name,src_id,code,title,year,folder_preview,status,message,batch_id,created_at,updated_at) VALUES ('${pathId}','${q2(r.kind)}','${q2(pathCfg.driver)}','${q2(r.src_name)}','${q2(r.src_id)}','${q2(r.code)}','${q2(r.title)}','${q2(r.year)}','${q2(org.destPath)}','${st}','${q2(org.message)}','b${Date.now()}',${Math.floor(Date.now() / 1000)},${Math.floor(Date.now() / 1000)})`);
+      await d1Query(`INSERT INTO scrape_records (path_id,kind,driver,src_name,src_id,code,title,year,folder_preview,status,message,batch_id,created_at,updated_at) VALUES ('${pathId}','${q2(r.kind)}','${q2(pathCfg.driver)}','${q2(r.src_name)}','${q2(r.src_id)}','${q2(r.code)}','${q2(r.title)}','${q2(r.year)}','${q2(org.destPath)}','${st}','${q2(org.message)}','b${Date.now()}',${Math.floor(Date.now() / 1000)},${Math.floor(Date.now() / 1000)})`);
       console.log(`   ${org.ok ? '✓' : '✗'} ${r.title || r.src_name} → ${org.destPath || org.message}`);
     } catch (e) { console.log(`   ✗ ${r.title || r.src_name}：${e.message}`); }
   }
@@ -1441,7 +1421,7 @@ const q2 = (v) => String(v == null ? '' : v).replace(/'/g, "''").slice(0, 300);
 
 /* ---------- 记录写库 ---------- */
 /** 把逐条结果写进 D1 的 scrape_records（前端记录页读它） */
-function writeRecords(kind, driver, report, pathId, batchId) {
+async function writeRecords(kind, driver, report, pathId, batchId) {
   if (!report.length) return;
   const now = Math.floor(Date.now() / 1000);
   const esc = (v) => String(v == null ? '' : v).replace(/'/g, "''").slice(0, 300);
@@ -1466,7 +1446,7 @@ function writeRecords(kind, driver, report, pathId, batchId) {
   }
   console.log(`  批次汇总：共 ${report.length}｜成功 ${stat.ok}｜无匹配 ${stat.no_match}｜缺件 ${stat.incomplete}｜失败 ${stat.failed}`);
   try {
-    d1Query(sql);
+    await d1Query(sql);
     console.log(`  记录已写入 D1：${report.length} 条`);
   } catch (e) {
     console.log(`  记录写入失败（不影响抓取）：${e.message}`);
@@ -1574,7 +1554,7 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCands = nul
   for (const c of cands.slice(0, limit)) {
     const row = { kind: KIND, name: c.name, fid: c.id, code: '', title: c.title, date: c.year, matched: false };
     try {
-      const cached = FORCE ? null : loadCachedMeta(pathCfg.driver || '115', c.id);
+      const cached = FORCE ? null : await loadCachedMeta(pathCfg.driver || '115', c.id);
       // 文件名里带 {tmdbid-123} 时按 ID 直查（QMS ExtractTmdbId 的做法，省一次搜索且不会错配）
       const wantId = Number(c.tmdbId) || 0;
       let meta = cached;
@@ -1779,7 +1759,7 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCands = nul
   }
 
   const ok = report.filter((r) => r.matched).length;
-  upsertItems((pathCfg && pathCfg.driver) || '115', (pathCfg && pathCfg.id) || '', KIND, dbRows);
+  await upsertItems((pathCfg && pathCfg.driver) || '115', (pathCfg && pathCfg.id) || '', KIND, dbRows);
   // QMS 每次扫描都会跑 cleanupSourceDir（scanner.go:137/256），不依赖开关。
   // 这里改成默认开启，只有面板里明确关掉（cleanupSource === false）才跳过。
   if (pathCfg && pathCfg.cleanupSource !== false && !DRY_RUN) {
@@ -1787,7 +1767,7 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCands = nul
   }
   console.log(`\n[${KIND}] 抓取结果：${ok}/${report.length} 命中（TMDB）`);
   fs.writeFileSync(path.join(ROOT, `scrape-report-${KIND}.json`), JSON.stringify({ at: Date.now(), kind: KIND, dryRun: DRY_RUN, report }, null, 2));
-  writeRecords(KIND, (pathCfg && pathCfg.driver) || '115', report, (pathCfg && pathCfg.id) || '', 'b' + Date.now());
+  await writeRecords(KIND, (pathCfg && pathCfg.driver) || '115', report, (pathCfg && pathCfg.id) || '', 'b' + Date.now());
 }
 
 /* ---------- AV 抓取（P1：只抓不移动） ---------- */
@@ -1798,7 +1778,7 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCands = nul
  */
 async function cmdKind() {
   if (!KIND || !KIND_LABEL[KIND]) throw new Error(`--kind 必须是 movie/tv/av/west 之一，收到: ${KIND || '(空)'}`);
-  const cfg = loadConfig();
+  const cfg = await loadConfig();
   // 同一类可以有多条路径（例如「日本」和「日本vr」都是 av）：
   // 以前用 find() 只跑第一条，另一条永远刮不到（2026-12-09 实录：VR 路径里 4 个文件被整批漏掉）
   const targets = cfg.paths.filter((x) => x.kind === KIND && x.enabled && (!PATH_IDS.length || PATH_IDS.includes(x.id)));

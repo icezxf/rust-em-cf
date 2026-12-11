@@ -6,17 +6,11 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { d1Query as q } from './lib/d1.mjs';
 
 const ROOT = process.cwd();
 const dbId = process.env.CF_D1_DATABASE_ID;
 if (!dbId) { console.log('缺少 CF_D1_DATABASE_ID，跳过'); process.exit(0); }
-const q = (sql) => {
-  const out = execFileSync('npx', ['wrangler', 'd1', 'execute', dbId, '--remote', '--json', '--command', sql], {
-    cwd: ROOT, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, env: process.env,
-  });
-  return JSON.parse(out)[0]?.results || [];
-};
 
 /**
  * 早退：媒体树自上次扫描以来没有任何变化时，没必要连 139 + 逐库检查缺失

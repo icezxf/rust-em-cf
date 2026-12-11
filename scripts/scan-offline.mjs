@@ -24,6 +24,7 @@ import { generateThumbs } from './thumbs.mjs';
 import { openTreeAsync } from './lib/tree.mjs';
 import { parseNfo } from './lib/nfo-parse.mjs';
 import { parseMediainfo } from './scrape/lib/mediainfo.mjs';
+import { d1Query, d1Batch, setSetting } from './lib/d1.mjs';
 
 const ROOT = LAYOUT.root;
 const STRM_BASE = strmAbs();            // 布局来自 scripts/lib/paths.mjs
@@ -169,47 +170,23 @@ try {
 function unquote(s) { const v = String(s || '').trim(); return v.replace(/^['"]|['"]$/g, ''); }
 
 /* ---------- D1 辅助 ---------- */
-function d1Exec(commands) {
-  const dbId = process.env.CF_D1_DATABASE_ID;
-  const token = process.env.CLOUDFLARE_API_TOKEN;
-  const account = process.env.CLOUDFLARE_ACCOUNT_ID;
-  if (!dbId || !token || !account) throw new Error('缺少 CF_D1_DATABASE_ID / CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID');
-  const tmp = path.join(ROOT, '.scan-generated.sql');
-  fs.writeFileSync(tmp, commands);
-  try {
-    execFileSync('npx', ['wrangler', 'd1', 'execute', dbId, '--remote', '--file', tmp], {
-      cwd: ROOT, stdio: 'inherit',
-      env: { ...process.env, CLOUDFLARE_API_TOKEN: token, CLOUDFLARE_ACCOUNT_ID: account },
-    });
-  } finally { fs.rmSync(tmp, { force: true }); }
-}
-function d1Query(sql) {
-  const dbId = process.env.CF_D1_DATABASE_ID;
-  const token = process.env.CLOUDFLARE_API_TOKEN;
-  const account = process.env.CLOUDFLARE_ACCOUNT_ID;
-  const out = execFileSync('npx', ['wrangler', 'd1', 'execute', dbId, '--remote', '--json', '--command', sql], {
-    cwd: ROOT, encoding: 'utf8',
-    env: { ...process.env, CLOUDFLARE_API_TOKEN: token, CLOUDFLARE_ACCOUNT_ID: account },
-  });
-  return JSON.parse(out)[0]?.results || [];
-}
 
 /* ---------- OneDrive delta 游标（只存微软维护的字符串，不存文件清单） ---------- */
 const DELTA_KEY = 'onedrive_delta';
 const LIBSIG_KEY = 'scan_lib_sig';       // 媒体库配置指纹：配置变了必须重扫（delta 只看树）
-function readSetting(key) {
+async function readSetting(key) {
   try {
-    const rows = d1Query(`SELECT value FROM settings WHERE key='${key}'`);
+    const rows = await d1Query(`SELECT value FROM settings WHERE key='${key}'`);
     return rows.length ? String(rows[0].value || '') : '';
   } catch { return ''; }
 }
-function saveSetting(key, value) {
+async function saveSetting(key, value) {
   if (!value) return;
   try {
-    d1Exec(`INSERT INTO settings (key,value) VALUES ('${key}','${String(value).replace(/'/g, "''")}') ON CONFLICT(key) DO UPDATE SET value=excluded.value;\n`);
+    await setSetting(key, value);
   } catch (e) { console.warn(`保存 ${key} 失败（不影响本次结果）:`, e.message); }
 }
-const readDeltaLink = () => readSetting(DELTA_KEY);
+const readDeltaLink = () => readSetting(DELTA_KEY);   // 返回 Promise
 /** 某个库是否受这些变化路径影响（只要有一条变化落在它的路径下就要重扫） */
 function libAffected(lib, changedRels) {
   const paths = (lib.paths || []).map((x) => String(x || '').replace(/^\/+|\/+$/g, '')).filter(Boolean);
@@ -861,7 +838,7 @@ async function scanLibrary(lib, existing) {
   // 媒体库只来自 D1（网页端增删改）。没有任何库就是空状态，不再自动建占位库。
   let libraries = [];
   try {
-    const rows = d1Query("SELECT id, name, type, path, local_dir, paths, driver, account, root FROM libraries ORDER BY sort_order, id");
+    const rows = await d1Query("SELECT id, name, type, path, local_dir, paths, driver, account, root FROM libraries ORDER BY sort_order, id");
     if (rows.length) {
       libraries = rows.map((r) => {
         let dirs = [];
@@ -900,14 +877,14 @@ async function scanLibrary(lib, existing) {
   let forceFull = false;
   // 库配置指纹：新增/删除库、改路径/类型/驱动后，即使媒体树没变也必须重扫
   const libSig = JSON.stringify(libraries.map((l) => [l.id, l.type, String(l.driver || ''), String(l.account || ''), String(l.root || ''), (l.paths || []).slice().sort()]));
-  const prevLibSig = readSetting(LIBSIG_KEY);
+  const prevLibSig = await readSetting(LIBSIG_KEY);
   const libsChanged = prevLibSig !== libSig;
   if (libsChanged && prevLibSig && !FULL) {
     forceFull = true;
     console.log('媒体库配置有变化（新增/删除/改路径/改类型）→ 本轮全量扫描');
   }
   // 扫描逻辑升级：强制全量一次，让新逻辑修复已有数据（否则 delta 会一直跳过）
-  const prevLogicVer = Number(readSetting(LOGIC_KEY)) || 0;
+  const prevLogicVer = Number(await readSetting(LOGIC_KEY)) || 0;
   if (!FULL && prevLogicVer !== SCAN_LOGIC_VERSION) {
     forceFull = true;
     console.log(`扫描逻辑版本 ${prevLogicVer} → ${SCAN_LOGIC_VERSION}：本轮强制全量一次以修复已有数据`);
@@ -928,7 +905,7 @@ async function scanLibrary(lib, existing) {
   }
   if (USE_DELTA_SKIP && !FULL && TREE.kind === 'onedrive' && typeof TREE.delta === 'function' && allCoveredByDelta) {
     // 有库配置变化时已经决定全量，这里只需顺便把游标往前推一格（不依赖本轮变化项）
-    const prev = readDeltaLink();
+    const prev = await readDeltaLink();
     try {
       const d = await TREE.delta(prev);
       deltaNext = d.deltaLink || '';
@@ -962,7 +939,7 @@ async function scanLibrary(lib, existing) {
   let existing = new Map();
   if (!EFFECTIVE_FULL) {
     try {
-      const rows = d1Query("SELECT strm_path, mtime, type, parts, length(parts_media) AS pm, length(media_streams) AS ms FROM items WHERE strm_path NOT LIKE 'series:%' AND strm_path NOT LIKE 'season:%';");
+      const rows = await d1Query("SELECT strm_path, mtime, type, parts, length(parts_media) AS pm, length(media_streams) AS ms FROM items WHERE strm_path NOT LIKE 'series:%' AND strm_path NOT LIKE 'season:%';");
       existing = new Map(rows.map((r) => [r.strm_path, { mtime: Number(r.mtime) || 0, type: r.type, parts: (() => { try { return JSON.parse(r.parts || '[]').length; } catch { return 0; } })(), pm: Number(r.pm) || 0, ms: Number(r.ms) || 0 }]));
       console.log(`增量水位: 已有 ${existing.size} 个条目`);
     } catch (e) { console.warn(`读取水位失败，改为全量: ${e.message}`); }
@@ -972,9 +949,9 @@ async function scanLibrary(lib, existing) {
     await scanLibrary(lib, existing);
   }
   // 扫描全部成功后才推进游标/配置指纹：中途抛错则下轮重试，不会漏掉变化
-  if (deltaNext) saveSetting(DELTA_KEY, deltaNext);
-  saveSetting(LIBSIG_KEY, libSig);
-  saveSetting(LOGIC_KEY, String(SCAN_LOGIC_VERSION));
+  if (deltaNext) await saveSetting(DELTA_KEY, deltaNext);
+  await saveSetting(LIBSIG_KEY, libSig);
+  await saveSetting(LOGIC_KEY, String(SCAN_LOGIC_VERSION));
 
   // 生成拼接封面（先于写库，封面文件会一起提交）
   console.log('\n生成拼接封面...');
@@ -1058,10 +1035,9 @@ async function scanLibrary(lib, existing) {
   }
   console.log(`预告片/花絮：${trailerAttach.length} 个地址回填父条目`);
 
-  const sql = statements.join(';\n');
-  if (!sql.trim()) { console.log('无条目变化，跳过 D1 写入。'); return; }
+  if (!statements.length || !statements.join('').trim()) { console.log('无条目变化，跳过 D1 写入。'); return; }
   if (DRY) { console.log(`\n[dry] 本次将写入 D1 的语句 ${statements.length} 条（未执行）`); return; }
   console.log(`\n写入 D1: ${statements.length} 条语句...`);
-  d1Exec(sql + ';');
-  console.log('完成。');
+  const res = await d1Batch(statements, { chunk: 40 });
+  console.log(`完成：提交 ${res.statements} 条语句，影响 ${res.changes} 行。`);
 })().catch((e) => { console.error(e); process.exit(1); });

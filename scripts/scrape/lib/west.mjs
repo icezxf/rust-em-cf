@@ -7,7 +7,7 @@ import { configureStashDB, stashDbReady, findByOshash } from './stashdb.mjs';
 
 export async function scrapeWest(ctx, drive, _dirs, _direct, limit, pathCfg = {}, preCands = null) {
   let cfgAll = {};
-  try { cfgAll = ctx.loadConfig() || {}; } catch { /* ignore */ }
+  try { cfgAll = await ctx.loadConfig() || {}; } catch { /* ignore */ }
   const sources = cfgAll.sources || {};
   let tc = { enabled: false, key: '' };
   try { tc = (await import('./translator-deepl.mjs')).readTranslateConfig(cfgAll); } catch { /* ignore */ }
@@ -271,9 +271,9 @@ export async function scrapeWest(ctx, drive, _dirs, _direct, limit, pathCfg = {}
     console.log(`   ${row.matched ? '✓' : '✗'} ${String(c.name).slice(0, 40)}${row.matched ? ` | ${String(row.title).slice(0, 30)}` : ''}`);
   }
 
-  ctx.upsertItems((pathCfg && pathCfg.driver) || '115', (pathCfg && pathCfg.id) || '', 'west', dbRows);
+  await ctx.upsertItems((pathCfg && pathCfg.driver) || '115', (pathCfg && pathCfg.id) || '', 'west', dbRows);
   fs.writeFileSync(path.join(ctx.ROOT, 'scrape-report-west.json'), JSON.stringify({ at: Date.now(), kind: 'west', dryRun: ctx.dryRun, report }, null, 2));
-  ctx.writeRecords('west', (pathCfg && pathCfg.driver) || '115', report, (pathCfg && pathCfg.id) || '', 'b' + Date.now());
+  await ctx.writeRecords('west', (pathCfg && pathCfg.driver) || '115', report, (pathCfg && pathCfg.id) || '', 'b' + Date.now());
   const ok = report.filter((r) => r.matched).length;
   console.log(`\n[west] 抓取结果：${ok}/${report.length} 命中`);
 }

@@ -112,7 +112,7 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
   // JavStash 密钥优先用页面里存的那份（scrape_config.sources.javstash），不依赖仓库 secret
   let sources = {};
   try {
-    const all = ctx.loadConfig();
+    const all = await ctx.loadConfig();
     sources = all.sources || {};
     const jk = (sources.javstash || {}).key || '';
     if (jk) process.env.JAVSTASH_API_KEY = jk;
@@ -664,9 +664,9 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
   }
 
   const ok = report.filter((r) => r.matched).length;
-  ctx.upsertItems((pathCfg && pathCfg.driver) || '115', (pathCfg && pathCfg.id) || '', ctx.kind, dbRowsAv);
+  await ctx.upsertItems((pathCfg && pathCfg.driver) || '115', (pathCfg && pathCfg.id) || '', ctx.kind, dbRowsAv);
   console.log(`\n[av] 抓取结果：${ok}/${report.length} 命中（dryRun=${ctx.dryRun}，不移动；NFO 已写 meta/scrape/preview/）`);
   fs.writeFileSync(path.join(ctx.ROOT, `scrape-report-${ctx.kind}.json`), JSON.stringify({ at: Date.now(), kind: ctx.kind, dryRun: ctx.dryRun, report }, null, 2));
-  ctx.writeRecords(ctx.kind, (pathCfg && pathCfg.driver) || '115', report, (pathCfg && pathCfg.id) || '', 'b' + Date.now());
+  await ctx.writeRecords(ctx.kind, (pathCfg && pathCfg.driver) || '115', report, (pathCfg && pathCfg.id) || '', 'b' + Date.now());
 }
 

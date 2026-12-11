@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { d1Query } from './d1.mjs';
 /**
  * 把 D1 里的「媒体库根目录」配置导出成环境变量，供 Actions 里的脚本用。
  *
@@ -21,18 +22,8 @@ const CF_TOKEN = process.env.CLOUDFLARE_API_TOKEN || '';
 const DB_ID = process.env.CF_D1_DATABASE_ID || '';
 
 const log = (m) => console.error(`[layout] ${m}`);
+const d1 = (sql) => d1Query(sql);   // 共用 D1 客户端（scripts/lib/d1.mjs）
 
-async function d1(sql) {
-  const r = await fetch(`https://api.cloudflare.com/client/v4/accounts/${CF_ACCOUNT}/d1/database/${DB_ID}/query`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${CF_TOKEN}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ sql }),
-    signal: AbortSignal.timeout(20000),
-  });
-  const j = await r.json();
-  if (!j.success) throw new Error(JSON.stringify(j.errors || j).slice(0, 160));
-  return j.result?.[0]?.results || [];
-}
 
 (async () => {
   if (!CF_ACCOUNT || !CF_TOKEN || !DB_ID) { log('没有 CF 凭据，按默认布局跑'); return; }

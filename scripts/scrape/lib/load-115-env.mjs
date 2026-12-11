@@ -14,6 +14,7 @@
  */
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import { d1Query as q } from '../../lib/d1.mjs';
 import path from 'node:path';
 
 const ROOT = path.resolve(import.meta.dirname, '../../..');
