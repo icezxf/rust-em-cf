@@ -49,6 +49,7 @@ export async function scrapeWest(ctx, drive, _dirs, _direct, limit, pathCfg = {}
       let probeHeight = 0;
       let probeIsHDR = false;      // 探测出的 HDR（QMS buildExtraTags 要用）
       let probeSubZh = false;      // 探测出的中文字幕轨
+      let probeSubCount = 0;       // 字幕轨数（开头探测块已算，这里保留供复用）
       try {
         const { computeOshash } = await import('./oshash.mjs');
         // ① 优先用 mediainfo 探测时同一份头尾字节算出的 oshash（QMS service_en.go 顺序：
