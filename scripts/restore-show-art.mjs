@@ -18,6 +18,30 @@ const q = (sql) => {
   return JSON.parse(out)[0]?.results || [];
 };
 
+/**
+ * 早退：媒体树自上次扫描以来没有任何变化时，没必要连 139 + 逐库检查缺失
+ * （实测这段 16 秒，是整轮固定开销最大的一块）。
+ * 与 scan-offline 共用同一个 delta 游标；这里只读不推进（推进由 scan-offline 负责）。
+ */
+async function skipIfTreeUnchanged() {
+  try {
+    const rows = q("SELECT value FROM settings WHERE key='onedrive_delta'");
+    const prev = rows.length ? String(rows[0].value || '') : '';
+    if (!prev) return false;                       // 首次：没有游标，照常执行
+    const { openTreeAsync } = await import('./lib/tree.mjs');
+    const tree = await openTreeAsync();
+    if (tree.kind !== 'onedrive' || typeof tree.delta !== 'function') return false;
+    const d = await tree.delta(prev);
+    if (d.full || d.items.length) return false;    // 有变化（或游标失效）→ 照常执行
+    console.log('媒体树无变化 → 跳过补齐剧根文件');
+    return true;
+  } catch (e) {
+    console.log('delta 检查失败，照常执行:', String(e.message || e).slice(0, 60));
+    return false;
+  }
+}
+if (await skipIfTreeUnchanged()) process.exit(0);
+
 const { make139Driver } = await import('./scrape/lib/drive/d139.mjs');
 const auth = await import('./scrape/lib/d139-auth.mjs').then((m) => m.loadAuth?.() || null).catch(() => null);
 let rawAuth = process.env.D139_AUTH || process.env.V139_AUTHORIZATION || auth;
