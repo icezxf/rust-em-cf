@@ -18,8 +18,13 @@ import { openTreeAsync } from './lib/tree.mjs';
 import path from 'node:path';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
-// 账号名由 Actions 传入 SYNC_ACCOUNT，缺省 default；OpenList 输出落到 strm/openlist/<账号>/
-const ACCOUNT = (process.env.SYNC_ACCOUNT || 'default').trim() || 'default';
+// 账号名由 Actions 从面板（sync_config）传入；OpenList 输出落到 strm/openlist/<账号>/
+// 不做 default 兜底：账号为空说明配置缺失，直接报错，避免写到没人认识的目录
+const ACCOUNT = String(process.env.SYNC_ACCOUNT || '').trim();
+if (!ACCOUNT) {
+  console.error(`缺少 SYNC_ACCOUNT：请检查面板里 openlist 同步配置的账号名（不做 default 兜底）`);
+  process.exit(1);
+}
 const OUT_ROOT = strmAbs('openlist', ACCOUNT);   // 仓库目标目录
 // 媒体树：媒体库根可能在仓库（fs）或 OneDrive（Graph）。同步出来的 nfo/图/strm 都写进它。
 const TREE = await openTreeAsync({ index: false });

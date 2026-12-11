@@ -19,8 +19,13 @@ export type DriveAccountRow = {
 export const DRIVER_DIR: Record<string, string> = { v115: "115", v139: "139", openlist: "openlist" };
 export const DRIVER_KEY: Record<string, string> = { "115": "v115", "139": "v139", openlist: "openlist" };
 
+/**
+ * 账号名清洗（保留字母数字下划线短横）。
+ * **不设 'default' 兜底**：名字为空就返回空串，由调用方报错——
+ * 之前空名字会被悄悄存成 'default'，115 里那个幽灵账号就是这么来的。
+ */
 export function safeName(n: string): string {
-  return String(n || "").trim().replace(/[^a-zA-Z0-9_-]/g, "") || "default";
+  return String(n || "").trim().replace(/[^a-zA-Z0-9_-]/g, "");
 }
 
 export async function ensureTable(env: Env): Promise<void> {
@@ -70,7 +75,8 @@ export async function migrateLegacy(env: Env): Promise<void> {
       const arr = JSON.parse(r.value);
       if (Array.isArray(arr)) {
         for (const a of arr) {
-          const nm = safeName(a?.name || "default");
+          const nm = safeName(a?.name || "");
+          if (!nm) continue;   // 面板里没填名字的条目跳过（不造 default）
           await env.DB.prepare(
             "INSERT OR IGNORE INTO drive_accounts (driver,name,credentials,created_at) VALUES ('openlist',?1,?2,?3)",
           ).bind(nm, JSON.stringify({ address: a.address || "", username: a.username || "", password: a.password || "", token: a.token || "", tokenAt: a.tokenAt || 0 }),
@@ -98,6 +104,7 @@ export async function getAccount(env: Env, driver: string, name: string): Promis
 export async function upsertAccount(env: Env, driver: string, name: string, credentials: unknown): Promise<number> {
   await ensureTable(env);
   const nm = safeName(name);
+  if (!nm) throw new Error("账号名不能为空（不做 default 兜底）");
   await env.DB.prepare(
     "INSERT INTO drive_accounts (driver,name,credentials,created_at) VALUES (?1,?2,?3,?4) " +
     "ON CONFLICT(driver,name) DO UPDATE SET credentials=?3",
@@ -128,6 +135,7 @@ export async function renameAccount(env: Env, driver: string, from: string, to: 
   await ensureTable(env);
   const a = safeName(from);
   const b = safeName(to);
+  if (!a || !b) return false;   // 名字为空不处理（不造 default）
   if (a === b) return true;
   const exists = await env.DB.prepare("SELECT 1 AS x FROM drive_accounts WHERE driver=?1 AND name=?2").bind(driver, b).first<{ x: number }>();
   if (exists) return false;

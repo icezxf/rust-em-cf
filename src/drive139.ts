@@ -111,9 +111,9 @@ function randomStr(n: number): string {
   return Array.from(a, (b) => chars[b % chars.length]).join("");
 }
 
-/** 读取凭据：非 default 账号从 drive_accounts 读，default 走 settings（兼容旧数据） */
-export async function getAuth(env: Env, account = "default"): Promise<AuthInfo | null> {
-  if (account && account !== "default") {
+/** 读取凭据：指定账号从 drive_accounts 读；不指定则走 settings（兼容旧数据） */
+export async function getAuth(env: Env, account = ""): Promise<AuthInfo | null> {
+  if (account) {
     try {
       const acc = await env.DB.prepare("SELECT credentials FROM drive_accounts WHERE driver='139' AND name=?1")
         .bind(account).first<{ credentials: string }>();
@@ -130,21 +130,24 @@ export async function getAuth(env: Env, account = "default"): Promise<AuthInfo |
     const first = await env.DB.prepare(
       "SELECT name FROM drive_accounts WHERE driver='139' ORDER BY id LIMIT 1",
     ).first<{ name: string }>();
-    if (first?.name && first.name !== "default") return getAuth(env, first.name);
+    if (first?.name) return getAuth(env, first.name);
   } catch { /* ignore */ }
   return null;
 }
 
-export async function setAuth(env: Env, value: string, account = "default"): Promise<void> {
+export async function setAuth(env: Env, value: string, account = ""): Promise<void> {
   const v = value.trim();
-  // 多账号：同时写 drive_accounts
-  try {
-    await env.DB.prepare(
-      "INSERT INTO drive_accounts (driver,name,credentials,created_at) VALUES ('139',?1,?2,?3) " +
-      "ON CONFLICT(driver,name) DO UPDATE SET credentials=?2",
-    ).bind(account || "default", JSON.stringify({ authorization: v }), Math.floor(Date.now() / 1000)).run();
-  } catch { /* ignore */ }
-  if (account && account !== "default") return;
+  // 具名账号：写进 drive_accounts（多账号）；不做 default 兜底
+  if (account) {
+    try {
+      await env.DB.prepare(
+        "INSERT INTO drive_accounts (driver,name,credentials,created_at) VALUES ('139',?1,?2,?3) " +
+        "ON CONFLICT(driver,name) DO UPDATE SET credentials=?2",
+      ).bind(account, JSON.stringify({ authorization: v }), Math.floor(Date.now() / 1000)).run();
+    } catch { /* ignore */ }
+    return;
+  }
+  // 不具名（旧接口只传 authorization）：只写 legacy settings，账号行由 sync139Account 按真实 uid 建
   await env.DB.prepare("INSERT INTO settings (key, value) VALUES ('drive139_auth', ?1) ON CONFLICT(key) DO UPDATE SET value=?1")
     .bind(v).run();
 }
@@ -248,9 +251,9 @@ async function personalHost(ctx: Ctx): Promise<string | null> {
 }
 
 /** 建上下文，必要时刷新 token */
-async function makeCtx(env: Env, account = "default"): Promise<Ctx | null> {
-  // 多账号：非 default 从 drive_accounts 读
-  if (account && account !== "default") {
+async function makeCtx(env: Env, account = ""): Promise<Ctx | null> {
+  // 多账号：指定账号从 drive_accounts 读
+  if (account) {
     const acc = await env.DB.prepare("SELECT credentials FROM drive_accounts WHERE driver='139' AND name=?1")
       .bind(account).first<{ credentials: string }>();
     let auth0 = "";
@@ -325,7 +328,7 @@ async function pathToFileId(ctx: Ctx, path: string): Promise<string | null> {
 }
 
 /** 解析移动云盘路径为直链。path 形如 "移动/整理完成/电影/xxx.mkv" */
-export async function resolve139(env: Env, path: string, ua = "", account = "default"): Promise<string | null> {
+export async function resolve139(env: Env, path: string, ua = "", account = ""): Promise<string | null> {
   const ctx = await makeCtx(env, account);
   if (!ctx) return null;
   const fileId = await pathToFileId(ctx, path);
@@ -514,7 +517,7 @@ async function sha1Hex(s: string): Promise<string> {
 }
 
 /** 轮询扫码状态 */
-export async function qrPoll(env: Env, token: string, account = "default"): Promise<{ status: string; message: string; authorization?: string }> {
+export async function qrPoll(env: Env, token: string, account = ""): Promise<{ status: string; message: string; authorization?: string }> {
   let sess: QRSession;
   try { sess = JSON.parse(new TextDecoder().decode(b64urlDecode(token))); } catch {
     return { status: "failed", message: "会话无效" };
@@ -621,7 +624,7 @@ export async function pathToId(env: Env, path: string): Promise<string | null> {
  * 而 Worker 出口稳定（播放解析一直正常），所以同步脚本改走这里。
  */
 export async function proxyApi(
-  env: Env, path: string, body: unknown, account = "default",
+  env: Env, path: string, body: unknown, account = "",
 ): Promise<{ ok: boolean; data?: unknown; error?: string }> {
   const ctx = await makeCtx(env, account);
   if (!ctx) return { ok: false, error: "139 未授权" };

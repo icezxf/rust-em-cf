@@ -422,7 +422,8 @@ export async function webDrive139Auth(request: Request, env: Env): Promise<Respo
     return json({ ok: true });
   }
   if (m === "DELETE") {
-    const name = safeName(String(new URL(request.url).searchParams.get("name") || "default"));
+    const name = safeName(String(new URL(request.url).searchParams.get("name") || ""));
+    if (!name) return json({ error: "缺少账号名 name（不做 default 兜底）" }, 400);
     await env.DB.prepare("DELETE FROM settings WHERE key = 'drive139_auth'").run();
     await deleteDriveAccount(env, "139", name).catch(() => {});
     return json({ ok: true });
@@ -463,8 +464,9 @@ export async function webDrive139QrPoll(request: Request, env: Env): Promise<Res
   if (!await requireAdmin(request, env)) return json({ error: "unauthorized" }, 401);
   const u = new URL(request.url);
   const token = String(u.searchParams.get("token") || "");
-  const account = safeName(String(u.searchParams.get("account") || "default"));
+  const account = safeName(String(u.searchParams.get("account") || ""));
   if (!token) return json({ status: "failed", message: "缺少 token" }, 400);
+  if (!account) return json({ status: "failed", message: "缺少账号名 account（不做 default 兜底）" }, 400);
   const r = await qrPoll(env, token, account);
   if (r.authorization) {
     await upsertDriveAccount(env, "139", account, { authorization: r.authorization }).catch(() => {});
@@ -847,12 +849,14 @@ import {
 export async function webV115AuthStart(request: Request, env: Env): Promise<Response> {
   if (!await requireAdmin(request, env)) return json({ error: "unauthorized" }, 401);
   let appId = DEFAULT_115_APPID;
-  let account = "default";
+  let account = "";
   try {
     const body = await request.json().catch(() => ({})) as { app_id?: string; account?: string };
     if (body.app_id && /^\d+$/.test(body.app_id)) appId = body.app_id;
-    if (body.account) account = safeName(body.account);
-  } catch { /* 无 body 用默认 */ }
+    account = safeName(String(body.account || ""));
+  } catch { /* 无 body */ }
+  // 账号名必填：之前空名字会落成 'default'，在 115 里造出一个谁都不认识的账号
+  if (!account) return json({ error: "缺少账号名 account（不做 default 兜底）" }, 400);
   try {
     const qr = await getQrCode(appId);
     await setSetting(env, "v115_pending", JSON.stringify({

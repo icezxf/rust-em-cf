@@ -27,7 +27,7 @@ async function writeMedia115(abs, buf) {
   await TREE115.write(rel115(abs), buf);
 }
 import { openTreeAsync } from './lib/tree.mjs';
-import { strmAbs } from './lib/paths.mjs';
+import { strmAbs, mediaPath } from './lib/paths.mjs';
 import path from 'node:path';
 import { VIDEO_EXT } from './lib/media-ext.mjs';
 import { MAX_SIDECAR_BYTES } from './lib/sync-shared.mjs';
@@ -425,7 +425,7 @@ const isFreshRemote = (rel, e) => {
 const listLocalRemote = async (relDir) => {
   if (TREE115.kind === 'repo') return null;           // repo 树交给引擎用 fs
   try {
-    const ents = await TREE115.list(['115', ACCOUNT, relDir].filter(Boolean).join('/'));
+    const ents = await TREE115.list(mediaPath('115', ACCOUNT, relDir));
     return {
       files: (ents || []).filter((x) => !x.dir).map((x) => x.name),
       dirs: (ents || []).filter((x) => x.dir).map((x) => x.name),
@@ -563,7 +563,7 @@ if (!FULL && process.env.SYNC_115_FASTPATH !== '0') {
         try { return fs.readdirSync(path.join(OUT_ROOT, relDir), { withFileTypes: true }).filter((x) => x.isDirectory()).map((x) => x.name); } catch { return []; }
       }
       try {
-        const ents = await TREE115.list(['115', ACCOUNT, relDir].filter(Boolean).join('/'));
+        const ents = await TREE115.list(mediaPath('115', ACCOUNT, relDir));
         return (ents || []).filter((x) => x.dir).map((x) => x.name);
       } catch { return []; }
     },

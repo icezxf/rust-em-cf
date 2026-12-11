@@ -40,7 +40,7 @@ async function writeMeta139(abs, text) {
   await TREE139.write(rel139(abs), text);
 }
 import { openTreeAsync } from './lib/tree.mjs';
-import { strmAbs } from './lib/paths.mjs';
+import { strmAbs, mediaPath } from './lib/paths.mjs';
 import path from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
 
@@ -390,7 +390,7 @@ async function main() {
     const listLocalRemote = async (relDir) => {
       if (TREE139.kind === 'repo') return null;
       try {
-        const ents = await TREE139.list(['139', ACCOUNT, relDir].filter(Boolean).join('/'));
+        const ents = await TREE139.list(mediaPath('139', ACCOUNT, relDir));
         return {
           files: (ents || []).filter((x) => !x.dir).map((x) => x.name),
           dirs: (ents || []).filter((x) => x.dir).map((x) => x.name),
@@ -406,7 +406,7 @@ async function main() {
           try { return fs.readdirSync(path.join(OUT_ROOT, relDir), { withFileTypes: true }).filter((x) => x.isDirectory()).map((x) => x.name); } catch { return []; }
         }
         try {
-          const ents = await TREE139.list(['139', ACCOUNT, relDir].filter(Boolean).join('/'));
+          const ents = await TREE139.list(mediaPath('139', ACCOUNT, relDir));
           return (ents || []).filter((x) => x.dir).map((x) => x.name);
         } catch { return []; }
       },

@@ -38,6 +38,18 @@ export const LAYOUT = Object.freeze({
 export const strmPrefix = `${LAYOUT.strm}/`;
 
 /** 仓库内相对路径（正斜杠），给 D1 用 */
+/**
+ * 媒体树里的相对路径：`<驱动>/<账号>/<相对路径>`（空段自动省略）。
+ * 之前有 8 处各自手拼 `[driver, account, rel].filter(Boolean).join('/')`，
+ * 少一个 filter 就会拼出 `115//x` 这种路径，统一到这里。
+ */
+export function mediaPath(...parts) {
+  return parts
+    .filter((x) => x !== null && x !== undefined && String(x).trim() !== '')
+    .map((x) => String(x).replace(/^\/+|\/+$/g, ''))
+    .join('/');
+}
+
 export const repoRel = (absPath) => path.relative(LAYOUT.root, absPath).split(path.sep).join('/');
 
 export const strmAbs = (...parts) => path.join(LAYOUT.root, LAYOUT.strm, ...parts);

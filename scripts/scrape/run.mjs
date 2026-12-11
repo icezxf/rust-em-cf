@@ -17,7 +17,7 @@
  */
 import { execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
-import { scrapeAbs } from '../lib/paths.mjs';
+import { scrapeAbs, mediaPath } from '../lib/paths.mjs';
 import { d1Query as d1QueryShared } from '../lib/d1.mjs';
 import { openTreeAsync } from '../lib/tree.mjs';
 
@@ -511,8 +511,10 @@ function sigFromUrl(url) {
 }
 async function recordSyncIndex(tree, driver, account, entries) {
   if (!entries.length) return;
-  const idxRel = `${driver}/${account || "default"}/.sync-index.json`;
-  const prefix = `${driver}/${account || "default"}/`;
+  // 不做 default 兜底：账号为空会写进一个谁都不认识的目录
+  const acct = reqAccount(driver, account);
+  const idxRel = mediaPath(driver, acct, '.sync-index.json');
+  const prefix = mediaPath(driver, acct) + '/';
   let cur = SYNC_INDEX_CACHE.get(idxRel);
   if (!cur) {
     let idx = {};
@@ -537,7 +539,7 @@ async function writeStrmFile(pathCfg, driver, account, relPath, url, sidecars = 
   // 否则多分片会写出一个 <条目基名>.strm（野文件），而 -cd1/-cd2 反而没有 strm
   const base = baseOverride || relPath.replace(/\.[a-z0-9]+$/i, '');
   const strmRel = relPath.replace(/\.[a-z0-9]+$/i, '');
-  const rel = [safeDriver, reqAccount(driver, account), strmRel + '.strm'].filter(Boolean).join('/');
+  const rel = mediaPath(safeDriver, reqAccount(driver, account), strmRel + '.strm');
   await tree.write(rel, url + '\n');
   // 元数据旁挂文件：扫描器 scan-offline 依赖它们读 year/genres/plot/流信息
   const baseDir = base.includes('/') ? base.slice(0, base.lastIndexOf('/') + 1) : '';
@@ -548,12 +550,12 @@ async function writeStrmFile(pathCfg, driver, account, relPath, url, sidecars = 
     if (!content) continue;
     // suffix 以 "=" 开头表示固定文件名（AV 的 poster.jpg/fanart.jpg），仍写在影片所在目录
     const relFile = suffix.startsWith('=') ? baseDir + suffix.slice(1) : base + suffix;
-    treeWrites.push([[safeDriver, reqAccount(driver, account), relFile].filter(Boolean).join('/'), content, suffix]);
+    treeWrites.push([mediaPath(safeDriver, reqAccount(driver, account), relFile), content, suffix]);
   }
   // 额外文件（外挂字幕等）：和旁挂同一个目录、同一次写入，不再单独再开一棵树
   for (const [name, buf] of Object.entries(extraFiles)) {
     if (!buf || !buf.length || !name) continue;
-    treeWrites.push([[safeDriver, reqAccount(driver, account), baseDir + name].filter(Boolean).join('/'), buf, name]);
+    treeWrites.push([mediaPath(safeDriver, reqAccount(driver, account), baseDir + name), buf, name]);
   }
   await mapLimit(treeWrites, 8, async ([relFile, content, label]) => {
     try { await tree.write(relFile, content); }
@@ -562,14 +564,14 @@ async function writeStrmFile(pathCfg, driver, account, relPath, url, sidecars = 
   // 登记到 sync 增量清单（strm + 旁挂 + 额外文件共用同一个签名）
   try {
     const sig = sigFromUrl(url);
-    const safeAcct = account || "default";
+    const safeAcct = reqAccount(driver, account);
     const touched = [];
     touched.push([rel, sig]);
     for (const suffix of Object.keys(sidecars)) {
       const name = suffix.startsWith("=") ? baseDir + suffix.slice(1) : base + suffix;
-      touched.push([[safeDriver, safeAcct, name].join('/'), sig]);
+      touched.push([mediaPath(safeDriver, safeAcct, name), sig]);
     }
-    for (const name of Object.keys(extraFiles)) touched.push([[safeDriver, safeAcct, baseDir + name].join('/'), sig]);
+    for (const name of Object.keys(extraFiles)) touched.push([mediaPath(safeDriver, safeAcct, baseDir + name), sig]);
     await recordSyncIndex(tree, safeDriver, safeAcct, touched);
   } catch { /* ignore */ }
   return `${tree.kind === 'onedrive' ? 'onedrive:' : ''}${tree.root}/${rel}`;
@@ -579,7 +581,7 @@ async function writeStrmFile(pathCfg, driver, account, relPath, url, sidecars = 
 async function writeShowArt(pathCfg, driver, account, showRel, art = {}, nfoXml = '') {
   const safeDriver = driver === 'openlist' ? 'openlist' : driver;
   const tree = await mediaTree(pathCfg);
-  const dirRel = [safeDriver, reqAccount(driver, account), showRel].filter(Boolean).join('/');
+  const dirRel = mediaPath(safeDriver, reqAccount(driver, account), showRel);
   // 剧根封面/背景/logo 也是多个文件，同样并发写（4 路）
   await mapLimit(showAssetEntries(art, nfoXml), 8, async ([name, buf]) => {
     try { await tree.write(`${dirRel}/${name}`, buf); } catch { /* ignore */ }
@@ -1207,7 +1209,7 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
         if (kind !== 'tv' && artBuf.logo) {
           try {
             const tree = await mediaTree(pathCfg);
-            const dirRel = [drive.kind, accountSegment(pathCfg, drive), destRoot, ...destParts].filter(Boolean).join('/');
+            const dirRel = mediaPath(drive.kind, accountSegment(pathCfg, drive), destRoot, ...destParts);
             await tree.write(`${dirRel}/clearlogo.png`, artBuf.logo);
           } catch { /* ignore */ }
         }
@@ -1215,7 +1217,7 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
         if (kind !== 'tv') {
           try {
             const tree = await mediaTree(pathCfg);
-            const dirRel = [drive.kind, accountSegment(pathCfg, drive), destRoot, ...destParts].filter(Boolean).join('/');
+            const dirRel = mediaPath(drive.kind, accountSegment(pathCfg, drive), destRoot, ...destParts);
             if (meta.oshash) {
               await tree.write(`${dirRel}/oshash-${meta.oshash}.txt`, String(meta.oshash));
               // 清掉旧的 oshash 旁挂（来源站修正后哈希会变，旧文件名会一直残留，
