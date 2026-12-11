@@ -305,7 +305,13 @@ export async function webTrigger(request: Request, env: Env): Promise<Response> 
   const jobs: Job[] = [];
   const full = act.endsWith("-full");
   if (act.startsWith("sync")) {
-    const inputs: Record<string, string> = { full: full ? "true" : "false" };
+    // sync-full 现在是「重建映射」：只发 rebuild，不发 full（避免逐目录慢扫）。
+    const inputs: Record<string, string> = {
+      full: (full && act !== "sync-full") ? "true" : "false",
+    };
+    // 面板「重建映射」：目录改名/移动没反映时用，触发 115 重扫一遍目录（比全量快很多）。
+    // 日常增量足够；强制重下仅在怀疑镜像文件损坏时使用。
+    if (act === "sync-full") { inputs.rebuild = "true"; }
     // sync-force：强制重新下载（忽略已有文件）
     if (act === "sync-force") { inputs.full = "true"; inputs.force = "true"; }
     if (body.shard) inputs.shard = body.shard;

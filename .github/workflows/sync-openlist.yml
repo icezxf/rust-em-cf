@@ -5,7 +5,11 @@ on:
   workflow_dispatch:
     inputs:
       full:
-        description: '全量刷新（重新列目录 + 清理已删除的媒体；已有文件仍跳过）'
+        description: '全量刷新（逐目录重列；已有文件仍跳过。115 一般不用，用 rebuild）'
+        type: boolean
+        default: false
+      rebuild:
+        description: '重建 115 目录映射（目录改名/移动没反映时用；比全量快很多）'
         type: boolean
         default: false
       force:
@@ -140,9 +144,11 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           # 回读不到新 token 时用它请求 Worker 刷新（Worker 是唯一刷新方）
           CI_REFRESH_TOKEN: ${{ secrets.CI_REFRESH_TOKEN }}
+          REBUILD_MAP: ${{ github.event.inputs.rebuild }}
         run: |
           EXTRA=""
           if [ "${{ github.event.inputs.full }}" = "true" ]; then EXTRA="$EXTRA --full"; fi
+          if [ "$REBUILD_MAP" = "true" ]; then export SYNC_115_REBUILD_MAP=1; fi
           node scripts/sync-115.mjs $EXTRA || echo "115 同步出错，继续"
       - name: Commit 115 files
         run: |
