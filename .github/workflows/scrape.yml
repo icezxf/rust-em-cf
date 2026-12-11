@@ -66,6 +66,7 @@ jobs:
     timeout-minutes: 15
     outputs:
       kinds: ${{ steps.plan.outputs.kinds }}
+      shards: ${{ steps.plan.outputs.shards }}
       skip: ${{ steps.plan.outputs.skip }}
     steps:
       - uses: actions/checkout@v4
@@ -122,7 +123,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        kind: ${{ fromJSON(needs.plan.outputs.kinds || format('["{0}"]', inputs.kind)) }}
+        # 按 (driver, account) 分片：同账号的多个 kind 在同一个 job 内串行，
+        # 不同账号/驱动并行 —— 保证 115 同一账号全程只有 1 个进程调 API（1 QPS 不破）。
+        # kind≠all 时 plan 被跳过、shards 为空 → 用单 kind fallback。
+        shard: ${{ fromJSON(needs.plan.outputs.shards || format('[{"key":"{0}","kinds":["{0}"],"pathIds":[]}]', inputs.kind)) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -184,20 +188,28 @@ jobs:
           "$HOME/.local/ffbin/ffprobe" -version | head -1
       - name: Load 115 token from D1
         run: node scripts/scrape/lib/load-115-env.mjs
-      - name: Scrape ${{ matrix.kind }}
+      - name: Scrape ${{ matrix.shard.key }}
         env:
           JAVSTASH_API_KEY: ${{ secrets.JAVSTASH_API_KEY }}
           STASHDB_API_KEY: ${{ secrets.STASHDB_API_KEY }}
           TPDB_API_KEY: ${{ secrets.TPDB_API_KEY }}
+          SHARD_KINDS: ${{ join(matrix.shard.kinds, ' ') }}
+          SHARD_PATH_IDS: ${{ join(matrix.shard.pathIds, ',') }}
         run: |
-          node scripts/scrape/run.mjs \
-            --kind=${{ matrix.kind }} \
-            --concurrency="${{ inputs.concurrency }}" \
-            --path-ids="${{ inputs.path_ids }}" \
-            ${{ inputs.source != '' && format('--source={0}', inputs.source) || '' }} \
-            --limit="${{ inputs.limit }}" \
-            ${{ inputs.dry_run && '--dry-run' || '--no-dry-run' }} \
-            ${{ inputs.force && '--force' || '' }}
+          # 同账号的多个 kind 串行跑（一个进程内 next 令牌桶 = 1 QPS）；
+          # 用 path-ids 限定只跑本 shard 的路径，避免重复处理别的账号。
+          EXTRA_PATHS="${SHARD_PATH_IDS:-${{ inputs.path_ids }}}"
+          for kind in $SHARD_KINDS; do
+            echo "=== 刮削 $kind (shard ${{ matrix.shard.key }}) ==="
+            node scripts/scrape/run.mjs \
+              --kind="$kind" \
+              --concurrency="${{ inputs.concurrency }}" \
+              --path-ids="$EXTRA_PATHS" \
+              ${{ inputs.source != '' && format('--source={0}', inputs.source) || '' }} \
+              --limit="${{ inputs.limit }}" \
+              ${{ inputs.dry_run && '--dry-run' || '--no-dry-run' }} \
+              ${{ inputs.force && '--force' || '' }} || exit 1
+          done
       # 只打包本次真正改动的文件：以前把整个 strm/**（4000+ 文件 / 600MB+）当 artifact 上传，
       # 几次跑下来顶爆了 GitHub 的 artifact 配额（2026-12-06 实录：Artifact storage quota has been hit）
       - name: Collect changed files
@@ -216,7 +228,7 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
-          name: scrape-${{ matrix.kind }}
+          name: scrape-${{ matrix.shard.key }}
           path: /tmp/out
           if-no-files-found: ignore
           retention-days: 3

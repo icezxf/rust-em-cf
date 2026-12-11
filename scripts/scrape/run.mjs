@@ -236,7 +236,8 @@ async function cmdPlan() {
   for (const p of paths) {
     const row = {
       id: p.id, kind: p.kind, name: p.name || KIND_LABEL[p.kind] || p.kind,
-      source: p.source, driver: String(p.driver || '115').toLowerCase(), ok: false,
+      source: p.source, driver: String(p.driver || '115').toLowerCase(),
+      account: String(p.account || ''), ok: false,
     };
     try {
       await withDrive(async (drive) => {
@@ -283,8 +284,29 @@ async function cmdPlan() {
   console.log(`\n合计候选 ${total} 个，将处理类别: ${kinds.join(', ') || '(无)'}`);
   console.log(`并发 ${CONCURRENCY}，dryRun=${DRY_RUN}，qps115=${cfg.net.qps115}`);
 
-  fs.writeFileSync(path.join(ROOT, 'scrape-plan.json'), JSON.stringify({ plan, kinds, total, at: Date.now() }, null, 2));
-  writeOutput({ kinds: JSON.stringify(kinds), skip: kinds.length && total > 0 ? 'false' : 'true' });
+  // ===== 按 (driver, account) 分组：同账号的 kind 合并成一个 shard 串行跑，
+  //       不同账号/驱动并行 —— 这样 115 同一账号永远只有 1 个进程在调，1 QPS 不被跨进程突破。
+  const groups = new Map();
+  for (const r of plan.filter((x) => x.ok)) {
+    const driver = r.driver || '115';
+    const acct = String((r.account || process.env.V115_ACCOUNT || process.env.SYNC_ACCOUNT || 'default') || 'default');
+    // 只有 115 需要按账号串行限流；其它驱动（139/openlist）各自独立，按 driver 分即可
+    const key = driver === '115' ? `115:${acct}` : `${driver}`;
+    if (!groups.has(key)) groups.set(key, { driver, account: acct, kinds: [], pathIds: [], total: 0 });
+    const g = groups.get(key);
+    if (!g.kinds.includes(r.kind)) g.kinds.push(r.kind);
+    if (r.id) g.pathIds.push(r.id);
+    g.total += Number(r.videoFiles) || 0;
+  }
+  const shards = [...groups.entries()].map(([key, g]) => ({ key, ...g }));
+  for (const sh of shards) console.log(`  shard ${sh.key}: kinds=${sh.kinds.join(',')} 路径=${sh.pathIds.length} 候选=${sh.total}`);
+
+  fs.writeFileSync(path.join(ROOT, 'scrape-plan.json'), JSON.stringify({ plan, kinds, shards, total, at: Date.now() }, null, 2));
+  writeOutput({
+    kinds: JSON.stringify(kinds),
+    shards: JSON.stringify(shards),
+    skip: kinds.length && total > 0 ? 'false' : 'true',
+  });
 }
 
 /**
