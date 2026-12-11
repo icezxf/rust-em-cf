@@ -5,7 +5,7 @@
  * 与 av.mjs 用的 mediainfo.hashUrl 不一致（那边只认 206 + 支持 sizeHint）。
  * 现在统一走 mediainfo：头 2MB + 尾 64KB 一次取，既给 ffprobe 兜底也算 oshash。
  */
-import { hashUrl } from './mediainfo.mjs';
+import { hashUrl } from '../../lib/mediainfo.mjs';
 
 /**
  * 从直链算 oshash。

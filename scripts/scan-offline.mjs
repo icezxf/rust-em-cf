@@ -21,7 +21,7 @@ import { getBaseStem, cdPartNum } from './lib/media-ext.mjs';
 import { execFileSync } from 'node:child_process';
 import { openTreeAsync } from './lib/tree.mjs';
 import { parseNfo } from './lib/nfo-parse.mjs';
-import { parseMediainfo } from './scrape/lib/mediainfo.mjs';
+import { parseMediainfo } from './lib/mediainfo.mjs';
 import { d1Query, d1Batch, setSetting } from './lib/d1.mjs';
 
 const ROOT = LAYOUT.root;

@@ -254,7 +254,7 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
       await byOshash(oshash);
       // 多分片：第一片没命中就逐片再试（JavStash 每个文件各存一个 OSHASH）
       if (!oshashHit && partVideos.length > 1) {
-        const { hashUrl } = await import('./mediainfo.mjs');
+        const { hashUrl } = await import('../../lib/mediainfo.mjs');
         for (const pv of partVideos.slice(1, 6)) {
           if (oshashHit) break;
           try {

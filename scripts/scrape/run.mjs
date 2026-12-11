@@ -331,7 +331,7 @@ async function scrapeInPlace(drive, parentId, itemId, itemName, xml, artwork) {
   // 媒体信息 JSON：能拿直链且 runner 有 ffprobe 才做
   try {
     if (typeof drive.directUrl === 'function') {
-      const mi = await import('./lib/mediainfo.mjs');
+      const mi = await import('../lib/mediainfo.mjs');
       if (await mi.hasFfprobe()) {
         const url = await drive.directUrl(itemId);
         const info = await mi.probeUrl(url);
@@ -347,7 +347,7 @@ async function scrapeInPlace(drive, parentId, itemId, itemName, xml, artwork) {
 
 /* ---------- 探测 ---------- */
 async function probeAndBuild(drive, fileId, fileName, urlHint = '', pickCode = '', sizeHint = 0) {
-  const mi = await import('./lib/mediainfo.mjs');
+  const mi = await import('../lib/mediainfo.mjs');
   if (!(await mi.hasFfprobe())) { console.log('     ! 环境没有 ffprobe，跳过 mediainfo'); return null; }
   // urlHint：同一文件已经取过直链时复用，少一次网盘请求
   // pickCode：115 的 downurl 只认 pickcode，传 file_id 会拿到空直链（实测）
@@ -825,7 +825,7 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
       } else {
                 const pr = await probeAndBuild(drive, moveIds[0], firstVideoName, '', firstVideoPickcode);
         if (pr) {
-          extraArt.mediainfo = (await import('./lib/mediainfo.mjs')).mediainfoJson(pr);
+          extraArt.mediainfo = (await import('../lib/mediainfo.mjs')).mediainfoJson(pr);
           if (pr.oshash && !meta.oshash) { meta.oshash = pr.oshash; console.log(`     · oshash：${pr.oshash}`); }
         } else console.log('     ! mediainfo 未生成');
       }
@@ -1040,7 +1040,7 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
           try {
             const pr = await probeAndBuild(drive, src.id || src.fid, base + ext, '', src.pickcode || '', Number(src.size) || 0);
             if (pr && pr.info) {
-              const buf = Buffer.from((await import('./lib/mediainfo.mjs')).mediainfoJson(pr), 'utf8');
+              const buf = Buffer.from((await import('../lib/mediainfo.mjs')).mediainfoJson(pr), 'utf8');
               await putIfMissing(finalId, `${base}-mediainfo.json`, buf);
               // 键名必须是 <分片基名>-mediainfo.json：extraFiles 直接用 name 当文件名，
               // 少写后缀会在媒体树里生成一堆没有扩展名的怪文件（3DSVR-1572-8K-cd1 之类）
@@ -1687,7 +1687,7 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCands = nul
                     if (typeof drive.directUrl === 'function') {
                       // 探测失败返回 null，JSON.stringify(null) 是 "null" 字符串，会往网盘写个假文件
                       const pr = await probeAndBuild(drive, ep.id, ep.name);
-                      if (pr) epArt.episodeMediainfo = (await import('./lib/mediainfo.mjs')).mediainfoJson(pr);
+                      if (pr) epArt.episodeMediainfo = (await import('../lib/mediainfo.mjs')).mediainfoJson(pr);
                     }
                   } catch { /* ignore */ }
                   const org = await organizeOne(drive, pathCfg,
@@ -1719,7 +1719,7 @@ async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCands = nul
                 try {
                   if (typeof drive.directUrl === 'function') {
                     const pr = await probeAndBuild(drive, c.id, c.name);
-                    if (pr) art.episodeMediainfo = (await import('./lib/mediainfo.mjs')).mediainfoJson(pr);
+                    if (pr) art.episodeMediainfo = (await import('../lib/mediainfo.mjs')).mediainfoJson(pr);
                   }
                 } catch { /* ignore */ }
               }

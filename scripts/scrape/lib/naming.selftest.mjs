@@ -6,7 +6,7 @@
  */
 import { parseName, seasonFromName, hasExplicitSeason, extractTmdbId } from './title.mjs';
 import { buildNames, episodeCompanions, parseCategoryRules, pickCategory, classifyResolution } from './naming.mjs';
-import { mediainfoJson, parseMediainfo } from './mediainfo.mjs';
+import { mediainfoJson, parseMediainfo } from '../../lib/mediainfo.mjs';
 
 let pass = 0;
 const fails = [];
