@@ -250,7 +250,13 @@ export async function scrapeWest(ctx, drive, _dirs, _direct, limit, pathCfg = {}
         // QMS 欧美默认：目录/文件都用 Code（studio-日期 / 官方番号），不是标题
         // QMS 欧美：目录走模板（默认 {resolution}/{actors}/{title}），
         // 文件名固定用 Code + 分辨率后缀（OrganizeN 里 fileNameBase = media.Code）。
-        const pcfg = { ...pathCfg, folderTemplate: pathCfg.folderTemplate || '{resolution}/{actors}/{title}', fileTemplate: pathCfg.fileTemplate || '{code}' };
+        // 与日系一致：folderTemplate 优先，其次面板里的「命名模板」（naming 字段），最后才用默认值。
+        // 之前只读 folderTemplate，把面板里填的 naming 整个忽略了 → 改了命名模板对欧美不生效。
+        const pcfg = {
+          ...pathCfg,
+          folderTemplate: pathCfg.folderTemplate || pathCfg.naming || '{resolution}/{actors}/{title}',
+          fileTemplate: pathCfg.fileTemplate || '{code}',
+        };
         const org = await ctx.organizeOne(drive, pcfg, { ...c, kind: 'west' }, meta, xml, art.poster, art);
         row.status = org.ok ? 'moved' : 'failed';
         row.destPath = org.destPath;
