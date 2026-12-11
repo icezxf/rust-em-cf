@@ -51,7 +51,8 @@ export function parseNfo(xml) {
     plot: one('plot') || one('outline') || '',
     tagline: one('tagline') || '',
     year: one('year') || (premiere.length >= 4 ? premiere.slice(0, 4) : ''),
-    premiered: one('premiered') || '',
+    // episodedetails 用的是 <aired>（刮削阶段写入的是 aired，不是 premiered）
+    premiered: one('premiered') || one('aired') || '',
     releasedate: one('releasedate') || one('premiered') || '',
     genres: many('genre').join(' / '),
     tags: many('tag').join(' / '),

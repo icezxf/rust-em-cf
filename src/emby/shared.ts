@@ -34,14 +34,6 @@ export const PNG = Uint8Array.from([
  * 所以这里用 Cache API 显式缓存，第二次起直接从 CF 边缘返回，不再回源 GitHub。
  */
 /** 与 scripts/thumbs.mjs 一致的 thumb key：sha1(repoPath) 前 16 位 */
-/** 演员名 → 头像文件名（与 scripts/actors.mjs 的 safeActorFile 保持一致） */
-export function actorFileSafe(name: string): string {
-  let n = String(name || "").trim();
-  n = n.replace(/[\\/:*?"<>|\x00-\x1f]/g, "_");
-  n = n.replace(/\s+/g, " ").trim();
-  n = n.replace(/^\.+/, "").slice(0, 80);
-  return n || "unknown";
-}
 
 export async function thumbKeyOf(repoPath: string): Promise<string> {
   const data = new TextEncoder().encode(repoPath.replace(/^\/+/, ""));

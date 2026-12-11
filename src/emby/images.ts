@@ -12,7 +12,7 @@ import { getDirectUrl, loadToken as loadV115Token } from "../v115";
 import { accountFromPath } from "../driveaccounts";
 import { boxsetId } from "./people";
 
-import { PNG, actorFileSafe, githubRaw, thumbKeyOf, thumbRaw } from "./shared";
+import { PNG, githubRaw, thumbRaw } from "./shared";
 
 /** /Items/{id}/RemoteImages：刮削客户端请求远程图片 */
 export async function embyRemoteImages(env: Env, id: string): Promise<Response> {
@@ -210,23 +210,8 @@ export async function embyPersonImage(env: Env, rawId: string, ctx?: ExecutionCo
     // TMDB 的 /t/p/original/ 路径会 404（真实验证），w500 才有效。
     const tmdbFixed = thumb.replace(/image\.tmdb\.org\/t\/p\/original\//i, "image.tmdb.org/t/p/w500/");
     if (tmdbFixed !== thumb) thumb = tmdbFixed;
-    // 优先用仓库里预下载的副本（scripts/actors.mjs 生成）：
-    // CF Worker 直连 image.tmdb.org 不稳定，走 GitHub + 边缘缓存才可靠。
-    try {
-      // 新命名：meta/actors/<演员名>.jpg（直观好维护）
-      const named = `meta/actors/${encodeURIComponent(actorFileSafe(name))}.jpg`;
-      let cached = await githubRaw(named, env, ctx);
-      // 兼容旧数据：meta/actors/<sha1(url) 前16位>.jpg
-      if (!cached) {
-        const key = await thumbKeyOf(thumb);
-        cached = await githubRaw(`meta/actors/${key}.jpg`, env, ctx);
-      }
-      if (cached) {
-        return new Response(cached.body, {
-          headers: { "Content-Type": "image/jpeg", "Cache-Control": "public, max-age=86400" },
-        });
-      }
-    } catch { /* 没有副本就回退到直接拉 TMDB */ }
+    // 直接拉 TMDB（w500）。以前还会先找仓库里预下载的副本（meta/actors/），
+    // 但那批图从来没入库（0 个文件），等于每次都白问一次 GitHub，已移除。
     try {
       const res = await fetch(thumb, { signal: AbortSignal.timeout(15000) });
       if (res.ok) {
