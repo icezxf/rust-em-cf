@@ -238,7 +238,7 @@ export async function scrapeWest(ctx, drive, _dirs, _direct, limit, pathCfg = {}
             // 必须写 pr.info（Emby 的 [{MediaSourceInfo:{...}}]），不能写 probeAndBuild 整个返回值。
             // 之前写成 {info:[...], oshash:'...'} 的包装对象 → 扫描按 [{MediaSourceInfo}] 解析，
             // 读不到 MediaStreams/RunTimeTicks → Emby 里完全没有媒体信息。
-            art.mediainfo = JSON.stringify(mi.info || mi, null, 2);
+            art.mediainfo = (await import('./mediainfo.mjs')).mediainfoJson(mi);
             const ms = (Array.isArray(mi) ? mi[0]?.MediaSourceInfo || mi[0] : mi) || {};
             const streams = ms.MediaStreams || [];
             const v = streams.find((x) => String(x?.Type || '').toLowerCase() === 'video');

@@ -183,9 +183,37 @@ export async function probeWithFallback(url, { timeoutMs = 90000, userAgent = ''
   return { info: fallback, oshash };
 }
 
-/** 生成 JSON 文本（文件名规则与 scan-offline 的 mediainfoMap 对齐） */
-export function mediainfoJson(info) {
-  return JSON.stringify(info, null, 2) + '\n';
+/**
+ * 生成要落盘的 mediainfo JSON 文本 —— **全项目唯一入口**。
+ * 接受两种入参：
+ *   · probeAndBuild 的返回值 { info:[{MediaSourceInfo}], oshash } → 只取 info
+ *   · 直接传 info 数组 [{MediaSourceInfo}] → 原样
+ * 返回 '' 表示没有可用数据（调用方据此跳过写文件）。
+ */
+export function mediainfoJson(input, { indent = 2 } = {}) {
+  if (!input) return '';
+  const info = input.info !== undefined ? input.info : input;
+  if (!info) return '';
+  try { return JSON.stringify(info, null, indent) + '\n'; } catch { return ''; }
+}
+
+/**
+ * 解析 mediainfo JSON 文本 → MediaSourceInfo —— **全项目唯一入口**。
+ * 兼容两种历史格式：
+ *   A) [{MediaSourceInfo:{...}}]                       （日系/影视剧）
+ *   B) { info:[{MediaSourceInfo:{...}}], oshash:'...' } （欧美旧版误写的包装）
+ * 解析不出来返回 null。
+ */
+export function parseMediainfo(text) {
+  let raw;
+  try { raw = JSON.parse(String(text || '').trim() || 'null'); } catch { return null; }
+  if (!raw) return null;
+  let src = Array.isArray(raw) ? (raw[0] || null) : raw;
+  if (src && src.info !== undefined && !src.MediaSourceInfo) {
+    src = Array.isArray(src.info) ? (src.info[0] || null) : src.info;
+  }
+  if (!src || typeof src !== 'object') return null;
+  return src.MediaSourceInfo || src;
 }
 
 /**

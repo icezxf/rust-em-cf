@@ -6,6 +6,7 @@
  */
 import { parseName, seasonFromName, hasExplicitSeason, extractTmdbId } from './title.mjs';
 import { buildNames, episodeCompanions, parseCategoryRules, pickCategory, classifyResolution } from './naming.mjs';
+import { mediainfoJson, parseMediainfo } from './mediainfo.mjs';
 
 let pass = 0;
 const fails = [];
@@ -183,5 +184,17 @@ for (const [w, h, want] of [[7680,3840,'8K'],[7168,3584,'7K'],[5760,2880,'6K'],[
 // VR 左右分屏：宽度是主体，必须按宽判定（欧美之前只看高度会判低一档）
 eq('classifyResolution(7680x3840) VR', classifyResolution(7680, 3840), '8K');
 eq('classifyResolution(3840x1920) VR', classifyResolution(3840, 1920), '4K');
+
+// mediainfo 写入/解析必须只有一套（否则各流程写法漂移 → Emby 读不到媒体信息）
+{
+  const info = [{ MediaSourceInfo: { RunTimeTicks: 1234567, Size: 999, MediaStreams: [{ Type: 'Video', Height: 2160 }] } }];
+  const fromProbe = mediainfoJson({ info, oshash: 'abc123' });   // probeAndBuild 的返回值
+  eq('mediainfoJson 传 probe 返回值时不带 oshash', fromProbe.includes('oshash'), false);
+  eq('mediainfoJson 传 probe 返回值保留 MediaSourceInfo', fromProbe.includes('MediaSourceInfo'), true);
+  eq('mediainfoJson 直接传 info', mediainfoJson(info).includes('MediaSourceInfo'), true);
+  eq('parseMediainfo 标准格式', parseMediainfo(fromProbe)?.RunTimeTicks, 1234567);
+  eq('parseMediainfo 旧包装格式兼容', parseMediainfo(JSON.stringify({ info, oshash: 'x' }))?.RunTimeTicks, 1234567);
+  eq('parseMediainfo 空数据', parseMediainfo(''), null);
+}
 
 console.log(`✓ 全部通过：${pass} 个用例`);

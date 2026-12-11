@@ -197,7 +197,7 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
         if (vidId && typeof ctx.probeAndBuild === 'function') {
           const pr = await ctx.probeAndBuild(drive, vidId, vidName, directUrl || '', vidPick, vidSize);
           if (pr) {
-            earlyProbeJson = JSON.stringify(pr.info, null, 2);
+            earlyProbeJson = mediainfoJson(pr);
             if (pr.oshash) oshash = pr.oshash;
             const ms = (Array.isArray(pr.info) ? pr.info[0] : pr.info) || {};
             const streams = ms.MediaStreams || (ms.MediaSourceInfo && ms.MediaSourceInfo.MediaStreams) || [];

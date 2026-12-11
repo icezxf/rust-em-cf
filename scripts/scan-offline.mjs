@@ -23,6 +23,7 @@ import { generateCovers } from './covers.mjs';
 import { generateThumbs } from './thumbs.mjs';
 import { openTreeAsync } from './lib/tree.mjs';
 import { parseNfo } from './lib/nfo-parse.mjs';
+import { parseMediainfo } from './scrape/lib/mediainfo.mjs';
 
 const ROOT = LAYOUT.root;
 const STRM_BASE = strmAbs();            // 布局来自 scripts/lib/paths.mjs
@@ -493,9 +494,9 @@ async function scanLibrary(lib, existing) {
       const f = mediainfoMap.get(baseName.toLowerCase());
       if (!f) return null;
       try {
-        const raw = JSON.parse(readTextSync(f) || 'null');
-        const src = (Array.isArray(raw) ? raw[0] : raw) || {};
-        const ms = src.MediaSourceInfo || src;
+        // 解析统一走 mediainfo.mjs 的 parseMediainfo（内部兼容 {info,oshash} 旧包装格式）
+        const ms = parseMediainfo(readTextSync(f));
+        if (!ms) return null;
         const ticks = Number(ms.RunTimeTicks) || 0;
         // 完整保存 MediaSourceInfo（去掉 MediaStreams，单独存一列避免重复）
         const { MediaStreams: _omit, ...rest } = ms;
