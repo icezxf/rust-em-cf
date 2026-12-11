@@ -249,18 +249,25 @@ export async function scrapeWest(ctx, drive, _dirs, _direct, limit, pathCfg = {}
           }
         }
         try {
-          const { cropPosterFromFanart, addBadges, resizeToMin } = await import('./image-ops.mjs');
+          const { cropPosterFromFanart, resizeToMin } = await import('./image-ops.mjs');
           if (!art.poster && art.fanart) {
             const cropped = await cropPosterFromFanart(art.fanart);
             if (cropped) art.poster = cropped;
           }
           if (art.poster) {
             art.poster = await resizeToMin(art.poster);
-            const labels = [];
-            // 角标档位与日系 watermark 一致（4K/5K/6K/7K/8K），meta.resolution 已在前文算好
-            const res = String(meta.resolution || '').toUpperCase();
-            if (['4K', '5K', '6K', '7K', '8K'].includes(res)) labels.push(res);
-            if (labels.length) art.poster = await addBadges(art.poster, labels);
+            // 水印：与日系完全同一套 —— 仓库里的 PNG 贴图（4k/5k/6k/7k/8k/字幕/无码/流出/破解），
+            // QMS watermark.go 移植。之前欧美用的是 addBadges 画文字角标，和日系不一致。
+            const { buildWatermarks, applyWatermark } = await import('./watermark.mjs');
+            const wms = buildWatermarks(meta, pathCfg);
+            if (wms.length) {
+              const pct = Number(pathCfg.watermarkWidth) || 15;
+              if (art.poster) art.poster = await applyWatermark(art.poster, wms, pct);
+              if (art.fanart) art.fanart = await applyWatermark(art.fanart, wms, pct);
+              // thumb 通常与 fanart 同一份字节（QMS thumbData=fanartData）：直接复用，避免重复处理
+              if (art.thumb) art.thumb = (art.fanart && art.thumb === art.fanart) ? art.fanart : await applyWatermark(art.thumb, wms, pct);
+              console.log(`     · 水印：${wms.map((x) => x.label).join('、')}`);
+            }
           }
         } catch { /* ignore */ }
         // QMS 欧美默认：目录/文件都用 Code（studio-日期 / 官方番号），不是标题
