@@ -124,12 +124,6 @@ export function accountFromPath(strmPath: string | null | undefined, driverDir: 
   return known.has(seg) ? "default" : seg;
 }
 
-export async function getAccountCredentials(env: Env, driver: string, name: string): Promise<Record<string, any> | null> {
-  const row = await getAccount(env, driver, name);
-  if (!row) return null;
-  try { return JSON.parse(row.credentials); } catch { return null; }
-}
-
 export async function renameAccount(env: Env, driver: string, from: string, to: string): Promise<boolean> {
   await ensureTable(env);
   const a = safeName(from);

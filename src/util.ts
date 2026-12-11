@@ -300,18 +300,3 @@ export function intParam(url: URL, key: string, fallback: number): number {
   return Number.isFinite(value) ? Math.trunc(value) : fallback;
 }
 
-export function boolParam(url: URL, key: string): boolean {
-  // Emby 客户端对布尔参的写法不统一：true / True / 1 都出现过，
-  // 之前只认字面量 "true"，导致 True/1 被静默当成 false。
-  const raw = url.searchParams.get(key);
-  if (raw === null) return false;
-  const v = raw.trim().toLowerCase();
-  return v === "true" || v === "1" || v === "yes";
-}
-
-export function adminRequired(env: Env): Response | null {
-  if (!env.ADMIN_PASSWORD) {
-    return json({ error: "ADMIN_PASSWORD 未配置，请先 wrangler secret put ADMIN_PASSWORD" }, 500);
-  }
-  return null;
-}

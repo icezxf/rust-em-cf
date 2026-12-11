@@ -77,17 +77,6 @@ export async function graphToken(env: Env): Promise<{ token?: string; error?: st
 const driveBase = (user: string) => `https://graph.microsoft.com/v1.0/users/${encodeURIComponent(user)}/drive`;
 const itemUrl = (base: string, path: string) => `${base}/root:/${path.split('/').map(encodeURIComponent).join('/')}`;
 
-/** 读「媒体库根」配置里 OneDrive 的目录（target=onedrive 时才有意义） */
-export async function getOdRoot(env: Env): Promise<string> {
-  try {
-    const raw = await readSetting(env, 'library_root');
-    if (!raw) return '';
-    const cfg = JSON.parse(raw) as { backend?: string; root?: string; target?: string; odPath?: string };
-    const backend = cfg.backend || (cfg.target === 'onedrive' ? 'onedrive' : 'repo');
-    return backend === 'onedrive' ? (trim(cfg.root) || trim(cfg.odPath)) : '';
-  } catch { return ''; }
-}
-
 /** 列目录（只返回文件夹） */
 export async function graphList(env: Env, rootRel: string, rel = ''): Promise<{ name: string; rel: string; dir: boolean }[]> {
   const creds = await getOdCreds(env);

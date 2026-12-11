@@ -116,23 +116,6 @@ export function prefetchPlayback(
   } catch { /* ignore */ }
 }
 
-/** 并行跑多个来源，取第一个非空结果（谁快用谁） */
-export function firstNonEmpty(tasks: Promise<string>[]): Promise<string> {
-  return new Promise((resolve) => {
-    let done = false;
-    let left = tasks.length;
-    const finish = (v: string) => { if (!done) { done = true; resolve(v); } };
-    if (!left) { finish(""); return; }
-    for (const t of tasks) {
-      t.then((v) => {
-        if (done) return;
-        if (v) { finish(v); return; }
-        if (--left === 0) finish("");
-      }).catch(() => { if (!done && --left === 0) finish(""); });
-    }
-  });
-}
-
 /** 直链内存缓存（isolate 内），避免每次 PlaybackInfo 都重新解析 5 秒 */
 export const directLinkCache = new Map<string, { url: string; exp: number }>();
 

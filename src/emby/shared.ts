@@ -950,45 +950,6 @@ export const LANG_EN: Record<string, string> = {
 };
 
 
-/** 3840x2160 → "16:9"；除不尽就退化成 "2.39:1" */
-export function aspectRatioStr(w: number, h: number): string {
-  if (!w || !h) return "";
-  const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
-  const d = gcd(w, h);
-  const rw = w / d, rh = h / d;
-  if (rw <= 40 && rh <= 40) return `${rw}:${rh}`;
-  return `${(w / h).toFixed(2)}:1`;
-}
-
-/** Emby 的音轨标题用中文声道名：stereo → 立体声 */
-export function channelLayoutZh(layout: string, channels: number): string {
-  const l = layout.toLowerCase().replace(/\s+/g, "");
-  if (l === "stereo") return "立体声";
-  if (l === "mono") return "单声道";
-  if (l === "quad") return "4.0";
-  if (l.startsWith("5.1")) return "5.1";
-  if (l.startsWith("7.1")) return "7.1";
-  if (l) return layout;
-  if (channels === 1) return "单声道";
-  if (channels === 2) return "立体声";
-  if (channels > 2) return `${channels}声道`;
-  return "";
-}
-
-/** "25/1" / 25 / "23.976" → 数值帧率 */
-export function parseFrameRate(v: unknown): number {
-  if (typeof v === "number") return Number.isFinite(v) ? v : 0;
-  const str = String(v ?? "").trim();
-  if (!str) return 0;
-  const m = str.match(/^(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)$/);
-  if (m) {
-    const den = Number(m[2]);
-    return den ? Number(m[1]) / den : 0;
-  }
-  const n = Number(str);
-  return Number.isFinite(n) ? n : 0;
-}
-
 /**
  * 对已有的流数组补齐必需字段（IsForced/IsExternal 等）。
  * Yamby 等 kotlinx.serialization 客户端缺字段会直接抛 SerializationException，
