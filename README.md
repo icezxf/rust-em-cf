@@ -61,23 +61,23 @@ src/            Worker 服务端（13 个文件）
   drive139.ts     移动云盘驱动
   driveopenlist.ts OpenList 驱动
   driveaccounts.ts 多账号表  db.ts D1  db 层
-  perms.ts        库权限    util.ts 工具    ghsecrets.ts 写 GitHub Secrets
+  perms.ts        库权限    util.ts 工具
 
 public/         网页前端（index.html / app.js / style.css / qrcode.min.js）
 
 scripts/        GitHub Actions 用脚本
   sync-115.mjs  sync-139.mjs  sync-openlist.mjs   同步三个网盘 → 仓库 strm/
   scan-offline.mjs                                扫描 strm → 写 D1
-  actors.mjs  actor-sync.mjs  thumbs.mjs          演员资料 / 头像 / 缩略图
+  actor-sync.mjs                                  演员资料同步（actor-em → persons 表）
+  thumbs.mjs                                      缩略图（源：meta/covers）
   covers.mjs                                      拼接封面
-  migrate-actor-names.mjs  bump-assets.mjs        工具
 
 meta/           元数据（由 Actions 生成并提交）
-  actors/  演员资料 + 头像      covers/  海报      thumbs/  缩略图海报
+  covers/  海报      thumbs/  缩略图      scrape/  刮削候选图
 
-strm/           每个视频的播放地址文件（由同步脚本生成）
+strm/           仅作 D1 路径前缀（媒体树实际在 OneDrive，本地不再存放文件）
 
-schema.sql      D1 建表（14 张表，唯一 DDL）
+schema.sql      D1 建表（20 张业务表，从线上库导出，作 DDL 参考）
 .github/workflows/  7 个自动化流程
 ```
 
