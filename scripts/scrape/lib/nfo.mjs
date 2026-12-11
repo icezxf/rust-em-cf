@@ -35,8 +35,11 @@ export function buildNfo(m, opt = {}) {
   L.push('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>');
   L.push(`<${root}>`);
   if (m.title) L.push(`  <title>${esc(m.title)}</title>`);
-  // AV/欧美：QMS 的 originaltitle 直接用番号；影视用真实原始标题
-  const origTitle = m.code ? String(m.code) : (m.originalTitle || m.title || '');
+  // originaltitle：QMS 欧美 nfo_en.go 用的是 OriginalTitle（翻译前的原标题），
+  // sorttitle/num 才用番号。日系 AV 没有 originalTitle 字段 → 沿用番号（QMS AV 口径）。
+  // 开翻译后：title=中文译文、originaltitle=英文原标题，两者并存。
+  const origTitle = m.originalTitle ? String(m.originalTitle)
+    : (m.code ? String(m.code) : (m.title || ''));
   if (origTitle) L.push(`  <originaltitle>${esc(origTitle)}</originaltitle>`);
   // QMS nfo.go：sorttitle 直接用番号，Emby 里按番号排序
   const sortTitle = m.code ? String(m.code) : (m.title || "");

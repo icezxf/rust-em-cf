@@ -6,8 +6,12 @@ import { collectCandidates } from './av.mjs';
 import { configureStashDB, stashDbReady, findByOshash } from './stashdb.mjs';
 
 export async function scrapeWest(ctx, drive, _dirs, _direct, limit, pathCfg = {}, preCands = null) {
-  let sources = {};
-  try { sources = ctx.loadConfig().sources || {}; } catch { /* ignore */ }
+  let cfgAll = {};
+  try { cfgAll = ctx.loadConfig() || {}; } catch { /* ignore */ }
+  const sources = cfgAll.sources || {};
+  let tc = { enabled: false, key: '' };
+  try { tc = (await import('./translator-deepl.mjs')).readTranslateConfig(cfgAll); } catch { /* ignore */ }
+  if (tc.enabled && !tc.key) console.log('[west] 翻译已开启但未配 DeepL key（数据源→translate）');
   const st = sources.stashdb || {};
   configureStashDB({ endpoint: st.endpoint || 'https://stashdb.org/graphql', key: st.key || '' });
   if (!stashDbReady()) { console.log('[west] 未配置 StashDB API Key（刮削 → 欧美 → 数据源）'); return; }
@@ -99,6 +103,17 @@ export async function scrapeWest(ctx, drive, _dirs, _direct, limit, pathCfg = {}
           const patch = await tpdbPatch(oshash, { key: tpdbCfg.key, endpoint: tpdbCfg.endpoint });
           if (patch) { applyPatch(meta, patch); console.log('     · TPDB 补丁已应用'); }
         } catch { /* 失败只告警不中断 */ }
+      }
+
+      // 批量翻译（QMS 同款）：标题+简介+标签一次深翻，演员名占位保护，翻前存原文。
+      // 开关默认关闭；失败只记 warning，不中断刮削。
+      if (tc.enabled && tc.key) {
+        try {
+          const { translateMeta } = await import('./translator-deepl.mjs');
+          const tw = await translateMeta(meta, { key: tc.key, target: tc.target, sourceLang: tc.sourceLang });
+          if (tw.length) { row.warnings = tw; console.log(`     ! ${tw[0]}`); }
+          else console.log(`     · DeepL 批量翻译完成（标题+简介+${(meta.tags || []).length} 标签，1 次 API/批）`);
+        } catch (e) { console.log(`     ! 翻译失败（不影响刮削）：${String(e.message || e).slice(0, 60)}`); }
       }
 
       meta.year = String(meta.date || '').slice(0, 4);
