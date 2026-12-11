@@ -90,31 +90,41 @@ export async function generateCovers(items, { tree, dir = 'covers' } = {}) {
   let generated = 0, skipped = 0, failed = 0;
   const written = [];
 
-  for (const [key, job] of jobs) {
-    // 源图在媒体树里（items.poster 形如 strm/115/1616/...，树根下是 115/1616/...），
-    // 逐个读出来；读不到的跳过（对应条目海报缺失）。
-    // 同一张海报会被多个类型/合集封面复用，读一次缓存住（树读取每次 0.5~2 秒）
-    const treeRel = (p) => String(p).replace(/^strm\//, '').replace(/^\/+/, '');
-    const bufs = [];
-    for (const p of job.paths) {
-      if (!POSTER_CACHE.has(p)) {
-        let b = null;
-        try { b = await tree.read(treeRel(p)); } catch { b = null; }
-        POSTER_CACHE.set(p, b);
+  const treeRel = (p) => String(p).replace(/^strm\//, '').replace(/^\/+/, '');
+  /** 并发读树里的图（每张 0.5~2 秒，串行会拖几分钟），带缓存 */
+  const readPosters = async (list, conc = 8) => {
+    const out = new Map();
+    let i = 0;
+    const worker = async () => {
+      while (i < list.length) {
+        const p = list[i++];
+        if (!POSTER_CACHE.has(p)) {
+          let b = null;
+          try { b = await tree.read(treeRel(p)); } catch { b = null; }
+          POSTER_CACHE.set(p, b);
+        }
+        const b = POSTER_CACHE.get(p);
+        if (b) out.set(p, b);
       }
-      const b = POSTER_CACHE.get(p);
-      if (b) bufs.push({ p, buf: b });
-    }
-    if (!bufs.length) continue;
-    const paths = bufs.map((x) => x.p);
+    };
+    await Promise.all(Array.from({ length: Math.min(conc, list.length) }, worker));
+    return out;
+  };
+
+  for (const [key, job] of jobs) {
     const relJpg = `${dir}/${key}.jpg`;
     const relHash = `${dir}/${key}.hash`;
-    // 用相对路径做 hash，保证不同机器/不同 runner 上结果一致（避免每次重建）
-    const hash = paths.join('|');
+    // ① 先只比哈希（源图路径列表没变就跳过）——这一步不读任何图片，
+    //    所以「什么都没变」的轮次几乎零开销；之前先读图再比哈希，每次都要读几百张。
+    const hash = job.paths.join('|');
     try {
       const prev = await tree.read(relHash);
       if (prev && prev.toString('utf8') === hash) { skipped++; written.push(key); continue; }
     } catch { /* 读不到就重新生成 */ }
+    // ② 需要重做时才读源图（并发 + 缓存）
+    const bufs = await readPosters(job.paths);
+    if (!bufs.size) continue;
+    const paths = [...bufs.keys()];   // 实际读到的源图（读不到的已剔除）
 
     try {
       let canvasW, canvasH, layout;
@@ -139,9 +149,9 @@ export async function generateCovers(items, { tree, dir = 'covers' } = {}) {
       // sharp 是流水线语义：所有图层一次性传入 composite，逐次调用会互相覆盖
       const layers = [];
       for (const cell of layout) {
-        const hit = bufs.find((b) => b.p === cell.p);
-        if (!hit) continue;
-        layers.push(await prepareLayer(sharp, hit.buf, cell.x, cell.y, CELL_W, CELL_H));
+        const buf = bufs.get(cell.p);
+        if (!buf) continue;
+        layers.push(await prepareLayer(sharp, buf, cell.x, cell.y, CELL_W, CELL_H));
       }
       const out = await sharp({
         create: { width: canvasW, height: canvasH, channels: 3, background: { r: 20, g: 20, b: 20 } },
