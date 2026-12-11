@@ -1,18 +1,21 @@
 /** StashDB（stash-box）客户端：欧美刮削主数据源（QMS aven/stashdb.go 同口径） */
 const DEFAULT_ENDPOINT = 'https://stashdb.org/graphql';
+// 严格按 QMS aven/stashdb.go sceneFields（stashdb.org 的 Scene 类型）：
+// 之前混入了 JavStash 的 rating100 字段 → StashDB 直接报
+// `Cannot query field "rating100" on type "Scene"`，整个查询失败却一度被吞成「没匹配」。
 const FIELDS = `
   id
-  code
   title
   details
   date
   duration
-  rating100
-  studio { name }
-  performers { performer { name gender aliases image_path images { url } } }
-  tags { name }
-  images { url }
-  urls
+  code
+  director
+  studio { id name images { url width height } }
+  performers { performer { id name gender aliases images { url width height } } }
+  tags { id name }
+  images { url width height }
+  urls { url }
 `;
 let endpoint = DEFAULT_ENDPOINT;
 let apiKey = '';
@@ -47,7 +50,7 @@ export function toMeta(s) {
   const images = (s.images || []).map((i) => i?.url).filter(Boolean);
   const actors = (s.performers || []).map((p) => {
     const pf = p?.performer || {};
-    const img = String(pf.image_path || (pf.images && pf.images[0]?.url) || '');
+    const img = String((pf.images && pf.images[0]?.url) || '');
     return {
       name: pf.name || '',
       thumb: /^https?:/i.test(img) ? img : (img ? `${endpoint.replace(/\/graphql$/, '')}/image/${img.replace(/^\/+/, '')}` : ''),
@@ -84,7 +87,9 @@ export function toMeta(s) {
     poster: images[0] || '',
     fanart: images[1] || '',
     images,
-    urls: Array.isArray(s.urls) ? s.urls : [],
+    // QMS urls { url }：取 url 字段，兼容老数据里直接是字符串的情况
+    urls: (Array.isArray(s.urls) ? s.urls : []).map((u) => (typeof u === 'string' ? u : u?.url)).filter(Boolean),
+    director: String(s.director || ''),
     // 严格对齐 QMS SceneToResult：欧美 r.Rating = 0，评分只由 TPDB 补（applyPatch）。
     // StashDB 的 rating100 是社区评分，QMS 明确不用它。
     rating: 0,
