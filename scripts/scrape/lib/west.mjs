@@ -47,6 +47,8 @@ export async function scrapeWest(ctx, drive, _dirs, _direct, limit, pathCfg = {}
       let dirInside = null;
       let meta = null;
       let probeHeight = 0;
+      let probeIsHDR = false;      // 探测出的 HDR（QMS buildExtraTags 要用）
+      let probeSubZh = false;      // 探测出的中文字幕轨
       try {
         const { computeOshash } = await import('./oshash.mjs');
         // ① 优先用 mediainfo 探测时同一份头尾字节算出的 oshash（QMS service_en.go 顺序：
@@ -62,6 +64,10 @@ export async function scrapeWest(ctx, drive, _dirs, _direct, limit, pathCfg = {}
           const streamsX = msx.MediaStreams || (msx.MediaSourceInfo && msx.MediaSourceInfo.MediaStreams) || [];
           const vX = streamsX.find((x) => String(x?.Type || '').toLowerCase() === 'video') || {};
           probeHeight = Number(vX.Height) || 0;
+          const pix = `${vX.PixelFormat || ''} ${vX.ColorTransfer || ''} ${vX.ColorPrimaries || ''}`;
+          probeIsHDR = /10le|12le|smpte2084|arib-std-b67/i.test(pix);
+          probeSubZh = streamsX.some((x) => String(x?.Type || '').toLowerCase() === 'subtitle'
+            && /chi|zho|zh|中/i.test(String(x.Language || x.DisplayLanguage || x.Title || '')));
           if (!probeHeight) {
             row.status = 'paused';
             row.missingFields = 'Resolution';
@@ -145,6 +151,23 @@ export async function scrapeWest(ctx, drive, _dirs, _direct, limit, pathCfg = {}
         const names = meta.actors.map((a) => (typeof a === 'string' ? a : a && a.name)).filter(Boolean);
         meta.sets = (names.length >= 2 ? ['共演'] : []).concat(names);
       }
+      // QMS buildExtraTagsN：分辨率 / HDR / 无码 / 中文字幕 → 追加到 tags，
+      // 必须在 buildNfo 之前（NFO 里要有这些 <genre>/<tag>）。照日系 av.mjs 同款。
+      meta.kind = 'west';   // buildNfo 据此写 <uniqueid type="stashdb">（QMS 欧美口径）
+      try {
+        const avm = await import('./av-meta.mjs');
+        if (probeHeight) meta.resolution = (await import('./image-ops.mjs')).resolutionBadge(probeHeight) || `${probeHeight}p`;
+        if (probeIsHDR) meta.isHDR = true;
+        if (probeSubZh) { meta.hasSubtitle = true; meta.hasChineseSub = true; }
+        // QMS buildExtraTagsN（欧美）：ExtraTagUncensored 只在无码时加「无码」，
+        // 不像日系那样「有码/无码」二选一 —— 欧美没有有码概念，过滤掉「有码」。
+        const extra = avm.buildExtraTags(meta, pathCfg).filter((t) => t !== '有码');
+        if (extra.length) {
+          meta.tags = [...new Set([...(meta.tags || []), ...extra])];
+          console.log(`     · 附加标签：${extra.join('、')}`);
+        }
+      } catch { /* 附加标签失败不影响主流程 */ }
+
       const xml = ctx.buildNfo(meta, { root: 'movie', dateAdded: new Date().toISOString().replace('T', ' ').slice(0, 19) });
       fs.writeFileSync(path.join(previewDir, `${(meta.sceneId || meta.code || 'west').slice(0, 40)}.nfo`), xml);
       row.folderPreview = String(pathCfg.folderTemplate || pathCfg.naming || '{resolution}/{actors}/{title}').replace(/\{resolution\}/g, meta.resolution || '').replace(/\{actors?\}/g, (meta.actors||[]).map(a=>typeof a==='string'?a:(a&&a.name)||'').filter(Boolean).slice(0,3).join(', ')).replace(/\{code\}/g, meta.code || '').replace(/\{title\}/g, meta.title || '').replace(/\{year\}/g, String(meta.date || '').slice(0, 4)).replace(/\{studio\}/g, meta.studio || '');

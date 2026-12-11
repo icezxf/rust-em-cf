@@ -25,7 +25,9 @@ const toMin = (sec) => Math.max(0, Math.round((Number(sec) || 0) / 60));
  */
 export function buildNfo(m, opt = {}) {
   const { posterFile = '', fanartFile = '', root = 'movie', dateAdded = '', namedSeasons = [] } = opt;
-  const genres = (m.tags || []).filter(Boolean);
+  // QMS GenerateNFON：Genres + ExtraTags 合并去重，每个写 <genre> 和 <tag>。
+  // extraTags 含分辨率/HDR/无码/中文字幕（QMS buildExtraTagsN），不能漏。
+  const genres = [...new Set([...(m.tags || []), ...(m.extraTags || [])].filter(Boolean))];
   const actors = Array.isArray(m.cast) && m.cast.length
     ? m.cast.map((c) => ({ name: c.name || "", role: c.role || "", thumb: c.thumb || "" }))
     : (m.actors || []).map((a) => (typeof a === 'string' ? { name: a, role: '', thumb: '' } : { name: a?.name || '', role: a?.role || '', thumb: a?.thumb || '' }));
@@ -47,7 +49,10 @@ export function buildNfo(m, opt = {}) {
   // AV/欧美：番号字段（QMS AV NFO 同款）
   if (m.code) {
     L.push(`  <num>${esc(String(m.code))}</num>`);
-    L.push(`  <uniqueid type="num" default="true">${esc(String(m.code))}</uniqueid>`);
+    // QMS 欧美 GenerateNFON 用 <uniqueid type="stashdb" default="true">；
+    // 日系 AV 用 type="num"。有 stashid/欧美标记时用 stashdb。
+    const uidType = (m.stashId || m.provider === 'west' || m.kind === 'west') ? 'stashdb' : 'num';
+    L.push(`  <uniqueid type="${uidType}" default="true">${esc(String(m.code))}</uniqueid>`);
   }
   const rateVal = Number(m.doubanRating || m.rating || 0);
   if (rateVal > 0) {
