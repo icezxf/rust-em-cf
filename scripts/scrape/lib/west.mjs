@@ -205,32 +205,17 @@ export async function scrapeWest(ctx, drive, _dirs, _direct, limit, pathCfg = {}
           for (const b of bufs) if (b && !art.stills.some((x) => x.length === b.length)) art.stills.push(b);
           if (art.stills.length) console.log(`     · 剧照：${art.stills.length} 张（含 TPDB 场景图）`);
         }
-            // ===== QMS 图片分类：按宽高重挑 poster/fanart/thumb（覆盖 downloadArtwork 的粗分） =====
+            // ===== QMS 图片分类：共用 classifyArtwork（欧美特有的兜底留在下面）=====
             try {
-              const avm = await import('./av-meta.mjs');
-              // QMS 欧美：候选图是**全部** scene 图片（不是 slice(1) 跳过海报）。
-              // 选第一张横版当 fanart；一张横版都没有时，QMS 会拿第一张候选兜底
-              // （"fanart 未找到横版图，使用兜底"）—— 之前我们直接留空，
-              // 导致 StashDB 只给 1 张图的场景（很常见）完全没有 fanart。
-              const pool = (meta.images && meta.images.length ? meta.images.slice() : []);
-              if (pool.length) {
-                const cls = await avm.classifyImages(pool, ctx.fetchImage || (async () => null));
-                if (!art.poster && cls.poster) art.poster = cls.poster;
-                if (cls.fanart) art.fanart = cls.fanart;
-                else if (!art.fanart && cls.poster) {
-                  // 兜底：用第一张候选（通常就是海报）当 fanart，QMS 同款
-                  art.fanart = cls.poster;
-                  console.log('     · fanart 未找到横版图，使用第一张候选兜底');
-                }
-                art.thumb = cls.thumb || art.fanart;   // QMS：thumbData = fanartData
+              const { classifyArtwork } = await import('./artwork.mjs');
+              await classifyArtwork(art, meta, ctx.fetchImage);
+              // 欧美特有兜底：一张横版都没有时，用第一张候选（通常就是海报）当 fanart（QMS 同款）
+              if (!art.fanart && art.poster) {
+                art.fanart = art.poster;
+                console.log('     · fanart 未找到横版图，使用第一张候选兜底');
               }
+              art.thumb = art.thumb || art.fanart;
             } catch { /* 分类失败用原图 */ }
-            // 最后兜底：完全没有候选图、但 TPDB 给了海报 → 用海报当 fanart
-            // （否则成品目录缺 fanart.jpg，Emby 详情页背景空白）
-            if (!art.fanart && art.poster) {
-              art.fanart = art.poster;
-              console.log('     · 无候选图，fanart 用海报兜底');
-            }
         // probeHeight 用外层已算好的（同一次 probe，别重复 await 后覆盖）
         if (probePromise) {
           const mi = await probePromise;
@@ -238,8 +223,10 @@ export async function scrapeWest(ctx, drive, _dirs, _direct, limit, pathCfg = {}
             // 必须写 pr.info（Emby 的 [{MediaSourceInfo:{...}}]），不能写 probeAndBuild 整个返回值。
             // 之前写成 {info:[...], oshash:'...'} 的包装对象 → 扫描按 [{MediaSourceInfo}] 解析，
             // 读不到 MediaStreams/RunTimeTicks → Emby 里完全没有媒体信息。
-            art.mediainfo = (await import('./mediainfo.mjs')).mediainfoJson(mi);
-            const ms = (Array.isArray(mi) ? mi[0]?.MediaSourceInfo || mi[0] : mi) || {};
+            const mmod = await import('./mediainfo.mjs');
+            const jsonText = mmod.mediainfoJson(mi);      // 唯一写入入口（自动取 .info）
+            art.mediainfo = jsonText;
+            const ms = mmod.parseMediainfo(jsonText) || {};  // 唯一解析入口（兼容历史包装）
             const streams = ms.MediaStreams || [];
             const v = streams.find((x) => String(x?.Type || '').toLowerCase() === 'video');
             if (!probeHeight) probeHeight = Number(v?.Height) || 0;
@@ -248,28 +235,12 @@ export async function scrapeWest(ctx, drive, _dirs, _direct, limit, pathCfg = {}
             probeSubZh = subs.some((x) => /chi|zho|zh|\u4e2d/i.test(String(x?.Language || x?.DisplayLanguage || x?.Title || '')));
           }
         }
+        // 裁剪 → 放大 → 水印：与日系完全共用 finishArtwork
         try {
-          const { cropPosterFromFanart, resizeToMin } = await import('./image-ops.mjs');
-          if (!art.poster && art.fanart) {
-            const cropped = await cropPosterFromFanart(art.fanart);
-            if (cropped) art.poster = cropped;
-          }
-          if (art.poster) {
-            art.poster = await resizeToMin(art.poster);
-            // 水印：与日系完全同一套 —— 仓库里的 PNG 贴图（4k/5k/6k/7k/8k/字幕/无码/流出/破解），
-            // QMS watermark.go 移植。之前欧美用的是 addBadges 画文字角标，和日系不一致。
-            const { buildWatermarks, applyWatermark } = await import('./watermark.mjs');
-            const wms = buildWatermarks(meta, pathCfg);
-            if (wms.length) {
-              const pct = Number(pathCfg.watermarkWidth) || 15;
-              if (art.poster) art.poster = await applyWatermark(art.poster, wms, pct);
-              if (art.fanart) art.fanart = await applyWatermark(art.fanart, wms, pct);
-              // thumb 通常与 fanart 同一份字节（QMS thumbData=fanartData）：直接复用，避免重复处理
-              if (art.thumb) art.thumb = (art.fanart && art.thumb === art.fanart) ? art.fanart : await applyWatermark(art.thumb, wms, pct);
-              console.log(`     · 水印：${wms.map((x) => x.label).join('、')}`);
-            }
-          }
-        } catch { /* ignore */ }
+          const { finishArtwork } = await import('./artwork.mjs');
+          const labels = await finishArtwork(art, meta, pathCfg);
+          if (labels.length) console.log(`     · 水印：${labels.join('、')}`);
+        } catch (e) { console.log(`     ! 水印失败（忽略）：${(e.message || '').slice(0, 40)}`); }
         // QMS 欧美默认：目录/文件都用 Code（studio-日期 / 官方番号），不是标题
         // QMS 欧美：目录走模板（默认 {resolution}/{actors}/{title}），
         // 文件名固定用 Code + 分辨率后缀（OrganizeN 里 fileNameBase = media.Code）。

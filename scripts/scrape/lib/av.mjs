@@ -524,30 +524,11 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
             const art2 = await ctx.downloadArtwork(meta, { stillsMax: pathCfg.stillsMax || 0 });
             // 复用早期探测（拿分辨率/oshash 那次），避免 organizeOne 再探测一遍
             if (!art2.mediainfo && earlyProbeJson) art2.mediainfo = earlyProbeJson;
-            // ===== QMS 图片分类：按宽高重挑 poster/fanart/thumb（覆盖 downloadArtwork 的粗分） =====
+            // ===== QMS 图片分类：共用的 classifyArtwork（日系额外校验初始 poster 是否可用）=====
             try {
-              const avm = await import('./av-meta.mjs');
-              // 先校验 downloadArtwork 给的初始 poster：不满足「竖版且宽>=500」就丢掉，
-              // 否则它会挡住后面的 DMM 兜底与 fanart 裁剪，最后被放大成糊图
-              try {
-                const { isUsablePoster } = await import('./image-ops.mjs');
-                if (art2.poster && !(await isUsablePoster(art2.poster))) {
-                  const dim = await import('sharp').then((m) => m.default(art2.poster).metadata()).catch(() => null);
-                  console.log(`     · 初始 poster 不可用（${dim ? dim.width + 'x' + dim.height : '尺寸未知'}），丢弃后走兜底`);
-                  art2.poster = null;
-                }
-              } catch { /* 校验失败按可用处理 */ }
-              // QMS ImageCandidates = 各源 Poster+Fanart 的并集（不跳过第一张；
-              // 之前用 slice(1) 会把最好的那张候选丢掉）
-              const pool = (meta.images && meta.images.length)
-                ? meta.images.slice()
-                : [meta.poster, meta.fanart].filter(Boolean);
-              if (pool.length) {
-                const cls = await avm.classifyImages(pool, ctx.fetchImage || (async () => null));
-                if (cls.poster) art2.poster = cls.poster;
-                if (cls.fanart) art2.fanart = cls.fanart;
-                if (cls.thumb) art2.thumb = cls.thumb;
-              }
+              const { classifyArtwork } = await import('./artwork.mjs');
+              const cls = await classifyArtwork(art2, meta, ctx.fetchImage, { validatePoster: true, poolWithPoster: true });
+              if (cls.posterDropped) console.log('     · 初始 poster 不可用（竖版/宽度不足），丢弃后走兜底');
             } catch { /* 分类失败用原图 */ }
             // ===== 兜底顺序严格照 QMS prepareMetaFiles =====
             // ② DMM ps.jpg（所有片子）——L790-848
@@ -587,7 +568,6 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
             } catch { /* 剧照兜底失败不影响主流程 */ }
             // ===== 封面后处理（QMS prepareMetaFiles 顺序：裁剪 → 放大 → 水印）=====
             try {
-              const { cropPosterFromFanart, resizeToMin } = await import('./image-ops.mjs');
               const { classifyResolution } = await import('./naming.mjs');
 
               // QMS processCode L388-396：分辨率**一律**用探测结果覆盖（不是只在为空时）
@@ -599,30 +579,18 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
                 }
               }
 
-              // ③ 非 VR 且没有 poster → 从 fanart 右侧裁 2:3
-              if (!art2.poster && art2.fanart && pathCfg.isVr !== true) {
-                const cropped = await cropPosterFromFanart(art2.fanart);
-                if (cropped) { art2.poster = cropped; console.log('     · poster 从 fanart 右侧裁剪'); }
-              }
-              // ④ 放大到至少 500x750
-              if (art2.poster) art2.poster = await resizeToMin(art2.poster);
-
-              // ⑤ 水印：QMS 用 PNG 贴图（8k/7k/…/字幕/无码/流出/破解），poster/fanart/thumb 都打
+              // 裁剪 → 放大 → 水印：共用 finishArtwork（日系只多一句 VR 不裁）
+              // 字幕判定要在贴水印之前：水印的「字幕」标签依赖 meta.hasChineseSub
               try {
-                // 字幕判定：探测到的字幕轨，或目录里的外挂字幕
                 if (!meta.hasChineseSub && dirInside && dirInside.length) {
                   const subs = dirInside.filter((x) => !x.isDir && /\.(srt|ass|ssa|vtt|sup|idx|sub)$/i.test(x.name));
                   if (subs.some((x) => /中|chs|cht|chi|zh/i.test(x.name))) meta.hasChineseSub = true;
                 }
-                const { buildWatermarks, applyWatermark } = await import('./watermark.mjs');
-                const wms = buildWatermarks(meta, pathCfg);
-                if (wms.length) {
-                  const pct = Number(pathCfg.watermarkWidth) || 15;
-                  if (art2.poster) art2.poster = await applyWatermark(art2.poster, wms, pct);
-                  if (art2.fanart) art2.fanart = await applyWatermark(art2.fanart, wms, pct);
-                  if (art2.thumb) art2.thumb = await applyWatermark(art2.thumb, wms, pct);
-                  console.log(`     · 水印：${wms.map((x) => x.label).join('、')}`);
-                }
+              } catch { /* ignore */ }
+              try {
+                const { finishArtwork } = await import('./artwork.mjs');
+                const labels = await finishArtwork(art2, meta, pathCfg, { isVr: pathCfg.isVr === true });
+                if (labels.length) console.log(`     · 水印：${labels.join('、')}`);
               } catch (e) { console.log(`     ! 水印失败（忽略）：${(e.message || '').slice(0, 40)}`); }
             } catch { /* 图片处理失败不影响主流程 */ }
             if (meta && oshash) meta.oshash = oshash;
