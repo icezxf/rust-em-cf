@@ -3,7 +3,6 @@ import {
   removeUserSessions, stopPlaying, updatePlaying, userByToken,
 } from "../db";
 import type { Env, ItemRow, LibraryRow, SessionRow, UserRow } from "../types";
-import { coversPath } from '../layout';
 import { intParam, isoDate, json, nowSec, sha256, tokenFromRequest } from "../util";
 import { allowedLibs, libFilterClause } from "../perms";
 import { resolve139, directById as d139Direct } from "../drive139";
@@ -12,7 +11,7 @@ import { getDirectUrl, loadToken as loadV115Token } from "../v115";
 import { accountFromPath } from "../driveaccounts";
 import { boxsetId } from "./people";
 
-import { PNG, coverBytes, githubRaw } from "./shared";
+import { PNG, githubRaw } from "./shared";
 
 /** /Items/{id}/RemoteImages：刮削客户端请求远程图片 */
 export async function embyRemoteImages(env: Env, id: string): Promise<Response> {
@@ -36,56 +35,8 @@ export async function embyImage(env: Env, rawId: string, type: string, index?: n
   if (id.startsWith("person_")) {
     return embyPersonImage(env, id, ctx, userId, isAdmin);
   }
-  // 拼接封面：genre_xxx / tag_xxx / boxset_xxx / lib_N -> meta/covers/{id}.jpg
-  // rust-em 封面 tag 格式为 <kind>_<name>_cover（如 genre_剧情_cover）；
-  // 同时兼容旧格式（无 _cover 后缀）与我们的嵌套 scope 名。
-  if (/^(genre|tag|boxset|lib)_/.test(id)) {
-    const coverId = id.replace(/_cover$/i, "");
-    const coverPath = coversPath(`${coverId}.jpg`);
-    let raw = null as Response | null;
-    if (!raw) raw = await coverBytes(coverPath, env, ctx);
-    if (raw) {
-      return new Response(raw.body, {
-        headers: {
-          "Content-Type": raw.headers.get("Content-Type") || "image/jpeg",
-          "Cache-Control": "public, max-age=86400",
-          "X-Img-Cache": raw.headers.get("X-Img-Cache") || "unknown",
-        },
-      });
-    }
-    // 合集没有生成封面时，退回合集里第一部影片的海报（标准 Emby 合集封面就是这样）
-    if (id.startsWith("boxset_")) {
-      const names = await env.DB.prepare(
-        "SELECT DISTINCT set_name FROM items WHERE set_name IS NOT NULL AND set_name != ''",
-      ).all<{ set_name: string }>();
-      let want = "";
-      for (const r of names.results) {
-        for (const n of (r.set_name || "").split(" / ")) {
-          const t = n.trim();
-          if (t && (await boxsetId(t)) === id) want = t;
-        }
-      }
-      if (want) {
-        const first = await env.DB.prepare(
-          "SELECT poster, fanart FROM items WHERE set_name LIKE ?1 AND IFNULL(poster,'') != '' ORDER BY year LIMIT 1",
-        ).bind(`%${want}%`).first<{ poster: string; fanart: string }>();
-        const p2 = first?.poster || first?.fanart;
-        if (p2) {
-          const r2 = await githubRaw(p2, env, ctx);
-          if (r2) {
-            return new Response(r2.body, {
-              headers: {
-                "Content-Type": r2.headers.get("Content-Type") || "image/jpeg",
-                "Cache-Control": "public, max-age=86400",
-                "X-Img-Cache": r2.headers.get("X-Img-Cache") || "unknown",
-              },
-            });
-          }
-        }
-      }
-    }
-    return new Response(PNG, { headers: { "Content-Type": "image/png" } });
-  }
+  // 拼接封面（genre_/tag_/boxset_/lib_）已移除：扫描不再生成 covers，
+  // 这类 id 会走到下面的普通条目查询，查不到就返回默认图。
   const row = await env.DB.prepare("SELECT poster, fanart, logo_path, thumb_path, banner_path, stills FROM items WHERE id = ?1")
     .bind(Number(id)).first<{
       poster: string | null; fanart: string | null; logo_path: string | null;

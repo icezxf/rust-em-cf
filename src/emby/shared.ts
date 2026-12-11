@@ -86,24 +86,6 @@ async function libraryBytes(
   return null;
 }
 
-/**
- * 读拼接封面（genre_/tag_/boxset_/lib_）：现在存在**媒体树**根下 covers/ 里。
- * 先按媒体后端（OneDrive）取；取不到再回退旧位置 meta/covers（仓库），兼容历史数据。
- */
-export async function coverBytes(repoPath: string, env: Env, ctx?: ExecutionContext): Promise<Response | null> {
-  const rel = String(repoPath || "").replace(/^meta\/covers\//, "").replace(/^covers\//, "").replace(/^\/+/, "");
-  if (!rel) return null;
-  try {
-    const { getMediaBackend, graphBytes } = await import("../graph");
-    const mb = await getMediaBackend(env);
-    if (mb.backend === "onedrive") {
-      const r = await graphBytes(env, mb.root, `covers/${rel}`);
-      if (r) return r;
-    }
-  } catch { /* 回退 */ }
-  return await githubRaw(repoPath, env, ctx);
-}
-
 export async function githubRaw(repoPath: string, env: Env, ctx?: ExecutionContext): Promise<Response | null> {
   // 媒体库根在网盘时，媒体文件（strm 前缀）直接走网盘，不再先试 GitHub 再兜底；
   // 封面/缩略图（meta/*）永远在仓库，照旧走 GitHub。

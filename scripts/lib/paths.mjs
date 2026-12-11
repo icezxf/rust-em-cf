@@ -9,7 +9,7 @@
  *   REPO_ROOT     仓库根（默认 脚本上两级）
  *   STRM_DIR      媒体库根目录（默认 strm）—— D1 里 strm_path 的前缀也来自这里
  *   META_DIR      元数据根（默认 meta）
- *   （封面已挪到媒体树 covers/，不再有仓库目录）
+ *   （拼接封面/缩略图两块功能已移除，不再有对应目录）
  *   SCRAPE_DIR    刮削中间产物（默认 meta/scrape）
  */
 import path from 'node:path';

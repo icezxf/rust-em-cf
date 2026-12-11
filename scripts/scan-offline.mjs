@@ -19,7 +19,6 @@ import { LAYOUT, strmAbs, strmPrefix } from './lib/paths.mjs';
 import path from 'node:path';
 import { getBaseStem, cdPartNum } from './lib/media-ext.mjs';
 import { execFileSync } from 'node:child_process';
-import { generateCovers } from './covers.mjs';
 import { openTreeAsync } from './lib/tree.mjs';
 import { parseNfo } from './lib/nfo-parse.mjs';
 import { parseMediainfo } from './scrape/lib/mediainfo.mjs';
@@ -33,7 +32,6 @@ let STRM_ROOT = STRM_BASE;              // 当前媒体库的绝对命名空间�
 // 下面的扫描逻辑仍按「绝对路径」当货币，只是读取改走 readTextSync()/listDirSync()。
 // 异步入口：repo/onedrive 直接返回；139 会先建索引（meta/tree/139-<账号>.json）
 let TREE = await openTreeAsync();
-const ROOT_TREE = TREE;   // 媒体根（封面写这里；activateLibrary 之后 TREE 会切到各库）
 let IS_REMOTE = TREE.kind !== 'repo';
 let REMOTE = null;
 /** 同一 (驱动|账号|根) 只开一次树、建一次索引 */
@@ -277,8 +275,6 @@ const scannedPaths = new Map(); // libId -> Set<strm_path>（本轮在媒体树�
 const libPrunable = new Set();  // 可以安全清理失效条目的库（索引完整、确实扫过）
 // 被合并进「多分片条目」的非首片路径：这些 strm_path 不该再单独占一行，扫描后要删掉
 const mergedAway = new Map(); // libId -> Set<strm_path>
-const coverItems = [];
-const coverSeen = new Set();
 function esc(v) {
   if (v === null || v === undefined || v === '') return 'NULL';
   // 不要截断小数：rating 是 REAL（如 7.8），size/runtime 本身是整数
@@ -660,30 +656,6 @@ async function scanLibrary(lib, existing) {
       // 取合计会让客户端「播放前显示总时长、播放后变成第一片时长」前后矛盾。
       // 各分片自己的时长/大小仍存进 parts_media，由 API 按分片返回。
       const mi = partMi.length ? { ...partMi[0] } : miBase;
-      // 封面拼接素材：电影用影片海报+影片类型；剧集用**剧集海报+剧集类型**，且每部剧只记一次
-      try {
-        const absOf = (w) => (w ? (path.isAbsolute(w) ? w : path.join(ROOT, w)) : '');
-        if (lib.type === 'movies') {
-          if (poster) {
-            coverItems.push({
-              libraryId: lib.id, type: 'Movie', poster: absOf(poster),
-              genres: meta.genres, tags: meta.tags, setName: meta.set_name,
-            });
-          }
-        } else {
-          const sName = seriesMeta.title || seriesFromPath(abs).title;
-          if (!coverSeen.has(sName)) {
-            coverSeen.add(sName);
-            const sp = resolveAsset(tvShowDir, seriesMeta.poster) || seriesPoster || poster;
-            if (sp) {
-              coverItems.push({
-                libraryId: lib.id, type: 'Series', poster: absOf(sp),
-                genres: seriesMeta.genres, tags: seriesMeta.tags, setName: seriesMeta.set_name,
-              });
-            }
-          }
-        }
-      } catch { /* ignore */ }
       // 外挂字幕：与 rust-em 同款字段，追加进 media_streams
       const extSubs = [];
       // 多分片字幕按文件名里的 -cdN 归属到**对应的分片**：
@@ -952,30 +924,6 @@ async function scanLibrary(lib, existing) {
   await saveSetting(LIBSIG_KEY, libSig);
   await saveSetting(LOGIC_KEY, String(SCAN_LOGIC_VERSION));
 
-  // 生成拼接封面（先于写库，封面文件会一起提交）
-  console.log('\n生成拼接封面...');
-  const coverResult = await generateCovers(coverItems, { tree: ROOT_TREE, dir: 'covers' });
-  // 全量模式：删掉已不存在条目的拼接封面（分片模式绝不删，避免误删其他库）
-  if (EFFECTIVE_FULL && Array.isArray(coverResult.keys) && coverResult.keys.length > 0) {
-    const keep = new Set(coverResult.keys.map((k) => String(k)));
-    let pruned = 0;
-    try {
-      const ents = await ROOT_TREE.list('covers').catch(() => []);
-      for (const e of ents) {
-        if (e.dir) continue;
-        const base = String(e.name).replace(/\.(jpg|jpeg|png|webp|hash)$/i, '');
-        if (!keep.has(base)) { try { await ROOT_TREE.remove(`covers/${e.name}`); pruned++; } catch { /* ignore */ } }
-      }
-    } catch { /* ignore */ }
-    if (pruned) console.log(`  全量模式：清理 ${pruned} 个失效封面文件`);
-  }
-  // 预生成手机端海报缩略图（CF 免费版没有图片缩放）
-  // 记录可用封面，供 Worker 决定是否给类型/标签挂图片
-  statements.push('DELETE FROM covers');
-  const nowCover = Math.floor(Date.now() / 1000);
-  for (const k of (coverResult.keys || [])) {
-    statements.push(`INSERT OR REPLACE INTO covers (key, mtime) VALUES (${esc(k)}, ${nowCover})`);
-  }
 
   // 评分兜底：剧集自身没评分时，用季的评分补上（与 rust-em 一致）
   for (const sid of seriesRatingFixup) {

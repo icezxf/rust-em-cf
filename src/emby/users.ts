@@ -88,12 +88,8 @@ export async function embyViews(env: Env, userId: string, isAdmin = false): Prom
     "SELECT library_id, COUNT(*) AS n FROM items WHERE type IN ('Movie','movies','Series','tvshows') GROUP BY library_id",
   ).all<{ library_id: number; n: number }>();
   const countMap = new Map(counts.results.map((r) => [r.library_id, r.n]));
-  let coverKeys = new Set<string>();
-  try {
-    const cv = await env.DB.prepare("SELECT key FROM covers").all<{ key: string }>();
-    coverKeys = new Set(cv.results.map((r) => r.key));
-  } catch { /* ignore */ }
-  const items = result.results.map((lib) => viewDto(lib, countMap.get(lib.id) ?? 0, coverKeys.has(`lib_${lib.id}`)));
+  // 拼接封面已移除：媒体库不带封面
+  const items = result.results.map((lib) => viewDto(lib, countMap.get(lib.id) ?? 0, false));
   return json({ Items: items, TotalRecordCount: items.length });
 }
 
