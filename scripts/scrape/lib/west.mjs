@@ -195,14 +195,29 @@ export async function scrapeWest(ctx, drive, _dirs, _direct, limit, pathCfg = {}
             // ===== QMS 图片分类：按宽高重挑 poster/fanart/thumb（覆盖 downloadArtwork 的粗分） =====
             try {
               const avm = await import('./av-meta.mjs');
-              const pool = (meta.images && meta.images.length ? meta.images.slice(1) : []);
+              // QMS 欧美：候选图是**全部** scene 图片（不是 slice(1) 跳过海报）。
+              // 选第一张横版当 fanart；一张横版都没有时，QMS 会拿第一张候选兜底
+              // （"fanart 未找到横版图，使用兜底"）—— 之前我们直接留空，
+              // 导致 StashDB 只给 1 张图的场景（很常见）完全没有 fanart。
+              const pool = (meta.images && meta.images.length ? meta.images.slice() : []);
               if (pool.length) {
                 const cls = await avm.classifyImages(pool, ctx.fetchImage || (async () => null));
-                if (cls.poster) art.poster = cls.poster;
+                if (!art.poster && cls.poster) art.poster = cls.poster;
                 if (cls.fanart) art.fanart = cls.fanart;
-                if (cls.thumb) art.thumb = cls.thumb;
+                else if (!art.fanart && cls.poster) {
+                  // 兜底：用第一张候选（通常就是海报）当 fanart，QMS 同款
+                  art.fanart = cls.poster;
+                  console.log('     · fanart 未找到横版图，使用第一张候选兜底');
+                }
+                art.thumb = cls.thumb || art.fanart;   // QMS：thumbData = fanartData
               }
             } catch { /* 分类失败用原图 */ }
+            // 最后兜底：完全没有候选图、但 TPDB 给了海报 → 用海报当 fanart
+            // （否则成品目录缺 fanart.jpg，Emby 详情页背景空白）
+            if (!art.fanart && art.poster) {
+              art.fanart = art.poster;
+              console.log('     · 无候选图，fanart 用海报兜底');
+            }
         // probeHeight 用外层已算好的（同一次 probe，别重复 await 后覆盖）
         if (probePromise) {
           const mi = await probePromise;
