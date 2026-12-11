@@ -930,6 +930,8 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
     return knownDirs.get(key);
   };
   const bufSha1 = (buf) => (buf ? crypto.createHash('sha1').update(buf).digest('hex').toUpperCase() : '');
+  // 上传到网盘失败的文件：稍后直接写进媒体树（Emby 读树；115 上传被限时也不能丢元数据）
+  const uploadFailures = [];
   const putIfMissing = async (dirId, name, buf, label, { overwrite = false } = {}) => {
     if (!dirId || !buf) return false;
     const set = await knownNames(dirId);
@@ -979,6 +981,7 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
       }
     }
     console.log(`     ! 上传失败 ${name}：${String(lastErr && lastErr.message || lastErr).slice(0, 80)}`);
+    if (buf) uploadFailures.push({ name, buf });
     return false;
   };
 
@@ -1223,6 +1226,16 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
                   }
                 }
               } catch { /* 清理失败不影响主流程 */ }
+            }
+            // 网盘上传失败的（nfo/poster/fanart/mediainfo/字幕…）直接写进媒体树：
+            // Emby 读的是媒体树，115 上传被限时也不能让元数据/图缺失。
+            // 内容与网盘版本完全一致，115 恢复后两边不会冲突。
+            if (uploadFailures.length) {
+              let ok = 0;
+              for (const f of uploadFailures) {
+                try { await tree.write(`${dirRel}/${f.name}`, f.buf); ok += 1; } catch { /* 单个失败继续 */ }
+              }
+              if (ok) console.log(`     · 网盘上传失败 ${uploadFailures.length} 个，已直写媒体树 ${ok} 个`);
             }
             // 剧照命名必须和网盘一致（网盘是 extrafanart/fanartN.jpg）：
             // 之前写 `${n}.jpg`，与源不同名 → 同步按「源里没有的就是多余」把它删掉，白写一遍。
