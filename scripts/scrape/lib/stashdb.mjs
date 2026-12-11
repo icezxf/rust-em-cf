@@ -111,13 +111,15 @@ export async function findByName(term) {
 export async function findByOshash(hash) {
   const h = String(hash || '').trim();
   if (!h) return null;
-  try {
-    const data = await gql(
-      `query($hash:FingerprintHash!){findScenesBySceneFingerprints(fingerprints:[[{hash:$hash,algorithm:OSHASH}]]){${FIELDS}}}`,
-      { hash: h },
-    );
-    const raw = data.findScenesBySceneFingerprints;
-    const scene = Array.isArray(raw) ? (Array.isArray(raw[0]) ? raw[0][0] : raw[0]) : raw?.scenes?.[0];
-    return scene ? toMeta(scene) : null;
-  } catch { return null; }
+  // QMS 同款查询：用 [[FingerprintQueryInput]] 变量传入（和 QMS stashdb.go 完全一致）。
+  // 之前用内联 $hash:FingerprintHash! 写法，某些 stash-box 版本对标量 hash 的校验更严，
+  // 可能直接返回空；改成 QMS 的变量写法，消除这一差异。
+  const data = await gql(
+    `query($fps: [[FingerprintQueryInput!]!]!){findScenesBySceneFingerprints(fingerprints:$fps){${FIELDS}}}`,
+    { fps: [[{ hash: h, algorithm: 'OSHASH' }]] },
+  );
+  const raw = data.findScenesBySceneFingerprints;
+  const scene = Array.isArray(raw) ? (Array.isArray(raw[0]) ? raw[0][0] : raw[0]) : raw?.scenes?.[0];
+  return scene ? toMeta(scene) : null;
+  // 注意：查询失败现在会抛错（不再吞成 null），由 west 区分「查询失败」和「没匹配」。
 }

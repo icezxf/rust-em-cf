@@ -93,13 +93,19 @@ export async function scrapeWest(ctx, drive, _dirs, _direct, limit, pathCfg = {}
           }
         }
         if (oshash) {
-          meta = await findByOshash(oshash);
-          if (meta) { meta.oshash = oshash; console.log(`     · StashDB 指纹命中：${oshash}`); }
+          try {
+            meta = await findByOshash(oshash);
+            if (meta) { meta.oshash = oshash; console.log(`     · StashDB 指纹命中：${oshash}`); }
+            else console.log(`     ! StashDB 未收录该指纹：${oshash}`);
+          } catch (e) {
+            row.error = `StashDB 查询失败：${String(e.message || e).slice(0, 80)}`;
+            console.log(`     ! ${row.error}`);
+          }
         }
-      } catch { /* ignore */ }
+      } catch (e) { console.log(`     ! 探测/指纹异常：${String(e.message || e).slice(0, 80)}`); }
       // 严格对齐 QMS：只认 oshash（FindSceneByOshash），不做标题兜底 —— 欧美命名混乱，
       // 标题匹配容易错配（匹配到别的片子比不匹配更糟）。未命中就记为失败，留待人工处理。
-      if (!meta) { row.error = '识别失败（指纹/标题均未命中）'; report.push(row); console.log(`   ✗ ${c.name}`); continue; }
+      if (!meta) { if (!row.error) row.error = '识别失败（StashDB 未命中该 oshash 或指纹不可用）'; report.push(row); console.log(`   ✗ ${c.name}（${row.error}）`); continue; }
 
       // QMS：StashDB 命中后用 TPDB 补 poster/rating/plot/studio（面板配 key 才启用）
       const tpdbCfg = sources.tpdb || {};
