@@ -969,8 +969,11 @@ async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf, extraA
         return true;
       } catch (e) {
         lastErr = e;
+        const msg = String(e.message || e);
+        // 权限/策略类拒绝是永久性的（重试必然再失败），直接放弃，避免无谓重试与 socket 堆积
+        if (/Access ?Denied|bucket policy|0003-00000205/i.test(msg)) break;
         if (attempt < 3) {
-          console.log(`     ! 上传 ${name} 失败（${String(e.message || e).slice(0, 50)}），${attempt}/3 重试…`);
+          console.log(`     ! 上传 ${name} 失败（${msg.slice(0, 50)}），${attempt}/3 重试…`);
           await new Promise((r) => setTimeout(r, 1000 * attempt));
         }
       }
@@ -1850,6 +1853,21 @@ function writeOutput(obj) {
   const lines = Object.entries(obj).map(([k, v]) => `${k}=${v}`).join('\n');
   fs.appendFileSync(f, lines + '\n');
 }
+
+/* ---------- 网络/管道类错误守卫 ----------
+ * ali-oss（urllib）的 socket 没有挂 'error' 处理器，上传过程中连接被对端关闭时
+ * 会抛未捕获的 'write EPIPE' / 'ECONNRESET'，直接把整个刮削 job 崩掉（14:08 实录）。
+ * 这类错误是可恢复的：单个文件上传失败不该终止整批。其余异常照常抛出。
+ */
+process.on('uncaughtException', (err) => {
+  const code = err && err.code;
+  if (code === 'EPIPE' || code === 'ECONNRESET' || code === 'ETIMEDOUT') {
+    console.warn(`! 忽略可恢复的网络错误（${code}），继续执行`);
+    return;
+  }
+  console.error('未捕获异常:', err && (err.stack || err.message || err));
+  process.exit(1);
+});
 
 /* ---------- 分发 ---------- */
 (async () => {
