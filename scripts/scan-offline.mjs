@@ -152,6 +152,11 @@ const dirExistsSync = (abs) => {
 let MEDIA_ROOT = STRM_ROOT;              // 媒体根：当前库的绝对根（仓库 strm/ 或 带前缀）
 const COVERS_DIR = coversAbs();
 const FULL = process.argv.includes('--full');
+// 扫描逻辑版本：只要改动了扫描/解析逻辑就 +1。
+// 与 D1 settings.scan_logic_version 不一致时，本轮自动强制全量一次（否则 delta 会一直跳过，
+// 新逻辑永远没机会修复旧数据）。成功后写回新版本号。
+const SCAN_LOGIC_VERSION = 2;
+const LOGIC_KEY = 'scan_logic_version';
 const DRY = process.argv.includes('--dry');   // 只扫不写：核对路径/条目数用（换布局后自检）
 // 同步阶段记录的源文件真实修改时间（GitHub 检出后本地 mtime 相同，靠它还原"最近添加"）
 let SOURCE_MTIME = {};
@@ -901,6 +906,12 @@ async function scanLibrary(lib, existing) {
     forceFull = true;
     console.log('媒体库配置有变化（新增/删除/改路径/改类型）→ 本轮全量扫描');
   }
+  // 扫描逻辑升级：强制全量一次，让新逻辑修复已有数据（否则 delta 会一直跳过）
+  const prevLogicVer = Number(readSetting(LOGIC_KEY)) || 0;
+  if (!FULL && prevLogicVer !== SCAN_LOGIC_VERSION) {
+    forceFull = true;
+    console.log(`扫描逻辑版本 ${prevLogicVer} → ${SCAN_LOGIC_VERSION}：本轮强制全量一次以修复已有数据`);
+  }
   // 所有库都必须落在这棵 OneDrive 树里，delta 的「无变化」才可信；
   // 有库单独指定了别的驱动/根，就保守处理：不跳过。
   const allCoveredByDelta = libraries.every((l) => {
@@ -963,6 +974,7 @@ async function scanLibrary(lib, existing) {
   // 扫描全部成功后才推进游标/配置指纹：中途抛错则下轮重试，不会漏掉变化
   if (deltaNext) saveSetting(DELTA_KEY, deltaNext);
   saveSetting(LIBSIG_KEY, libSig);
+  saveSetting(LOGIC_KEY, String(SCAN_LOGIC_VERSION));
 
   // 生成拼接封面（先于写库，封面文件会一起提交）
   console.log('\n生成拼接封面...');
