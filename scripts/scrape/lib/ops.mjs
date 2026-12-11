@@ -7,6 +7,8 @@
  */
 import { mediaPath, scrapeAbs } from '../../lib/paths.mjs';
 import { openTreeAsync } from '../../lib/tree.mjs';
+import { buildNames, episodeCompanions, parseCategoryRules, pickCategory } from './naming.mjs';
+import { showAssetEntries } from '../../lib/show-art.mjs';
 
 // 媒体库树（仓库 / OneDrive）：整次运行只打开一次，写入侧全部走它
 export const MEDIA_TREES = new Map();
@@ -360,3 +362,13 @@ export function accountSegment(pathCfg, drive) {
   if (String(drive && drive.kind || '') === 'repo') return '';
   throw new Error(`${drive && drive.kind || '未知驱动'} 账号为空：媒体树路径无法定位（不做 default 兜底）`);
 }
+
+export async function ensureDir(drive, parentId, name) {
+  const list = await drive.listDir(parentId);
+  const hit = list.find((e) => e.isDir && e.name === name);
+  if (hit) return hit.id;
+  return await drive.mkdir(parentId, name);
+}
+
+/** 图片尺寸参数化（TMDB 风格）：/t/p/original/ → /t/p/w<N>/ */
+export const sized = (url, w) => String(url || '').replace(/\/t\/p\/original\//, `/t/p/w${w}/`);
