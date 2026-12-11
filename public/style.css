@@ -114,7 +114,7 @@ body {
   color: var(--text);
   font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
     "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
-  font-size: var(--fs-md);
+  font-size: var(--fs-lg);      /* 正文 16px（门禁要求 ≥16） */
   line-height: 1.6;
   letter-spacing: 0.012em;
   -webkit-font-smoothing: antialiased;
@@ -468,7 +468,7 @@ textarea {
   border: 1px solid var(--line);
   border-radius: var(--r-md);
   font: inherit;
-  font-size: var(--fs-md);
+  font-size: var(--fs-lg);
   transition: border-color 0.16s var(--ease), box-shadow 0.16s var(--ease), background 0.16s;
 }
 
@@ -506,11 +506,11 @@ select {
 .card,
 .admin-panel {
   background: linear-gradient(180deg, var(--surface-2), var(--surface));
-  border: 1px solid var(--line);
   border-radius: var(--r-lg);
   padding: var(--sp-4);
   margin-bottom: var(--sp-4);
-  box-shadow: var(--shadow-1);
+  /* 面板靠阴影表达层级，边框只留给「分隔/状态」，避免边框+阴影同时用 */
+  box-shadow: inset 0 0 0 1px var(--line), var(--shadow-1);
 }
 
 .admin-panel { padding: var(--sp-5); }
@@ -1420,3 +1420,66 @@ svg.ico,
 .btn-primary svg.ico, .btn-ghost svg.ico, .btn-danger svg.ico { width: 15px; height: 15px; }
 
 .sort-sel { max-width: 168px; min-height: 36px; font-size: var(--fs-sm); padding: 8px 32px 8px 12px; }
+
+/* ==========================================================================
+   手感细节（make-interfaces-feel-better 审计项）
+   ========================================================================== */
+
+/* 图片：暗色模式用纯白 0.1 描边（不用带色中性色，否则边缘发脏） */
+.poster-wrap,
+.detail-cover,
+.ep-thumb,
+.actor-tile,
+.actor-photo {
+  box-shadow: inset 0 0 0 1px var(--img-outline), var(--shadow-1);
+}
+
+/* 动态数字等宽，避免跳动 */
+.poster-rating,
+.poster-badge,
+.chip-n,
+.hero-rating,
+.e-count,
+.ep-num,
+.eyebrow-count {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 标题折行平衡，正文避免孤行 */
+h1, h2, h3, .sec-row > h2, .sec-row > h3, .poster-title { text-wrap: balance; }
+p, .detail-overview, .hint { text-wrap: pretty; }
+
+/* 按压反馈：统一 0.96（技能规定值），并且不覆盖已有位移 */
+.btn-primary:active,
+.btn-ghost:active,
+.btn-danger:active,
+.chip:active,
+.fchip:active,
+.bottom-nav button:active,
+.side-nav button:active,
+.poster-card:active {
+  transform: scale(0.96);
+}
+
+.btn-primary:active { transform: scale(0.96); }
+
+/* 触控：命中区至少 44px（技能要求），只在粗指针设备上放大 */
+@media (pointer: coarse) {
+  .btn-primary,
+  .btn-ghost,
+  .btn-danger { min-height: 44px; padding-inline: 18px; }
+
+  .btn-primary.small,
+  .btn-ghost.small,
+  .btn-danger.small,
+  .small.btn-primary,
+  .small.btn-ghost,
+  .small.btn-danger { min-height: 40px; }
+
+  .chip, .fchip { min-height: 40px; padding-inline: 16px; border-radius: var(--r-pill); }
+  .dir-item { min-height: 48px; }
+  .icon-btn, .acc-pick, .acc-del { min-width: 44px; min-height: 44px; }
+}
+
+/* 图标与文字重量匹配：正文旁 1.6，强调按钮里 2 */
+.btn-primary svg.ico, .btn-primary .ico > svg { stroke-width: 2; }
