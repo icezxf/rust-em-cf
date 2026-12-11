@@ -73,6 +73,9 @@ async function prepareLayer(sharp, imgBuf, x, y, w, h) {
  * 生成所有封面到 outDir；返回 { generated, skipped, failed }
  * 已存在且源图未变的跳过（用 .hash 记录）
  */
+// 单次生成期间的源图缓存：只在这一轮有效（跑完清空）
+const POSTER_CACHE = new Map();
+
 export async function generateCovers(items, { tree, dir = 'covers' } = {}) {
   if (!tree || typeof tree.write !== 'function') {
     console.log('  [covers] 没有可写的媒体树，跳过封面生成');
@@ -82,6 +85,7 @@ export async function generateCovers(items, { tree, dir = 'covers' } = {}) {
   try { sharp = (await import('sharp')).default; }
   catch { console.log('  [covers] 未安装 sharp，跳过封面生成'); return { generated: 0, skipped: 0, failed: 0, keys: [] }; }
 
+  POSTER_CACHE.clear();
   const jobs = collectCoverJobs(items);
   let generated = 0, skipped = 0, failed = 0;
   const written = [];
@@ -89,10 +93,17 @@ export async function generateCovers(items, { tree, dir = 'covers' } = {}) {
   for (const [key, job] of jobs) {
     // 源图在媒体树里（items.poster 形如 strm/115/1616/...，树根下是 115/1616/...），
     // 逐个读出来；读不到的跳过（对应条目海报缺失）。
+    // 同一张海报会被多个类型/合集封面复用，读一次缓存住（树读取每次 0.5~2 秒）
     const treeRel = (p) => String(p).replace(/^strm\//, '').replace(/^\/+/, '');
     const bufs = [];
     for (const p of job.paths) {
-      try { const b = await tree.read(treeRel(p)); if (b) bufs.push({ p, buf: b }); } catch { /* 跳过 */ }
+      if (!POSTER_CACHE.has(p)) {
+        let b = null;
+        try { b = await tree.read(treeRel(p)); } catch { b = null; }
+        POSTER_CACHE.set(p, b);
+      }
+      const b = POSTER_CACHE.get(p);
+      if (b) bufs.push({ p, buf: b });
     }
     if (!bufs.length) continue;
     const paths = bufs.map((x) => x.p);
