@@ -17,7 +17,7 @@
  */
 import { execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
-import { LAYOUT, strmAbs, scrapeAbs } from '../lib/paths.mjs';
+import { scrapeAbs } from '../lib/paths.mjs';
 import { openTreeAsync } from '../lib/tree.mjs';
 
 // 媒体库树（仓库 / OneDrive）：整次运行只打开一次，写入侧全部走它

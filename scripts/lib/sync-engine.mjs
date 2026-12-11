@@ -11,7 +11,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { isFreshLocal, shouldCopySidecar, strmNameFor } from './sync-shared.mjs';
+import { shouldCopySidecar, strmNameFor } from './sync-shared.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, Number(ms) || 0));
 

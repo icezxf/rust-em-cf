@@ -171,17 +171,6 @@ export function translateStudio(name) {
   return STUDIO_OVERRIDES.get(n) || n;
 }
 
-/** 中文名 → 日文名（未命中返回原名）。gfriends 头像索引用的是日文名 */
-export function jpActor(name) {
-  const n = String(name || '').trim();
-  if (!n) return n;
-  const c = actorCsv();
-  const hit = c.get(n) || c.get(n.replace(/\s+/g, ''));
-  if (hit && hit.jp) return hit.jp;               // CSV 直接给了日文名
-  actors();                                        // 确保 jpMap 已填充
-  return jpMap.get(n) || jpMap.get(n.replace(/\s+/g, '')) || n;
-}
-
 /** 一个演员可能的所有日文候选名（日文名 + 原名 + 去空格） */
 export function jpCandidates(name) {
   const n = String(name || '').trim();

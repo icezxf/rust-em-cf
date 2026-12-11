@@ -205,7 +205,3 @@ export async function fetchSubtitle(code) {
   return { ...dl, candidates: list.length, languages: best.languages };
 }
 
-export function resetSession() {
-  jar.clear();
-  remaining = 0;
-}

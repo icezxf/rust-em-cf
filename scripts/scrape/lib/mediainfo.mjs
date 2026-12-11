@@ -149,13 +149,6 @@ async function probeFromHeadTail(ht, timeoutMs, userAgent = '') {
 }
 
 /** 头 2MB + 尾 64KB → 本地 ffprobe（对外保留） */
-export async function probeByRange(url, { timeoutMs = 90000, userAgent = '' } = {}) {
-  if (!url) return null;
-  const ht = await fetchHeadTail(url, userAgent);
-  if (!ht) return null;
-  return probeFromHeadTail(ht, timeoutMs, userAgent);
-}
-
 /**
  * 只算 oshash（不跑 ffprobe）：给多分片逐片尝试用。
  * @returns {Promise<string>} 16 位十六进制；失败返回空串

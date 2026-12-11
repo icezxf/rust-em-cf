@@ -13,7 +13,7 @@
  * 凭据: 环境变量 OPENLIST_URL / OPENLIST_USER / OPENLIST_PASSWORD（或 TOKEN）
  */
 import fs from 'node:fs';
-import { strmAbs, LAYOUT } from './lib/paths.mjs';
+import { strmAbs } from './lib/paths.mjs';
 import { openTreeAsync } from './lib/tree.mjs';
 import path from 'node:path';
 

@@ -28,7 +28,7 @@
  */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
-import { v115Fetch, v115Cooldown, isRateLimited } from '../../lib/v115-client.mjs';
+import { v115Fetch } from '../../lib/v115-client.mjs';
 import path from 'node:path';
 
 const OPEN_API = 'https://proapi.115.com';

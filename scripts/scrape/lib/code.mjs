@@ -59,6 +59,3 @@ export function extractCode(input) {
   return matchCodePart(name);
 }
 
-export function looksLikeVideoName(name) {
-  return /\.(mp4|mkv|avi|wmv|mov|ts|m2ts|rmvb|flv|iso)$/i.test(String(name || ""));
-}

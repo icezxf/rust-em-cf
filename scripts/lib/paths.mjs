@@ -47,9 +47,3 @@ export const thumbsAbs = (...parts) => path.join(LAYOUT.root, LAYOUT.thumbs, ...
 export const scrapeAbs = (...parts) => path.join(LAYOUT.root, LAYOUT.scrape, ...parts);
 export const actorsAbs = (...parts) => path.join(LAYOUT.root, LAYOUT.actors, ...parts);
 
-/** 绝对路径 → `strm/xxx`（D1 的 strm_path 格式）；不在媒体根下返回空串 */
-export function toStrmRel(absPath) {
-  const rel = path.relative(path.join(LAYOUT.root, LAYOUT.strm), absPath).split(path.sep).join('/');
-  if (rel.startsWith('..')) return '';
-  return rel ? `${LAYOUT.strm}/${rel}` : LAYOUT.strm;
-}

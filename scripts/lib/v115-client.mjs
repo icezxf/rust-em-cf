@@ -15,13 +15,5 @@ export async function v115Fetch(url, init = {}) {
 }
 
 /** JSON 请求；命中频控码时先冷却再返回（由调用方决定是否重试） */
-export async function v115Json(url, init = {}) {
-  const r = await v115Fetch(url, init);
-  const j = await r.json().catch(() => null);
-  const code = Number(j && j.code);
-  if (RATE_LIMIT_CODES.has(code)) await throttle115.cooldown(60000);
-  return { res: r, json: j };
-}
-
 export const v115Cooldown = (ms = 60000) => throttle115.cooldown(ms);
 export const isRateLimited = (code) => RATE_LIMIT_CODES.has(Number(code));

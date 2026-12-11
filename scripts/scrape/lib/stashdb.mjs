@@ -107,12 +107,6 @@ export async function searchScenes(term, perPage = 5) {
   return data.searchScenes || [];
 }
 
-export async function findByName(term) {
-  if (!term) return null;
-  const scenes = await searchScenes(term, 5);
-  return scenes.length ? toMeta(scenes[0]) : null;
-}
-
 export async function findByOshash(hash) {
   const h = String(hash || '').trim();
   if (!h) return null;
