@@ -123,8 +123,8 @@
    * 桌面走 mousedown/mouseup，两者用 350ms 去重，不会重复触发。
    */
   // 能触发「动作」的元素：点按判定只认这些，避免误触空白/输入框
-  const ACT_SEL = "[data-edit],[data-runone],[data-del],[data-add],[data-src],[data-edit-rec],[data-st]," +
-    "#sc-run,#sc-save,#sc-rec-reload";
+  const ACT_SEL = "[data-edit],[data-runone],[data-del],[data-add],[data-edit-rec],[data-st]," +
+    "#sc-run,#sc-save,#sc-sources,#sc-rec-reload";
 
   const WATCHERS = [];        // [{ el, fn }] 逆序匹配：最后注册的最具体
   let watcherReady = false;
@@ -467,7 +467,7 @@
     const drvOpts = DRIVERS.map((d) => '<option value="' + d.v + '"' + (p.driver === d.v ? " selected" : "") + '>' + d.label + '</option>').join("");
     let html = '<div class="field"><label class="flabel">名称</label><input id="pf-name" value="' + esc(p.name || "") + '" placeholder="给这条路径起个名字"></div>' +
       '<div class="field"><label class="flabel">网盘驱动</label><select id="pf-driver">' + drvOpts + '</select></div>' +
-      '<div class="field"><label class="flabel">网盘账号</label><select id="pf-account"><option value="">默认账号</option></select></div>';
+      '<div class="field"><label class="flabel">网盘账号（必须明确选择）</label><select id="pf-account"><option value="">— 请选择账号 —</option></select></div>';
     // 回填媒体库根（存的是 libraryRoot 对象）
     if (p.libraryRoot && p.libraryRoot.driver) { p.libRootDriver = p.libraryRoot.driver; p.libRootPath = p.libraryRoot.root || ""; }
     for (const f of meta.fields) {
@@ -512,9 +512,10 @@
       try {
         const d = await api("/api/scrape/accounts?driver=" + encodeURIComponent(drv));
         const list = d.accounts || [];
-        sel.innerHTML = '<option value="">默认账号</option>' + list.map((a) =>
+        sel.innerHTML = '<option value="">— 请选择账号 —</option>' + list.map((a) =>
           '<option value="' + esc(a.name) + '"' + (p.account === a.name ? " selected" : "") + '>' + esc(a.label || a.name) + '</option>').join("");
-      } catch { sel.innerHTML = '<option value="">默认账号</option>'; }
+        if (!list.length) sel.innerHTML = '<option value="">（该驱动还没有已授权账号，请先去网盘驱动授权）</option>';
+      } catch { sel.innerHTML = '<option value="">（读取账号列表失败）</option>'; }
     };
     loadAccounts();
     M.body.querySelector("#pf-driver").onchange = loadAccounts;
@@ -564,6 +565,7 @@
       if (kinds.length > 1) p.kind = M.body.querySelector("#pf-kindPick").value;
       p.driver = M.body.querySelector("#pf-driver").value;
       p.account = M.body.querySelector("#pf-account").value;
+      if (!p.account) { toast("请选择网盘账号（不要用默认账号，避免不知道用的是哪个）", "err"); return; }
       for (const f of meta.fields) {
         const el = M.body.querySelector("#pf-" + f);
         if (!el) continue;
@@ -580,11 +582,14 @@
     });
   }
 
-  /* ---------- 数据源配置（按类型） ---------- */
-  function editSources(group) {
-    const meta = { sources: group.sources, label: group.label };
-    const M = makeModal(meta.label + " · 数据源");
-    const rows = meta.sources.map((s) => {
+  /* ---------- 数据源配置（统一入口：所有数据源一次配置） ---------- */
+  function editSources() {
+    // 全部数据源（去重，按 SOURCE_SPEC 声明顺序），不再按刮削类别分开配
+    const allSources = Object.keys(SOURCE_SPEC);
+    const groupOf = {};
+    for (const g of GROUPS) for (const s of g.sources) { if (!groupOf[s]) groupOf[s] = []; groupOf[s].push(g.label); }
+    const M = makeModal("数据源配置（统一管理）");
+    const rows = allSources.map((s) => {
       const st = (cfg.sources || {})[s] || {};
       const spec = SOURCE_SPEC[s] || { fields: { key: { label: "API Key", ph: "" } } };
       const inputs = Object.entries(spec.fields || {}).map(([f, fo]) =>
@@ -597,14 +602,15 @@
       const note = spec.note ? '<p class="hint">' + esc(spec.note) + '</p>' : "";
       const filled = Object.keys(spec.fields || {}).some((f) => String(st[f] || "").trim());
       const on = spec.toggle ? String(st.enabled || (spec.defaultOn ? "1" : "0")) === "1" : filled;
-      return '<div class="field"><label class="flabel">' + (SOURCE_LABEL[s] || s) + '</label>' + inputs + toggle + note +
+      const usedBy = (groupOf[s] || []).join('、');
+      return '<div class="field"><label class="flabel">' + (SOURCE_LABEL[s] || s) + (usedBy ? ' <span class="hint">（用于' + esc(usedBy) + '）</span>' : '') + '</label>' + inputs + toggle + note +
         '<p class="hint' + (on ? " ok" : "") + '">' + (on ? "已启用" : "未启用") + '</p></div>';
     }).join("");
     M.body.innerHTML = rows + '<div class="btn-row modal-actions"><button class="btn-primary small" id="ks-save" type="button">保存</button></div>';
     onTap(M.body.querySelector("#ks-save"), async () => {
       const sources = JSON.parse(JSON.stringify(cfg.sources || {}));
       let changed = false;
-      for (const s of meta.sources) {
+      for (const s of allSources) {
         const spec = SOURCE_SPEC[s] || { fields: {} };
         const obj = { ...(sources[s] || {}) };
         for (const f of Object.keys(spec.fields || {})) {
@@ -655,9 +661,8 @@
       return '<details class="card admin-panel" data-group="' + g.id + '"' + (idxs.length ? " open" : "") + '>' +
         '<summary><svg class="ico"><use href="#' + g.icon + '"/></svg><span class="sum-title">' + g.label + '</span>' +
         '<span class="e-count">' + (idxs.length ? idxs.length + " 条路径" : "未配置") + '</span></summary>' +
-        '<p class="hint">数据源：' + esc(srcState) + '</p>' +
-        '<div class="btn-row"><button class="btn-ghost small" data-add="' + g.id + '" type="button">+ 添加路径</button>' +
-        '<button class="btn-ghost small" data-src="' + g.id + '" type="button">配置数据源</button></div>' +
+        '<p class="hint">数据源：' + esc(srcState) + ' · 在页面顶部「数据源配置」统一设置</p>' +
+        '<div class="btn-row"><button class="btn-ghost small" data-add="' + g.id + '" type="button">+ 添加路径</button></div>' +
         '<div class="entity-list">' + (idxs.length ? idxs.map((i) => pathCard(i)).join("") : '<div class="hint">还没有路径</div>') + '</div>' +
         '</details>';
     }).join("");
@@ -678,10 +683,7 @@
       cfg.paths.push(defaults);
       editPath(g.kinds, cfg.paths.length - 1, g);
     });
-    onTapBox(kinds, "data-src", (b) => {
-      const g = GROUPS.find((x) => x.id === b.dataset.src);
-      if (g) editSources(g);
-    });
+
     onTapBox(kinds, "data-edit", (b) => {
       const i = Number(b.dataset.edit);
       const p = cfg.paths[i];
@@ -836,6 +838,7 @@
       inited = true;
       const bind = (id, fn) => onTap($(id), fn);
       bind("sc-save", saveConfig);
+      bind("sc-sources", editSources);
       bind("sc-run", trigger);
       bind("sc-rec-reload", loadRecords);
       const q = $("sc-q");
