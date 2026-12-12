@@ -1018,10 +1018,38 @@ pre {
 @media (max-width: 520px) {
   .side-nav { gap: 0; }
   .side-nav button { padding: 8px 8px; }
-  .poster-title { font-size: var(--fs-xs); }
   .poster-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .actor-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .sec-row { margin-top: var(--sp-5); }
+}
+
+/* ---------- 平板/桌面：字号随屏幕放大（手机端保持不变） ----------
+   手机用户已确认字号正好，这里只在 ≥601px 放大：卡片变大时字也跟着大，不浪费空间 */
+@media (min-width: 601px) and (max-width: 900px) {
+  :root {
+    --fs-xs: 12px;
+    --fs-sm: 13.5px;
+    --fs-sm-md: 14px;
+    --fs-md: 15px;
+    --fs-lg: 16px;
+    --fs-xl: 22px;
+    --fs-2xl: 29px;
+    --fs-3xl: 38px;
+  }
+}
+
+/* 桌面（901+）：再放大一档 */
+@media (min-width: 901px) {
+  :root {
+    --fs-xs: 12.5px;
+    --fs-sm: 14px;
+    --fs-sm-md: 14.5px;
+    --fs-md: 15.5px;
+    --fs-lg: 16px;
+    --fs-xl: 23px;
+    --fs-2xl: 31px;
+    --fs-3xl: 40px;
+  }
 }
 
 /* 大屏：内容更宽松 */
