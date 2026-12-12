@@ -443,7 +443,7 @@ async function loadHistory() {
   }
 }
 
-const PANEL_VERSION = "20261210j";
+const PANEL_VERSION = "20261212a";
 
 async function loadSettings() {
   // 诊断输出框初始为空，点「运行诊断」后才填内容
