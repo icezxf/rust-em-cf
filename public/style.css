@@ -140,7 +140,9 @@ img { max-width: 100%; display: block; }
 a { color: var(--accent); text-decoration: none; }
 a:hover { text-decoration: underline; }
 
-[hidden], .hidden { display: none; }   /* 工具类：优先级靠 order 保底，不用 !important */
+/* 隐藏工具类：写成 .hidden.hidden 提高特异性（0,2,0），
+   压过 .modal{display:grid} / .app-shell{display:flex}，同时不用 !important */
+[hidden], .hidden, .hidden.hidden { display: none; }
 
 ::selection { background: var(--accent-soft); }
 
