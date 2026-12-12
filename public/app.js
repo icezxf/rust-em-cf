@@ -412,7 +412,8 @@ async function loadHistory() {
   try {
     const d = await japi("/api/history?days=7");
     const users = d.users || [], recent = d.recent || [], total = d.total || {};
-    if ($("hist-range")) $("hist-range").textContent = "近 " + (d.days || 7) + " 天 · " + (total.plays || 0) + " 次 · " + fmtMinutes(total.minutes);
+    // summary 空间有限：统计只显示「次数 · 时长」，天数在内容区标题里已有
+    if ($("hist-range")) $("hist-range").textContent = (total.plays || 0) + " 次 · " + fmtMinutes(total.minutes);
     // 用户用量一行显示：名称 · 次数 · 时长 · 最后时间（不再占两行）
     box.innerHTML = users.length ? users.map((u) =>
       '<div class="erow">' +
