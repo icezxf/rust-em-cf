@@ -1036,6 +1036,8 @@ export async function webSyncDirsSave(request: Request, env: Env): Promise<Respo
 
 export const AVATAR_SHARDS = 128;
 export const ACTOR_EM_RAW = "https://raw.githubusercontent.com/icezxf/actor-em/main/data";
+/** gfriends 候选图明文分片（actor-em Pages 公开，无需密码） */
+export const GFRIENDS_RAW = "https://icezxf.github.io/actor-em/public/gfriends";
 
 /** 分片算法必须与 actor-em 的 scripts/build_avatar_index.py / site app.js 完全一致 */
 export function shardOf(s: string): number {
