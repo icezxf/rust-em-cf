@@ -446,8 +446,9 @@ async function loadHistory() {
 const PANEL_VERSION = "20261210j";
 
 async function loadSettings() {
-  const verEl = $("panel-ver");
-  if (verEl) verEl.textContent = "面板脚本 " + PANEL_VERSION;
+  // 版本号放到诊断按钮 title 上，不再占页面空间
+  const dbgBtn = $("debug-btn");
+  if (dbgBtn) dbgBtn.title = "面板脚本 " + PANEL_VERSION;
   loadLibraryAdmin().catch(() => {});
   loadUsers().catch(() => {});
   loadSyncDirs().catch(() => {});
