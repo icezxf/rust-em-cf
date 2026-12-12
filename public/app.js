@@ -1526,6 +1526,7 @@ async function loadUsers() {
 
 // ---------- 同步目录 ----------
 // 同步驱动来自「网盘驱动」模块（/api/sync-dirs 返回 drivers 元数据），不再写死三个键
+let rootOpts = [];
 let odCfg = { tenant: '', clientId: '', user: '', configured: false };
 let syncDrivers = [];
 let selSync = {};
@@ -1655,6 +1656,14 @@ async function loadLibraryRoot() {
     for (const drv of ["139", "openlist"]) {
       try { counts[drv] = ((await japi("/api/drive/accounts?driver=" + drv)).Items || []).length; } catch { counts[drv] = 0; }
     }
+    rootOpts = [
+      { v: "onedrive", t: d.onedriveConfigured ? "OneDrive" : "OneDrive（未配置）" },
+      { v: "139", t: "移动云盘" },
+      { v: "openlist", t: "OpenList" },
+      { v: "repo", t: "仓库目录" },
+    ];
+    const inline = $("root-current-inline");
+    if (inline) inline.textContent = (ROOT_LABEL[d.backend] || d.backend || "未设置") + " / " + (d.root || "未选目录");
     const sel = $("root-target");
     if (sel) {
       const opts = [
@@ -1704,8 +1713,8 @@ async function loadLibraryRoot() {
 
 /** 逐层选目录：仓库按仓库相对路径，OneDrive / 139 按盘内相对路径 */
 const ROOT_LABEL = { repo: "仓库根目录", onedrive: "OneDrive", "139": "139 云盘", openlist: "OpenList" };
-function openRootPicker() {
-  const driver = $("root-target").value || "repo";
+function openRootPicker(driverOverride) {
+  const driver = driverOverride || (libraryRoot && libraryRoot.backend) || "repo";
   const isOd = driver === "onedrive";
   if (isOd && !libraryRoot.onedriveConfigured) { toast("先保存 OneDrive 凭据", "err"); return; }
   const label = ROOT_LABEL[driver] || driver;
@@ -1799,6 +1808,31 @@ function bindLibraryRoot() {
   };
   const pick = $("root-pick");
   if (pick) pick.onclick = openRootPicker;
+  const rootEdit = $("root-edit");
+  if (rootEdit) rootEdit.onclick = () => {
+    const cur = libraryRoot.backend || "repo";
+    const opts = rootOpts.map((o) => '<option value="' + o.v + '"' + (o.v === cur ? " selected" : "") + '>' + esc(o.t) + "</option>").join("");
+    const body =
+      '<div class="field-row"><label class="flabel" for="rt-sel">位置</label><select id="rt-sel">' + opts + "</select></div>" +
+      '<div class="field-row"><label class="flabel" for="rt-path">路径</label>' +
+      '<input id="rt-path" value="' + esc(libraryRoot.root || "") + '" readonly placeholder="点下面「选择…」"></div>' +
+      '<p class="hint">「选择…」逐层挑目录，选定即保存。</p>';
+    const foot = '<button class="btn-ghost small" id="rt-pick" type="button">选择…</button>' +
+      '<button class="btn-primary small" id="rt-save" type="button">保存</button>';
+    const m = openModal("媒体根", body, foot);
+    m.q("#rt-pick").onclick = () => { const drv = m.q("#rt-sel").value; m.close(); openRootPicker(drv); };
+    m.q("#rt-save").onclick = async () => {
+      const backend = m.q("#rt-sel").value;
+      const root = String(m.q("#rt-path").value || "").trim();
+      try {
+        const d = await japi("/api/library-root", { method: "POST", body: JSON.stringify({ backend, root }) });
+        libraryRoot = Object.assign({}, libraryRoot, d);
+        toast("已保存", "ok");
+        m.close();
+        loadLibraryRoot().catch(() => {});
+      } catch (e) { toast("保存失败：" + e.message, "err"); }
+    };
+  };
   const save = $("root-save");
   if (save) save.onclick = async () => {
     const driver = $("root-target").value || "repo";
@@ -2096,7 +2130,6 @@ async function renderDriveAccounts(driver, boxId) {
     const tone = !ok ? "bad" : (exp && days <= 7 ? "warn" : "ok");
     const badge = !ok ? "未授权" : (!exp ? "已授权" : (days <= 0 ? "已过期" : days <= 7 ? "即将过期" : "已授权"));
     const bits = [driver === "115" ? "115" : "139"];
-    if (st.uid) bits.push("UID " + st.uid);
     if (ok && exp) bits.push("到期 " + fmtDay(exp));
     if (a.meta) bits.push(a.meta);
     // 单行：账号名 + 状态 + 次要信息（可省略），操作按钮靠右

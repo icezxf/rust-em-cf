@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0f1115">
   <meta name="color-scheme" content="dark">
   <title>Rust-Em CF · 管理端</title>
-  <link rel="stylesheet" href="/style.css?v=20261213r">
+  <link rel="stylesheet" href="/style.css?v=20261213s">
 </head>
 <body>
 
@@ -221,22 +221,12 @@
             </span>
           </summary>
 
-          <details class="sub-panel">
-            <summary>媒体库根目录<button id="root-save" class="btn-ghost small summary-act" type="button">保存</button></summary>
-            <p id="root-current" class="hint">当前：读取中…</p>
-            <div class="field">
-              <label class="flabel">位置（来自「网盘驱动」里已配置的盘）</label>
-              <select id="root-target"></select>
-            </div>
-            <div class="field">
-              <label class="flabel">路径</label>
-              <div class="row-inline">
-                <input id="root-path" placeholder="点右侧「选择」逐层挑目录" readonly>
-                <button id="root-pick" class="btn-ghost small" type="button">选择…</button>
-              </div>
-            </div>
-            <p id="root-state" class="hint"></p>
-          </details>
+          <!-- 媒体根：一行显示当前位置，点「修改」弹窗里选（选择目录即刻保存） -->
+          <div class="sub-panel plain-row">
+            <span class="pr-title">媒体根</span>
+            <span id="root-current-inline" class="hint"></span>
+            <button id="root-edit" class="btn-ghost small" type="button">修改</button>
+          </div>
 
           <details class="sub-panel">
             <summary>同步目录

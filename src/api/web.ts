@@ -785,7 +785,7 @@ export interface SyncDriverInfo {
 const SYNC_DRIVERS: SyncDriverInfo[] = [
   { key: "onedrive", label: "OneDrive", driver: "onedrive", browse: "path", syncer: false },
   { key: "v115", label: "115", driver: "115", browse: "cid", syncer: true },
-  { key: "v139", label: "移动云盘（139）", driver: "139", browse: "path", syncer: true },
+  { key: "v139", label: "移动云盘", driver: "139", browse: "path", syncer: true },
   { key: "openlist", label: "OpenList", driver: "openlist", browse: "path", syncer: true },
   // 还没实现的驱动也列出来（和「网盘驱动」模块对齐），面板标「未接入同步器」
   { key: "gdrive", label: "Google Drive", driver: "gdrive", browse: "path", syncer: false },
