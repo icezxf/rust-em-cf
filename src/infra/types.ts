@@ -5,6 +5,7 @@ export interface Env {
   ASSETS: Fetcher;
   ADMIN_PASSWORD?: string;
   REQ_LOG?: string;
+  PLAY_LOG?: string;   // 设 "1" 才把播放解析记录写进 play_log（默认关，省 D1 写入额度）
   GH_TOKEN?: string;
   MEDIA_REPO?: string;
   MEDIA_BRANCH?: string;

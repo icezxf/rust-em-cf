@@ -52,7 +52,7 @@ export async function runSync(adapter, opts = {}) {
     rootRef, rootRel = '', outRoot, full = false,
     maxDepth = 12, skipDirPattern = null, syncDirs = [],
     delayMs = 0, fileDelayMs = 0,
-    prune = false, pruneDry = false,
+    prune = false, pruneDry = false, verifyDirBeforePrune = null,
     fileConcurrency = 8,
     listLocal: listLocalOpt = null,
   } = opts;
@@ -146,7 +146,19 @@ export async function runSync(adapter, opts = {}) {
     });
 
     // 删镜像里多出来的文件（只删「源没列出来的」；镜像目录列不到就整个跳过）
-    if (prune && mirrorFiles) {
+    // 复核：调用方可用 verifyDirBeforePrune 在删除前再真实列一遍源目录，
+    // 发现「真实目录比清单多」就说明本轮清单残缺（分页截断/缓存），此时整个目录都不删。
+    let pruneAllowed = prune && !!mirrorFiles;
+    if (pruneAllowed && typeof verifyDirBeforePrune === "function") {
+      try {
+        const okToPrune = await verifyDirBeforePrune(relDir, rootRef);
+        if (!okToPrune) { pruneAllowed = false; console.warn(`  跳过删除 ${relDir || "/"}：复核判定源清单不完整`); }
+      } catch (e) {
+        pruneAllowed = false;
+        console.warn(`  跳过删除 ${relDir || "/"}：复核失败 ${String((e && e.message) || e).slice(0, 60)}`);
+      }
+    }
+    if (pruneAllowed && mirrorFiles) {
       for (const name of mirrorFiles) {
         if (expect.has(name)) continue;
         const rel = joinRel(relDir, name);
@@ -164,7 +176,7 @@ export async function runSync(adapter, opts = {}) {
       keepDirs.add(d.name);
       return true;
     });
-    if (prune && mirrorDirs) {
+    if (pruneAllowed && mirrorDirs) {
       for (const name of mirrorDirs) {
         if (keepDirs.has(name)) continue;
         const rel = joinRel(relDir, name);

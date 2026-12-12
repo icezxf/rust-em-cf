@@ -330,7 +330,9 @@ async function pathToFileId(dirPath) {
   let parent = '/';
   for (const seg of segs) {
     const entries = await listDirRemote(parent);
-    const found = entries.find((e) => e.isDir && e.name === seg) || entries.find((e) => e.name === seg);
+    // 只接受目录：原来还有 `|| entries.find(e => e.name === seg)` 的回退，
+    // 同名文件会被当成目录父 id → 下面列目录返回空 → 引擎判定「源里没有文件」→ prune 把镜像整棵删掉
+    const found = entries.find((e) => e.isDir && e.name === seg);
     if (!found) throw new Error(`同步目录不存在：${dirPath}（段 ${seg}）`);
     parent = found.id;
     await sleep(300);
@@ -479,7 +481,8 @@ async function main() {
   console.log(`完成：生成 ${generated} 个 strm，复制 ${copied} 个旁挂文件，跳过 ${skipped}，失败 ${failed}，API 调用 ${apiCalls}`);
   // 个别文件下载超时（网络抖动）不该把整次同步判为失败：
   // 只要有产出就算成功，失败数量记录在日志里。
-  if (failed && generated + copied === 0) process.exitCode = 1;
+  // 只要有任何失败就标记（退出码 3）；原来「有产出就算成功」会把部分失败掩盖成绿
+  if (failed > 0) { console.error(`有 ${failed} 个文件失败`); process.exitCode = 3; }
 }
 
 main().catch((e) => {

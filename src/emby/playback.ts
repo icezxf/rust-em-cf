@@ -546,6 +546,9 @@ function logPlay(
   path: string, ms: number, ok = true,
 ): void {
   const task = (async () => {
+    // 默认不落库：每个播放请求（含拖动重新取链）会写 1 行 + 删 1 行 = 2 次 D1 写入，
+    // 免费额度只有 10 万行/天，埋点表很容易把它吃光。需要排查时把 PLAY_LOG 设为 "1"。
+    if (String(env.PLAY_LOG || "") !== "1") return;
     const run = () => env.DB.prepare(
       "INSERT INTO play_log (ts, item_id, driver, path, ms, ok) VALUES (?1,?2,?3,?4,?5,?6)",
     ).bind(nowSec(), String(itemId), driver, path, Math.round(ms), ok ? 1 : 0).run();
@@ -558,10 +561,12 @@ function logPlay(
         await run();
       } catch { return; }
     }
-    // 只保留最近 300 条
-    await env.DB.prepare(
-      "DELETE FROM play_log WHERE id <= (SELECT MAX(id) - 300 FROM play_log)",
-    ).run().catch(() => {});
+    // 裁剪改抽样（约 2%）：不再每次播放都额外删一次
+    if (Math.random() < 0.02) {
+      await env.DB.prepare(
+        "DELETE FROM play_log WHERE id <= (SELECT MAX(id) - 300 FROM play_log)",
+      ).run().catch(() => {});
+    }
   })().catch(() => {});
   if (ctx) ctx.waitUntil(task);
 }

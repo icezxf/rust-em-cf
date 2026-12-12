@@ -365,7 +365,7 @@ export async function requireUser(request: Request, env: Env): Promise<UserRow |
 
 /** /Videos/{id}/Subtitles/{index}/Stream：外挂字幕 */
 
-export async function embyResume(env: Env, userId: number, url: URL): Promise<Response> {
+export async function embyResume(env: Env, userId: number, url: URL, isAdmin = false): Promise<Response> {
   const limit = Math.min(100, Math.max(1, intParam(url, "Limit", 30)));
   const parent = url.searchParams.get("ParentId") || "";
   let where = `ud.playback_position_ticks > 0
@@ -374,6 +374,14 @@ export async function embyResume(env: Env, userId: number, url: URL): Promise<Re
   if (parent.startsWith("lib_")) {
     where += " AND items.library_id = ?";
     params.push(Number(parent.slice(4)));
+  }
+  // 按用户可访问的库收窄：其它入口都做了，唯独「继续观看」漏了 ——
+  // 管理员取消某用户库权限后，他仍能从继续观看看到片名/海报并直接起播
+  const libs = await allowedLibs(env, userId, isAdmin);
+  if (libs !== null) {
+    if (!libs.length) return json({ Items: [], TotalRecordCount: 0 });
+    where += ` AND items.library_id IN (${libs.map(() => "?").join(",")})`;
+    params.push(...libs);
   }
   const rows = await env.DB.prepare(
     `SELECT items.* FROM items

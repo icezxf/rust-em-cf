@@ -1,7 +1,7 @@
-import { authenticate, createToken, userByToken } from "../infra/db";
+import { authenticate, createToken, hashUserPassword, updatePassword, userByToken } from "../infra/db";
 import { strmPath } from '../infra/layout';
 import type { Env, ItemRow, LibraryRow, UserRow } from "../infra/types";
-import { hashPassword, json, nowSec, sha256, tokenFromRequest } from "../infra/util";
+import { json, nowSec, sha256, tokenFromRequest } from "../infra/util";
 import { dispatchWorkflow } from "../infra/github";
 import { allowedLibs } from "../infra/perms";
 import { getDirectUrl, loadToken as loadV115Token } from "../drives/v115";
@@ -62,10 +62,9 @@ export async function webChangePassword(request: Request, env: Env): Promise<Res
   }
   if (body.newPassword) {
     if (body.newPassword.length < 4) return json({ error: "新密码至少 4 位" }, 400);
-    const res = await env.DB.prepare("UPDATE users SET password_hash = ?1 WHERE id = ?2")
-      .bind(await hashPassword(body.newPassword), targetId).run();
-    // 关键：必须检查真实影响行数，否则"显示成功但没改"
-    if (!res.meta || Number(res.meta.changes) === 0) {
+    // 统一走 updatePassword：按 passwordIterations 配置算哈希，并返回真实影响行数
+    const changes = await updatePassword(env, targetId, body.newPassword);
+    if (changes === 0) {
       return json({ error: `密码未更新：用户 id=${targetId} 不存在` }, 400);
     }
     // 改密后吊销该用户所有 token，避免旧 token 继续有效导致"看起来没生效"
@@ -117,7 +116,7 @@ export async function webCreateUser(request: Request, env: Env): Promise<Respons
   const pass = body.password || "";
   if (name.length < 2) return json({ error: "用户名至少 2 位" }, 400);
   if (pass.length < 4) return json({ error: "密码至少 4 位" }, 400);
-  const hash = await hashPassword(pass);
+  const hash = await hashUserPassword(env, pass);
   try {
     await env.DB.prepare("INSERT INTO users (username, password_hash, is_admin) VALUES (?1, ?2, ?3)")
       .bind(name, hash, body.isAdmin ? 1 : 0).run();
@@ -137,6 +136,10 @@ export async function webDeleteUser(request: Request, env: Env, id: number): Pro
     env.DB.prepare("DELETE FROM tokens WHERE user_id = ?1").bind(id),
     env.DB.prepare("DELETE FROM sessions WHERE user_id = ?1").bind(id),
     env.DB.prepare("DELETE FROM user_data WHERE user_id = ?1").bind(id),
+    // 没有外键兜底：播放历史与合集收藏也要显式删，否则删完用户后
+    // /api/history 仍会汇总出 "#7" 这种幽灵行
+    env.DB.prepare("DELETE FROM play_history WHERE user_id = ?1").bind(id),
+    env.DB.prepare("DELETE FROM boxset_favorites WHERE user_id = ?1").bind(id),
     env.DB.prepare("DELETE FROM users WHERE id = ?1").bind(id),
   ]);
   return json({ status: "ok" });
@@ -147,11 +150,12 @@ export async function webSetUserLibraries(request: Request, env: Env, id: number
   if (!admin) return json({ error: "forbidden" }, 403);
   const body = (await request.json().catch(() => ({}))) as { libraryIds?: number[] };
   const ids = Array.isArray(body.libraryIds) ? body.libraryIds.map(Number).filter((n) => Number.isFinite(n)) : [];
-  await env.DB.prepare("DELETE FROM user_library_access WHERE user_id = ?1").bind(id).run();
+  // 一次 batch 提交：之前是「先 DELETE 再逐条 INSERT」，中途失败/超时会让该用户变成零授权（被锁在门外）
+  const stmts = [env.DB.prepare("DELETE FROM user_library_access WHERE user_id = ?1").bind(id)];
   for (const lid of ids) {
-    await env.DB.prepare("INSERT OR IGNORE INTO user_library_access (user_id, library_id) VALUES (?1, ?2)")
-      .bind(id, lid).run();
+    stmts.push(env.DB.prepare("INSERT OR IGNORE INTO user_library_access (user_id, library_id) VALUES (?1, ?2)").bind(id, lid));
   }
+  await env.DB.batch(stmts);
   return json({ status: "ok" });
 }
 
@@ -349,7 +353,14 @@ export async function webDeleteLibrary(request: Request, env: Env, id: number): 
       ).bind(JSON.stringify(map)).run();
     }
   } catch { /* 记不住也不影响删除 */ }
+  // 没有外键级联：删库前先清掉条目关联数据，否则 user_data / play_history 变成孤儿；
+  // 更糟的是 scan-offline 对 Series/Season 用「目录路径哈希」当 id，同名目录删了再建会复用同一个 id，
+  // 旧的观看进度会被新条目直接继承。
   await env.DB.batch([
+    env.DB.prepare("DELETE FROM user_data WHERE item_id IN (SELECT CAST(id AS TEXT) FROM items WHERE library_id = ?1)").bind(id),
+    env.DB.prepare("DELETE FROM play_history WHERE item_id IN (SELECT CAST(id AS TEXT) FROM items WHERE library_id = ?1)").bind(id),
+    env.DB.prepare("DELETE FROM boxset_favorites WHERE boxset_id IN (SELECT CAST(id AS TEXT) FROM items WHERE library_id = ?1)").bind(id),
+    env.DB.prepare("DELETE FROM user_library_access WHERE library_id = ?1").bind(id),
     env.DB.prepare("DELETE FROM items WHERE library_id = ?1").bind(id),
     env.DB.prepare("DELETE FROM libraries WHERE id = ?1").bind(id),
   ]);
@@ -1080,7 +1091,7 @@ export async function webEditUser(request: Request, env: Env, id: number): Promi
   try {
     if (name) await env.DB.prepare("UPDATE users SET username = ?1 WHERE id = ?2").bind(name, id).run();
     if (pass) {
-      await env.DB.prepare("UPDATE users SET password_hash = ?1 WHERE id = ?2").bind(await hashPassword(pass), id).run();
+      await updatePassword(env, id, pass);
       await env.DB.batch([
         env.DB.prepare("DELETE FROM tokens WHERE user_id = ?1").bind(id),
         env.DB.prepare("DELETE FROM sessions WHERE user_id = ?1").bind(id),

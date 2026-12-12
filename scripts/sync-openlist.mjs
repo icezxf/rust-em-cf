@@ -593,5 +593,5 @@ async function retryPending() {
   }
 
   console.log(`完成：下载 ${downloads}，跳过 ${skipped}，失败 ${failed}，API 调用 ${apiCalls}（${PRUNE ? '自动清理' : '不清理'}）`);
-  if (failed > 0 && downloads === 0) process.exit(1);
+  if (failed > 0) { console.error(`有 ${failed} 个文件失败`); process.exitCode = 3; }
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -38,19 +38,6 @@ export const DEFAULT_UA = UA;
 const TOKEN_FAIL_CODES = new Set([40140123, 40140124, 40140125, 40140126]);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/** 全进程共享的令牌桶：1 QPS 时就是「每次调用至少间隔 1000ms」 */
-export class TokenBucket {
-  constructor(qps = 1) {
-    this.gap = Math.max(0, Math.floor(1000 / Math.max(0.1, qps)));
-    this.last = 0;
-  }
-  async take() {
-    const now = Date.now();
-    const wait = this.last + this.gap - now;
-    if (wait > 0) await sleep(wait);
-    this.last = Date.now();
-  }
-}
 
 function sha1(buf) {
   return crypto.createHash('sha1').update(buf).digest('hex').toUpperCase();
@@ -78,7 +65,6 @@ export class Drive115 {
     this.appid = opt.appid || '100197303';
     this.stateFile = opt.stateFile || '';
     this.verbose = !!opt.verbose;
-    this.bucket = new TokenBucket(opt.qps || 1);
     this.calls = 0;
     this.pathCache = new Map(); // '/a/b' -> cid
     if (!this.token) throw new Error('缺少 accessToken（V115_ACCESS_TOKEN）');
@@ -185,7 +171,9 @@ export class Drive115 {
     const url = isGet ? `${OPEN_API}${endpoint}?${q}` : `${OPEN_API}${endpoint}`;
 
     for (let attempt = 0; attempt <= maxRetry; attempt++) {
-      await this.bucket.take();
+      // 注意：不要在这里再取一次令牌。v115Fetch 内部已经 await throttle115.take()，
+      // 两层桶串联会让每次调用至少等 2 秒（实际 0.5 QPS），同步/刮削整体慢一倍。
+      // 令牌桶的并发安全由 lib/throttle.mjs 的串行队列保证。
       const init = {
         method,
         headers: {

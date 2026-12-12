@@ -432,7 +432,7 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
   if (path.startsWith("/Users/") && path.endsWith("/Items/Resume")) {
     const t = await resolveTargetUser(env, segments, user);
     if (t instanceof Response) return t;
-    return embyResume(env, t.id, new URL(request.url));
+    return embyResume(env, t.id, new URL(request.url), t.isAdmin);
   }
   if (path.startsWith("/Users/") && path.endsWith("/Items/NextUp")) {
     const t = await resolveTargetUser(env, segments, user);
@@ -704,6 +704,17 @@ export default {
         .then((r) => console.log("[cron] 115 刷新：", JSON.stringify(r)))
         .catch((e) => console.log("[cron] 115 刷新失败：", e instanceof Error ? e.message : String(e))),
     );
+    // 日志表裁剪：auth_log 只会在「带了无效 token」时写，但没有上限，长期仍会涨。
+    // 每天留最近 2000 条即可（req_log 在写入路径里也有类似的裁剪）。
+    ctx.waitUntil((async () => {
+      for (const t of ["auth_log", "req_log"]) {
+        try {
+          await env.DB.prepare(
+            `DELETE FROM ${t} WHERE ts < (SELECT ts FROM ${t} ORDER BY ts DESC LIMIT 1 OFFSET 2000)`,
+          ).run();
+        } catch { /* 表不存在或裁剪失败都不影响主任务 */ }
+      }
+    })());
   },
 
   async fetch(rawRequest: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {

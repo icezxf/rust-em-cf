@@ -172,8 +172,15 @@ export async function setSetting(env: Env, key: string, value: string): Promise<
   }
 }
 
-export async function updatePassword(env: Env, userId: number, newPassword: string): Promise<void> {
-  const hash = await hashPassword(newPassword, passwordIterations(env));
-  await env.DB.prepare("UPDATE users SET password_hash = ?1 WHERE id = ?2")
+/** 按当前配置的迭代次数算密码哈希（新建用户时用） */
+export async function hashUserPassword(env: Env, password: string): Promise<string> {
+  return hashPassword(password, passwordIterations(env));
+}
+
+/** 改密码：统一入口。返回影响行数，调用方据此判断「用户不存在」而不是假装成功 */
+export async function updatePassword(env: Env, userId: number, newPassword: string): Promise<number> {
+  const hash = await hashUserPassword(env, newPassword);
+  const r = await env.DB.prepare("UPDATE users SET password_hash = ?1 WHERE id = ?2")
     .bind(hash, userId).run();
+  return Number(r.meta?.changes ?? 0);
 }

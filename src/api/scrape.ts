@@ -349,8 +349,14 @@ export async function scrapeUpdateRecord(request: Request, env: Env): Promise<Re
   await env.DB.prepare(`UPDATE scrape_records SET ${sets.join(", ")} WHERE id = ?`).bind(...binds).run();
   // 同步到元数据表，便于「仅整理」直接用修正后的名字
   if (b.title !== undefined || b.year !== undefined) {
+    // 必须按 (driver,path_id,src_id) 精确定位：src_name 不唯一，
+    // 而 scrape_records.src_name 的默认值是空串 —— 用 WHERE src_name='' 会一次改写全表空名行
     await env.DB.prepare(
-      "UPDATE scrape_items SET title = COALESCE(?, title), year = COALESCE(?, year), updated_at = ? WHERE src_name = (SELECT src_name FROM scrape_records WHERE id = ?)",
+      `UPDATE scrape_items
+          SET title = COALESCE(?1, title), year = COALESCE(?2, year), updated_at = ?3
+        WHERE driver = (SELECT driver FROM scrape_records WHERE id = ?4)
+          AND path_id = (SELECT path_id FROM scrape_records WHERE id = ?4)
+          AND src_id = (SELECT src_id FROM scrape_records WHERE id = ?4)`,
     ).bind(b.title ?? null, b.year ?? null, Math.floor(Date.now() / 1000), id).run().catch(() => null);
   }
   return json({ status: "ok" });

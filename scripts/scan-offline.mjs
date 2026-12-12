@@ -919,10 +919,9 @@ async function scanLibrary(lib, existing) {
     if (skipLibIds.has(lib.id)) { console.log(`跳过未变化的库: ${lib.name}`); continue; }
     await scanLibrary(lib, existing);
   }
-  // 扫描全部成功后才推进游标/配置指纹：中途抛错则下轮重试，不会漏掉变化
-  if (deltaNext) await saveSetting(DELTA_KEY, deltaNext);
-  await saveSetting(LIBSIG_KEY, libSig);
-  await saveSetting(LOGIC_KEY, String(SCAN_LOGIC_VERSION));
+  // 注意：游标不能在这里推进！真正的数据写入在这几行之后（d1Batch），
+  // 若先提交游标而写库失败，下一轮 delta 会认为「无变化」直接跳过，这批条目永久丢失。
+  // 所以推迟到写库成功之后再保存（见文件末尾 commitScanCursor()）。
 
 
   // 评分兜底：剧集自身没评分时，用季的评分补上（与 rust-em 一致）
@@ -983,9 +982,20 @@ async function scanLibrary(lib, existing) {
   }
   console.log(`预告片/花絮：${trailerAttach.length} 个地址回填父条目`);
 
-  if (!statements.length || !statements.join('').trim()) { console.log('无条目变化，跳过 D1 写入。'); return; }
+  // 游标推进统一放这里：写库成功（或确实无变化）后才提交，失败则不推进 → 下轮重试
+  const commitCursor = async () => {
+    if (deltaNext) await saveSetting(DELTA_KEY, deltaNext);
+    await saveSetting(LIBSIG_KEY, libSig);
+    await saveSetting(LOGIC_KEY, String(SCAN_LOGIC_VERSION));
+  };
+  if (!statements.length || !statements.join('').trim()) {
+    console.log('无条目变化，跳过 D1 写入。');
+    await commitCursor();
+    return;
+  }
   if (DRY) { console.log(`\n[dry] 本次将写入 D1 的语句 ${statements.length} 条（未执行）`); return; }
   console.log(`\n写入 D1: ${statements.length} 条语句...`);
   const res = await d1Batch(statements, { chunk: 40 });
+  await commitCursor();   // 写库成功后才推进游标：顺序反了会在写库失败时永久漏掉这批变化
   console.log(`完成：提交 ${res.statements} 条语句，影响 ${res.changes} 行。`);
 })().catch((e) => { console.error(e); process.exit(1); });

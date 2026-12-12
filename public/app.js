@@ -8,8 +8,6 @@ const TOKEN_KEY = "cfem_token";
 const state = {
   token: localStorage.getItem(TOKEN_KEY) || "",
   user: null,
-  historyUser: '',
-  historyCache: null,
   libraries: [],
   page: "movies",
   libId: 0,
@@ -301,7 +299,6 @@ function logout(reason) {
   // （initActors 首行是 "if (actorsAll.length) ... return"，不清就永远不重拉）
   actorsAll = []; actorsView = []; actorSel.clear(); actorsMap = new Map();
   authPollGen++;   // 作废还在跑的扫码轮询
-  state.historyCache = null; state.historyUser = "";
   if (reason) { const le = $("login-error"); if (le) le.textContent = reason; }
 }
 
@@ -460,7 +457,6 @@ async function loadHistory() {
   try {
     const d = await japi("/api/history?days=7");
     const users = d.users || [], recent = d.recent || [], total = d.total || {};
-    state.historyCache = d;
     if ($("hist-range")) $("hist-range").textContent = (total.plays || 0) + " 次 · " + fmtMinutes(total.minutes);
     // 每个用户一个可折叠行：标题=名字+次数+时长+最后播放，展开=该用户的播放记录
     box.innerHTML = users.length ? users.map((u) => {
@@ -680,7 +676,7 @@ async function loadGrid(reset = true) {
   const myGen = ++gridGen;
   const rowsId = type === "movies" ? "movie-rows" : "tv-rows";
   const p = HOME_PREFIX[type];
-  if (reset) { state.offset = 0; state.items = []; homeRaw = []; homeShown = 60; }
+  if (reset) { state.items = []; homeRaw = []; homeShown = 60; }
   const parent = state.nav.length ? state.nav[state.nav.length - 1] : null;
   const pid = parent ? "&parent_id=" + encodeURIComponent(parent.id) : "";
   const scope = state.libId
@@ -704,7 +700,6 @@ async function loadGrid(reset = true) {
     throw e;
   }
   if (myGen !== gridGen) return;     // 旧响应：丢弃，避免「chip 是 B 库、列表却是 A 库」
-  state.total = d.total || 0;
   state.level = d.level || "library";
   state.parentTitle = d.parentTitle || "";
 
@@ -784,7 +779,6 @@ function bindCards(box) {
  * 容器/编码浏览器解不了的（MKV、HEVC）给出明确提示 + 下载入口。
  */
 /** 手机（≤479px）封面太窄，评标不叠图上 */
-function isPhone() { try { return window.matchMedia("(max-width: 479px)").matches; } catch { return false; } }
 
 /** 评分只留一位小数：8.64 → 8.6，减少评标宽度 */
 function shortRating(v) {

@@ -8,6 +8,7 @@
  * CLI 常量统一从 ./cli.mjs 取，通用能力从 ./ops.mjs 取 —— 因此本模块可独立测试。
  */
 import path from 'node:path';
+import crypto from 'node:crypto';   // bufSha1 用 createHash；Node 的全局 crypto 是 WebCrypto，没有 createHash
 import { DRY_RUN, SUB_EXT } from './cli.mjs';
 import { mediaPath } from '../../lib/paths.mjs';
 import { buildNames, episodeCompanions } from './naming.mjs';
@@ -487,7 +488,7 @@ export async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf,
             const durs = basenames.map((b) => Number(partRuntime[b]) || 0);
             if (durs.length === basenames.length && durs.every((d) => d > 0)) {
               try {
-                const { splitSrt } = await import('./lib/subsrt.mjs');
+                const { splitSrt } = await import('./subsrt.mjs');
                 const pieces = splitSrt(meta.subtitle.buf.toString('utf8'), durs);
                 pieces.forEach((txt, k) => {
                   if (!txt || !txt.trim()) return;

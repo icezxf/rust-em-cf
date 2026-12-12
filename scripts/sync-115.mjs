@@ -652,6 +652,8 @@ if (!FULL && process.env.SYNC_115_FASTPATH !== '0') {
   failed += res.stats.failed;
 }
 console.log(`完成：下载 ${downloaded}，跳过 ${skipped}，失败 ${failed}，清理孤儿 strm ${pruned}，目录缓存命中 ${cacheHits}，API 调用 ${apiCalls}`);
+// 有失败就让 CI 变红：以前完全没有退出码，一条都没同步成功也是绿的
+if (failed > 0) { console.error(`有 ${failed} 个文件失败`); process.exitCode = 3; }
 if (failReasons.token || failReasons.timeout) console.log(`  失败原因：token ${failReasons.token} 次 / 网络超时 ${failReasons.timeout} 次`);
 // 保存目录映射（下一轮据此走全树清单快速路径，省掉逐目录列）
 try {
