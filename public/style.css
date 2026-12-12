@@ -2061,3 +2061,30 @@ section[data-page="scrape"] details[data-group] > .chip-row { margin: var(--sp-2
 @media (prefers-reduced-motion: reduce) {
   .toast { transition: opacity 0.16s linear; transform: translateX(-50%); }
 }
+
+/* 演员详情头像框：即使没有图（显示「无头像」）也保持方形占位，布局不塌 */
+.actor-hero-photo-wrap {
+  flex: 0 0 auto;
+  width: 96px;
+  height: 96px;
+  border-radius: var(--r-md);
+  overflow: hidden;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.actor-hero-photo-wrap .noimg {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--fs-xs);
+  color: var(--faint);
+}
+.actor-hero-photo, .actor-hero-photo-wrap img { width: 100%; height: 100%; object-fit: cover; }
+@media (max-width: 520px) {
+  .actor-hero-photo-wrap { width: 88px; height: 88px; }
+}
