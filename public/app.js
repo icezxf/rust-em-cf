@@ -1810,8 +1810,6 @@ function bindLibraryRoot() {
       loadLibraryRoot().catch(() => {});
     } catch (e) { toast("保存失败：" + e.message, "err"); }
   };
-  const reload = $("root-reload");
-  if (reload) reload.onclick = () => loadLibraryRoot().catch(() => {});
   const odEdit = $("od-edit");
   if (odEdit) odEdit.onclick = () => {
     // 一行按钮 + 弹窗：标签与输入框同一行，省纵向空间
@@ -2333,8 +2331,6 @@ function bindEvents() {
   bindLibraryRoot();
   const syncSave = $("sync-dirs-save");
   if (syncSave) syncSave.onclick = saveSyncDirs;
-  const syncReload = $("sync-dirs-reload");
-  if (syncReload) syncReload.onclick = () => loadSyncDirs().catch((e) => toast(e.message, "err"));
   const syncAdd = $("sync-dirs-add");
   if (syncAdd) syncAdd.onclick = () => askAddSyncAccount().catch((e) => toast(e.message, "err"));
 
