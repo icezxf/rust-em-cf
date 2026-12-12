@@ -1671,3 +1671,6 @@ details.sub-panel > summary #od-state {
 
 /* 诊断输出框：空的时候不占空间，有结果才显示 */
 #debug-output:empty { display: none; }
+
+/* 驱动子面板：summary 里的「+ 添加」靠右，不随详情展开 */
+details.sub-panel > summary .summary-act { margin-left: auto; }
