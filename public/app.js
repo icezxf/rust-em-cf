@@ -81,6 +81,25 @@ function toast(msg, tone = "info") {
 // 刮削子模块（scrape.js）通过 window.toast 显示提示；不挂出去它就只能 console.log
 window.toast = toast;
 
+// 头像兜底：加载失败或被返回 1×1 占位时，换成「无头像」，避免看起来"有头像却刷不出来"
+function fallbackActorImg(img) {
+  if (!img || img.dataset.fb === "1") return;
+  img.dataset.fb = "1";
+  const box = img.parentElement;
+  if (!box) return;
+  img.remove();
+  const no = document.createElement("div");
+  no.className = "noimg";
+  no.textContent = "无头像";
+  box.prepend(no);
+}
+const isActorImg = (el) => !!el && el.tagName === "IMG" && (!!el.closest(".actor-photo") || el.id === "actor-hero-photo");
+document.addEventListener("error", (e) => { if (isActorImg(e.target)) fallbackActorImg(e.target); }, true);
+document.addEventListener("load", (e) => {
+  const img = e.target;
+  if (isActorImg(img) && img.naturalWidth <= 1) fallbackActorImg(img);
+}, true);
+
 /**
  * 手机端问题排查用：任何未捕获的 JS 错误都直接画在屏幕顶部。
  * 以前这类错误只进控制台，手机上根本看不到，表现就是「点了没反应」。
@@ -939,8 +958,8 @@ function actorCardHtml(a) {
     '<div class="actor-photo">' +
     (t ? '<img src="' + esc(t) + '" loading="lazy" alt="' + esc(a.name) + '">' : '<div class="noimg">无头像</div>') +
     (a.workCount ? '<span class="actor-works">' + esc(a.workCount) + '</span>' : "") +
-    '<span class="actor-dot ' + (st === "profile" ? "ok" : st === "thumb" ? "warn" : "bad") + '" title="' +
-      (st === "profile" ? "资料齐全（头像 + 档案）" : st === "thumb" ? "只有头像，缺档案" : "缺少头像与档案") + '"></span>' +
+    (st === "profile" ? "" : '<span class="actor-dot ' + (st === "thumb" ? "warn" : "bad") + '" title="' +
+        (st === "thumb" ? "只有头像，缺档案" : "缺少头像与档案") + '"></span>') +
     (actorSelectMode ? '<span class="actor-check ' + (on ? "on" : "") + '"></span>' : "") +
     '</div><div class="actor-tile-name">' + esc(a.name) + '</div>' +
     '<div class="actor-tile-sub">' + (a.birthday ? esc(String(a.birthday).slice(0, 4)) : a.workCount ? a.workCount + " 部作品" : "—") + '</div></div>';

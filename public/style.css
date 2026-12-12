@@ -1358,6 +1358,13 @@ pre {
 .sort-sel { max-width: 180px; }
 .grid { display: grid; gap: var(--sp-3); }
 .hscroll { display: flex; gap: var(--sp-3); overflow-x: auto; padding-bottom: var(--sp-2); }
+.hscroll > .poster-card {
+  flex: 0 0 auto;
+  width: 104px;             /* 固定宽度，否则 flex 会把卡片压扁到几像素 */
+}
+.hscroll > .poster-card .poster-wrap { aspect-ratio: 2 / 3; }
+.hscroll > .poster-card .poster-title,
+.hscroll > .poster-card .poster-sub { font-size: var(--fs-xs); }
 
 .sr-only {
   position: absolute;
@@ -1401,8 +1408,10 @@ pre {
 .skeleton-poster { aspect-ratio: 2 / 3; border-radius: var(--r-md); }
 
 @media (max-width: 900px) {
-  .actor-hero-in { flex-direction: column; align-items: flex-start; padding: var(--sp-4); gap: var(--sp-3); }
-  .actor-hero-photo { width: 84px; height: 84px; }
+  .actor-hero-in { flex-direction: row; align-items: center; padding: var(--sp-4); gap: var(--sp-3); }
+  .actor-hero-photo { width: 88px; height: 88px; }
+  .actor-hero-txt { flex: 1 1 auto; min-width: 0; }
+  .actor-hero-txt h2 { font-size: var(--fs-xl); }
   .actor-hero-txt h2 { font-size: var(--fs-xl); }
   .ep-grid { grid-template-columns: 1fr; }
   .ep-thumb { flex-basis: 112px; }

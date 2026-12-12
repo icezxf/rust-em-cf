@@ -120,7 +120,7 @@ async function embyImageUncached(env: Env, rawId: string, type: string, index?: 
  * 缓存键包含 userId，避免不同权限的用户互相看到对方的图片。
  */
 export async function embyImage(env: Env, rawId: string, type: string, index?: number, ctx?: ExecutionContext, size?: { w: number; h: number }, userId = 1, isAdmin = false): Promise<Response> {
-  const key = `https://img-cache.internal/${encodeURIComponent(`${rawId}|${type}|${index ?? ""}|${size?.w ?? 0}x${size?.h ?? 0}|u${userId}`)}`;
+  const key = `https://img-cache.internal/v2/${encodeURIComponent(`${rawId}|${type}|${index ?? ""}|${size?.w ?? 0}x${size?.h ?? 0}|u${userId}`)}`;
   const cache = typeof caches !== "undefined" ? (caches as unknown as { default: Cache }).default : null;
   if (cache) {
     try {
@@ -215,7 +215,8 @@ export async function embyPersonImage(env: Env, rawId: string, ctx?: ExecutionCo
       });
     }
   }
-  return new Response(PNG, { headers: PNG_H });
+  // 取不到就返回 404：以前返回 1×1 占位，前端看起来"有头像却刷不出来"，还会被缓存住
+  return new Response(null, { status: 404, headers: { "Cache-Control": "public, max-age=300" } });
 }
 
 /** /Videos/{id}/Subtitles/{index}/Stream：外挂字幕 */
