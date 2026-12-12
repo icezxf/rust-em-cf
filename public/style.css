@@ -876,6 +876,10 @@ select {
   border-radius: var(--r-xl);
   box-shadow: var(--shadow-2);
   text-align: center;
+  /* label / 输入框 / 按钮统一用 gap 分隔（原来裸 block 流，密码框和按钮直接接壤=0px） */
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
 }
 
 .login-card h1 {
