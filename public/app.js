@@ -2129,7 +2129,8 @@ async function renderDriveAccounts(driver, boxId) {
     const days = exp ? (exp * 1000 - Date.now()) / 86400000 : 999;
     const tone = !ok ? "bad" : (exp && days <= 7 ? "warn" : "ok");
     const badge = !ok ? "未授权" : (!exp ? "已授权" : (days <= 0 ? "已过期" : days <= 7 ? "即将过期" : "已授权"));
-    const bits = [driver === "115" ? "115" : "139"];
+    // 驱动名已由所在子面板标题表明，行内不再重复
+    const bits = [];
     if (ok && exp) bits.push("到期 " + fmtDay(exp));
     // 不再显示 a.meta（115 是 UID、139 是「已授权」，都是噪音）
     // 单行：账号名 + 状态 + 次要信息（可省略），操作按钮靠右

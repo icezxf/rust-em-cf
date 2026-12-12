@@ -1895,3 +1895,6 @@ details.sub-panel > summary .summary-acts .btn-danger {
   padding: 0 10px;
   font-size: var(--fs-sm);
 }
+
+/* 账号行没有次要信息时（如 115 只有名字+状态），不占第二行 */
+section[data-page="settings"] .erow-acc .e-sub:empty { display: none; }
