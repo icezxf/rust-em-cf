@@ -1646,7 +1646,7 @@ details.hist-user > summary {
 }
 details.hist-user > summary::-webkit-details-marker { display: none; }
 details.hist-user[open] > summary { border-bottom: 1px solid var(--line); }
-details.hist-user .e-name { flex: 0 0 auto; font-weight: 560; }
+details.hist-user > summary .e-name { flex: 0 0 auto; font-weight: 560; }   /* 只作用于 summary，记录行要能收缩 */
 details.hist-user .e-count { color: var(--muted); font-size: var(--fs-sm); }
 details.hist-user .e-meta { margin-left: auto; color: var(--faint); font-size: var(--fs-xs); white-space: nowrap; }
 details.hist-user .hist-record { margin: var(--sp-2) var(--sp-4); }
@@ -1754,6 +1754,7 @@ details.admin-panel > summary .summary-acts .btn-ghost {
 
 /* 播放记录里的长标题（日文/中文片名）允许换行，最多两行省略，避免溢出 */
 section[data-page="settings"] .hist-record .e-head { min-width: 0; }
+section[data-page="settings"] .hist-record .e-name { flex: 1 1 auto; min-width: 0; }
 section[data-page="settings"] .hist-record .e-name {
   white-space: normal;
   overflow-wrap: anywhere;
