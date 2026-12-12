@@ -1111,20 +1111,11 @@ pre {
 .actor-hero {
   position: relative;
   overflow: hidden;
-  border-radius: var(--r-xl);
+  border-radius: var(--r-lg);
   border: 1px solid var(--line);
   margin-bottom: var(--sp-4);
-  background: var(--surface);
-}
-
-.actor-hero-mask {
-  position: absolute;
-  inset: 0;
-  background-size: cover;
-  background-position: center 22%;
-  filter: blur(26px) saturate(120%);
-  transform: scale(1.15);
-  opacity: 0.45;
+  /* 不再用头像做整条背景（会被裁切、显示不全）：改成干净的卡片表面 */
+  background: linear-gradient(160deg, var(--surface-2), var(--surface));
 }
 
 .actor-hero-in {
@@ -1133,7 +1124,6 @@ pre {
   gap: var(--sp-4);
   align-items: flex-end;
   padding: var(--sp-5);
-  background: linear-gradient(180deg, var(--fade-weak), var(--fade-mid));
 }
 
 .actor-hero-photo-wrap { flex: 0 0 auto; }

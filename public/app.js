@@ -1004,8 +1004,8 @@ async function openActor(name) {
   const links = d.links || [];
   const m = openModal("演员详情",
     '<div class="actor-detail">' +
-    '<div class="actor-hero" id="actor-hero" style="background-image:url(\'' + esc(photo) + '\')">' +
-    '<div class="actor-hero-mask"></div><div class="actor-hero-in">' +
+    '<div class="actor-hero" id="actor-hero">' +
+    '<div class="actor-hero-in">' +
     '<div class="actor-hero-photo-wrap"><img class="actor-hero-photo" id="actor-hero-photo" src="' + esc(photo) + '" alt="">' +
     '<button class="actor-cam" id="actor-avatar-btn" type="button">换头像</button></div>' +
     '<div class="actor-hero-txt"><h2>' + esc(d.name) + '</h2>' +
