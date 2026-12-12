@@ -26,7 +26,7 @@ export async function embyRemoteImages(env: Env, id: string): Promise<Response> 
  */
 
 
-export async function embyImage(env: Env, rawId: string, type: string, index?: number, ctx?: ExecutionContext, size?: { w: number; h: number }, userId = 1, isAdmin = false): Promise<Response> {
+async function embyImageUncached(env: Env, rawId: string, type: string, index?: number, ctx?: ExecutionContext, size?: { w: number; h: number }, userId = 1, isAdmin = false): Promise<Response> {
   // pathname 是 URL 编码的，必须先解码，否则中文名会被二次编码导致 404
   let id = rawId;
   try { id = decodeURIComponent(rawId); } catch { /* 保留原值 */ }
@@ -110,6 +110,42 @@ export async function embyImage(env: Env, rawId: string, type: string, index?: n
     }
   }
   return new Response(PNG, { headers: { "Content-Type": "image/png", "Cache-Control": "public, max-age=3600" } });
+}
+
+/**
+ * 图片边缘缓存（Cache API）
+ *
+ * 背景：响应虽然带了 Cache-Control，但带 Authorization 的请求 Cloudflare 默认不缓存，
+ * 实测每张海报 4~5 秒（Worker 每次都要回源 OneDrive）。这里用 caches.default 存一份。
+ * 缓存键包含 userId，避免不同权限的用户互相看到对方的图片。
+ */
+export async function embyImage(env: Env, rawId: string, type: string, index?: number, ctx?: ExecutionContext, size?: { w: number; h: number }, userId = 1, isAdmin = false): Promise<Response> {
+  const key = `https://img-cache.internal/${encodeURIComponent(`${rawId}|${type}|${index ?? ""}|${size?.w ?? 0}x${size?.h ?? 0}|u${userId}`)}`;
+  const cache = typeof caches !== "undefined" ? (caches as unknown as { default: Cache }).default : null;
+  if (cache && !rawId.startsWith("person_")) {
+    try {
+      const hit = await cache.match(key);
+      if (hit) {
+        const h = new Headers(hit.headers);
+        h.set("x-img-cache", "hit");
+        return new Response(hit.body, { status: 200, headers: h });
+      }
+    } catch { /* 缓存不可用时忽略 */ }
+  }
+  const res = await embyImageUncached(env, rawId, type, index, ctx, size, userId, isAdmin);
+  if (cache && res.ok && res.status === 200 && res.headers.get("Content-Type")?.startsWith("image/")) {
+    try {
+      const body = res.clone().body;
+      if (body) {
+        const headers = new Headers(res.headers);
+        headers.set("Cache-Control", "public, max-age=86400");
+        ctx?.waitUntil?.(cache.put(key, new Response(body, { status: 200, headers })));
+      }
+    } catch { /* 写缓存失败不影响本次响应 */ }
+  }
+  const out = new Headers(res.headers);
+  out.set("x-img-cache", "miss");
+  return new Response(res.body, { status: res.status, headers: out });
 }
 
 /** 挑默认音轨/字幕：优先 IsDefault，否则第一条 */
