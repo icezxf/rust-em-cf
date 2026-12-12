@@ -1868,7 +1868,13 @@ details.sub-panel > summary #od-edit, .plain-row #od-edit { margin-left: var(--s
   color: var(--text-dim);
 }
 .sub-panel.plain-row #od-state {
+  flex: 1 1 auto;
   margin-left: var(--sp-2);
+  max-width: none;          /* 占满剩余宽度，邮箱不被截断 */
   min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: right;
 }
 .sub-panel.plain-row #od-edit { margin-left: auto; }
