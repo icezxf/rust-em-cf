@@ -2331,6 +2331,26 @@ function bindEvents() {
   bindLibraryRoot();
   const syncSave = $("sync-dirs-save");
   if (syncSave) syncSave.onclick = saveSyncDirs;
+  const syncMore = $("sync-more");
+  if (syncMore) syncMore.onclick = () => {
+    // 修复类动作收进弹窗：两个都少见，其中「强制重下」会覆盖已有镜像，不能一键误触
+    const body =
+      '<div class="more-row"><div class="more-txt"><b>重建映射</b>' +
+      '<div class="hint">115 目录改名/移动后映射对不上时用。比全量快，不重下文件。</div></div>' +
+      '<button class="btn-ghost small" id="sm-rebuild" type="button">执行</button></div>' +
+      '<div class="more-row"><div class="more-txt"><b>强制重下</b>' +
+      '<div class="hint">全量重列并强制重新下载已存在的文件，会覆盖镜像。仅在怀疑文件损坏时用。</div></div>' +
+      '<button class="btn-danger small" id="sm-force" type="button">执行</button></div>';
+    const m = openModal("同步 · 更多操作", body);
+    m.q("#sm-rebuild").onclick = async () => {
+      m.close();
+      if (await askConfirm("重建映射", "重建 115 目录映射？不会重新下载文件。")) triggerAction("sync-full");
+    };
+    m.q("#sm-force").onclick = async () => {
+      m.close();
+      if (await askConfirm("强制重下", "会覆盖镜像中已存在的文件，确定继续？")) triggerAction("sync-force");
+    };
+  };
   const syncAdd = $("sync-dirs-add");
   if (syncAdd) syncAdd.onclick = () => askAddSyncAccount().catch((e) => toast(e.message, "err"));
 

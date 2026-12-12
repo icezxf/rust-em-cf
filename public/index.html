@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0f1115">
   <meta name="color-scheme" content="dark">
   <title>Rust-Em CF · 管理端</title>
-  <link rel="stylesheet" href="/style.css?v=20261213m">
+  <link rel="stylesheet" href="/style.css?v=20261213n">
 </head>
 <body>
 
@@ -211,7 +211,12 @@
         </details>
 
         <details class="card admin-panel" id="set-sync">
-          <summary><svg class="ico"><use href="#i-sync"/></svg><span class="sum-title">同步</span></summary>
+          <summary><svg class="ico"><use href="#i-sync"/></svg><span class="sum-title">同步</span>
+            <span class="summary-acts">
+              <button class="btn-ghost small" data-action="sync-incremental" type="button">增量同步</button>
+              <button id="sync-more" class="btn-ghost small" type="button">更多⋯</button>
+            </span>
+          </summary>
 
           <details class="sub-panel">
             <summary>媒体库根目录<button id="root-save" class="btn-ghost small summary-act" type="button">保存</button></summary>
@@ -240,11 +245,6 @@
             <div id="sync-accounts" class="acc-list"></div>
             <p id="sync-dirs-state" class="hint"></p>
           </details>
-          <div class="sync-toolbar">
-            <button class="btn-primary small" data-action="sync-incremental" type="button">增量同步</button>
-            <button class="btn-ghost small" data-action="sync-full" type="button" title="目录改名/移动没反映时：重建 115 目录映射（比全量快很多）">重建映射</button>
-            <button class="btn-ghost small" data-action="sync-force" type="button">强制重下</button>
-          </div>
           <p id="sync-state" class="hint"></p>
         </details>
 

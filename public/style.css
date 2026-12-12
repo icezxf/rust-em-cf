@@ -939,14 +939,6 @@ pre {
 
 .estate { color: var(--muted); font-size: var(--fs-sm); }
 
-.sync-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-2);
-  flex-wrap: wrap;
-  margin: var(--sp-3) 0 var(--sp-2);
-}
 
 .acc-list { display: flex; flex-direction: column; gap: var(--sp-2); }
 
@@ -1843,3 +1835,16 @@ section[data-page="settings"] .erow-sync .e-body {
 /* OneDrive 标题行：状态文字与「编辑」按钮之间留间距 */
 details.sub-panel > summary #od-state { max-width: 62%; }
 details.sub-panel > summary #od-edit { margin-left: var(--sp-2); }
+
+/* 「更多操作」弹窗里的行 */
+.more-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-3) 0;
+  border-bottom: 1px solid var(--line);
+}
+.more-row:last-of-type { border-bottom: 0; }
+.more-row .more-txt { flex: 1 1 auto; min-width: 0; }
+.more-row .more-txt b { font-size: var(--fs-md); }
+.more-row .btn-ghost, .more-row .btn-danger { flex: 0 0 auto; }
