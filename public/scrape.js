@@ -668,7 +668,7 @@
   function wireAccordion() {
     const sec = document.querySelector('section[data-page="scrape"]');
     if (!sec) return;
-    const all = () => [...sec.querySelectorAll(':scope > details[data-group]')];
+    const all = () => [...sec.querySelectorAll('details[data-group]')];   // 分组在 #sc-kinds 里，不能用 :scope >
     for (const d of all()) {
       if (d.__accBound) continue;
       d.__accBound = true;
