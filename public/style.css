@@ -1839,3 +1839,7 @@ section[data-page="settings"] .erow-sync .e-body {
   white-space: nowrap;
 }
 .field-row input { min-width: 0; }
+
+/* OneDrive 标题行：状态文字与「编辑」按钮之间留间距 */
+details.sub-panel > summary #od-state { max-width: 52%; }
+details.sub-panel > summary #od-edit { margin-left: var(--sp-2); }
