@@ -1561,10 +1561,10 @@ function renderSelectedDirs() {
       const dirs = (a.dirs || []).map((d, di) =>
         '<span class="chip active" data-k="' + k + '" data-ai="' + ai + '" data-di="' + di + '">' + esc(d) + ' ×</span>').join("")
         || '<span class="hint">未选目录 → 不同步</span>';
+      // 驱动名 + 账号名 + 目录 chips 放在同一区，少时一行、多时自动换行
       rows.push('<div class="erow erow-sync">' +
         '<div class="e-head"><span class="driver-name">' + esc(syncDriverLabel(k)) + '</span>' +
-        '<span class="e-name">' + esc(a.name) + '</span></div>' +
-        '<div class="e-body">' + dirs + '</div>' +
+        '<span class="e-name">' + esc(a.name) + '</span>' + dirs + '</div>' +
         '<div class="e-act"><button class="btn-ghost small acc-pick" data-k="' + k + '" data-i="' + ai + '" type="button">选目录</button>' +
         '<button class="btn-danger small acc-del" data-k="' + k + '" data-i="' + ai + '" type="button">删除</button>' +
         '</div></div>');
@@ -2082,9 +2082,10 @@ async function renderDriveAccounts(driver, boxId) {
     if (st.uid) bits.push("UID " + st.uid);
     if (ok && exp) bits.push("到期 " + fmtDay(exp));
     if (a.meta) bits.push(a.meta);
-    return '<div class="erow"><div class="e-head"><span class="e-name">' + esc(a.name) + '</span>' +
-      '<span class="estate ' + tone + '">' + badge + '</span></div>' +
-      '<div class="e-meta">' + bits.map((x) => '<span>' + esc(x) + '</span>').join("") + '</div>' +
+    // 单行：账号名 + 状态 + 次要信息（可省略），操作按钮靠右
+    return '<div class="erow erow-acc"><div class="e-head"><span class="e-name">' + esc(a.name) + '</span>' +
+      '<span class="estate ' + tone + '">' + badge + '</span>' +
+      '<span class="e-sub">' + esc(bits.join(' · ')) + '</span></div>' +
       '<div class="e-act">' +
       '<button class="btn-ghost small" data-sec="' + esc(a.name) + '" type="button">密钥</button>' +
       (driver === "115" || driver === "139" ? '<button class="btn-ghost small" data-refresh="' + esc(a.name) + '" type="button">刷新</button>' : "") +

@@ -1723,15 +1723,12 @@ section[data-page="settings"] .erow .e-act .btn-danger {
 }
 /* 同步账号行：目录 chips 在 head 区，允许换行（内容多时自然增高，是合理的自适应） */
 section[data-page="settings"] .erow-sync {
-  grid-template-areas: "head act" "body act";
+  grid-template-areas: "head act";    /* 单行：目录少时不额外占行 */
   grid-template-columns: minmax(0, 1fr) auto;
+  align-content: center;
 }
-section[data-page="settings"] .erow-sync .e-body {
-  grid-area: body;
-  grid-column: 1;              /* 目录 chips 固定在左列，不跑到按钮右边 */
-  flex-wrap: wrap;
-  min-width: 0;
-}
+/* 目录 chips 现在在 e-head 里，让它可换行 */
+section[data-page="settings"] .erow-sync .e-head { flex-wrap: wrap; row-gap: 4px; }
 section[data-page="settings"] .erow-sync .e-act { align-self: center; }   /* 目录多时按钮也垂直居中 */
 
 /* 空的信息区不占网格行，让单行内容与按钮一起垂直居中 */
@@ -1764,4 +1761,33 @@ section[data-page="settings"] .hist-record .e-name {
   -webkit-box-orient: vertical;
   overflow: hidden;
   line-height: 1.35;
+}
+
+/* ---------- 账号行：单行 + 面板内上下留白 ---------- */
+/* 子面板内容与标题之间留出呼吸空间（之前 gap=0，卡片像贴在标题上） */
+details.sub-panel > .entity-list,
+details.sub-panel > .acc-list { padding-top: var(--sp-3); }
+details.sub-panel > .entity-list:last-child,
+details.sub-panel > .acc-list:last-child { padding-bottom: var(--sp-3); }
+
+/* 账号行单行布局：名字/状态/次要信息在一行，按钮靠右且垂直居中 */
+section[data-page="settings"] .erow-acc {
+  grid-template-areas: "head act";
+  min-height: 52px;
+}
+section[data-page="settings"] .erow-acc .e-head { flex-wrap: nowrap; gap: 6px; }
+section[data-page="settings"] .erow-acc .e-sub {
+  min-width: 0;
+  color: var(--faint);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+section[data-page="settings"] .erow-acc .e-act { gap: 4px; }
+section[data-page="settings"] .erow-acc .e-act .btn-ghost,
+section[data-page="settings"] .erow-acc .e-act .btn-danger {
+  min-height: 30px;
+  padding: 0 7px;
+  font-size: var(--fs-xs);
 }
