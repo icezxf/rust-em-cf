@@ -1731,9 +1731,11 @@ section[data-page="settings"] .erow-sync {
 }
 section[data-page="settings"] .erow-sync .e-body {
   grid-area: body;
+  flex-direction: row;      /* 覆盖全局的 column：目录横排，2 个可并排 */
   flex-wrap: wrap;
-  gap: 4px;
+  gap: 6px;
   min-width: 0;
+  width: 100%;
 }
 section[data-page="settings"] .erow-sync .e-act { align-self: center; }   /* 目录多时按钮也垂直居中 */
 
