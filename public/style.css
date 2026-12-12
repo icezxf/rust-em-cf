@@ -560,6 +560,7 @@ select {
 .admin-panel { padding: var(--sp-5); }
 
 .poster-grid {
+  /* 基础（含 521~900 平板）：132px 起；≤520 三列、≥901 与 ≥1600 各有断点覆盖 */
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
   gap: var(--sp-3) var(--sp-3);
@@ -1001,8 +1002,6 @@ pre {
   .main-scroll { padding: var(--sp-4) var(--sp-4) calc(var(--bottom-h) + var(--sp-5)); }
   .bottom-nav { display: flex; }
   .admin-panel { padding: var(--sp-4); }
-  .poster-grid { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: var(--sp-3); }
-  .poster-title { font-size: 12.5px; }
   .actor-grid { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
   .selbar { top: var(--sp-2); border-radius: var(--r-lg); }
   .modal { padding: 0; place-items: end center; }
