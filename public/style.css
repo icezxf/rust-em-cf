@@ -587,8 +587,6 @@ select {
   padding: 4px 8px;
   border-radius: var(--r-pill);
   background: var(--scrim-strong);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
   color: var(--star);
   font-size: var(--fs-xs);
   font-weight: 600;
@@ -1164,7 +1162,6 @@ pre {
   position: absolute;
   border-radius: var(--r-pill);
   background: var(--scrim-strong);
-  backdrop-filter: blur(6px);
   color: var(--text-dim);
   font-size: var(--fs-xs);
   padding: 4px 8px;
