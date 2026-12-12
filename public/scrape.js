@@ -125,7 +125,7 @@
    */
   // 能触发「动作」的元素：点按判定只认这些，避免误触空白/输入框
   const ACT_SEL = "[data-edit],[data-runone],[data-del],[data-add],[data-edit-rec],[data-st]," +
-    "#sc-run,#sc-save,#sc-sources,#sc-rec-reload";
+    "#sc-run,#sc-sources,#sc-rec-reload";
 
   const WATCHERS = [];        // [{ el, fn }] 逆序匹配：最后注册的最具体
   let watcherReady = false;
@@ -765,16 +765,6 @@
     }, 400);
   }
 
-  async function saveConfig() {
-    const st = $("sc-state");
-    if (st) st.textContent = "保存中…";
-    try {
-      await api("/api/scrape/config", { method: "POST", body: JSON.stringify({ patch: { paths: cfg.paths } }) });
-      if (st) st.textContent = "已保存 " + cfg.paths.length + " 条路径";
-      toast("已保存", "ok");
-    } catch (e) { if (st) st.textContent = "保存失败：" + e.message; toast("保存失败：" + e.message, "err"); }
-  }
-
   async function trigger() {
     const st = $("sc-state");
     if (!cfg.paths.length) { if (st) st.textContent = "还没有刮削路径，先添加一条"; toast("还没有刮削路径", "err"); return; }
@@ -854,7 +844,6 @@
     if (!inited) {
       inited = true;
       const bind = (id, fn) => onTap($(id), fn);
-      bind("sc-save", saveConfig);
       bind("sc-sources", editSources);
       bind("sc-run", trigger);
       bind("sc-rec-reload", loadRecords);
