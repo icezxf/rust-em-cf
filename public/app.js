@@ -1587,7 +1587,7 @@ function renderSelectedDirs() {
       rows.push('<div class="erow erow-sync">' +
         '<div class="es-top">' +
         '<div class="e-head"><span class="driver-name">' + esc(syncDriverLabel(k)) + '</span>' +
-        '<span class="e-name">' + esc(a.name) + '</span></div>' +
+        '<span class="sync-acct">' + esc(a.name) + '</span></div>' +
         '<div class="e-act"><button class="btn-ghost small acc-pick" data-k="' + k + '" data-i="' + ai + '" type="button">选目录</button>' +
         '<button class="btn-danger small acc-del" data-k="' + k + '" data-i="' + ai + '" type="button">删除</button>' +
         '</div></div>' +

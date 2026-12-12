@@ -2082,3 +2082,20 @@ section[data-page="scrape"] details[data-group] > .chip-row { margin: var(--sp-2
 @media (max-width: 520px) {
   .actor-hero-photo-wrap { width: 88px; height: 88px; }
 }
+
+/* 同步账号行：驱动名做成小标签，与账号名清晰分隔 */
+section[data-page="settings"] .erow-sync .driver-name {
+  flex: 0 0 auto;
+  padding: 2px 8px;
+  border-radius: var(--r-pill);
+  background: var(--surface-3);
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+section[data-page="settings"] .erow-sync .sync-acct {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 560;
+}
