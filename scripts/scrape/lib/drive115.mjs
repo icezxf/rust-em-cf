@@ -32,7 +32,6 @@ import { v115Fetch } from '../../lib/v115-client.mjs';
 import path from 'node:path';
 
 const OPEN_API = 'https://proapi.115.com';
-const REFRESH_URL = 'https://passportapi.115.com/open/refreshToken';
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36';
 /** 115 的下载直链与 UA 绑定：申请直链和探测/下载必须用同一个 UA，否则 CDN 返回 403 */
 export const DEFAULT_UA = UA;
@@ -106,53 +105,7 @@ export class Drive115 {
     if (process.env.V115_UPLOAD_DEBUG === '1') console.log('  [115-UPLOAD]', ...a);
   }
 
-  /** 把刷新后的 token 写回 D1（drive_accounts 与 v115_auth 两处，单一口径） */
-  async #persistTokens(expiresIn) {
-    const dbId = process.env.CF_D1_DATABASE_ID;
-    const token = process.env.CLOUDFLARE_API_TOKEN;
-    const account = process.env.CLOUDFLARE_ACCOUNT_ID;
-    if (!dbId || !token || !account) return;   // 本地无 D1 凭据时跳过
-    const exp = Math.floor(Date.now() / 1000) + (Number(expiresIn) || 7200);
-    const esc = (v) => String(v || '').replace(/'/g, "''");
-    // 只写 drive_accounts（面板「网盘账号」= 单一数据源）；v115_auth 已废弃，不再写
-    const sqls = [
-      `UPDATE drive_accounts SET credentials = json_set(credentials,'$.access_token','${esc(this.token)}','$.refresh_token','${esc(this.refresh)}','$.expires_at',${exp}) WHERE driver='115'`,
-    ];
-    for (const sql of sqls) {
-      try {
-        await fetch(`https://api.cloudflare.com/client/v4/accounts/${account}/d1/database/${dbId}/query`, {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ sql }),
-          signal: AbortSignal.timeout(20000),
-        });
-      } catch { /* 回写失败不影响本次运行 */ }
-    }
-    this.log('token 已回写 D1');
-  }
 
-  /** D1 跨进程刷新锁：同步/刮削/Worker 多进程并行时，避免同时轮换一次性 refresh_token */
-  async #acquireRefreshLock(ttlSec = 60) {
-    const dbId = process.env.CF_D1_DATABASE_ID;
-    const token = process.env.CLOUDFLARE_API_TOKEN;
-    const account = process.env.CLOUDFLARE_ACCOUNT_ID;
-    if (!dbId || !token || !account) return 'nolock';
-    const now = Math.floor(Date.now() / 1000);
-    const sql = `INSERT INTO settings(key,value) VALUES('v115_refresh_lock:${this.account}','${now}')
-      ON CONFLICT(key) DO UPDATE SET value='${now}'
-      WHERE CAST(settings.value AS INTEGER) < ${now - ttlSec}`;
-    try {
-      const r = await fetch(`https://api.cloudflare.com/client/v4/accounts/${account}/d1/database/${dbId}/query`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sql }),
-        signal: AbortSignal.timeout(15000),
-      });
-      const j = await r.json();
-      const changes = j?.result?.[0]?.meta?.changes ?? 0;
-      return changes > 0 ? 'locked' : 'busy';
-    } catch { return 'nolock'; }
-  }
 
   /** 别人刷新过就直接用库里的新 token（避免重复轮换） */
   async #reloadFromD1() {
@@ -221,41 +174,6 @@ export class Drive115 {
     }
   }
 
-  /** @deprecated 全局只有 Worker 能刷新 115 token；此方法保留但不再被调用 */
-  async #refreshToken() {
-    if (!this.refresh) throw new Error('115 token 失效且无 refresh_token，请重新授权');
-    // 多进程并行时抢锁：拿不到就先等一会儿重读，别人刷过就不重复轮换
-    const lock = await this.#acquireRefreshLock();
-    if (lock === 'busy') {
-      for (let i = 0; i < 6; i += 1) {
-        await sleep(2000);
-        if (await this.#reloadFromD1()) return;
-      }
-    }
-    const r = await fetch(REFRESH_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': UA },
-      body: new URLSearchParams({ refresh_token: this.refresh }).toString(),
-      signal: AbortSignal.timeout(30000),
-    });
-    const j = await r.json();
-    if (String(j.state) !== '1' || !j.data?.access_token) {
-      throw new Error('115 refresh_token 已失效，请重新授权');
-    }
-    this.token = j.data.access_token;
-    this.refresh = j.data.refresh_token || this.refresh;
-    // 刷新会**轮换** refresh_token：不回写的话，Worker / 播放侧那份就变成废的
-    // （表现为播放 503「115 not authorized」、或 40140117 刷新过于频繁）
-    await this.#persistTokens(j.data.expires_in);
-    if (this.stateFile) {
-      try {
-        fs.writeFileSync(this.stateFile, JSON.stringify({
-          token: this.token, refreshToken: this.refresh, uid: this.uid, appid: this.appid,
-        }));
-      } catch { /* 落盘失败不影响主流程 */ }
-    }
-    this.log('token 已刷新');
-  }
 
   /**
    * 统一请求。返回 115 的 data 字段（无 data 时返回整个响应）。

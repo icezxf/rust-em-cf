@@ -39,10 +39,12 @@ async function api(path, options = {}) {
   // 用户分不清「慢」和「死」。默认 20s，可由调用方覆盖。
   const ctrl = typeof AbortController === "function" ? new AbortController() : null;
   const timeoutMs = Number(options.timeoutMs) || 20000;
+  // timeoutMs 是我们自己的选项，不能透传给 fetch
+  const { timeoutMs: _tmo, ...fetchOpts } = options;
   const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : 0;
   let r;
   try {
-    r = await fetch(path, Object.assign({}, options, { headers, signal: ctrl ? ctrl.signal : options.signal }));
+    r = await fetch(path, Object.assign({}, fetchOpts, { headers, signal: ctrl ? ctrl.signal : fetchOpts.signal }));
   } catch (e) {
     if (timer) clearTimeout(timer);
     if (e && (e.name === "AbortError" || /abort/i.test(String(e.message || "")))) {
@@ -1340,7 +1342,7 @@ async function showDebug() {
   if (!box) return;
   box.innerHTML = '<div class="hint">正在检查…（约 7 秒）</div>';
   try {
-    const d = await japi("/api/debug");
+    const d = await japi("/api/debug", { timeoutMs: 60000 });   // 诊断要跑多项检查，给 60s
     const st = d.summary || {};
     const checks = (d.checks || []).map((c) =>
       '<div class="diag-row"><span class="' + (c.ok ? "diag-ok" : "diag-bad") + '">' + (c.ok ? "✓" : "✕") + '</span>' +
@@ -2162,7 +2164,9 @@ async function refreshAccount(driver, name) {
   if (st) st.textContent = "正在刷新…";
   try {
     const url = driver === "115" ? "/api/115/refresh?account=" + encodeURIComponent(name) : "/api/drive/139/refresh";
-    const r = await japi(url, { method: "POST" });
+    // 刷新可能很慢（Worker 侧 115 刷新的超时是 120s），不能用默认 20s 超时，
+    // 否则前端提前放弃并提示「请扫码重新授权」，其实服务端可能已经刷新成功
+    const r = await japi(url, { method: "POST", timeoutMs: 150000 });
     if (r.ok) {
       if (st) st.textContent = "令牌已刷新";
       if (driver === "115") { loadV115().catch(() => {}); renderDriveAccounts("115", "v115-accounts").catch(() => {}); }

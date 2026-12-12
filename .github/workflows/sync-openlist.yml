@@ -91,7 +91,9 @@ jobs:
     # 所以在展开矩阵之前先用 if 跳过，让「没选目录」只是不跑而不是报错。
     # 同一个账号串行，不同账号并行
     concurrency:
-      group: sync-115-${{ matrix.acc.name }}
+      # 与 scrape.yml 共用同一把锁：115/139 的 QPS 铁律是恒为 1，
+      # 两个 workflow 各用一把锁时（sync-115-* vs media-netdisk）会并发跑，实际变成 2 QPS
+      group: media-netdisk
       cancel-in-progress: false
     if: ${{ needs.prepare.outputs.j115 != '[]' && needs.prepare.outputs.j115 != '' }}
     strategy:
@@ -171,7 +173,8 @@ jobs:
       contents: write
     # 同一个账号串行，不同账号并行
     concurrency:
-      group: sync-139-${{ matrix.acc.name }}
+      # 同上：139 与 115 共用 media-netdisk，避免与刮削并发
+      group: media-netdisk
       cancel-in-progress: false
     if: ${{ needs.prepare.outputs.j139 != '[]' && needs.prepare.outputs.j139 != '' }}
     strategy:
