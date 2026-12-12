@@ -9,11 +9,11 @@
   // 前端分区：影视（电影+剧集）合一，刮削逻辑仍按 kind 区分
   const GROUPS = [
     { id: "video", label: "影视（电影 / 剧集）", icon: "i-movie", kinds: ["movie", "tv"], sources: ["tmdb"],
-      fields: ["kindPick", "mode", "organizeMethod", "source", "dest", "secondary", "minSize", "generateStrm", "cleanupSource"] },
+      fields: ["kindPick", "organizeMethod", "source", "dest", "secondary", "minSize", "generateStrm", "cleanupSource"] },
     { id: "av", label: "日系 AV", icon: "i-user", kinds: ["av"], sources: ["javstash", "javdb", "jav8", "jav50", "hbook", "metatube"],
-      fields: ["mode", "organizeMethod", "source", "dest", "naming", "removeWords", "minSize", "exts", "stills", "skipNoAvatar", "generateStrm", "cleanupSource", "isVr", "actorSets"] },
+      fields: ["organizeMethod", "source", "dest", "naming", "removeWords", "minSize", "exts", "stills", "skipNoAvatar", "generateStrm", "cleanupSource", "isVr", "actorSets"] },
     { id: "west", label: "欧美", icon: "i-user", kinds: ["west"], sources: ["stashdb", "tpdb", "translate"],
-      fields: ["mode", "organizeMethod", "source", "dest", "naming", "removeWords", "minSize", "exts", "stills", "skipNoAvatar", "generateStrm", "cleanupSource", "actorSets"] },
+      fields: ["organizeMethod", "source", "dest", "naming", "removeWords", "minSize", "exts", "stills", "skipNoAvatar", "generateStrm", "cleanupSource", "actorSets"] },
   ];
 
   const FIELD = {
@@ -37,11 +37,6 @@
     organizeMethod: { label: "整理方式", type: "select", options: [
       { v: "move", t: "移动（源文件删除）" },
       { v: "copy", t: "复制（保留源文件）" },
-    ] },
-    mode:          { label: "操作方式", type: "select", options: [
-      { v: "scrape", t: "仅刮削（只抓元数据，不动文件）" },
-      { v: "all", t: "刮削 + 整理（抓完就移动/改名）" },
-      { v: "organize", t: "仅整理（按已有元数据移动）" },
     ] },
   };
   const SOURCE_LABEL = { tmdb: "TMDB", javstash: "JavStash", javdb: "JavDB", jav8: "Jav8", stashdb: "StashDB", tpdb: "TPDB", metatube: "MetaTube", translate: "DeepL 翻译" };
@@ -691,7 +686,7 @@
       const g = GROUPS.find((x) => x.id === b.dataset.add);
       if (!g) return;
       const kind = g.kinds[0];
-      const defaults = { id: "p" + Date.now(), kind, driver: "115", name: "", source: "", dest: "", mode: "all", enabled: true };
+      const defaults = { id: "p" + Date.now(), kind, driver: "115", name: "", source: "", dest: "", enabled: true };
       if (g.id === "av") { defaults.stillsMax = 20; defaults.naming = "{resolution}/{actors}/{code}"; }
       if (g.id === "west") { defaults.stillsMax = 20; defaults.naming = "{resolution}/{actors}/{title}"; }
       cfg.paths.push(defaults);

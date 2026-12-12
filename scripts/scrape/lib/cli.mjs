@@ -47,7 +47,6 @@ export const MAX_ATTEMPTS = Number(arg('max-attempts', '3')) || 3; // 单条失�
 export const CONCURRENCY = Number(argEq('concurrency', arg('concurrency', '1')) || 1);
 export const PATH_IDS = String(argEq('path-ids', arg('path-ids', '')) || '')
   .split(',').map((s) => s.trim()).filter(Boolean);
-export const MODE = (arg('mode', '') || 'all').toLowerCase();   // scrape | all | organize
 
 /* ---------- 常量表 ---------- */
 

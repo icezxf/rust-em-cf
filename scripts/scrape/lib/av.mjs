@@ -516,10 +516,9 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
           console.log(`   - 跳过 ${c.code}：没有演员头像（过滤无头像演员）`);
           continue;
         }
-        const mode = String(pathCfg.mode || ctx.mode || 'all').toLowerCase();
         if (row.paused) {
           console.log(`     ⏸ 元数据致命缺失，跳过整理（QMS paused）`);
-        } else if (mode === 'all') {
+        } else {
           try {
             const art2 = await ctx.downloadArtwork(meta, { stillsMax: pathCfg.stillsMax || 0 });
             // 复用早期探测（拿分辨率/oshash 那次），避免 organizeOne 再探测一遍
@@ -647,16 +646,7 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
               }
             }
           } catch (e) { row.status = 'failed'; row.error = '整理失败: ' + e.message; console.log(`     ✗ 整理失败：${e.message}`); }
-        } else if (mode === 'scrape') {
-          try {
-            const xml3 = ctx.buildNfo(meta, {});
-            const art3 = await ctx.downloadArtwork(meta, { stillsMax: pathCfg.stillsMax || 0 });
-            const ip = await ctx.scrapeInPlace(drive, c.parentId, c.fid || c.id, c.name, xml3, art3);
-            row.status = 'scraped';
-            row.message = ip.message;
-            console.log(`     → 就地刮削：${ip.ok ? '✓ ' : '✗ '}${ip.message}`);
-          } catch (e) { row.status = 'scraped'; row.message = '就地写入失败: ' + e.message; }
-        } else row.status = 'scraped';
+        }
       }
     } catch (e) { row.error = e.message; row.status = 'failed'; console.log(`     ✗ 处理失败：${e.message}\n${e.stack || ''}`); }
     report.push(row);

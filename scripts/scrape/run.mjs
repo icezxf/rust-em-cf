@@ -22,7 +22,7 @@ import { parseName, seasonFromName, hasExplicitSeason } from './lib/title.mjs';
 import crypto from 'node:crypto';
 import { scrapeAbs } from '../lib/paths.mjs';
 import { d1Query as d1QueryShared, q2 } from '../lib/d1.mjs';
-import { ROOT, SOURCE_OVERRIDE, DRIVER_OVERRIDE, LIMIT, USEPLAN, KIND, DRY_RUN, FORCE, CACHE_DAYS, MAX_ATTEMPTS, CONCURRENCY, PATH_IDS, MODE, KIND_LABEL, argEq, flag } from './lib/cli.mjs';
+import { ROOT, SOURCE_OVERRIDE, DRIVER_OVERRIDE, LIMIT, USEPLAN, KIND, DRY_RUN, FORCE, CACHE_DAYS, MAX_ATTEMPTS, CONCURRENCY, PATH_IDS, KIND_LABEL, argEq, flag } from './lib/cli.mjs';
 import { organizeOne } from './lib/organize.mjs';
 import { SOURCE_VIDEO_EXT } from '../lib/media-ext.mjs';
 import { buildSeasonNfo, buildNfo } from './lib/nfo.mjs';
@@ -245,35 +245,6 @@ async function collectForPlan(drive, rootHandle, kind, cap = 300) {
 /* ---------- 直接生成 strm（省掉整库 strm 同步） ---------- */
 const SYNC_INDEX_CACHE = new Map();   // idxRel -> { tree, idx }
 const SRC_ROOT_IDS = new Map();
-async function organizeOnly(drive, pathCfg, limit) {
-  const pathId = String(pathCfg.id || '');
-  let rows = [];
-  try {
-    // 失败/无匹配的条目会重试，但不超过 MAX_ATTEMPTS 次（--force 时忽略上限）
-    const cap = FORCE ? 0 : MAX_ATTEMPTS;
-    rows = await d1Query(`SELECT * FROM scrape_items WHERE path_id='${pathId.replace(/'/g, "''")}' ` +
-      `AND status IN ('scraped','failed','no_match') AND (${cap} = 0 OR attempts < ${cap}) ORDER BY id DESC LIMIT ${limit}`);
-  } catch (e) { console.log(`  [organize] 读元数据失败：${e.message}`); return; }
-  console.log(`  [organize] 待整理 ${rows.length} 条`);
-  for (const r of rows) {
-    let meta = {};
-    try { meta = JSON.parse(r.meta_json || '{}'); } catch { meta = { title: r.title, code: r.code, date: r.date, actors: String(r.actors || '').split('/') }; }
-    try {
-      // QMS 不写 <poster>/<fanart>，靠「<名>-poster.jpg」文件名匹配
-      const xml = (await import('./lib/nfo.mjs')).buildNfo(meta, {});
-      const posterBuf = meta.poster ? Buffer.from(await (await fetch(meta.poster, { signal: AbortSignal.timeout(20000) })).arrayBuffer()) : null;
-      const org = await organizeOne(drive, pathCfg, { kind: r.kind || KIND, name: r.src_name, id: r.src_id, isDir: false }, meta, xml, posterBuf);
-      const st = org.ok ? 'moved' : 'failed';
-      const reason = String(org.message || '').replace(/'/g, "''").slice(0, 300);
-      await d1Query(`UPDATE scrape_items SET status='${st}', failed_reason='${reason}', ` +
-        `attempts=CASE WHEN '${st}'='moved' THEN 0 ELSE attempts + 1 END, ` +
-        `updated_at=${Math.floor(Date.now() / 1000)} WHERE id=${Number(r.id)}`);
-      await d1Query(`INSERT INTO scrape_records (path_id,kind,driver,src_name,src_id,code,title,year,folder_preview,status,message,batch_id,created_at,updated_at) VALUES ('${pathId}','${q2(r.kind)}','${q2(pathCfg.driver)}','${q2(r.src_name)}','${q2(r.src_id)}','${q2(r.code)}','${q2(r.title)}','${q2(r.year)}','${q2(org.destPath)}','${st}','${q2(org.message)}','b${Date.now()}',${Math.floor(Date.now() / 1000)},${Math.floor(Date.now() / 1000)})`);
-      console.log(`   ${org.ok ? '✓' : '✗'} ${r.title || r.src_name} → ${org.destPath || org.message}`);
-    } catch (e) { console.log(`   ✗ ${r.title || r.src_name}：${e.message}`); }
-  }
-}
-/* ---------- 记录写库 ---------- */
 async function cmdKind() {
   if (!KIND || !KIND_LABEL[KIND]) throw new Error(`--kind 必须是 movie/tv/av/west 之一，收到: ${KIND || '(空)'}`);
   const cfg = await loadConfig();
@@ -312,14 +283,9 @@ async function runKindPath(p, cfg) {
       const dirs = list.filter((e) => e.isDir);
       const direct = list.filter((e) => !e.isDir && SOURCE_VIDEO_EXT.has(path.extname(e.name).toLowerCase()));
       console.log(`[${KIND}] 源目录：${dirs.length} 个子目录 / ${direct.length} 个散落视频`);
-      if (String(p.mode || '').toLowerCase() === 'organize') {
-        console.log(`[${KIND}] 仅整理模式：读已抓取的元数据，按模板移动`);
-        await organizeOnly(drive, p, Math.max(LIMIT, 20));
-        return;
-      }
       if (KIND === 'av') {
         await scrapeAv({
-          kind: KIND, mode: MODE, dryRun: DRY_RUN, ROOT, sourceOverride: SOURCE_OVERRIDE,
+          kind: KIND, dryRun: DRY_RUN, ROOT, sourceOverride: SOURCE_OVERRIDE,
           loadConfig, scrapeAbs, buildNfo: (m, o) => buildNfo(m, o), downloadArtwork, fetchImage,
           probeAndBuild, organizeOne, scrapeInPlace, upsertItems, writeRecords,
           sourceRootId, removeSourceDirOnce,
@@ -332,7 +298,7 @@ async function runKindPath(p, cfg) {
       }
       if (KIND === 'west') {
         await scrapeWest({
-          kind: KIND, mode: MODE, dryRun: DRY_RUN, ROOT, sourceOverride: SOURCE_OVERRIDE,
+          kind: KIND, dryRun: DRY_RUN, ROOT, sourceOverride: SOURCE_OVERRIDE,
           loadConfig, scrapeAbs, buildNfo: (m, o) => buildNfo(m, o), downloadArtwork, fetchImage,
           probeAndBuild, organizeOne, scrapeInPlace, upsertItems, writeRecords,
           sourceRootId, removeSourceDirOnce,

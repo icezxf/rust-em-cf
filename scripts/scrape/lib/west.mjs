@@ -192,10 +192,9 @@ export async function scrapeWest(ctx, drive, _dirs, _direct, limit, pathCfg = {}
       row.folderPreview = String(pathCfg.folderTemplate || pathCfg.naming || '{resolution}/{actors}/{code}').replace(/\{resolution\}/g, meta.resolution || '').replace(/\{actors?\}/g, (meta.actors||[]).map(a=>typeof a==='string'?a:(a&&a.name)||'').filter(Boolean).slice(0,3).join(', ')).replace(/\{code\}/g, meta.code || '').replace(/\{title\}/g, meta.title || '').replace(/\{year\}/g, String(meta.date || '').slice(0, 4)).replace(/\{studio\}/g, meta.studio || '');
       dbRows.push({ srcId: c.fid || c.id, name: c.name, srcPath: pathCfg.source, meta, folderName: row.folderPreview });
 
-      const mode = String(pathCfg.mode || ctx.mode || 'all').toLowerCase();
       if (row.paused) {
         console.log(`     ⏸ 元数据致命缺失，跳过整理（QMS paused）`);
-      } else if (mode === 'all') {
+      } else {
         const art = await ctx.downloadArtwork(meta, { stillsMax: pathCfg.stillsMax || 0 });
         // 剧照：TPDB 的 image（场景图）+ StashDB 的第 2 张起图片。
         // QMS 欧美剧照只来自 StashDB scene.Images[1:]，往往为空；TPDB 的 image 能补一张。
@@ -263,8 +262,6 @@ export async function scrapeWest(ctx, drive, _dirs, _direct, limit, pathCfg = {}
         if (org.ok && org.finalId && meta.oshash && (drive.capabilities || {}).upload) {
           try { await drive.upload(org.finalId, `oshash-${meta.oshash}.txt`, Buffer.from(meta.oshash, 'utf8')); } catch { /* ignore */ }
         }
-      } else {
-        row.status = 'scraped';
       }
     } catch (e) { row.error = e.message; row.status = 'failed'; }
     report.push(row);

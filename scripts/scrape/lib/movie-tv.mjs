@@ -21,7 +21,7 @@ import {
   probeAndBuild as probe, sourceRootId, writeStrmFile, writeShowArt, secondaryDir, passFilters,
 } from './ops.mjs';
 import {
-  ROOT, KIND, DRY_RUN, MODE, FORCE, CACHE_DAYS, LIMIT, KIND_LABEL, PATH_IDS, CONCURRENCY,
+  ROOT, KIND, DRY_RUN, FORCE, CACHE_DAYS, LIMIT, KIND_LABEL, PATH_IDS, CONCURRENCY,
   SUB_EXT, arg, argEq, flag, USEPLAN,
 } from './cli.mjs';
 
@@ -124,20 +124,8 @@ export async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCand
         // 逐条状态机：scraped / moved / failed / no_match（+ 原因 + 重试次数）
         const dbRow = { srcId: c.id, name: c.name, srcPath: pathCfg.source, meta, folderName: row.folderPreview, status: 'scraped', error: '' };
         dbRows.push(dbRow);
-        const mode = String(pathCfg.mode || MODE || 'all').toLowerCase();
-        if (mode === 'scrape') {
-          try {
-            const art = await downloadArtwork(meta, { stillsMax: pathCfg.stillsMax || 0 });
-            const ip = await scrapeInPlace(drive, c.parentId, c.id, c.name, xml, art);
-            row.status = ip.ok ? 'scraped' : 'failed';
-            row.message = ip.message;
-            dbRow.status = row.status;
-            if (!ip.ok) dbRow.error = ip.message;
-            console.log(`     → 就地刮削：${ip.ok ? '✓ ' : '✗ '}${ip.message}`);
-          } catch (e) { row.status = 'scraped'; row.message = '就地写入失败: ' + e.message; }
-        }
-        else if (mode === 'organize') { row.note = '仅整理模式：跳过抓取内容，按已有元数据整理'; }
-        else {
+        // 刮削 + 整理：唯一模式（不再有仅刮削/仅整理分支）
+        {
           try {
             const art = await downloadArtwork(meta, { stillsMax: pathCfg.stillsMax || 0 });
             const tvm = KIND === 'tv' ? await import('./lib/tmdb.mjs') : null;
