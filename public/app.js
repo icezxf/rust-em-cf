@@ -1561,10 +1561,10 @@ function renderSelectedDirs() {
       const dirs = (a.dirs || []).map((d, di) =>
         '<span class="chip active" data-k="' + k + '" data-ai="' + ai + '" data-di="' + di + '">' + esc(d) + ' ×</span>').join("")
         || '<span class="hint">未选目录 → 不同步</span>';
-      // 驱动名 + 账号名 + 目录 chips 放在同一区，少时一行、多时自动换行
       rows.push('<div class="erow erow-sync">' +
         '<div class="e-head"><span class="driver-name">' + esc(syncDriverLabel(k)) + '</span>' +
-        '<span class="e-name">' + esc(a.name) + '</span>' + dirs + '</div>' +
+        '<span class="e-name">' + esc(a.name) + '</span></div>' +
+        '<div class="e-body">' + dirs + '</div>' +
         '<div class="e-act"><button class="btn-ghost small acc-pick" data-k="' + k + '" data-i="' + ai + '" type="button">选目录</button>' +
         '<button class="btn-danger small acc-del" data-k="' + k + '" data-i="' + ai + '" type="button">删除</button>' +
         '</div></div>');

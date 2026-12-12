@@ -1723,12 +1723,18 @@ section[data-page="settings"] .erow .e-act .btn-danger {
 }
 /* 同步账号行：目录 chips 在 head 区，允许换行（内容多时自然增高，是合理的自适应） */
 section[data-page="settings"] .erow-sync {
-  grid-template-areas: "head act";    /* 单行：目录少时不额外占行 */
+  /* 标题与按钮同一行，目录 chips 独占下一行并占满整宽（2 个目录能并排） */
+  grid-template-areas: "head act" "body body";
   grid-template-columns: minmax(0, 1fr) auto;
   align-content: center;
+  row-gap: 6px;
 }
-/* 目录 chips 现在在 e-head 里，让它可换行 */
-section[data-page="settings"] .erow-sync .e-head { flex-wrap: wrap; row-gap: 4px; }
+section[data-page="settings"] .erow-sync .e-body {
+  grid-area: body;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
 section[data-page="settings"] .erow-sync .e-act { align-self: center; }   /* 目录多时按钮也垂直居中 */
 
 /* 空的信息区不占网格行，让单行内容与按钮一起垂直居中 */
