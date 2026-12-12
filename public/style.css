@@ -1001,8 +1001,9 @@ pre {
   .main-scroll { padding: var(--sp-4) var(--sp-4) calc(var(--bottom-h) + var(--sp-5)); }
   .bottom-nav { display: flex; }
   .admin-panel { padding: var(--sp-4); }
-  .poster-grid { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: var(--sp-2); }
-  .actor-grid { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); }
+  .poster-grid { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: var(--sp-3); }
+  .poster-title { font-size: 12.5px; }
+  .actor-grid { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
   .selbar { top: var(--sp-2); border-radius: var(--r-lg); }
   .modal { padding: 0; place-items: end center; }
   .modal-box {
@@ -1026,8 +1027,9 @@ pre {
 
 /* 大屏：内容更宽松 */
 @media (min-width: 1600px) {
-  .main-scroll { max-width: 1600px; padding-inline: var(--sp-7); }
-  .poster-grid { grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)); }
+  .main-scroll { max-width: 1680px; padding-inline: clamp(var(--sp-6), 4vw, var(--sp-7)); }
+  .poster-grid { grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); }
+  .poster-title { font-size: 14px; }
 }
 
 /* 降低动效偏好 */
@@ -2004,6 +2006,10 @@ section[data-page="scrape"] details[data-group] > .chip-row { margin: var(--sp-2
 /* 工具栏吸顶位置：桌面让出顶部导航高度 */
 @media (min-width: 901px) {
   .toolbar { top: calc(var(--nav-h) + var(--sp-1)); }
+  /* 桌面卡片更大：1440 下约 8 列 × 156px，不用挤成 9 列 */
+  .poster-grid { grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)); }
+  .poster-title { font-size: 13px; }
+  .actor-grid { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); }
 }
 /* 窄屏：筛选按钮只留图标，给媒体库和排序让出宽度 */
 @media (max-width: 420px) {
