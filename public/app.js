@@ -407,54 +407,36 @@ function fmtMinutes(m) {
   return r ? h + " 小时 " + r + " 分" : h + " 小时";
 }
 
-/** 渲染当前选中用户的播放历史（复用 state.historyCache，不重复请求） */
-function renderHistoryRecent() {
-  const rec = $("history-recent");
-  if (!rec) return;
-  const d = state.historyCache;
-  const mine = ((d && d.recent) || []).filter((r) => !state.historyUser || r.user === state.historyUser);
-  rec.innerHTML = mine.length
-    ? '<div class="sec-row"><h2>' + esc(state.historyUser) + ' 的播放记录</h2></div>' + mine.map((r) =>
-      '<div class="erow">' +
-        '<div class="e-head"><span class="e-name">' + esc(r.item || ("#" + r.itemId)) + '</span>' +
-        (r.completed ? '<span class="estate neutral">已看完</span>' : "") + '</div>' +
-        '<div class="e-meta">' +
-        '<span>实看 ' + esc(fmtMinutes(r.minutes)) + '</span>' +
-        '<span>看到 ' + esc(r.positionMinutes || 0) + ' 分</span>' +
-        '<span>' + esc(relTime(r.at)) + '</span>' +
-        (r.client || r.device ? '<span>' + esc([r.client, r.device].filter(Boolean).join(" / ")) + '</span>' : "") +
-        '</div>' +
-      '</div>').join("")
-    : '';
-}
-
 async function loadHistory() {
-  const box = $("history-users"), rec = $("history-recent"), st = $("history-state");
-  if (!box || !rec) return;
+  const box = $("history-users"), st = $("history-state");
+  if (!box) return;
   if (st) st.textContent = "加载中…";
   try {
     const d = await japi("/api/history?days=7");
-    const users = d.users || [], total = d.total || {};
+    const users = d.users || [], recent = d.recent || [], total = d.total || {};
     state.historyCache = d;
     if ($("hist-range")) $("hist-range").textContent = (total.plays || 0) + " 次 · " + fmtMinutes(total.minutes);
-    if (!users.some((u) => u.name === state.historyUser)) state.historyUser = users.length ? users[0].name : '';
-    // 用户列表可点击：点谁看谁的播放历史
-    box.innerHTML = users.length ? users.map((u) =>
-      '<button type="button" class="erow hist-user' + (u.name === state.historyUser ? ' selected' : '') + '" data-user="' + esc(u.name) + '">' +
-        '<span class="e-name">' + esc(u.name) + '</span>' +
+    // 每个用户一个可折叠行：标题=名字+次数+时长+最后播放，展开=该用户的播放记录
+    box.innerHTML = users.length ? users.map((u) => {
+      const mine = recent.filter((r) => r.user === u.name);
+      const rows = mine.length ? mine.map((r) =>
+        '<div class="erow hist-record">' +
+          '<div class="e-head"><span class="e-name">' + esc(r.item || ("#" + r.itemId)) + '</span>' +
+          (r.completed ? '<span class="estate neutral">已看完</span>' : '') + '</div>' +
+          '<div class="e-meta">' +
+            '<span>实看 ' + esc(fmtMinutes(r.minutes)) + '</span>' +
+            '<span>看到 ' + esc(r.positionMinutes || 0) + ' 分</span>' +
+            '<span>' + esc(relTime(r.at)) + '</span>' +
+            (r.client || r.device ? '<span>' + esc([r.client, r.device].filter(Boolean).join(' / ')) + '</span>' : '') +
+          '</div>' +
+        '</div>').join('') : '<div class="hint">暂无记录</div>';
+      return '<details class="hist-user">' +
+        '<summary><span class="e-name">' + esc(u.name) + '</span>' +
         '<span class="e-count">' + esc(u.plays) + ' 次</span>' +
         '<span class="e-count">' + esc(fmtMinutes(u.minutes)) + '</span>' +
-        '<span class="e-meta">' + esc(relTime(u.lastAt)) + '</span>' +
-      '</button>').join("") : '<div class="hint">近 ' + (d.days || 7) + ' 天没有播放记录</div>';
-    box.querySelectorAll('.hist-user').forEach((b) => {
-      b.onclick = () => {
-        state.historyUser = b.dataset.user || '';
-        // 更新选中态（只改 class，不重渲染整个列表，避免闪烁）
-        box.querySelectorAll('.hist-user').forEach((x) => x.classList.toggle('selected', x === b));
-        renderHistoryRecent();
-      };
-    });
-    renderHistoryRecent();
+        '<span class="e-meta">' + esc(relTime(u.lastAt)) + '</span></summary>' +
+        rows + '</details>';
+    }).join('') : '<div class="hint">近 ' + (d.days || 7) + ' 天没有播放记录</div>';
     if (st) st.textContent = "";
   } catch (e) {
     if (st) st.textContent = "加载失败：" + e.message;
