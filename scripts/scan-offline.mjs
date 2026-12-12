@@ -429,7 +429,7 @@ async function scanLibrary(lib, existing) {
         try {
           const txt = readTextSync(f);
           const u = txt.split(/\r?\n/).map((l) => l.trim()).find((l) => /^https?:\/\//i.test(l));
-          if (u) trailerAttach.push({ parentRel, url: u });
+          if (u) trailerAttach.push({ parentRel, url: u, libraryId: lib.id });
         } catch { /* 读不到就跳过 */ }
         continue;
       }
@@ -977,7 +977,8 @@ async function scanLibrary(lib, existing) {
   for (const t of trailerAttach) {
     const prefix = `${strmPrefix}${t.parentRel}/`;
     statements.push(
-      `UPDATE items SET trailer=${esc(t.url)} WHERE substr(strm_path,1,${prefix.length})=${esc(prefix)} AND type IN ('Movie','Series')`,
+      // 必须带 library_id：两个库的 repoPath 互为前缀时（电影 / 电影/合集），预告片会写进邻库条目
+      `UPDATE items SET trailer=${esc(t.url)} WHERE library_id=${Number(t.libraryId) || 0} AND substr(strm_path,1,${prefix.length})=${esc(prefix)} AND type IN ('Movie','Series')`,
     );
   }
   console.log(`预告片/花絮：${trailerAttach.length} 个地址回填父条目`);
