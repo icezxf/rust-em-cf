@@ -30,21 +30,21 @@
   --accent-soft: rgba(124, 156, 255, 0.14);
   --danger: #ff6b6b;
   --danger-soft: rgba(255, 107, 107, 0.14);
-  --overlay-soft: var(--overlay-soft);
-  --overlay: var(--overlay);
+  --overlay-soft: rgba(255, 255, 255, 0.04);
+  --overlay: rgba(255, 255, 255, 0.06);
   --overlay-strong: rgba(255, 255, 255, 0.10);
-  --scrim: var(--scrim);
-  --scrim-strong: var(--scrim-strong);
+  --scrim: rgba(8, 9, 11, 0.55);
+  --scrim-strong: rgba(8, 9, 11, 0.78);
   --ink: #0b0d10;
   --white: #ffffff;
   --ok: #4ade80;
-  --star: var(--star);
-  --danger-text: var(--danger-text);
-  --code-bg: var(--code-bg);
-  --shade-1: var(--shade-1);
-  --shade-2: var(--shade-2);
-  --glow-accent: var(--glow-accent);
-  --glow-warm: var(--glow-warm);
+  --star: #ffd166;
+  --danger-text: #ffb3b3;
+  --code-bg: rgba(255, 255, 255, 0.06);
+  --shade-1: rgba(0, 0, 0, 0.35);
+  --shade-2: rgba(0, 0, 0, 0.5);
+  --glow-accent: rgba(124, 156, 255, 0.20);
+  --glow-warm: rgba(255, 190, 120, 0.16);
 
   /* 层高：只有四档，避免随手写 z-index */
   --z-base: 0;
@@ -55,16 +55,28 @@
   --z-skip: 200;
 
   /* 令牌的透明度派生（不要在组件里直接写 rgba） */
-  --accent-edge: var(--accent-edge);
-  --accent-line: var(--accent-line);
-  --danger-edge: var(--danger-edge);
-  --danger-hover: var(--danger-hover);
-  --scrim-poster: var(--scrim-poster);
-  --panel-blur: var(--panel-blur);
-  --login-top: var(--login-top);
-  --login-bottom: var(--login-bottom);
-  --scrollbar-hover: var(--scrollbar-hover);
+  --accent-edge: rgba(124, 156, 255, 0.45);
+  --accent-line: rgba(124, 156, 255, 0.28);
+  --danger-edge: rgba(255, 107, 107, 0.45);
+  --danger-hover: rgba(255, 107, 107, 0.22);
+  --scrim-poster: linear-gradient(to top, rgba(8,9,11,0.92), rgba(8,9,11,0.45) 38%, rgba(8,9,11,0) 72%);
+  --panel-blur: rgba(18, 21, 27, 0.72);
+  --login-top: #12151b;
+  --login-bottom: #08090b;
+  --scrollbar-hover: rgba(255, 255, 255, 0.22);
   --warn: #fbbf24;
+  --accent-bound: rgba(124, 156, 255, 0.16);
+  --accent-bound-strong: rgba(124, 156, 255, 0.30);
+  --bad: #ff6b6b;
+  --black: #000000;
+  --fade-mid: rgba(8, 9, 11, 0.55);
+  --fade-strong: rgba(8, 9, 11, 0.85);
+  --fade-weak: rgba(8, 9, 11, 0.28);
+  --img-outline: rgba(255, 255, 255, 0.10);
+  --nav-blur: rgba(8, 9, 11, 0.82);
+  --ok-ring: rgba(74, 222, 128, 0.35);
+  --shadow-lg: 0 18px 48px rgba(0, 0, 0, 0.55);
+  --z-toast: 300;
 
   /* 形状与阴影 */
   --r-sm: 8px;
@@ -1999,3 +2011,36 @@ section[data-page="scrape"] details[data-group] > .chip-row { margin: var(--sp-2
 /* 媒体库横向滚动：.chips 的 flex-wrap:wrap 定义在后面会覆盖 .chips-scroll，这里提高特异性 */
 .chips.chips-scroll,
 .toolbar .chips-scroll { flex-wrap: nowrap; overflow-x: auto; }
+
+/* ---------- 轻提示 toast（固定在视口底部，不是页面末尾） ---------- */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--sp-4) + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%) translateY(6px);
+  z-index: var(--z-toast, 300);
+  max-width: min(92vw, 420px);
+  padding: 10px 16px;
+  border-radius: var(--r-pill);
+  background: var(--surface-3);
+  color: var(--text);
+  border: 1px solid var(--line-strong);
+  box-shadow: var(--shadow-lg);
+  font-size: var(--fs-sm);
+  line-height: 1.4;
+  text-align: center;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.16s var(--ease), transform 0.16s var(--ease), visibility 0.16s;
+}
+.toast.show {
+  opacity: 1;
+  visibility: visible;
+  transform: translateX(-50%) translateY(0);
+}
+.toast.ok { border-color: var(--ok); }
+.toast.err { border-color: var(--bad); color: var(--bad); }
+@media (prefers-reduced-motion: reduce) {
+  .toast { transition: opacity 0.16s linear; transform: translateX(-50%); }
+}
