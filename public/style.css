@@ -1617,11 +1617,11 @@ div.sub-panel.disabled {
 details.admin-panel > summary:has(.e-count) { row-gap: var(--sp-1); }
 details.admin-panel > summary:has(.e-count) .sum-title { flex: 1 1 auto; }
 details.admin-panel > summary:has(.e-count) .e-count {
-  order: 3;
+  order: 2;
   flex: 1 1 auto;
   margin-left: 0;
   font-size: var(--fs-xs);
   color: var(--faint);
   white-space: normal;
 }
-details.admin-panel > summary:has(.e-count) .summary-act { order: 2; margin-left: auto; }
+details.admin-panel > summary:has(.e-count) .summary-act { order: 3; margin-left: auto; }
