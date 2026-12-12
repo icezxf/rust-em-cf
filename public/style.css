@@ -1478,7 +1478,6 @@ svg.ico,
 .poster-wrap,
 .detail-cover,
 .ep-thumb,
-.actor-tile,
 .actor-photo {
   box-shadow: inset 0 0 0 1px var(--img-outline), var(--shadow-1);
 }
