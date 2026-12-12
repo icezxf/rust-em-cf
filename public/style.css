@@ -1751,3 +1751,16 @@ details.admin-panel > summary .summary-acts .btn-ghost {
   padding: 0 8px;
   font-size: var(--fs-xs);
 }
+
+/* 播放记录里的长标题（日文/中文片名）允许换行，最多两行省略，避免溢出 */
+section[data-page="settings"] .hist-record .e-head { min-width: 0; }
+section[data-page="settings"] .hist-record .e-name {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  line-height: 1.35;
+}
