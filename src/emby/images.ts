@@ -72,7 +72,7 @@ async function embyImageUncached(env: Env, rawId: string, type: string, index?: 
             return new Response(raw.body, {
               headers: {
                 "Content-Type": raw.headers.get("Content-Type") || "image/jpeg",
-                "Cache-Control": "public, max-age=86400",
+                "Cache-Control": "public, max-age=604800",
               },
             });
           }
@@ -99,7 +99,7 @@ async function embyImageUncached(env: Env, rawId: string, type: string, index?: 
           return new Response(response.body, {
             headers: {
               "Content-Type": type,
-              "Cache-Control": "public, max-age=86400",
+              "Cache-Control": "public, max-age=604800",
               "X-Img-Cache": response.headers.get("X-Img-Cache") || "unknown",
             },
           });
@@ -152,7 +152,7 @@ export async function embyImage(env: Env, rawId: string, type: string, index?: n
       const body = res.clone().body;
       if (body) {
         const headers = new Headers(res.headers);
-        headers.set("Cache-Control", "public, max-age=86400");
+        headers.set("Cache-Control", "public, max-age=604800");
         ctx?.waitUntil?.(cache.put(key, new Response(body, { status: 200, headers })));
       }
     } catch { /* 写缓存失败不影响本次响应 */ }
@@ -224,7 +224,7 @@ export async function embyPersonImage(env: Env, rawId: string, ctx?: ExecutionCo
       });
       if (res.ok) {
         return new Response(res.body, {
-          headers: { "Content-Type": res.headers.get("Content-Type") || "image/jpeg", "Cache-Control": "public, max-age=86400" },
+          headers: { "Content-Type": res.headers.get("Content-Type") || "image/jpeg", "Cache-Control": "public, max-age=604800" },
         });
       }
     } catch { /* fall through */ }
@@ -234,7 +234,7 @@ export async function embyPersonImage(env: Env, rawId: string, ctx?: ExecutionCo
     const raw = await githubRaw(thumb, env, ctx);
     if (raw) {
       return new Response(raw.body, {
-        headers: { "Content-Type": raw.headers.get("Content-Type") || "image/jpeg", "Cache-Control": "public, max-age=86400" },
+        headers: { "Content-Type": raw.headers.get("Content-Type") || "image/jpeg", "Cache-Control": "public, max-age=604800" },
       });
     }
   }
