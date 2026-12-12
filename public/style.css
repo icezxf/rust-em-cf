@@ -1720,3 +1720,7 @@ section[data-page="settings"] .erow .e-act .btn-danger {
 section[data-page="settings"] .erow-sync { grid-template-areas: "head act" "body act"; }
 section[data-page="settings"] .erow-sync .e-body { grid-area: body; flex-wrap: wrap; }
 section[data-page="settings"] .erow-sync .e-act { align-self: center; }   /* 目录多时按钮也垂直居中 */
+
+/* 空的信息区不占网格行，让单行内容与按钮一起垂直居中 */
+section[data-page="settings"] .erow .e-meta:empty,
+section[data-page="settings"] .erow .e-body:empty { display: none; }
