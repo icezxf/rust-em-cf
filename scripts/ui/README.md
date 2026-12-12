@@ -47,3 +47,22 @@ Authorization 的请求 Cloudflare 默认不缓存，每次都回源 OneDrive。
 ```
 
 响应头 `x-img-cache: hit/miss` 可用来验证。
+
+## 回归基线（CSS 整理前后的安全网）
+
+`baseline.mjs` 把这两天踩过的坑变成不变量，任一 FAIL 退出码 1：
+
+1. CSS 令牌：0 自引用、0 未定义（白底白字 / 光晕失效那批）
+2. 3 视口（375/768/1440）× 登录页 + 5 个登录后页面：
+   无横向溢出、无隐藏元素泄漏、无 JS 错误、section 可见、toast 为 fixed 且在视口内
+3. 登录页按钮非同色、视口中心不被隐藏层拦截
+
+```bash
+export PUPPETEER_EXECUTABLE_PATH=/path/to/chrome
+export UI_TOKEN=<登录后 token>          # 没有则只测登录页，会明确标注
+node scripts/ui/baseline.mjs             # 跑门禁
+node scripts/ui/baseline.mjs --save      # 保存基线到 .audit/baseline.json
+node scripts/ui/baseline.mjs --compare   # 与基线对比（只看稳定指标，忽略异步噪声）
+```
+
+整理 CSS 时：**先 `--save` 保存基线 → 改 → `baseline.mjs --compare` 全绿才算安全**。

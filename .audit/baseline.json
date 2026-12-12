@@ -1,0 +1,145 @@
+{
+  "at": "2026-12-12T10:43:41.257Z",
+  "url": "https://re.icefire000.eu.org/",
+  "checks": {
+    "tokens": {
+      "defined": 83,
+      "selfRef": [],
+      "missing": []
+    }
+  },
+  "metrics": {
+    "mobile_375": {
+      "login": {
+        "btnBg": "rgb(238, 241, 246)",
+        "btnColor": "rgb(11, 13, 16)",
+        "hit": "input#username",
+        "cols": 0,
+        "bodyFont": "16px"
+      },
+      "movies": {
+        "scrollW": 375,
+        "viewW": 375,
+        "cols": 3,
+        "hits": "img#-",
+        "visible": true
+      },
+      "tvshows": {
+        "scrollW": 375,
+        "viewW": 375,
+        "cols": 3,
+        "hits": "main#main",
+        "visible": true
+      },
+      "actors": {
+        "scrollW": 375,
+        "viewW": 375,
+        "cols": 3,
+        "hits": "main#main",
+        "visible": true
+      },
+      "scrape": {
+        "scrollW": 375,
+        "viewW": 375,
+        "cols": 3,
+        "hits": "main#main",
+        "visible": true
+      },
+      "settings": {
+        "scrollW": 375,
+        "viewW": 375,
+        "cols": 3,
+        "hits": "summary#-",
+        "visible": true
+      }
+    },
+    "tablet_768": {
+      "login": {
+        "btnBg": "rgb(238, 241, 246)",
+        "btnColor": "rgb(11, 13, 16)",
+        "hit": "main#main",
+        "cols": 0,
+        "bodyFont": "16px"
+      },
+      "movies": {
+        "scrollW": 768,
+        "viewW": 768,
+        "cols": 5,
+        "hits": "main#main",
+        "visible": true
+      },
+      "tvshows": {
+        "scrollW": 768,
+        "viewW": 768,
+        "cols": 3,
+        "hits": "div#-",
+        "visible": true
+      },
+      "actors": {
+        "scrollW": 768,
+        "viewW": 768,
+        "cols": 3,
+        "hits": "main#main",
+        "visible": true
+      },
+      "scrape": {
+        "scrollW": 768,
+        "viewW": 768,
+        "cols": 3,
+        "hits": "main#main",
+        "visible": true
+      },
+      "settings": {
+        "scrollW": 768,
+        "viewW": 768,
+        "cols": 3,
+        "hits": "main#main",
+        "visible": true
+      }
+    },
+    "desktop_1440": {
+      "login": {
+        "btnBg": "rgb(238, 241, 246)",
+        "btnColor": "rgb(11, 13, 16)",
+        "hit": "section#-",
+        "cols": 0,
+        "bodyFont": "16px"
+      },
+      "movies": {
+        "scrollW": 1440,
+        "viewW": 1440,
+        "cols": 0,
+        "hits": "div#-",
+        "visible": true
+      },
+      "tvshows": {
+        "scrollW": 1440,
+        "viewW": 1440,
+        "cols": 8,
+        "hits": "div#-",
+        "visible": true
+      },
+      "actors": {
+        "scrollW": 1440,
+        "viewW": 1440,
+        "cols": 3,
+        "hits": "main#main",
+        "visible": true
+      },
+      "scrape": {
+        "scrollW": 1440,
+        "viewW": 1440,
+        "cols": 3,
+        "hits": "summary#-",
+        "visible": true
+      },
+      "settings": {
+        "scrollW": 1440,
+        "viewW": 1440,
+        "cols": 3,
+        "hits": "section#-",
+        "visible": true
+      }
+    }
+  }
+}
