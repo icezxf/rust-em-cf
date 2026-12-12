@@ -1694,6 +1694,8 @@ details.admin-panel:has(> .sub-panel) > :not(summary) {
   margin-inline: var(--sp-4);
 }
 details.admin-panel:has(> .sub-panel) > .sub-panel {
+  /* width:100% + margin 会溢出父容器 16px；这里改成 auto 让它填满剩余宽度 */
+  width: auto;
   margin-top: var(--sp-2);
   margin-bottom: var(--sp-2);
 }
