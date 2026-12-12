@@ -134,8 +134,17 @@
   let claimedCount = 0;       // 真的触发动作的次数
   let lastTargetDesc = "";
 
-  /** 页面上的实时状态行：手机上直接看得见，不必开控制台 */
+  // 调试状态行默认关闭；排查点按问题时访问 #diag 或在控制台执行
+  // localStorage.setItem('sc_diag','1') 再刷新即可看到
+  const DIAG_ON = (() => {
+    try {
+      return location.hash.indexOf("diag") >= 0 || localStorage.getItem("sc_diag") === "1";
+    } catch { return false; }
+  })();
+
+  /** 页面上的实时状态行（仅调试开关打开时显示） */
   function updateDiag(prefix) {
+    if (!DIAG_ON) return;
     let el = document.getElementById("sc-diag");
     if (!el) {
       el = document.createElement("p");
