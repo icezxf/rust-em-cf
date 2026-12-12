@@ -1612,3 +1612,16 @@ div.sub-panel.disabled {
   color: var(--faint);
   font-size: var(--fs-md);
 }
+
+/* 播放历史：标题独占第一行，统计 + 刷新按钮第二行（避免三者挤一行重叠） */
+details.admin-panel > summary:has(.e-count) { row-gap: var(--sp-1); }
+details.admin-panel > summary:has(.e-count) .sum-title { flex: 1 1 auto; }
+details.admin-panel > summary:has(.e-count) .e-count {
+  order: 3;
+  flex: 1 1 auto;
+  margin-left: 0;
+  font-size: var(--fs-xs);
+  color: var(--faint);
+  white-space: normal;
+}
+details.admin-panel > summary:has(.e-count) .summary-act { order: 2; margin-left: auto; }
