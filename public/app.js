@@ -1685,9 +1685,8 @@ async function loadLibraryRoot() {
     };
     const ods = $("od-state");
     if (ods) {
-      ods.textContent = d.onedriveConfigured
-        ? '已配置：' + (d.onedriveUser || "")
-        : '未配置';
+      // 只显示邮箱，避免被截断（面板标题已说明是「OneDrive 凭据」）
+      ods.textContent = d.onedriveConfigured ? (d.onedriveUser || '已配置') : '未配置';
     }
     if (st) {
       if (backend === "onedrive") st.textContent = d.onedriveConfigured
