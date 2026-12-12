@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0f1115">
   <meta name="color-scheme" content="dark">
   <title>Rust-Em CF · 管理端</title>
-  <link rel="stylesheet" href="/style.css?v=20261213i">
+  <link rel="stylesheet" href="/style.css?v=20261213j">
 </head>
 <body>
 
@@ -182,18 +182,22 @@
 
                     <details class="sub-panel">
             <summary>OneDrive 凭据<span id="od-state" class="hint"></span></summary>
-          <div class="row-inline">
-            <div class="field"><label class="flabel">租户</label><input id="od-tenant" placeholder="租户ID 或 xxx.onmicrosoft.com"></div>
-            <div class="field"><label class="flabel">应用 Client ID</label><input id="od-client" placeholder="Client ID"></div>
-          </div>
-          <div class="row-inline">
-            <div class="field"><label class="flabel">Client Secret（明文）</label><input id="od-secret" type="text" placeholder="留空=不改"></div>
-            <div class="field"><label class="flabel">账号邮箱</label><input id="od-user" placeholder="someone@example.com"></div>
-          </div>
-          <div class="btn-row">
-            <button id="od-save" class="btn-ghost small" type="button">保存凭据</button>
-            <button id="od-test" class="btn-ghost small" type="button">测试连接</button>
-          </div>
+          <!-- 和 115/139 一致：平时只显示一行，点开才出表单（不是一眼平铺四项输入） -->
+          <details class="od-edit">
+            <summary>编辑凭据</summary>
+            <div class="row-inline">
+              <div class="field"><label class="flabel">租户</label><input id="od-tenant" placeholder="租户ID 或 xxx.onmicrosoft.com"></div>
+              <div class="field"><label class="flabel">应用 Client ID</label><input id="od-client" placeholder="Client ID"></div>
+            </div>
+            <div class="row-inline">
+              <div class="field"><label class="flabel">Client Secret（明文）</label><input id="od-secret" type="text" placeholder="留空=不改"></div>
+              <div class="field"><label class="flabel">账号邮箱</label><input id="od-user" placeholder="someone@example.com"></div>
+            </div>
+            <div class="btn-row">
+              <button id="od-save" class="btn-ghost small" type="button">保存凭据</button>
+              <button id="od-test" class="btn-ghost small" type="button">测试连接</button>
+            </div>
+          </details>
           </details>
 
           <details class="sub-panel" open>
