@@ -35,7 +35,7 @@
   --overlay-strong: rgba(255, 255, 255, 0.10);
   --scrim: var(--scrim);
   --scrim-strong: var(--scrim-strong);
-  --ink: var(--ink);
+  --ink: #0b0d10;
   --white: #ffffff;
   --ok: #4ade80;
   --star: var(--star);
@@ -947,8 +947,11 @@ pre {
 
 /* ---------- 响应式 ---------- */
 @media (max-width: 900px) {
-  .sidebar { gap: var(--sp-3); height: 56px; }
+  .sidebar { gap: var(--sp-3); height: 56px; min-width: 0; overflow: hidden; }
   .side-foot { display: none; }
+  /* 顶部导航可横向滚动：窄屏下 5 个 tab 放不下，保证「刮削/设置」能滚到而不是被裁掉 */
+  .side-nav { min-width: 0; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .side-nav::-webkit-scrollbar { display: none; }
   .side-nav button { padding: 8px 12px; font-size: var(--fs-sm); }
   .main-scroll { padding: var(--sp-4) var(--sp-4) calc(var(--bottom-h) + var(--sp-5)); }
   .bottom-nav { display: flex; }
