@@ -1955,7 +1955,10 @@ section[data-page="settings"] .erow-acc .e-sub:empty { display: none; }
 }
 .src-state.ok { color: var(--ok); }
 
-/* 刮削页分组里的列表留白 */
-section[data-page="scrape"] details[data-group] > .entity-list { padding: var(--sp-3) var(--sp-4) var(--sp-4); }
-section[data-page="scrape"] details[data-group] > .row-inline { margin: var(--sp-3) var(--sp-4) 0; }
-section[data-page="scrape"] details[data-group] > .chip-row { margin: var(--sp-2) var(--sp-4) 0; }
+/* 刮削页分组里的列表：只保留一层内边距（原来 margin 24 + padding 16 叠加，两边空 80px） */
+section[data-page="scrape"] details[data-group] > .entity-list {
+  margin-inline: var(--sp-3);
+  padding: 0 0 var(--sp-3);
+}
+section[data-page="scrape"] details[data-group] > .row-inline { margin: var(--sp-3) var(--sp-3) 0; }
+section[data-page="scrape"] details[data-group] > .chip-row { margin: var(--sp-2) var(--sp-3) 0; }
