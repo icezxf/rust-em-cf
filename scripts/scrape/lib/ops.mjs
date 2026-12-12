@@ -306,7 +306,7 @@ export function passFilters(name, size, pathCfg) {
   const exts = String(pathCfg.exts || '').split(/[,，\s]+/).filter(Boolean).map((x) => x.toLowerCase());
   const ext = path.extname(String(name || '')).replace('.', '').toLowerCase();
   if (exts.length && exts.indexOf(ext) < 0) return { ok: false, why: `扩展名 ${ext} 不在白名单` };
-  const minMb = Number(pathCfg.minSizeMb || 0);
+  const minMb = Number(pathCfg.minSize || pathCfg.minSizeMb || 0);   // 界面写的是 minSize
   if (minMb > 0 && size && size < minMb * 1024 * 1024) return { ok: false, why: `体积 ${(size / 1048576).toFixed(0)}MB < ${minMb}MB` };
   const words = String(pathCfg.removeWords || '').split(/[,，]+/).map((w) => w.trim()).filter(Boolean);
   for (const w of words) if (w && String(name).includes(w)) return { ok: false, why: `命中删除关键词「${w}」` };
@@ -315,17 +315,9 @@ export function passFilters(name, size, pathCfg) {
 
 /** 季 NFO（QMS：有独立季目录时文件名是 season.nfo） */
 
-/**
- * 二级分类：配了分类规则就按「流派 ID + 语言/国家」匹配（QMS category_*.go 口径），
- * 规则已移除：影视取第一个类型，AV/欧美取第一个演员。
- */
-
-/**
- * 二级分类：配了分类规则就按「流派 ID + 语言/国家」匹配（QMS category_*.go 口径），
- * 规则已移除：影视取第一个类型，AV/欧美取第一个演员。
- */
+/** 二级分类：规则已移除，影视取第一个类型，AV/欧美取第一个演员。 */
 export function secondaryDir(cfg, meta, kind) {
-  if (!cfg || !cfg.secondaryCategory) return '';
+  if (!cfg || !(cfg.secondary || cfg.secondaryCategory)) return '';   // 界面写的是 secondary
   const clean = (v) => String(v || '').replace(/[\\/:*?"<>|]/g, '_').trim();
   // 二级分类规则已移除：影视固定取第一个类型，AV/欧美取第一个演员
   if (kind === 'movie' || kind === 'tv') return clean((meta.genres || meta.tags || [])[0] || '未分类');
