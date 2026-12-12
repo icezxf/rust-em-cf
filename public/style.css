@@ -1652,11 +1652,18 @@ details.hist-user .e-meta { margin-left: auto; color: var(--faint); font-size: v
 details.hist-user .hist-record { margin: var(--sp-2) var(--sp-4); }
 details.hist-user .hist-record:last-child { margin-bottom: var(--sp-4); }
 
-/* 普通面板（不折叠）：标题行 + 内容，不需要 summary 箭头 */
-.plain-panel { padding: var(--sp-4) var(--sp-5); }
-.plain-panel .sec-row { margin: 0 0 var(--sp-3); }
+/* 普通面板（不折叠）：与其它模块的 summary 同高（60px），视觉一致 */
+.plain-panel { padding: 0 var(--sp-5); }
+.plain-panel .sec-row {
+  display: flex;
+  align-items: center;
+  min-height: 60px;
+  margin: 0;
+}
 .plain-panel .sum-title { display: inline-flex; align-items: center; gap: var(--sp-2); }
 .plain-panel #debug-btn { margin-left: auto; }
+/* 输出框有内容时才显示，且不再额外撑高（滚动在框内） */
+.plain-panel #debug-output:not(:empty) { margin: 0 0 var(--sp-4); }
 
 /* 凭据面板 summary 右侧状态 */
 details.sub-panel > summary #od-state {
