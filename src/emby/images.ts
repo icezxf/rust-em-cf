@@ -120,7 +120,21 @@ async function embyImageUncached(env: Env, rawId: string, type: string, index?: 
  * 缓存键包含 userId，避免不同权限的用户互相看到对方的图片。
  */
 export async function embyImage(env: Env, rawId: string, type: string, index?: number, ctx?: ExecutionContext, size?: { w: number; h: number }, userId = 1, isAdmin = false): Promise<Response> {
-  const key = `https://img-cache.internal/v2/${encodeURIComponent(`${rawId}|${type}|${index ?? ""}|${size?.w ?? 0}x${size?.h ?? 0}|u${userId}`)}`;
+  // 演员头像：缓存键必须包含 thumb 值，否则换头像后 rawId 不变会一直命中旧图
+  // （用户反馈「换了头像刷新还是旧的」的根因）。单行 D1 查询很轻，可接受。
+  let thumbVer = "";
+  if (rawId.startsWith("person_")) {
+    try {
+      const nm = decodeURIComponent(rawId.slice(7));
+      const row = await env.DB.prepare("SELECT thumb FROM persons WHERE name=?1 LIMIT 1").bind(nm).first<{ thumb: string | null }>();
+      if (row?.thumb) {
+        let h = 0;
+        for (let i = 0; i < row.thumb.length; i++) h = (h * 31 + row.thumb.charCodeAt(i)) | 0;
+        thumbVer = Math.abs(h).toString(36);
+      }
+    } catch { /* 查不到就不加版本，仍按旧键 */ }
+  }
+  const key = `https://img-cache.internal/v2/${encodeURIComponent(`${rawId}|${type}|${index ?? ""}|${size?.w ?? 0}x${size?.h ?? 0}|u${userId}|${thumbVer}`)}`;
   const cache = typeof caches !== "undefined" ? (caches as unknown as { default: Cache }).default : null;
   if (cache) {
     try {
