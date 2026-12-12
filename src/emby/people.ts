@@ -86,9 +86,6 @@ export async function embyPerson(env: Env, rawId: string): Promise<Response> {
 }
 
 /** /Persons/{id}/Items：该演员参演的作品 */
-
-
-/** /Persons/{id}/Items：该演员参演的作品 */
 export async function embyPersonItems(env: Env, rawId: string, url: URL, userId = 1, isAdmin = true): Promise<Response> {
   const name = decodeURIComponent(rawId.replace(/^person_/, ""));
   const person = await env.DB.prepare("SELECT name FROM persons WHERE id = ?1 OR name = ?2 LIMIT 1")
@@ -136,9 +133,6 @@ export async function boxsetId(name: string): Promise<string> {
   boxsetIdCache.set(k, v);
   return v;
 }
-
-/** 列出所有合集（/Items?IncludeItemTypes=BoxSet），支持 IsFavorite 与按库过滤 */
-
 
 /** 列出所有合集（/Items?IncludeItemTypes=BoxSet），支持 IsFavorite 与按库过滤 */
 export async function embyBoxSets(env: Env, url: URL, user: UserRow): Promise<Response> {
@@ -263,11 +257,6 @@ export async function embyBoxSets(env: Env, url: URL, user: UserRow): Promise<Re
   return json({ Items: items, TotalRecordCount: items.length });
 }
 
-/** 合集详情：列出该合集中的影片（ListItemIds=boxset_xxx 或 /Items/{id}） */
-/** 打开某个合集：返回其下条目（客户端点合集后拉子项） */
-
-
-/** 合集详情：列出该合集中的影片（ListItemIds=boxset_xxx 或 /Items/{id}） */
 /** 打开某个合集：返回其下条目（客户端点合集后拉子项） */
 export async function embyBoxSetItems(env: Env, key: string, url: URL, user: UserRow): Promise<Response> {
   const libs = await allowedLibs(env, user.id, user.is_admin);

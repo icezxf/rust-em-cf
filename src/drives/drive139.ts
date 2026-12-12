@@ -27,7 +27,6 @@ export function parseAuthorization(raw: string): AuthInfo | null {
   } catch { return null; }
 }
 
-/** mcloud-sign：urlencode → 字符排序 → base64 → 三层 MD5 */
 /** 深度按 key 排序（等价 Go json.Marshal 对 map 的排序） */
 function goSorted(v: unknown): unknown {
   if (Array.isArray(v)) return v.map(goSorted);
@@ -436,7 +435,6 @@ async function aesEcbDecrypt(key: Uint8Array, data: Uint8Array): Promise<Uint8Ar
   return out;
 }
 
-/** 解析响应 data：可能是 hex(AES-128-ECB) 或明文 JSON */
 /** 深度递归查找字段名（对齐 LitePan 的 findStringByKeys，支持嵌套 map） */
 function findDeep(obj: unknown, keys: string[]): string {
   const want = new Set(keys.map((k) => k.toLowerCase()));

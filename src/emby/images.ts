@@ -163,10 +163,6 @@ export async function embyImage(env: Env, rawId: string, type: string, index?: n
   return new Response(res.body, { status: res.status, headers: out });
 }
 
-/** 挑默认音轨/字幕：优先 IsDefault，否则第一条 */
-/** 按类型挑选默认流：音轨英文优先；字幕 中英双语 > 简体中文 > 繁体 > 英语 > 其它 */
-
-
 /** /Persons/{id}/Images/{type}：演员头像（远程 URL 直接代理） */
 export async function embyPersonImage(env: Env, rawId: string, ctx?: ExecutionContext, userId = 1, isAdmin = false): Promise<Response> {
   const name = decodeURIComponent(rawId.replace(/^person_/, ""));

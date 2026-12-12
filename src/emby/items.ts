@@ -426,9 +426,6 @@ export async function embyItems(env: Env, url: URL, user: UserRow): Promise<Resp
 }
 
 /** 给列表里的 Series/Season 补季数/集数（客户端显示"X 季 Y 集"） */
-
-
-/** 给列表里的 Series/Season 补季数/集数（客户端显示"X 季 Y 集"） */
 export async function fillSeriesCounts(env: Env, items: Record<string, unknown>[], userId = 1): Promise<void> {
   const seriesIds = items.filter((i) => i.Type === "Series").map((i) => Number(i.Id)).filter((n) => Number.isFinite(n));
   const seasonIds = items.filter((i) => i.Type === "Season").map((i) => Number(i.Id)).filter((n) => Number.isFinite(n));
@@ -492,9 +489,6 @@ export async function fillSeriesCounts(env: Env, items: Record<string, unknown>[
 }
 
 /** 最近添加：按 ParentId 限定媒体库，只返回顶层条目（电影/剧集），与 rust-em 一致 */
-
-
-/** 最近添加：按 ParentId 限定媒体库，只返回顶层条目（电影/剧集），与 rust-em 一致 */
 export async function embyLatest(env: Env, url: URL, user?: UserRow): Promise<Response> {
   const limit = Math.min(50, Math.max(1, intParam(url, "Limit", intParam(url, "limit", 16))));
   const parent = url.searchParams.get("ParentId") || "";
@@ -556,9 +550,6 @@ export async function embyLatest(env: Env, url: URL, user?: UserRow): Promise<Re
   await fillSeriesCounts(env, items, userId);
   return json(items);
 }
-
-/** /Items/{id}/ExternalUrls：部分客户端刮削时单独请求 */
-
 
 /** /Items/{id}/ExternalUrls：部分客户端刮削时单独请求 */
 export async function embyExternalUrls(env: Env, id: string): Promise<Response> {
@@ -921,9 +912,6 @@ export async function embyFilters(env: Env, url: URL): Promise<Response> {
 }
 
 /** 祖先链（面包屑）：从直接父级往上到媒体库，供客户端导航 */
-
-
-/** 祖先链（面包屑）：从直接父级往上到媒体库，供客户端导航 */
 export async function embyAncestors(env: Env, id: string): Promise<Response> {
   const startId = Number(id);
   if (!Number.isFinite(startId)) return json([]);
@@ -947,9 +935,6 @@ export async function embyAncestors(env: Env, id: string): Promise<Response> {
   }
   return json(chain);
 }
-
-/** 通用空结果（客户端探测型接口） */
-
 
 /** 通用空结果（客户端探测型接口） */
 export function emptyResult(): Response {
@@ -1148,9 +1133,6 @@ export async function embySimilar(env: Env, id: string, url: URL, user?: UserRow
 }
 
 /** 接下来播放：每个剧集第一个未看完/未播的单集 */
-
-
-/** 接下来播放：每个剧集第一个未看完/未播的单集 */
 export async function embyNextUp(env: Env, userId: number, url: URL): Promise<Response> {
   const limit = Math.min(50, Math.max(1, intParam(url, "Limit", 24)));
   const seriesId = url.searchParams.get("SeriesId") || "";
@@ -1217,9 +1199,6 @@ export async function embyNextUp(env: Env, userId: number, url: URL): Promise<Re
 }
 
 /** Ancestors：媒体库 → 剧集 → 季（客户端面包屑） */
-
-
-/** Ancestors：媒体库 → 剧集 → 季（客户端面包屑） */
 export async function embyAncestorsFull(env: Env, id: string): Promise<Response> {
   const out: Record<string, unknown>[] = [];
   const row = await env.DB.prepare("SELECT * FROM items WHERE id = ?1").bind(Number(id)).first<ItemRow>();
@@ -1249,9 +1228,6 @@ export async function embyAncestorsFull(env: Env, id: string): Promise<Response>
 }
 
 /** Items/Counts：客户端统计角标 */
-
-
-/** Items/Counts：客户端统计角标 */
 export async function embyCounts(env: Env, url: URL, user: UserRow): Promise<Response> {
   const libs = await allowedLibs(env, user.id, user.is_admin);
   const f = libFilterClause(libs);
@@ -1269,9 +1245,6 @@ export async function embyCounts(env: Env, url: URL, user: UserRow): Promise<Res
 }
 
 /** Users/{id}/Items/Root：返回媒体库列表（部分客户端用它拿根节点） */
-
-
-/** Users/{id}/Items/Root：返回媒体库列表（部分客户端用它拿根节点） */
 export async function embyUserRoot(env: Env, userId: number, isAdmin: boolean): Promise<Response> {
   const r = await embyViews(env, String(userId), isAdmin);
   const data = (await r.json()) as { Items?: unknown[] };
@@ -1279,9 +1252,6 @@ export async function embyUserRoot(env: Env, userId: number, isAdmin: boolean): 
 }
 
 /* ---------- BoxSet（合集）列表 ---------- */
-
-/** 合集 ID：boxset_ + 名称 SHA256（与 rust-em 一致） */
-
 
 /** /Items?ParentId=root 的媒体库列表（与 rust-em library_views_json 一致） */
 export async function embyViewsAsItems(env: Env, user: UserRow, _kind: string): Promise<Response> {

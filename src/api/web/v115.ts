@@ -32,7 +32,6 @@ export async function webV115AuthStart(request: Request, env: Env): Promise<Resp
   }
 }
 
-/** 轮询扫码状态；status=2 时自动换 token 并保存 */
 /** 115 授权成功后把凭据同步进 drive_accounts（sync 用账号表分发） */
 
 export async function webV115AuthPoll(request: Request, env: Env): Promise<Response> {
@@ -120,7 +119,6 @@ export async function webV115Status(request: Request, env: Env): Promise<Respons
   }
 }
 
-/** 清除授权 */
 /** CI（刮削/同步）用的共享密钥鉴权：X-CI-Token 必须等于 wrangler secret CI_REFRESH_TOKEN */
 
 export async function webV115Refresh(request: Request, env: Env): Promise<Response> {

@@ -8,7 +8,7 @@ import { scrapeGetConfig, scrapeSaveConfig, scrapeTrigger, scrapeRuns, scrapeRec
 import {
   embyAuthenticate, embyBoxSetDetail, embyBoxSetItems, embyBoxSets, embyEpisodes, embyFilters, embyImage, embyItemDetail, embyItems, embyVideo139, embyTrailerStream, embyTrailerItem, embyTrailerPlaybackInfo, embyExternalUrls, embyRemoteImages, embyLocalTrailers, embyLatest, embyLogout, embyPlaybackInfo, embyPlaying, embyPublicUsers, embySeasons, embyAncestors, embySimilar, embyNextUp, embyAncestorsFull, embyCounts, embyUserRoot, embyPerson, embyPersonItems, embyPersonImage, embySubtitle, embyResume, embyFavorite, embyPlayed, embyHideFromResume, embySessions, embyStream, embyDownload, embyV115Video, embyUser, embyViews, edgeJson, filterFacet, searchHints, emptyResult, requireUser, } from "./emby/index";
 import { libraryRootGet, libraryRootSave, libraryRootBrowse, libraryRootMkdir, onedriveCredentials, onedriveTest } from "./infra/syncroot";
-import type { Env } from "./infra/types";
+import type { Env, UserRow } from "./infra/types";
 import { intParam, json, normalizeEmbyRequest, redactQuery, redactSecret, tokenFromRequest } from "./infra/util";
 import { allowedLibs, canAccessLib, itemLibraryId } from "./infra/perms";
 import {
@@ -222,6 +222,23 @@ function embyWebAsset(path: string): Response {
   return new Response("", { status: 404 });
 }
 
+/**
+ * 解析 /Users/{uid}/... 里的 uid。
+ * 之前这些路由一律用登录者自己的 user.id，管理员替某个用户操作（收藏/已看/隐藏续看）
+ * 会被写到管理员自己账号上，路径里的 uid 被完全忽略。
+ */
+async function resolveTargetUser(
+  env: Env, segments: string[], user: UserRow,
+): Promise<{ id: number; isAdmin: boolean } | Response> {
+  const target = Number(segments[1]) || 0;
+  if (!target || target === user.id) return { id: user.id, isAdmin: user.is_admin === 1 };
+  if (user.is_admin !== 1) return json({ error: "forbidden" }, 403);
+  const t = await env.DB.prepare("SELECT id, is_admin FROM users WHERE id = ?1")
+    .bind(target).first<{ id: number; is_admin: number }>();
+  if (!t) return json({ error: "not found" }, 404);
+  return { id: Number(t.id), isAdmin: Number(t.is_admin) === 1 };
+}
+
 async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx?: ExecutionContext): Promise<Response> {
   const method = request.method;
   // Web 客户端资源（公开，免鉴权）：官方客户端 WebView 会先请求这些
@@ -413,13 +430,19 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
     return embyLatest(env, new URL(request.url), user);
   }
   if (path.startsWith("/Users/") && path.endsWith("/Items/Resume")) {
-    return embyResume(env, user.id, new URL(request.url));
+    const t = await resolveTargetUser(env, segments, user);
+    if (t instanceof Response) return t;
+    return embyResume(env, t.id, new URL(request.url));
   }
   if (path.startsWith("/Users/") && path.endsWith("/Items/NextUp")) {
-    return embyNextUp(env, user.id, new URL(request.url));
+    const t = await resolveTargetUser(env, segments, user);
+    if (t instanceof Response) return t;
+    return embyNextUp(env, t.id, new URL(request.url));
   }
   if (path.startsWith("/Users/") && path.endsWith("/Items/Root")) {
-    return embyUserRoot(env, user.id, user.is_admin === 1);
+    const t = await resolveTargetUser(env, segments, user);
+    if (t instanceof Response) return t;
+    return embyUserRoot(env, t.id, t.isAdmin);
   }
   if (path.startsWith("/Users/") && (path.endsWith("/Suggestions") || path.endsWith("/Items/Suggestions"))) {
     return emptyResult();
@@ -427,15 +450,21 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
   if (path === "/Shows/NextUp") return embyNextUp(env, user.id, new URL(request.url));
   // 收藏：/Users/{uid}/FavoriteItems/{item_id}
   if (path.startsWith("/Users/") && segments.length === 4 && segments[2] === "FavoriteItems") {
-    return embyFavorite(env, user.id, segments[3], method === "POST");
+    const t = await resolveTargetUser(env, segments, user);
+    if (t instanceof Response) return t;
+    return embyFavorite(env, t.id, segments[3], method === "POST");
   }
   // 已看：/Users/{uid}/PlayedItems/{item_id}
   if (path.startsWith("/Users/") && segments.length === 4 && segments[2] === "PlayedItems") {
-    return embyPlayed(env, user.id, segments[3], method === "POST");
+    const t = await resolveTargetUser(env, segments, user);
+    if (t instanceof Response) return t;
+    return embyPlayed(env, t.id, segments[3], method === "POST");
   }
   // 隐藏续看：/Users/{uid}/Items/{item_id}/HideFromResume
   if (path.startsWith("/Users/") && segments.length === 5 && segments[2] === "Items" && segments[4] === "HideFromResume") {
-    return embyHideFromResume(env, user.id, segments[3]);
+    const t = await resolveTargetUser(env, segments, user);
+    if (t instanceof Response) return t;
+    return embyHideFromResume(env, t.id, segments[3]);
   }
   if (path.startsWith("/Users/") && segments.length === 2) return embyUser(env, segments[1]);
   // /Users/{uid}/Items/{itemId}/LocalTrailers —— Emby 官方推荐客户端优先取本地预告片

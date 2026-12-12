@@ -151,7 +151,6 @@ export async function refreshToken(refreshTokenValue: string, appId: string, uid
   };
 }
 
-/** 从 D1 读取 token，过期则自动刷新 */
 /** 给任意 Promise 加超时，避免 115 刷新接口挂死拖住整个请求 */
 function withTimeout<T>(p: Promise<T>, ms: number, label: string): Promise<T> {
   return Promise.race([

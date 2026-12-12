@@ -32,9 +32,6 @@ export const PNG = Uint8Array.from([
  * 注意：带 Authorization 头的响应 Cloudflare 默认不缓存（cf.cacheTtl 不生效），
  * 所以这里用 Cache API 显式缓存，第二次起直接从 CF 边缘返回，不再回源 GitHub。
  */
-/** 与 scripts/thumbs.mjs 一致的 thumb key：sha1(repoPath) 前 16 位 */
-
-
 /** 找到这条路径所属的、绑定了驱动的媒体库（取最长的前缀匹配） */
 async function libraryRootForPath(
   env: Env, clean: string,
@@ -669,7 +666,6 @@ export function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolea
   return dto;
 }
 
-/** 稳定短 hash（用于 ImageTag，海报变了 tag 就变，客户端才会刷新缓存） */
 /** 与 rust-em build_external_urls 一致：TMDB/IMDb/JavStash/StashDB/TPDB/Wikidata/Wikipedia 链接 */
 export function externalUrls(itemType: string, tmdbId: string, imdbId: string, name = "", providerIds: Record<string, string> = {}): Record<string, string>[] {
   const urls: Record<string, string>[] = [];
@@ -895,7 +891,6 @@ export function containerFromUrl(url?: string | null): string {
   return "mp4";
 }
 
-/** 补齐媒体流必填字段（严格客户端缺 IsDefault/IsForced/IsExternal 会解码失败） */
 /** 语言代码 → 中文显示名（客户端中文界面用） */
 export const LANG_ZH: Record<string, string> = {
   chi: "中文", zho: "中文", zh: "中文", "zh-cn": "简体中文", "zh-hans": "简体中文",
@@ -1061,7 +1056,6 @@ export function normalizeStreams(raw: string | null | undefined, estBitrate: num
 }
 
 
-/** 构造完整的 Emby MediaSource（详情和 PlaybackInfo 共用；Hills 等客户端直接从详情取 DirectStreamUrl 播放） */
 /** 播放直链缓存 key：不含 UA（UA 只影响后端解析请求，不该让不同客户端各缓存一份） */
 
 export async function edgeJson(
@@ -1119,8 +1113,6 @@ export function parseDictParent(id: string): { kind: "tag" | "genre" | "year"; v
   if (/^\d{4}$/.test(id)) return { kind: "year", value: id };
   return null;
 }
-
-/** 文件夹 Id 用路径的 hex（与 rust-em 的 to_hex/from_hex 同思路） */
 
 /** 文件夹 Id 用路径的 hex（与 rust-em 的 to_hex/from_hex 同思路） */
 export function toHex(s: string): string {

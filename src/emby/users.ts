@@ -93,10 +93,6 @@ export async function embyViews(env: Env, userId: string, isAdmin = false): Prom
   return json({ Items: items, TotalRecordCount: items.length });
 }
 
-/** 字典文件夹 Id 解析：tag_l9_巨乳 / genre_巨乳 / 2025 */
-
-
-/** 挑默认音轨/字幕：优先 IsDefault，否则第一条 */
 /** 按类型挑选默认流：音轨英文优先；字幕 中英双语 > 简体中文 > 繁体 > 英语 > 其它 */
 
 export async function embySessions(env: Env, user: UserRow): Promise<Response> {
@@ -367,9 +363,6 @@ export async function requireUser(request: Request, env: Env): Promise<UserRow |
 
 /* ---------- 演员（Persons） ---------- */
 
-/** /Persons/{id} 或 /Persons/person_{name} */
-
-
 /** /Videos/{id}/Subtitles/{index}/Stream：外挂字幕 */
 
 export async function embyResume(env: Env, userId: number, url: URL): Promise<Response> {
@@ -394,11 +387,6 @@ export async function embyResume(env: Env, userId: number, url: URL): Promise<Re
   return json({ Items: items, TotalRecordCount: items.length });
 }
 
-/** 收藏 / 取消收藏：POST/DELETE /Users/{uid}/FavoriteItems/{item_id} */
-/** rust-em 同款 UserData 返回体：客户端要解析 JSON，空 body 会报 "type string is not a subtype" */
-
-
-/** 收藏 / 取消收藏：POST/DELETE /Users/{uid}/FavoriteItems/{item_id} */
 /** rust-em 同款 UserData 返回体：客户端要解析 JSON，空 body 会报 "type string is not a subtype" */
 export function favoriteResponse(itemId: string, add: boolean): Response {
   return json({
@@ -457,9 +445,6 @@ export async function embyFavoriteInner(env: Env, userId: number, itemId: string
 }
 
 /** 标记已看 / 未看：POST/DELETE /Users/{uid}/PlayedItems/{item_id} */
-
-
-/** 标记已看 / 未看：POST/DELETE /Users/{uid}/PlayedItems/{item_id} */
 export function playedResponse(itemId: string, played: boolean): Response {
   return json({
     Played: played, PlayCount: played ? 1 : 0, IsFavorite: false, PlaybackPositionTicks: 0,
@@ -503,9 +488,6 @@ export async function embyPlayedInner(env: Env, userId: number, itemId: string, 
   }
   return playedResponse(itemId, played);
 }
-
-/** 从"继续观看"移除：/Users/{uid}/Items/{item_id}/HideFromResume */
-
 
 /** 从"继续观看"移除：/Users/{uid}/Items/{item_id}/HideFromResume */
 export async function embyHideFromResume(env: Env, userId: number, itemId: string): Promise<Response> {
