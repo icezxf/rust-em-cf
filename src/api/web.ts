@@ -1,7 +1,7 @@
 import { authenticate, createToken, userByToken } from "../infra/db";
 import { strmPath } from '../infra/layout';
 import type { Env, ItemRow, LibraryRow, UserRow } from "../infra/types";
-import { json, nowSec, sha256, tokenFromRequest } from "../infra/util";
+import { hashPassword, json, nowSec, sha256, tokenFromRequest } from "../infra/util";
 import { dispatchWorkflow } from "../infra/github";
 import { allowedLibs } from "../infra/perms";
 import { getDirectUrl, loadToken as loadV115Token } from "../drives/v115";
@@ -63,7 +63,7 @@ export async function webChangePassword(request: Request, env: Env): Promise<Res
   if (body.newPassword) {
     if (body.newPassword.length < 4) return json({ error: "新密码至少 4 位" }, 400);
     const res = await env.DB.prepare("UPDATE users SET password_hash = ?1 WHERE id = ?2")
-      .bind(await sha256(body.newPassword), targetId).run();
+      .bind(await hashPassword(body.newPassword), targetId).run();
     // 关键：必须检查真实影响行数，否则"显示成功但没改"
     if (!res.meta || Number(res.meta.changes) === 0) {
       return json({ error: `密码未更新：用户 id=${targetId} 不存在` }, 400);
@@ -117,7 +117,7 @@ export async function webCreateUser(request: Request, env: Env): Promise<Respons
   const pass = body.password || "";
   if (name.length < 2) return json({ error: "用户名至少 2 位" }, 400);
   if (pass.length < 4) return json({ error: "密码至少 4 位" }, 400);
-  const hash = await sha256(pass);
+  const hash = await hashPassword(pass);
   try {
     await env.DB.prepare("INSERT INTO users (username, password_hash, is_admin) VALUES (?1, ?2, ?3)")
       .bind(name, hash, body.isAdmin ? 1 : 0).run();
@@ -439,7 +439,9 @@ export async function webItems(request: Request, env: Env): Promise<Response> {
   const params: unknown[] = libraryId ? [libraryId] : [];
   if (parentId) {
     // 点进某部剧 → 显示它的季
-    where += (params.length ? " AND" : " WHERE") + " series_id = ?" + (params.length + 1);
+    // where 的初值恒为可拼接的表达式（library_id = ?1 或 1=1），这里必须用 AND，
+    // 之前 libraryId=0 && parentId>0 会拼出 "... WHERE 1=1 WHERE series_id=?" → SQL 语法错误 500
+    where += " AND series_id = ?" + (params.length + 1);
     params.push(parentId);
     where += " AND type = 'Season'";
   } else if (libraryId) {
@@ -1078,7 +1080,7 @@ export async function webEditUser(request: Request, env: Env, id: number): Promi
   try {
     if (name) await env.DB.prepare("UPDATE users SET username = ?1 WHERE id = ?2").bind(name, id).run();
     if (pass) {
-      await env.DB.prepare("UPDATE users SET password_hash = ?1 WHERE id = ?2").bind(await sha256(pass), id).run();
+      await env.DB.prepare("UPDATE users SET password_hash = ?1 WHERE id = ?2").bind(await hashPassword(pass), id).run();
       await env.DB.batch([
         env.DB.prepare("DELETE FROM tokens WHERE user_id = ?1").bind(id),
         env.DB.prepare("DELETE FROM sessions WHERE user_id = ?1").bind(id),
@@ -1109,9 +1111,14 @@ export async function webHome(request: Request, env: Env, url: URL): Promise<Res
   const kindParam = url.searchParams.get("type") || "";
   const allLibs = await env.DB.prepare("SELECT id, name, type FROM libraries ORDER BY sort_order, id")
     .all<{ id: number; name: string; type: string }>();
-  const scope = libIds.length
+  // 必须按用户可访问的库收窄：之前只要求登录就直接用 query 里的 library_id（或全部库），
+  // 普通用户传 library_id 即可浏览未授权库的片名/海报/简介（横向越权）。
+  const allowed = await allowedLibs(env, user.id, user.is_admin === 1);
+  const permitted = (id: number) => allowed === null || allowed.includes(id);
+  const scopeBase = libIds.length
     ? libIds
     : allLibs.results.filter((l) => !kindParam || l.type === kindParam).map((l) => l.id);
+  const scope = scopeBase.filter(permitted);
   if (!scope.length) {
     return json({ items: [], total: 0, level: "library", parentId, parentTitle: "", libraryId: 0, libraryIds: [], type: kindParam });
   }

@@ -21,15 +21,17 @@ async function userFromToken(request: Request, env: Env): Promise<UserRow | null
   const bearer = auth.toLowerCase().startsWith("bearer ") ? auth.slice(7).trim() : "";
   const token = bearer || url.searchParams.get("api_key") || request.headers.get("X-Emby-Token") || "";
   if (!token) return null;
+  // 必须有 30 天过期校验：这里能触发 GitHub 工作流（有副作用），
+  // 之前只查 token 存在、不查 created_at，超过 30 天的旧 token 在主面板已失效，
+  // 但在刮削接口仍可用 —— 两套鉴权语义不一致（已按 infra/db.ts 的 userByToken 对齐）。
   const row = await env.DB.prepare(
-    "SELECT u.id, u.username, u.is_admin FROM tokens t JOIN users u ON u.id = t.user_id WHERE t.token = ?1",
-  ).bind(token).first<UserRow>();
+    `SELECT u.id, u.username, u.is_admin
+       FROM tokens t JOIN users u ON u.id = t.user_id
+      WHERE t.token = ?1 AND t.created_at >= ?2`,
+  ).bind(token, Math.floor(Date.now() / 1000) - 30 * 86400).first<UserRow>();
   return row || null;
 }
 
-async function requireUser(request: Request, env: Env): Promise<UserRow | null> {
-  return userFromToken(request, env);
-}
 
 async function requireAdmin(request: Request, env: Env): Promise<UserRow | null> {
   const u = await userFromToken(request, env);
@@ -221,7 +223,7 @@ export async function scrapeTrigger(request: Request, env: Env): Promise<Respons
 
 /** GET /api/scrape/runs — 最近运行（转发 GitHub API） */
 export async function scrapeRuns(request: Request, env: Env): Promise<Response> {
-  const user = await requireUser(request, env);
+  const user = await requireAdmin(request, env);
   if (!user) return json({ error: "forbidden" }, 403);
   if (!env.GH_TOKEN) return json({ runs: [], note: "GH_TOKEN 未配置" });
   const url = new URL(request.url);
@@ -242,7 +244,7 @@ export async function scrapeRuns(request: Request, env: Env): Promise<Response> 
 
 /** GET /api/scrape/records?status=&q=&limit= — 刮削记录（Actions 写入，前端只读） */
 export async function scrapeRecords(request: Request, env: Env): Promise<Response> {
-  const user = await requireUser(request, env);
+  const user = await requireAdmin(request, env);
   if (!user) return json({ error: "forbidden" }, 403);
   const url = new URL(request.url);
   const status = String(url.searchParams.get("status") || "").trim();
@@ -273,7 +275,7 @@ export async function scrapeRecords(request: Request, env: Env): Promise<Respons
  * 现有 /api/drive/<driver>/browse 保持原样，刮削页只用这个。
  */
 export async function scrapeBrowse(request: Request, env: Env): Promise<Response> {
-  const user = await requireUser(request, env);
+  const user = await requireAdmin(request, env);
   if (!user) return json({ error: "forbidden" }, 403);
   const url = new URL(request.url);
   const driver = String(url.searchParams.get("driver") || "openlist").toLowerCase();
@@ -356,7 +358,7 @@ export async function scrapeUpdateRecord(request: Request, env: Env): Promise<Re
 
 /** GET /api/scrape/accounts?driver= — 该驱动下已授权的账号列表 */
 export async function scrapeAccounts(request: Request, env: Env): Promise<Response> {
-  const user = await requireUser(request, env);
+  const user = await requireAdmin(request, env);
   if (!user) return json({ error: "forbidden" }, 403);
   const url = new URL(request.url);
   const driver = String(url.searchParams.get("driver") || "115").toLowerCase();

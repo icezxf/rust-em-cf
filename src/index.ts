@@ -2,113 +2,17 @@ import {
   handleJavdb } from "./javdb";
 import { Fetcher } from "./infra/fetcher";
 export { Fetcher };
-import { handleJav50Sub,
-  handleJav50Work,
-  handleJavzimuSub,
-  handleSubtitleCatSub } from "./infra/subtitles";
-import { loadToken,
-  refreshDue115 } from "./drives/v115";
-import { scrapeGetConfig,
-  scrapeSaveConfig,
-  scrapeTrigger,
-  scrapeRuns,
-  scrapeRecords,
-  scrapeBrowse,
-  scrapeUpdateRecord,
-  scrapeAccounts } from "./api/scrape";
+import { handleJav50Sub, handleJav50Work, handleJavzimuSub, handleSubtitleCatSub } from "./infra/subtitles";
+import { loadToken, refreshDue115 } from "./drives/v115";
+import { scrapeGetConfig, scrapeSaveConfig, scrapeTrigger, scrapeRuns, scrapeRecords, scrapeBrowse, scrapeUpdateRecord, scrapeAccounts } from "./api/scrape";
 import {
-  embyAuthenticate,
-  embyBoxSetDetail,
-  embyBoxSetItems,
-  embyBoxSets,
-  embyEpisodes,
-  embyFilters,
-  embyImage,
-  embyItemDetail,
-  embyItems,
-  embyVideo139,
-  embyTrailerStream,
-  embyTrailerItem,
-  embyTrailerPlaybackInfo,
-  embyExternalUrls,
-  embyRemoteImages,
-  embyLocalTrailers,
-  embyLatest,
-  embyLogout,
-  embyPlaybackInfo,
-  embyPlaying,
-  embyPublicUsers,
-  embySeasons,
-  embyAncestors,
-  embySimilar,
-  embyNextUp,
-  embyAncestorsFull,
-  embyCounts,
-  embyUserRoot,
-  embyPerson,
-  embyPersonItems,
-  embyPersonImage,
-  embySubtitle,
-  embyResume,
-  embyFavorite,
-  embyPlayed,
-  embyHideFromResume,
-  embySessions,
-  embyStream,
-  embyDownload,
-  embyV115Video,
-  embyUser,
-  embyViews,
-  edgeJson,
-  filterFacet,
-  searchHints,
-  emptyResult,
-  requireUser,
-  } from "./emby/index";
-import { libraryRootGet,
-  libraryRootSave,
-  libraryRootBrowse,
-  libraryRootMkdir,
-  onedriveCredentials,
-  onedriveTest } from "./infra/syncroot";
+  embyAuthenticate, embyBoxSetDetail, embyBoxSetItems, embyBoxSets, embyEpisodes, embyFilters, embyImage, embyItemDetail, embyItems, embyVideo139, embyTrailerStream, embyTrailerItem, embyTrailerPlaybackInfo, embyExternalUrls, embyRemoteImages, embyLocalTrailers, embyLatest, embyLogout, embyPlaybackInfo, embyPlaying, embyPublicUsers, embySeasons, embyAncestors, embySimilar, embyNextUp, embyAncestorsFull, embyCounts, embyUserRoot, embyPerson, embyPersonItems, embyPersonImage, embySubtitle, embyResume, embyFavorite, embyPlayed, embyHideFromResume, embySessions, embyStream, embyDownload, embyV115Video, embyUser, embyViews, edgeJson, filterFacet, searchHints, emptyResult, requireUser, } from "./emby/index";
+import { libraryRootGet, libraryRootSave, libraryRootBrowse, libraryRootMkdir, onedriveCredentials, onedriveTest } from "./infra/syncroot";
 import type { Env } from "./infra/types";
-import { intParam,
-  json,
-  normalizeEmbyRequest,
-  redactQuery,
-  redactSecret,
-  tokenFromRequest } from "./infra/util";
-import { allowedLibs,
-  canAccessLib,
-  itemLibraryId } from "./infra/perms";
+import { intParam, json, normalizeEmbyRequest, redactQuery, redactSecret, tokenFromRequest } from "./infra/util";
+import { allowedLibs, canAccessLib, itemLibraryId } from "./infra/perms";
 import {
-  webMedia,
-  webRepoList,
-  webConfig,
-  webItems,
-  webItemSource,
-  webLibraries,
-  webHistory,
-  webCreateLibrary,
-  webUpdateLibrary,
-  webDeleteLibrary,
-  webTrigger,
-  webLogin,
-  webChangePassword,
-  webListUsers,
-  webCreateUser,
-  webDeleteUser,
-  webSetUserLibraries,
-  webDebug,
-  webPlayLog,
-  webPlayCheck,
-  webSyncDirs,
-  webSyncDirsSave,
-  webEditUser,
-  webHome,
-  webAuthLog,
-  webGhBlob,
-  webReqLog,
+  webMedia, webRepoList, webConfig, webItems, webItemSource, webLibraries, webHistory, webCreateLibrary, webUpdateLibrary, webDeleteLibrary, webTrigger, webLogin, webChangePassword, webListUsers, webCreateUser, webDeleteUser, webSetUserLibraries, webDebug, webPlayLog, webPlayCheck, webSyncDirs, webSyncDirsSave, webEditUser, webHome, webAuthLog, webGhBlob, webReqLog, ciAuthorized,
 } from "./api/web";
 import { webV115AuthStart, webV115AuthPoll, webV115Apps, webV115Status, webV115Refresh, webV115Clear, webV115Browse, webV115Raw } from "./api/web/v115";
 import { webDriveAccounts, webDrive139Auth, webDrive139Debug, webDrive139Browse, webDrive139QrStart, webDrive139QrPoll, webDrive139Refresh, webCi139Proxy, webOpenListAccounts, webOpenListBrowse } from "./api/web/drives";
@@ -614,7 +518,7 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
     }
     return embyPlaybackInfo(env, segments[1], token, new URL(request.url).origin, user.id, user.is_admin === 1, ctx, ua, mediaSourceId);
   }
-  if (segments[0] === "Items" && segments.length === 3 && segments[2] === "Download") return embyDownload(request, env, segments[1]);
+  if (segments[0] === "Items" && segments.length === 3 && segments[2] === "Download") return embyDownload(request, env, segments[1], user.id, user.is_admin === 1);
   if (segments[0] === "Items" && segments.length === 3 && segments[2] === "LocalTrailers") return embyLocalTrailers(env, segments[1], new URL(request.url).origin);
   if (segments[0] === "Items" && segments.length === 3 && segments[2] === "ExternalUrls") return embyExternalUrls(env, segments[1]);
   if (segments[0] === "Items" && segments.length === 3 && segments[2] === "RemoteImages") return embyRemoteImages(env, segments[1]);
@@ -645,16 +549,16 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
   if (segments[0] === "Shows" && segments.length >= 3 && segments[2] === "Intros") return emptyResult();
 
   if (segments[0] === "Shows" && segments[2] === "Seasons") {
-    return edgeJson(request, ctx, user.id, 120, () => embySeasons(env, segments[1], user.id));
+    return edgeJson(request, ctx, user.id, 120, () => embySeasons(env, segments[1], user.id, user.is_admin === 1));
   }
   if (segments[0] === "Shows" && segments[2] === "Episodes") {
-    return edgeJson(request, ctx, user.id, 120, () => embyEpisodes(env, segments[1], new URL(request.url), user.id));
+    return edgeJson(request, ctx, user.id, 120, () => embyEpisodes(env, segments[1], new URL(request.url), user.id, user.is_admin === 1));
   }
 
   // 字幕：/Videos/{id}/Subtitles/{idx}/Stream[.ext]、/Items/{id}/Subtitles/...
   if ((segments[0] === "Videos" || segments[0] === "videos" || segments[0] === "Items")
       && segments.length >= 4 && segments[2] === "Subtitles") {
-    return embySubtitle(env, segments[1], segments[3]);
+    return embySubtitle(env, segments[1], segments[3], "", user.id, user.is_admin === 1);
   }
   // 带 source_id 的字幕路径：/Videos/{id}/{sourceId}/Subtitles/{idx}/Stream[.ext]
   // segments = [Videos, id, sourceId, Subtitles, idx, Stream]
@@ -662,7 +566,7 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
   if ((segments[0] === "Videos" || segments[0] === "videos")
       && segments.length >= 6 && segments[3] === "Subtitles") {
     // 带上 sourceId（如 31654_cd1），多分片才能取到该分片自己的流
-    return embySubtitle(env, segments[1], segments[4], segments[2]);
+    return embySubtitle(env, segments[1], segments[4], segments[2], user.id, user.is_admin === 1);
   }
 
   if ((segments[0] === "Videos" || segments[0] === "videos") && segments.length >= 3) {
@@ -809,6 +713,11 @@ export default {
 
 async function dispatch(request: Request, env: Env, segments: string[], ctx?: ExecutionContext): Promise<Response> {
   if (segments[0] === "api") return handleWeb(request, env, segments);
+  // 诊断/外部代理接口：会用服务器自己的网盘 token 和 DO 出口签名直链，
+  // 之前完全没鉴权（匿名即可调），现在只允许带 CI token 的调用方（Actions）。
+  if (segments[0] === "diag" || segments[0] === "javdb") {
+    if (!await ciAuthorized(request, env)) return json({ error: "unauthorized" }, 401);
+  }
   // JavDB 评分代理：Actions 的 IP 被 javdb 403，Worker 出口能过（详见 src/javdb.ts）
   // Durable Object 钉在亚太：Actions（美国）调用时出口仍在亚太，javdb / jav50 才不会被地区封锁
   const apacVia = async (url: string, headers?: Record<string, string>, method?: string, reqBody?: string) => {

@@ -29,7 +29,14 @@ export async function javdbRating(code, { cookie = '', minIntervalMs = 15000, pr
       const purl = `${String(proxyBase).replace(/\/+$/, '')}/javdb/search?q=${encodeURIComponent(tryCode)}`;
       for (let i = 0; i < 2; i += 1) {
         try {
-          const r = await fetch(purl, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(25000) });
+          const r = await fetch(purl, {
+            headers: {
+              'User-Agent': UA,
+              // Worker 的 /javdb 已加 CI 鉴权（之前匿名可调），不带这个头会 401
+              ...(process.env.CI_REFRESH_TOKEN ? { 'X-CI-Token': process.env.CI_REFRESH_TOKEN } : {}),
+            },
+            signal: AbortSignal.timeout(25000),
+          });
           if (r.ok) {
             const j = await r.json();
             if (j && Number(j.rating) > 0) {

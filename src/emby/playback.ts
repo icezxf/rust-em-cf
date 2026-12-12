@@ -5,7 +5,7 @@ import {
 import { ensureSchema } from '../infra/schema';
 import type { Env, ItemRow, LibraryRow, SessionRow, UserRow } from "../infra/types";
 import { intParam, isoDate, json, nowSec, sha256, tokenFromRequest } from "../infra/util";
-import { allowedLibs, libFilterClause } from "../infra/perms";
+import { allowedLibs, itemAccessible, libFilterClause } from "../infra/perms";
 import { resolve139, directById as d139Direct } from "../drives/drive139";
 import { resolveOpenList } from "../drives/driveopenlist";
 import { getDirectUrl, loadToken as loadV115Token } from "../drives/v115";
@@ -458,7 +458,9 @@ export async function resolvePlaybackUrl(url: string, userAgent: string, referer
 }
 
 /** 下载：直接 302 到 strm 里的原始直链（对齐 rust-em emby_download） */
-export async function embyDownload(request: Request, env: Env, id: string): Promise<Response> {
+export async function embyDownload(request: Request, env: Env, id: string, userId = 1, isAdmin = true): Promise<Response> {
+  // 下载会 302 到真实 CDN 直链：必须校验库权限，否则普通用户凭自增 id 就能下载未授权库的文件
+  if (!await itemAccessible(env, userId, isAdmin, id)) return new Response("forbidden", { status: 403 });
   const row = await env.DB.prepare("SELECT * FROM items WHERE id = ?1").bind(Number(id)).first<ItemRow>();
   if (!row) return new Response("not found", { status: 404 });
   let url = (row.strm_url || "").replace(/&amp;/g, "&");
@@ -801,7 +803,9 @@ export async function embyStream(request: Request, env: Env, id: string, ctx?: E
   });
 }
 
-export async function embySubtitle(env: Env, id: string, index: string, sourceId = ""): Promise<Response> {
+export async function embySubtitle(env: Env, id: string, index: string, sourceId = "", userId = 1, isAdmin = true): Promise<Response> {
+  // 字幕同样属于媒体内容：补库权限校验（与详情/播放一致）
+  if (!await itemAccessible(env, userId, isAdmin, id)) return new Response("forbidden", { status: 403 });
   const row = await env.DB.prepare("SELECT * FROM items WHERE id = ?1").bind(Number(id)).first<ItemRow>();
   if (!row) return new Response("not found", { status: 404 });
   // 多分片条目的流存在 parts_media 里，条目级 media_streams 可能为空：

@@ -279,6 +279,10 @@ function logout(reason) {
   hidden($("login"), false);
   hidden($("app"), true);
   closeModal();
+  // 清运行期缓存：否则换账号/会话过期重登后，演员页仍显示上一个会话的数据
+  // （initActors 首行是 "if (actorsAll.length) ... return"，不清就永远不重拉）
+  actorsAll = []; actorsView = []; actorSel.clear(); actorsMap = new Map();
+  state.historyCache = null; state.historyUser = "";
   if (reason) { const le = $("login-error"); if (le) le.textContent = reason; }
 }
 
@@ -622,6 +626,9 @@ function applyHomeFilters() {
 function loadMoreHome() {
   const p = HOME_PREFIX[state.page];
   if (!p) return;
+  // 只有库层级才有「加载更多」；季/集视图下 homeRaw 是空的，
+  // 之前点它会用空数组重绘，把整页季/集列表清成「没有匹配的内容」
+  if (state.level !== "library") return;
   homeShown += 60;
   applyHomeFilters();
 }
@@ -644,9 +651,11 @@ function goUpTv() {
   loadGrid(true).catch((e) => toast(e.message, "err"));
 }
 
+let gridGen = 0;   // 请求代际：连点媒体库 chip / 快速切页时，后到的旧响应必须丢弃
 async function loadGrid(reset = true) {
   const type = state.page;
   if (type !== "movies" && type !== "tvshows") return;
+  const myGen = ++gridGen;
   const rowsId = type === "movies" ? "movie-rows" : "tv-rows";
   const p = HOME_PREFIX[type];
   if (reset) { state.offset = 0; state.items = []; homeRaw = []; homeShown = 60; }
@@ -668,9 +677,11 @@ async function loadGrid(reset = true) {
   try {
     d = await japi("/api/home?" + scope);
   } catch (e) {
+    if (myGen !== gridGen) return;   // 已被更新的请求取代，别再覆盖界面
     if (host && reset) host.innerHTML = '<p class="hint">加载失败：' + esc(e.message || "") + '（可重试或检查网络）</p>';
     throw e;
   }
+  if (myGen !== gridGen) return;     // 旧响应：丢弃，避免「chip 是 B 库、列表却是 A 库」
   state.total = d.total || 0;
   state.level = d.level || "library";
   state.parentTitle = d.parentTitle || "";
@@ -790,7 +801,9 @@ function play(id, mediaSourceId) {
 }
 
 async function openItem(id) {
+  const myGen = ++detailGen;
   const d = await japi("/emby/Items/" + encodeURIComponent(id));
+  if (myGen !== detailGen) return;   // 连点两张卡：只渲染最后一次
   const sources = d.MediaSources || [];
   const ms = sources[0] || {};
   const streams = ms.MediaStreams || [];
@@ -990,8 +1003,11 @@ function loadMoreActors() {
   hidden($("actor-more-wrap"), actorShown >= actorsView.length);
 }
 
+let detailGen = 0;   // 详情弹层代际：连点两张卡时只保留最后一次请求
 async function openActor(name) {
+  const myGen = ++detailGen;
   const d = await japi("/api/actor?name=" + encodeURIComponent(name));
+  if (myGen !== detailGen) return;   // 已经被后一次点击取代
   if (d.error) throw new Error(d.error);
   const photo = "/emby/Items/person_" + encodeURIComponent(d.name) + "/Images/Primary?maxWidth=500" + (d.thumbTag ? "&v=" + encodeURIComponent(d.thumbTag) : "");
   const facts = [];
@@ -1022,7 +1038,11 @@ async function openActor(name) {
     '<div id="actor-avatar-grid" class="avatar-grid"></div></div>' +
     (tags.length ? '<div class="actor-tags">' + tags.slice(0, 20).map((t) => '<span class="fchip">' + esc(t) + '</span>').join("") + '</div>' : "") +
     (d.overview ? '<p class="detail-overview">' + esc(d.overview) + '</p>' : (!facts.length ? '<p class="hint">这位演员还没有简介、生日等资料。</p>' : "")) +
-    (links.length ? '<div class="actor-links">' + links.map((l) => '<a class="fchip" href="' + esc(l.url) + '" target="_blank" rel="noopener">' + esc(l.name) + ' ↗</a>').join("") + '</div>' : "") +
+    (links.length ? '<div class="actor-links">' + links.map((l) => {
+      // 远程数据里的 URL 必须校验协议：esc() 只转义引号，javascript: 仍会执行
+      const u = /^https?:\/\//i.test(String(l.url || "")) ? l.url : "#";
+      return '<a class="fchip" href="' + esc(u) + '" target="_blank" rel="noopener noreferrer">' + esc(l.name) + ' ↗</a>';
+    }).join("") + '</div>' : "") +
     '<h3 class="sec-title">作品 <span class="hint">' + works.length + '</span></h3>' +
     (works.length ? '<div class="hscroll">' + works.map((w) =>
       '<div class="poster-card" data-work="' + esc(w.id) + '"><div class="poster-wrap">' +
@@ -2359,7 +2379,11 @@ function bindEvents() {
   });
 
   const as = $("actors-search");
-  if (as) as.oninput = applyActorFilters;
+  // 防抖：演员集合上千条，每敲一个字符就全量过滤 + 清空重建 120 张卡会掉帧
+  if (as) {
+    let t = 0;
+    as.oninput = () => { clearTimeout(t); t = setTimeout(applyActorFilters, 200); };
+  }
   const asort = $("actors-sort");
   if (asort) asort.onchange = applyActorFilters;
   const af = $("actors-filter");

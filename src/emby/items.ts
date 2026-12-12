@@ -10,7 +10,7 @@ import {
 } from "../infra/db";
 import type { Env, ItemRow, LibraryRow, SessionRow, UserRow } from "../infra/types";
 import { intParam, isoDate, json, nowSec, sha256, tokenFromRequest } from "../infra/util";
-import { allowedLibs, libFilterClause } from "../infra/perms";
+import { allowedLibs, itemAccessible, libFilterClause } from "../infra/perms";
 import { resolve139, directById as d139Direct } from "../drives/drive139";
 import { resolveOpenList } from "../drives/driveopenlist";
 import { getDirectUrl, loadToken as loadV115Token } from "../drives/v115";
@@ -421,7 +421,7 @@ export async function embyItems(env: Env, url: URL, user: UserRow): Promise<Resp
   const udMap = await loadUserData(env, rows.results.map((r) => r.id), user.id);
   const opts = { streams: wantsMediaStreams(url) };
   const items = rows.results.map((r) => itemDto(r, udMap.get(String(r.id)), opts));
-  await fillSeriesCounts(env, items);
+  await fillSeriesCounts(env, items, user.id);   // 必须传 userId：默认 1 会把别人的观看进度当成自己的
   return json({ Items: items, TotalRecordCount: totalRow?.c ?? 0 });
 }
 
@@ -761,7 +761,8 @@ export async function embyItemDetail(env: Env, id: string, token: string, origin
 }
 
 
-export async function embySeasons(env: Env, seriesId: string, userId = 1): Promise<Response> {
+export async function embySeasons(env: Env, seriesId: string, userId = 1, isAdmin = true): Promise<Response> {
+  if (!await itemAccessible(env, userId, isAdmin, seriesId)) return json({ Items: [], TotalRecordCount: 0 });
   const sid = Number(seriesId);
   const rows = await env.DB.prepare("SELECT * FROM items WHERE type = 'Season' AND parent_id = ?1 ORDER BY season_number")
     .bind(sid).all<ItemRow>();
@@ -802,7 +803,8 @@ export async function embySeasons(env: Env, seriesId: string, userId = 1): Promi
 }
 
 
-export async function embyEpisodes(env: Env, seriesId: string, url: URL, userId = 1): Promise<Response> {
+export async function embyEpisodes(env: Env, seriesId: string, url: URL, userId = 1, isAdmin = true): Promise<Response> {
+  if (!await itemAccessible(env, userId, isAdmin, seriesId)) return json({ Items: [], TotalRecordCount: 0 });
   const seasonId = url.searchParams.get("SeasonId");
   const sid = Number(seriesId);
   const bySeason = () => env.DB.prepare(

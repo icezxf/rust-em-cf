@@ -1,5 +1,5 @@
 {
-  "at": "2026-12-12T11:54:16.582Z",
+  "at": "2026-12-12T14:40:48.943Z",
   "url": "https://re.icefire000.eu.org/",
   "checks": {
     "tokens": {
@@ -28,7 +28,7 @@
         "scrollW": 375,
         "viewW": 375,
         "cols": 3,
-        "hits": "div#-",
+        "hits": "main#main",
         "visible": true
       },
       "actors": {
@@ -64,8 +64,8 @@
       "movies": {
         "scrollW": 768,
         "viewW": 768,
-        "cols": 5,
-        "hits": "main#main",
+        "cols": 4,
+        "hits": "div#-",
         "visible": true
       },
       "tvshows": {
@@ -101,15 +101,15 @@
       "login": {
         "btnBg": "rgb(238, 241, 246)",
         "btnColor": "rgb(11, 13, 16)",
-        "hit": "section#-",
+        "hit": "summary#-",
         "cols": 0,
         "bodyFont": "16px"
       },
       "movies": {
         "scrollW": 1440,
         "viewW": 1440,
-        "cols": 8,
-        "hits": "main#main",
+        "cols": 7,
+        "hits": "img#-",
         "visible": true
       },
       "tvshows": {
@@ -130,14 +130,14 @@
         "scrollW": 1440,
         "viewW": 1440,
         "cols": 3,
-        "hits": "summary#-",
+        "hits": "div#sc-kinds",
         "visible": true
       },
       "settings": {
         "scrollW": 1440,
         "viewW": 1440,
         "cols": 3,
-        "hits": "section#-",
+        "hits": "summary#-",
         "visible": true
       }
     }

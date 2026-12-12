@@ -42,3 +42,22 @@ export async function itemLibraryId(env: Env, itemId: string | number): Promise<
     return null;
   }
 }
+
+/**
+ * 判断某条 item 是否属于该用户可访问的库。
+ * 之前只有详情/播放接口做了这个校验，下载、字幕、季、集、演员作品等入口全都只要求「登录」，
+ * 普通用户凭自增 id 就能跨库读取（横向越权）。
+ * 查不到库归属时返回 true，让调用方按自己的 404 逻辑处理。
+ */
+export async function itemAccessible(
+  env: Env,
+  userId: number,
+  isAdmin: boolean,
+  itemId: string | number,
+): Promise<boolean> {
+  const libs = await allowedLibs(env, userId, isAdmin);
+  if (libs === null) return true;
+  const libId = await itemLibraryId(env, itemId);
+  if (libId === null) return true;
+  return libs.includes(libId);
+}

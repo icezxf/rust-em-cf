@@ -252,9 +252,9 @@
       const x = e.clientX || 0, y = e.clientY || 0;
       holdTimer = setTimeout(() => {
         holdTimer = 0;
-        if (moved) return;
+        if (moved || consumed) return;   // 已经滑动了就不算点按
         if (dispatchTap(act, x, y, "保持")) consumed = true;
-      }, 160);
+      }, 500);   // 160ms 太短：手指在按钮上开始滚动列表时会被误判成点按
     }, true);
     document.addEventListener("pointermove", (e) => move(e.clientX, e.clientY), true);
     document.addEventListener("pointerup", (e) => finish(e.clientX, e.clientY), true);
@@ -702,8 +702,13 @@
       const g = GROUPS.find((x) => x.kinds.indexOf(pk) >= 0) || GROUPS[0];
       editPath(g.kinds, i, g);
     });
-    onTapBox(kinds, "data-del", (b) => {
-      cfg.paths.splice(Number(b.dataset.del), 1); renderAll(); autoSave();
+    onTapBox(kinds, "data-del", async (b) => {
+      const idx = Number(b.dataset.del);
+      const p = cfg.paths[idx];
+      const label = p ? (p.name || p.source || "这条路径") : "这条路径";
+      // 删除会立刻 autoSave 写进 D1，无法撤销 → 必须二次确认
+      if (typeof askConfirm === "function" && !await askConfirm("删除刮削路径", "确定删除「" + label + "」？删除后立即保存。")) return;
+      cfg.paths.splice(idx, 1); renderAll(); autoSave();
     });
     onTapBox(kinds, "data-runone", async (b) => {
       const p = cfg.paths[Number(b.dataset.runone)];
