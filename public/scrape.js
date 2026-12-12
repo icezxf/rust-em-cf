@@ -365,8 +365,7 @@
         const msg = !inside
           ? "[" + BUILD + "] 点按没打到按钮：落到了 " + describeEl(t) + "；命中 " + describeEl(hit) + trail
           : "[" + BUILD + "] 点到了 " + describeEl(t) + " 却没触发动作；事件 " + seen + "；命中 " + describeEl(hit) + trail + "；弹层 " + modalOpen;
-        const st = $("sc-state");
-        if (st) st.textContent = msg;
+        // 只在控制台留痕：面板上不再显示这类点按诊断（会长期占着状态行）
         try { console.warn("[scrape tap]", msg); } catch { /* ignore */ }
       }, 700);
     }, true);
@@ -665,24 +664,36 @@
   }
   const KIND_LABEL = (k) => ({ movie: "电影", tv: "剧集", av: "日系 AV", west: "欧美" }[k] || k);
 
+  /** 刮削页手风琴：分组与记录面板同时只展开一个（renderAll 重渲染后要重新挂） */
+  function wireAccordion() {
+    const sec = document.querySelector('section[data-page="scrape"]');
+    if (!sec) return;
+    const all = () => [...sec.querySelectorAll(':scope > details[data-group]')];
+    for (const d of all()) {
+      if (d.__accBound) continue;
+      d.__accBound = true;
+      d.addEventListener('toggle', () => {
+        if (!d.open) return;
+        setTimeout(() => {
+          if (!d.open) return;
+          for (const other of all()) if (other !== d && other.open) other.open = false;
+        }, 0);
+      });
+    }
+  }
+
   function renderAll() {
     const box = $("sc-kinds");
     if (!box) return;
     box.innerHTML = GROUPS.map((g) => {
       const idxs = cfg.paths.map((p, i) => ({ p, i })).filter((x) => g.kinds.indexOf(x.p.kind || "movie") >= 0).map((x) => x.i);
-      const srcState = g.sources.map((s) => {
-        const st = (cfg.sources || {})[s] || {};
-        // 不要明文打印 key/cookie（编辑弹层里回填就够了，列表里截图会外泄）
-        return (SOURCE_LABEL[s] || s) + (st.configured ? " ✓ 已配置" : " ✗ 未配置");
-      }).join(" · ");
-      return '<details class="card admin-panel" data-group="' + g.id + '"' + (idxs.length ? " open" : "") + '>' +
+      return '<details class="card admin-panel" data-group="' + g.id + '">' +
         '<summary><svg class="ico"><use href="#' + g.icon + '"/></svg><span class="sum-title">' + g.label + '</span>' +
-        '<span class="e-count">' + (idxs.length ? idxs.length + " 条路径" : "未配置") + '</span></summary>' +
-        '<p class="hint">数据源：' + esc(srcState) + ' · 在页面顶部「数据源配置」统一设置</p>' +
-        '<div class="btn-row"><button class="btn-ghost small" data-add="' + g.id + '" type="button">+ 添加路径</button></div>' +
+        '<button class="btn-ghost small summary-act" data-add="' + g.id + '" type="button">+ 添加路径</button></summary>' +
         '<div class="entity-list">' + (idxs.length ? idxs.map((i) => pathCard(i)).join("") : '<div class="hint">还没有路径</div>') + '</div>' +
         '</details>';
     }).join("");
+    wireAccordion();
     // 点按处理统一在 initScrape 里用事件委托绑一次（见 bindScrapeUI），
     // 这样每次重渲染都不用重新挂 listener，也不会出现「渲染成功但按钮没绑上」
   }
@@ -851,6 +862,7 @@
       if (q) q.addEventListener("input", () => { clearTimeout(window.__recT); window.__recT = setTimeout(loadRecords, 350); });
       bindScrapeUI();
       installTapWatch();
+      wireAccordion();
     }
     loadConfig();
     loadRecords();

@@ -1949,3 +1949,8 @@ section[data-page="settings"] .erow-acc .e-sub:empty { display: none; }
   color: var(--faint);
 }
 .src-state.ok { color: var(--ok); }
+
+/* 刮削页分组里的列表留白 */
+section[data-page="scrape"] details[data-group] > .entity-list { padding: var(--sp-3) var(--sp-4) var(--sp-4); }
+section[data-page="scrape"] details[data-group] > .row-inline { margin: var(--sp-3) var(--sp-4) 0; }
+section[data-page="scrape"] details[data-group] > .chip-row { margin: var(--sp-2) var(--sp-4) 0; }

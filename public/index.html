@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0f1115">
   <meta name="color-scheme" content="dark">
   <title>Rust-Em CF · 管理端</title>
-  <link rel="stylesheet" href="/style.css?v=20261213w">
+  <link rel="stylesheet" href="/style.css?v=20261213x">
 </head>
 <body>
 
@@ -154,16 +154,16 @@
         </div>
         <p id="sc-state" class="hint"></p>
         <div id="sc-kinds"></div>
-        <div class="card admin-panel">
-          <div class="sec-row"><h2>刮削记录</h2>
-            <div class="btn-row">
-              <input id="sc-q" type="search" placeholder="搜索标题/番号/文件名" style="max-width:190px">
-              <button id="sc-rec-reload" class="btn-ghost small" type="button">刷新</button>
-            </div>
+        <details class="card admin-panel" data-group="records">
+          <summary><svg class="ico"><use href="#i-play"/></svg><span class="sum-title">刮削记录</span>
+            <button id="sc-rec-reload" class="btn-ghost small summary-act" type="button">刷新</button>
+          </summary>
+          <div class="row-inline">
+            <input id="sc-q" type="search" placeholder="搜索标题/番号/文件名">
           </div>
           <div id="sc-rec-filter" class="chip-row"></div>
           <div id="sc-records" class="entity-list"><div class="hint">加载中…</div></div>
-        </div>
+        </details>
       </section>
 
       <section data-page="settings" class="page">
@@ -292,6 +292,6 @@
 
   <script src="/qrcode.min.js"></script>
   <script src="/app.js?v=20261212c"></script>
-<script src="/scrape.js?v=20261212c"></script>
+<script src="/scrape.js?v=20261212d"></script>
 </body>
 </html>
