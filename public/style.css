@@ -1534,20 +1534,26 @@ details.admin-panel[open] > summary::after { transform: translateY(-30%) rotate(
 
 /* 展开后的内容区 */
 details.admin-panel[open] > summary + * { padding-top: 0; }
-details.admin-panel > :not(summary) { margin-inline: var(--sp-5); }
+/* 内容区只给左右内边距，不用 margin（避免与子元素自己的 margin 叠加导致溢出） */
+details.admin-panel > :not(summary):not(.sub-panel) { margin-inline: var(--sp-5); }
 details.admin-panel > :not(summary):last-child { margin-bottom: var(--sp-5); }
 
 @media (pointer: coarse) {
   details.admin-panel > summary { min-height: 60px; }
 }
 
-/* ---------- 设置页二级折叠（网盘驱动内的各驱动） ---------- */
-details.sub-panel {
+/* ---------- 设置页二级折叠（统一宽度，无双层缩进） ---------- */
+/* 所有 sub-panel（含未接入的单行）统一占满父容器内容区，宽度一致 */
+details.sub-panel,
+div.sub-panel.disabled {
+  width: 100%;
   margin: var(--sp-2) 0;
+  padding: 0;
   border: 1px solid var(--line);
   border-radius: var(--r-md);
   background: var(--surface);
   overflow: hidden;
+  box-sizing: border-box;
 }
 
 details.sub-panel > summary {
@@ -1562,30 +1568,29 @@ details.sub-panel > summary {
   color: var(--text-dim);
   -webkit-tap-highlight-color: transparent;
 }
-
 details.sub-panel > summary::-webkit-details-marker { display: none; }
-
 details.sub-panel[open] > summary { color: var(--text); border-bottom: 1px solid var(--line); }
 
-details.sub-panel > :not(summary) { margin-inline: var(--sp-4); }
-details.sub-panel > :not(summary):last-child { margin-bottom: var(--sp-4); }
+/* 展开内容：用 padding（不是 margin），统一 16px 内边距，绝不超出外框 */
+details.sub-panel > :not(summary) {
+  margin: 0;
+  padding-left: var(--sp-4);
+  padding-right: var(--sp-4);
+  max-width: 100%;
+  box-sizing: border-box;
+}
+details.sub-panel > :not(summary):last-child { padding-bottom: var(--sp-4); }
+details.sub-panel > :not(summary).sec-row { padding-top: var(--sp-3); padding-bottom: var(--sp-2); }
+details.sub-panel > :not(summary).sec-row > h2 { font-size: var(--fs-md); }
 
-/* 子面板内不再重复大标题留白 */
-details.sub-panel .sec-row { margin-top: var(--sp-3); margin-bottom: var(--sp-2); }
-details.sub-panel .sec-row > h2 { font-size: var(--fs-md); }
-
-/* 未接入的驱动：单行、弱化、不占展开空间 */
-.sub-panel.disabled {
+/* 未接入的驱动：单行弱化，与可展开子面板同宽同高对齐 */
+div.sub-panel.disabled {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--sp-3);
-  min-height: 44px;
-  margin: var(--sp-2) 0;
-  padding: var(--sp-2) var(--sp-4);
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
-  background: var(--surface);
+  min-height: 52px;
+  padding: 0 var(--sp-4);
   color: var(--faint);
   font-size: var(--fs-md);
 }
