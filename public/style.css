@@ -1686,13 +1686,18 @@ details.sub-panel > summary .summary-act { margin-left: auto; }
 section[data-page="settings"] .erow {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas: "head act" "meta act";
-  align-content: center;        /* 多行内容整体垂直居中（不再压在顶部） */
+  grid-template-areas: "head act";   /* 默认单行：名字与按钮一起垂直居中 */
+  align-content: center;
   align-items: center;
   column-gap: var(--sp-2);
   row-gap: 2px;
   min-height: 52px;
   padding: var(--sp-2) var(--sp-3);
+}
+/* 只有存在 e-meta/e-body 时才用两行布局（信息在上、次要信息在下） */
+section[data-page="settings"] .erow:has(.e-meta:not(:empty)),
+section[data-page="settings"] .erow:has(.e-body:not(:empty)) {
+  grid-template-areas: "head act" "meta act";
 }
 section[data-page="settings"] .erow .e-head { grid-area: head; min-width: 0; }
 section[data-page="settings"] .erow .e-body { grid-area: head; min-width: 0; }
