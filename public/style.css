@@ -2108,6 +2108,8 @@ section[data-page="settings"] .erow-sync .sync-acct {
 @media (pointer: coarse) {
   section[data-page="settings"] .erow .e-act .btn-ghost,
   section[data-page="settings"] .erow .e-act .btn-danger,
+  section[data-page="settings"] .erow-sync .es-top .e-act .btn-ghost,
+  section[data-page="settings"] .erow-sync .es-top .e-act .btn-danger,
   section[data-page="settings"] .erow-sync .e-act .btn-ghost,
   section[data-page="settings"] .erow-sync .e-act .btn-danger,
   details.admin-panel > summary .summary-acts .btn-ghost,
