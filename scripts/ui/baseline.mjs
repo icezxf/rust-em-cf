@@ -177,7 +177,9 @@ for (const vp of VIEWPORTS) {
   // 平板/桌面登录页中心未必是输入框，故不强求命中元素类型，只做记录。
   if (probeLogin.leaks.length === 0 && !login.hit.startsWith('div#modal-root')) pass(where, `视口中心正常: ${login.hit}`);
   else fail(where, `视口中心被隐藏层挡住: ${login.hit}`);
-  if (probeLogin.bodyFont !== '16px') fail(where, `正文字号 ${probeLogin.bodyFont}`);
+  // 正文门禁：≥16px（不许小于，放大允许）
+  const bodyPx = parseFloat(probeLogin.bodyFont);
+  if (!(bodyPx >= 16)) fail(where, `正文字号 ${probeLogin.bodyFont} < 16px`);
 
   // --- 登录后页面 ---
   if (TOKEN) {
