@@ -1688,6 +1688,18 @@ details.admin-panel[open] > summary + * { padding-top: 0; }
 /* 内容区只给左右内边距，不用 margin（避免与子元素自己的 margin 叠加导致溢出） */
 details.admin-panel > :not(summary):not(.sub-panel) { margin-inline: var(--sp-5); }
 details.admin-panel > :not(summary):last-child { margin-bottom: var(--sp-5); }
+/* 含二级子面板的容器（网盘驱动/同步）：给子面板统一的左右内边距，
+   否则 sub-panel 只有 margin:8px 0，左右完全贴着父容器边框 */
+details.admin-panel:has(> .sub-panel) > :not(summary) {
+  margin-inline: var(--sp-4);
+}
+details.admin-panel:has(> .sub-panel) > .sub-panel {
+  margin-top: var(--sp-2);
+  margin-bottom: var(--sp-2);
+}
+details.admin-panel:has(> .sub-panel) > .sub-panel:last-child {
+  margin-bottom: var(--sp-4);
+}
 
 @media (pointer: coarse) {
   details.admin-panel > summary { min-height: 60px; }
