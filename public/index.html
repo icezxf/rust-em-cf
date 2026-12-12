@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0f1115">
   <meta name="color-scheme" content="dark">
   <title>Rust-Em CF · 管理端</title>
-  <link rel="stylesheet" href="/style.css?v=20261213n">
+  <link rel="stylesheet" href="/style.css?v=20261213o">
 </head>
 <body>
 
@@ -180,9 +180,12 @@
 <details class="card admin-panel" id="set-drives">
           <summary><svg class="ico"><use href="#i-globe"/></svg><span class="sum-title">网盘驱动</span></summary>
 
-                    <details class="sub-panel">
-            <summary>OneDrive 凭据<span id="od-state" class="hint"></span><button id="od-edit" class="btn-ghost small summary-act" type="button">编辑</button></summary>
-          </details>
+          <!-- OneDrive 只有一份凭据，表单在弹窗里：这里做成不可展开的普通行 -->
+          <div class="sub-panel plain-row">
+            <span class="pr-title">OneDrive 凭据</span>
+            <span id="od-state" class="hint"></span>
+            <button id="od-edit" class="btn-ghost small" type="button">编辑</button>
+          </div>
 
           <details class="sub-panel" open>
             <summary>115 云盘<button id="v115-add" class="btn-ghost small summary-act" type="button">+ 添加</button></summary>

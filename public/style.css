@@ -1833,8 +1833,8 @@ section[data-page="settings"] .erow-sync .e-body {
 .field-row input { min-width: 0; }
 
 /* OneDrive 标题行：状态文字与「编辑」按钮之间留间距 */
-details.sub-panel > summary #od-state { max-width: 62%; }
-details.sub-panel > summary #od-edit { margin-left: var(--sp-2); }
+details.sub-panel > summary #od-state, .plain-row #od-state { max-width: 62%; }
+details.sub-panel > summary #od-edit, .plain-row #od-edit { margin-left: var(--sp-2); }
 
 /* 「更多操作」弹窗里的行 */
 .more-row {
@@ -1848,3 +1848,27 @@ details.sub-panel > summary #od-edit { margin-left: var(--sp-2); }
 .more-row .more-txt { flex: 1 1 auto; min-width: 0; }
 .more-row .more-txt b { font-size: var(--fs-md); }
 .more-row .btn-ghost, .more-row .btn-danger { flex: 0 0 auto; }
+
+/* 不可展开的普通行（OneDrive 凭据）：外观与子面板一致，但没有箭头、点了也不展开 */
+.sub-panel.plain-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: 52px;
+  margin: var(--sp-2) 0;
+  padding: 0 var(--sp-4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  cursor: default;
+}
+.sub-panel.plain-row .pr-title {
+  flex: 0 0 auto;
+  font-size: var(--fs-md);
+  color: var(--text-dim);
+}
+.sub-panel.plain-row #od-state {
+  margin-left: var(--sp-2);
+  min-width: 0;
+}
+.sub-panel.plain-row #od-edit { margin-left: auto; }
