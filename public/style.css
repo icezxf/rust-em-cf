@@ -1995,3 +1995,7 @@ section[data-page="scrape"] details[data-group] > .chip-row { margin: var(--sp-2
 /* 工具栏里的搜索框可收缩，保证整行放得下（演员页 4 个控件） */
 .toolbar > input.grow { flex: 1 1 auto; min-width: 0; }
 .toolbar > .btn-ghost, .toolbar > .btn-primary { flex: 0 0 auto; }
+
+/* 媒体库横向滚动：.chips 的 flex-wrap:wrap 定义在后面会覆盖 .chips-scroll，这里提高特异性 */
+.chips.chips-scroll,
+.toolbar .chips-scroll { flex-wrap: nowrap; overflow-x: auto; }
