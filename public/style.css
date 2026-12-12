@@ -957,7 +957,8 @@ pre {
 
 /* ---------- 响应式 ---------- */
 @media (max-width: 900px) {
-  .sidebar { gap: var(--sp-3); height: 56px; min-width: 0; overflow: hidden; }
+  /* 移动端已有底部导航，顶部导航重复且占首屏 → 隐藏，但保留品牌/状态条 */
+  .sidebar { display: none; }
   .side-foot { display: none; }
   /* 顶部导航可横向滚动：窄屏下 5 个 tab 放不下，保证「刮削/设置」能滚到而不是被裁掉 */
   .side-nav { min-width: 0; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
@@ -968,7 +969,7 @@ pre {
   .admin-panel { padding: var(--sp-4); }
   .poster-grid { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: var(--sp-2); }
   .actor-grid { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); }
-  .selbar { top: calc(56px + var(--sp-2)); border-radius: var(--r-lg); }
+  .selbar { top: var(--sp-2); border-radius: var(--r-lg); }
   .modal { padding: 0; place-items: end center; }
   .modal-box {
     width: 100%;
