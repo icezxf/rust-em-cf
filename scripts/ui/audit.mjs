@@ -30,6 +30,25 @@ for (const s of [{n:'desktop',w:1440,h:900},{n:'tablet',w:768,h:1024},{n:'mobile
     }).slice(0,6).map(e=>`${e.tagName.toLowerCase()}.${e.className||''}`.slice(0,50));
     out.overflow = over;
     out.scrollW = document.documentElement.scrollWidth; out.viewW = innerWidth;
+
+    // 【隐藏元素真实性】带 hidden/.hidden 的元素必须真的 display:none
+    // 曾经踩过：.modal{display:grid} 覆盖了 .hidden{display:none}，
+    // 导致 z-index:100 的模糊遮罩盖住登录页，视觉审计（配色/字号/溢出）却全绿。
+    const hiddenLeaks = [...document.querySelectorAll('[hidden], .hidden')]
+      .filter((e) => getComputedStyle(e).display !== 'none')
+      .slice(0, 6)
+      .map((e) => `${e.tagName.toLowerCase()}#${e.id || '-'}.${String(e.className||'').slice(0,20)} → display:${getComputedStyle(e).display}`);
+    out.hiddenLeaks = hiddenLeaks;
+
+    // 【命中测试】页面中心点击应落在当前可见内容上，不能被隐藏遮罩/弹窗截获
+    const loginVisible = !!document.querySelector('#login:not([hidden])') &&
+      getComputedStyle(document.querySelector('#login')).display !== 'none';
+    const cx = Math.round(innerWidth / 2), cy = Math.round(innerHeight / 2);
+    const hit = document.elementFromPoint(cx, cy);
+    const hitIntoHidden = hit ? !!hit.closest('[hidden], .hidden') : false;
+    out.hitTest = loginVisible
+      ? { hit: `${hit?.tagName.toLowerCase() || '-'}#${hit?.id || '-'}`, blocked: hitIntoHidden }
+      : { skipped: '非登录页' };
     return out;
   });
   console.log(`\n=== ${s.n} ${s.w}x${s.h} ===`);
@@ -37,6 +56,9 @@ for (const s of [{n:'desktop',w:1440,h:900},{n:'tablet',w:768,h:1024},{n:'mobile
   console.log(' 按钮配色:', r.btnBg, '/', r.btnColor, '| 正文字号:', r.bodyFont);
   console.log(' 输入框:', JSON.stringify(r.inputs));
   console.log(' 横向溢出:', r.overflow.length? r.overflow.join(', ') : '无', '| scrollW/viewW:', r.scrollW+'/'+r.viewW);
+  console.log(' 隐藏元素泄漏:', r.hiddenLeaks.length? r.hiddenLeaks.join(', ') : '无');
+  if (r.hitTest.skipped) console.log(' 命中测试:', r.hitTest.skipped);
+  else console.log(' 命中测试:', r.hitTest.hit, r.hitTest.blocked? '✗ 被隐藏层拦截' : '✓ 正常');
   await page.close();
 }
 await browser.close();
