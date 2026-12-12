@@ -387,64 +387,6 @@ export function buildNames({ kind = 'movie', meta = {}, pathCfg = {}, sourceName
   };
 }
 
-/**
- * 解析二级分类规则（每行一条，对齐 QMS 的「流派ID + 语言/国家」匹配）：
- *   动画: 16
- *   日本动画: 16 | ja
- *   国产剧: | zh
- *   其他: *
- * 语法：`名称: 流派ID,流派ID | 语言,国家`；左侧写 `*` 或两边都留空 = 默认兜底分类。
- */
-export function parseCategoryRules(text) {
-  return String(text || '')
-    .split(/[\n\r]+/)
-    .map((line) => line.trim())
-    .filter((line) => line && !line.startsWith('#'))
-    .map((line) => {
-      const i = line.indexOf(':');
-      if (i < 0) return null;
-      const name = line.slice(0, i).trim();
-      if (!name) return null;
-      const rest = line.slice(i + 1).split('|');
-      const left = (rest[0] || '').trim();
-      const right = (rest[1] || '').trim();
-      const genres = left && left !== '*'
-        ? left.split(/[,，\s]+/).map((x) => Number(x)).filter((n) => Number.isFinite(n) && n > 0)
-        : [];
-      const langs = right
-        ? right.split(/[,，\s]+/).map((x) => x.trim().toLowerCase()).filter(Boolean)
-        : [];
-      const isDefault = left === '*' || (!genres.length && !langs.length);
-      return { name, genres, langs, default: isDefault };
-    })
-    .filter(Boolean);
-}
-
-/**
- * 按规则挑二级分类（QMS category_movie.go / category_tvshow.go 的简化版）：
- * 流派与语言/国家都写时要求同时命中；只写一种就只看那一种；都不写 = 默认分类。
- */
-export function pickCategory(rules, meta = {}, kind = 'movie') {
-  const list = Array.isArray(rules) ? rules : [];
-  if (!list.length) return '';
-  const m = meta || {};
-  const gids = (m.genreIds || []).map((x) => Number(x)).filter(Boolean);
-  const langs = [...(m.language ? [m.language] : []), ...(m.countries || [])]
-    .map((x) => String(x).toLowerCase()).filter(Boolean);
-  for (const r of list) {
-    const genreOk = r.genres.length ? r.genres.some((id) => gids.includes(id)) : false;
-    const langOk = r.langs.length ? r.langs.some((l) => langs.includes(l)) : false;
-    if (r.genres.length && r.langs.length) {
-      if (genreOk && langOk) return r.name;
-      continue;
-    }
-    if (r.genres.length && genreOk) return r.name;
-    if (r.langs.length && langOk) return r.name;
-  }
-  const def = list.find((r) => r.default);
-  return def ? def.name : '';
-}
-
 /** 集级旁挂文件名（NFO / 截图 / mediainfo），都跟着集文件基名走 */
 export function episodeCompanions(fileBase) {
   return {

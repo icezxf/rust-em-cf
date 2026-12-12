@@ -9,7 +9,7 @@
   // 前端分区：影视（电影+剧集）合一，刮削逻辑仍按 kind 区分
   const GROUPS = [
     { id: "video", label: "影视（电影 / 剧集）", icon: "i-movie", kinds: ["movie", "tv"], sources: ["tmdb"],
-      fields: ["kindPick", "mode", "organizeMethod", "source", "dest", "folderTemplate", "fileTemplate", "secondary", "categoryRules", "libRootDriver", "libRootPath", "minSize", "generateStrm", "cleanupSource"] },
+      fields: ["kindPick", "mode", "organizeMethod", "source", "dest", "secondary", "libRootDriver", "libRootPath", "minSize", "generateStrm", "cleanupSource"] },
     { id: "av", label: "日系 AV", icon: "i-user", kinds: ["av"], sources: ["javstash", "javdb", "jav8", "jav50", "hbook", "metatube"],
       fields: ["mode", "organizeMethod", "source", "dest", "naming", "removeWords", "minSize", "exts", "stills", "skipNoAvatar", "generateStrm", "cleanupSource", "isVr", "actorSets"] },
     { id: "west", label: "欧美", icon: "i-user", kinds: ["west"], sources: ["stashdb", "tpdb", "translate"],
@@ -20,8 +20,6 @@
     source:        { label: "来源路径（待刮削）", type: "dir", ph: "/片片/未完成" },
     dest:          { label: "目标路径（整理后，可留空）", type: "dir", ph: "/片片/完成" },
     naming:        { label: "命名模板（可用 / 分层）", type: "text", ph: "默认 {resolution}/{actors}/{code}（欧美 code 为「片商-日期」）" },
-    folderTemplate: { label: "目录命名模板（影视）", type: "text", ph: "留空 = {title} ({year})；也支持 {{var}} 与 {% if year %}…{% endif %}" },
-    fileTemplate:   { label: "文件命名模板（影视）", type: "text", ph: "留空 = 电影 {title} ({year})；剧集 {title} - {season_episode} - 第 {episode_number} 集" },
     secondary:      { label: "按类型建二级目录（影视）", type: "bool" },
     libRootDriver:  { label: "媒体库根（这条路径）", type: "select", options: [
       { v: "", t: "继承全局" },
@@ -30,7 +28,6 @@
       { v: "openlist", t: "OpenList" },
     ] },
     libRootPath:    { label: "媒体库根路径", type: "dirpick", ph: "该盘内的目录，如 strmcf（留空=该盘默认根）" },
-    categoryRules:  { label: "二级分类规则（影视）", type: "area", ph: "每行一条，例如\n动画: 16\n日本动画: 16 | ja\n其他: *" },
     removeWords:   { label: "要删除的关键词", type: "text", ph: "中文字幕,无码,4K" },
     minSize:       { label: "最小体积 (MB)", type: "num", ph: "100" },
     exts:          { label: "视频扩展名", type: "text", ph: "mp4,mkv,ts（留空=默认）" },

@@ -5,7 +5,7 @@
  * 改了 title.mjs 或 naming.mjs 必须跑，退出码非 0 表示有用例失败。
  */
 import { parseName, seasonFromName, hasExplicitSeason, extractTmdbId } from './title.mjs';
-import { buildNames, episodeCompanions, parseCategoryRules, pickCategory, classifyResolution } from './naming.mjs';
+import { buildNames, episodeCompanions, classifyResolution } from './naming.mjs';
 import { mediainfoJson, parseMediainfo } from '../../lib/mediainfo.mjs';
 
 let pass = 0;
@@ -151,23 +151,6 @@ eq('naming av 默认模板（无演员）', names('av', { code: 'ABC-123' }, {},
   { folderName: '未知演员/ABC-123', fileBase: 'ABC-123' });
 eq('naming av 多层模板分层', names('av', { code: 'ABC-123', actors: ['某演员'] }, { folderTemplate: '{actor}/{code}' }, 'ABC-123.mp4'),
   { folderName: '某演员/ABC-123', fileBase: 'ABC-123' });
-
-/* ---------- 3. 二级分类规则 ---------- */
-const rulesText = `# 注释行
-日本动画: 16 | ja
-动画: 16
-国产剧: | zh
-其他: *`;
-const rules = parseCategoryRules(rulesText);
-const pickCat = (meta) => pickCategory(rules, meta);
-eq('category 流派+语言都命中', pickCat({ genreIds: [16], language: 'ja' }), '日本动画');
-eq('category 只命中流派', pickCat({ genreIds: [16], language: 'zh' }), '动画');
-eq('category 只配语言', pickCat({ genreIds: [18], language: 'zh' }), '国产剧');
-eq('category 按国家命中', pickCat({ genreIds: [18], countries: ['ZH'] }), '国产剧');
-eq('category 兜底默认分类', pickCat({ genreIds: [28], language: 'en' }), '其他');
-eq('category 无规则返回空', pickCategory([], { genreIds: [16] }), '');
-eq('category 无默认且未命中返回空', pickCategory(parseCategoryRules('动画: 16'), { genreIds: [28] }), '');
-eq('category 空文本=无规则', parseCategoryRules('  '), []);
 
 /* ---------- 结果 ---------- */
 if (fails.length) {
