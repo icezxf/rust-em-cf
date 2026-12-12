@@ -435,7 +435,6 @@ button.btn {
 
 .btn-primary { background: var(--text); color: var(--ink); }
 .btn-primary:hover { transform: translateY(-1px); background: var(--white); }
-.btn-primary:active { transform: none; }
 
 .btn-ghost {
   background: transparent;
@@ -1346,7 +1345,6 @@ pre {
 .k { color: var(--muted); font-size: var(--fs-sm); }
 .ctx-title { font-weight: 600; }
 .sum-title { font-weight: 560; }
-.sort-sel { max-width: 180px; }
 .grid { display: grid; gap: var(--sp-3); }
 .hscroll { display: flex; gap: var(--sp-3); overflow-x: auto; padding-bottom: var(--sp-2); }
 .hscroll > .poster-card {
@@ -1509,8 +1507,6 @@ p, .detail-overview, .hint { text-wrap: pretty; }
 .poster-card:active {
   transform: scale(0.96);
 }
-
-.btn-primary:active { transform: scale(0.96); }
 
 /* 触控：命中区至少 44px（技能要求），只在粗指针设备上放大 */
 @media (pointer: coarse) {
@@ -1780,8 +1776,9 @@ details.admin-panel > summary .summary-acts .btn-ghost {
 
 /* 播放记录里的长标题（日文/中文片名）允许换行，最多两行省略，避免溢出 */
 section[data-page="settings"] .hist-record .e-head { min-width: 0; }
-section[data-page="settings"] .hist-record .e-name { flex: 1 1 auto; min-width: 0; }
 section[data-page="settings"] .hist-record .e-name {
+  flex: 1 1 auto;
+  min-width: 0;
   white-space: normal;
   overflow-wrap: anywhere;
   word-break: break-word;
@@ -1805,8 +1802,9 @@ section[data-page="settings"] .erow-acc {
   min-height: 52px;
 }
 section[data-page="settings"] .erow-acc .e-head { flex-wrap: wrap; gap: 2px 6px; }
-section[data-page="settings"] .erow-acc .e-sub { flex: 1 1 100%; order: 3; }
 section[data-page="settings"] .erow-acc .e-sub {
+  flex: 1 1 100%;
+  order: 3;
   min-width: 0;
   color: var(--faint);
   font-size: var(--fs-xs);
