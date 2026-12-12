@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0f1115">
   <meta name="color-scheme" content="dark">
   <title>Rust-Em CF · 管理端</title>
-  <link rel="stylesheet" href="/style.css?v=20261212g">
+  <link rel="stylesheet" href="/style.css?v=20261212i">
 </head>
 <body>
 
@@ -170,7 +170,7 @@
       <section data-page="settings" class="page">
         <h1 class="sr-only">设置</h1>
 
-        <details class="card admin-panel" open>
+        <details class="card admin-panel">
           <summary><svg class="ico"><use href="#i-sync"/></svg><span class="sum-title">系统诊断</span></summary>
           <div class="btn-row">
             <button id="debug-btn" class="btn-primary small" type="button">运行诊断</button>
@@ -180,12 +180,14 @@
           <div id="debug-output" class="diag-output hint"></div>
         </details>
 
-        <details class="card admin-panel" id="set-drives" open>
+<details class="card admin-panel" id="set-drives">
           <summary><svg class="ico"><use href="#i-globe"/></svg><span class="sum-title">网盘驱动</span>
             <span class="hint">账号与凭据都放这里，同步/刮削都从这里取</span>
           </summary>
 
-          <div class="sec-row"><h2>OneDrive</h2><span id="od-state" class="hint">Graph 应用权限</span></div>
+                    <details class="sub-panel">
+            <summary>OneDrive 凭据</summary>
+            <div class="sec-row"><h2>OneDrive</h2><span id="od-state" class="hint">Graph 应用权限</span></div>
           <div class="row-inline">
             <div class="field"><label class="flabel">租户</label><input id="od-tenant" placeholder="租户ID 或 xxx.onmicrosoft.com"></div>
             <div class="field"><label class="flabel">应用 Client ID</label><input id="od-client" placeholder="Client ID"></div>
@@ -198,8 +200,11 @@
             <button id="od-save" class="btn-ghost small" type="button">保存凭据</button>
             <button id="od-test" class="btn-ghost small" type="button">测试连接</button>
           </div>
+          </details>
 
-          <div class="sec-row">
+          <details class="sub-panel" open>
+            <summary>115 云盘</summary>
+            <div class="sec-row">
             <h2>115 云盘</h2>
             <button id="v115-add" class="btn-ghost small" type="button">+ 添加</button>
           </div>
@@ -207,24 +212,38 @@
           <select id="v115-app" class="hidden" aria-label="115 应用"></select>
           <div id="v115-qr" class="hint"></div>
           <div id="v115-poll" class="hint"></div>
+          </details>
 
-          <div class="sec-row">
+          <details class="sub-panel" open>
+            <summary>移动云盘（139）</summary>
+            <div class="sec-row">
             <h2>移动云盘（139）</h2>
             <button id="d139-add" class="btn-ghost small" type="button">+ 添加</button>
           </div>
           <div id="d139-accounts" class="entity-list"></div>
           <div id="d139-qr" class="hint"></div>
           <div id="d139-poll" class="hint"></div>
+          </details>
 
-          <div class="sec-row">
+          <details class="sub-panel">
+            <summary>OpenList</summary>
+            <div class="sec-row">
             <h2>OpenList</h2>
             <button id="ol-add" class="btn-ghost small" type="button">+ 添加</button>
           </div>
           <div id="ol-accounts" class="entity-list"></div>
           <div id="ol-state" class="hint"></div>
+          </details>
 
-          <div class="sec-row"><h2>Google Drive</h2><span class="hint">未接入（有需要再加驱动）</span></div>
-          <div class="sec-row"><h2>Dropbox</h2><span class="hint">未接入</span></div>
+          <details class="sub-panel">
+            <summary>Google Drive</summary>
+            <div class="sec-row"><h2>Google Drive</h2><span class="hint">未接入（有需要再加驱动）</span></div>
+          </details>
+
+          <details class="sub-panel">
+            <summary>Dropbox</summary>
+            <div class="sec-row"><h2>Dropbox</h2><span class="hint">未接入</span></div>
+          </details>
         </details>
 
         <details class="card admin-panel" id="set-sync">

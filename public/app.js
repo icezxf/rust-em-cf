@@ -313,8 +313,28 @@ async function loadLibraries() {
   state.libraries = d.libraries || [];
 }
 
+/** 设置页的手风琴：同一时间只展开一个 details，避免移动端堆到 2000px */
+function initSettingsAccordion() {
+  const sec = document.querySelector('section[data-page="settings"]');
+  if (!sec || sec._accordionReady) return;
+  sec._accordionReady = true;
+  // toggle 事件不冒泡也不走捕获，必须绑在 details 自己身上
+  sec.querySelectorAll('details').forEach((d) => {
+    d.addEventListener('toggle', () => {
+      // toggle 派发时 DOM 的 open 状态可能还没稳定，延后一拍再互斥
+      setTimeout(() => {
+        if (!d.open) return;
+        for (const other of sec.querySelectorAll('details[open]')) {
+          if (other !== d) other.open = false;
+        }
+      }, 0);
+    });
+  });
+}
+
 function switchPage(page) {
   if (["movies", "tvshows", "actors", "scrape", "settings"].indexOf(page) < 0) return;
+  if (page === "settings") initSettingsAccordion();
   state.page = page;
   try {
     localStorage.setItem("dsh_page", page);

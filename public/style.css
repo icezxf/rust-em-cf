@@ -1495,3 +1495,80 @@ p, .detail-overview, .hint { text-wrap: pretty; }
 
 /* 图标与文字重量匹配：正文旁 1.6，强调按钮里 2 */
 .btn-primary svg.ico, .btn-primary .ico > svg { stroke-width: 2; }
+
+/* ---------- 设置页折叠面板（移动端手风琴） ---------- */
+details.admin-panel { padding: 0; overflow: hidden; }
+
+details.admin-panel > summary {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 56px;
+  padding: var(--sp-4) var(--sp-5);
+  cursor: pointer;
+  list-style: none;              /* 去掉原生三角 */
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  color: var(--text);
+  -webkit-tap-highlight-color: transparent;
+}
+
+details.admin-panel > summary::-webkit-details-marker { display: none; }
+
+/* 右侧箭头：展开时旋转（纯 transform，可打断） */
+details.admin-panel > summary::after {
+  content: "";
+  position: absolute;
+  right: var(--sp-5);
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  border-right: 2px solid var(--muted);
+  border-bottom: 2px solid var(--muted);
+  transform: translateY(-70%) rotate(45deg);
+  transition: transform 0.2s var(--ease);
+}
+
+details.admin-panel[open] > summary::after { transform: translateY(-30%) rotate(225deg); }
+
+/* 展开后的内容区 */
+details.admin-panel[open] > summary + * { padding-top: 0; }
+details.admin-panel > :not(summary) { margin-inline: var(--sp-5); }
+details.admin-panel > :not(summary):last-child { margin-bottom: var(--sp-5); }
+
+@media (pointer: coarse) {
+  details.admin-panel > summary { min-height: 60px; }
+}
+
+/* ---------- 设置页二级折叠（网盘驱动内的各驱动） ---------- */
+details.sub-panel {
+  margin: var(--sp-2) 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  overflow: hidden;
+}
+
+details.sub-panel > summary {
+  display: flex;
+  align-items: center;
+  min-height: 52px;
+  padding: var(--sp-3) var(--sp-4);
+  cursor: pointer;
+  list-style: none;
+  font-size: var(--fs-md);
+  font-weight: 560;
+  color: var(--text-dim);
+  -webkit-tap-highlight-color: transparent;
+}
+
+details.sub-panel > summary::-webkit-details-marker { display: none; }
+
+details.sub-panel[open] > summary { color: var(--text); border-bottom: 1px solid var(--line); }
+
+details.sub-panel > :not(summary) { margin-inline: var(--sp-4); }
+details.sub-panel > :not(summary):last-child { margin-bottom: var(--sp-4); }
+
+/* 子面板内不再重复大标题留白 */
+details.sub-panel .sec-row { margin-top: var(--sp-3); margin-bottom: var(--sp-2); }
+details.sub-panel .sec-row > h2 { font-size: var(--fs-md); }
