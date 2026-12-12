@@ -1826,27 +1826,16 @@ section[data-page="settings"] .erow-sync .e-body {
   width: 100%;
 }
 
-/* OneDrive「编辑凭据」：与账号行同款外观，收起时只占一行 */
-details.od-edit {
-  margin: var(--sp-3) 0 var(--sp-2);
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
-  background: var(--surface-2);
-  overflow: hidden;
-}
-details.od-edit > summary {
-  display: flex;
+/* ---------- 弹窗里的「标签 + 输入框」同行布局 ---------- */
+.field-row {
+  display: grid;
+  grid-template-columns: 82px minmax(0, 1fr);
   align-items: center;
-  min-height: 52px;
-  padding: var(--sp-2) var(--sp-4);
-  cursor: pointer;
-  list-style: none;
-  font-size: var(--fs-md);
-  color: var(--text-dim);
-  -webkit-tap-highlight-color: transparent;
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-3);
 }
-details.od-edit > summary::-webkit-details-marker { display: none; }
-details.od-edit[open] > summary { color: var(--text); border-bottom: 1px solid var(--line); }
-details.od-edit > :not(summary) { margin-inline: var(--sp-4); }
-details.od-edit > :not(summary):first-of-type { margin-top: var(--sp-3); }
-details.od-edit > :not(summary):last-child { margin-bottom: var(--sp-4); }
+.field-row .flabel {
+  margin: 0;
+  white-space: nowrap;
+}
+.field-row input { min-width: 0; }

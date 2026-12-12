@@ -1526,6 +1526,7 @@ async function loadUsers() {
 
 // ---------- 同步目录 ----------
 // 同步驱动来自「网盘驱动」模块（/api/sync-dirs 返回 drivers 元数据），不再写死三个键
+let odCfg = { tenant: '', clientId: '', user: '', configured: false };
 let syncDrivers = [];
 let selSync = {};
 let syncAccounts = {};
@@ -1675,11 +1676,13 @@ async function loadLibraryRoot() {
       const label = { repo: "仓库目录", onedrive: "OneDrive", "139": "139 云盘", openlist: "OpenList" }[backend] || backend;
       curEl.textContent = "当前： " + label + " / " + (d.root || "(未选目录)");
     }
-    const setVal = (id, v) => { const el = $(id); if (el && v) el.value = v; };
-    setVal("od-tenant", d.onedriveTenant);
-    setVal("od-client", d.onedriveClientId);
-    setVal("od-secret", d.onedriveClientSecret);
-    setVal("od-user", d.onedriveUser);
+    // OneDrive 凭据改为弹窗编辑：这里只缓存值，供弹窗预填
+    odCfg = {
+      tenant: d.onedriveTenant || "",
+      clientId: d.onedriveClientId || "",
+      user: d.onedriveUser || "",
+      configured: !!d.onedriveConfigured,
+    };
     const ods = $("od-state");
     if (ods) {
       ods.textContent = d.onedriveConfigured
@@ -1810,31 +1813,45 @@ function bindLibraryRoot() {
   };
   const reload = $("root-reload");
   if (reload) reload.onclick = () => loadLibraryRoot().catch(() => {});
-  const odSave = $("od-save");
-  if (odSave) odSave.onclick = async () => {
-    const body = {
-      tenant: $("od-tenant").value.trim(),
-      clientId: $("od-client").value.trim(),
-      clientSecret: $("od-secret").value.trim(),
-      user: $("od-user").value.trim(),
+  const odEdit = $("od-edit");
+  if (odEdit) odEdit.onclick = () => {
+    // 一行按钮 + 弹窗：标签与输入框同一行，省纵向空间
+    const row = (label, id, val, ph, type) =>
+      '<div class="field-row"><label class="flabel" for="' + id + '">' + label + '</label>' +
+      '<input id="' + id + '" type="' + (type || "text") + '" value="' + esc(val || "") + '" placeholder="' + esc(ph || "") + '" autocomplete="off"></div>';
+    const body =
+      row("租户", "odm-tenant", odCfg.tenant, "租户ID 或 xxx.onmicrosoft.com") +
+      row("Client ID", "odm-client", odCfg.clientId, "应用 Client ID") +
+      row("Secret", "odm-secret", "", "留空=不改", "text") +
+      row("邮箱", "odm-user", odCfg.user, "someone@example.com");
+    const foot = '<button class="btn-ghost small" id="odm-test" type="button">测试连接</button>' +
+      '<button class="btn-primary small" id="odm-save" type="button">保存</button>';
+    const m = openModal("OneDrive 凭据", body, foot);
+    m.q("#odm-test").onclick = async () => {
+      const btn = m.q("#odm-test");
+      btn.disabled = true;
+      try {
+        const d = await japi("/api/onedrive/test", { method: "POST", body: "{}" });
+        toast(d.ok ? ("OneDrive 连接正常" + (d.totalGb ? `（${d.freeGb || 0}/${d.totalGb} GB 可用）` : "")) : ("连接失败：" + d.error), d.ok ? "ok" : "err");
+      } catch (e) { toast("测试失败：" + e.message, "err"); }
+      finally { btn.disabled = false; }
     };
-    if (!body.tenant || !body.clientId || !body.user) { toast("租户 / Client ID / 邮箱 必填", "err"); return; }
-    try {
-      await japi("/api/onedrive/credentials", { method: "POST", body: JSON.stringify(body) });
-      $("od-secret").value = "";
-      libraryRoot.onedriveConfigured = true;
-      toast("凭据已保存", "ok");
-      loadLibraryRoot().catch(() => {});
-    } catch (e) { toast("保存失败：" + e.message, "err"); }
-  };
-  const odTest = $("od-test");
-  if (odTest) odTest.onclick = async () => {
-    odTest.disabled = true;
-    try {
-      const d = await japi("/api/onedrive/test", { method: "POST", body: "{}" });
-      toast(d.ok ? ("OneDrive 连接正常" + (d.totalGb ? `（${d.freeGb || 0}/${d.totalGb} GB 可用）` : "")) : ("连接失败：" + d.error), d.ok ? "ok" : "err");
-    } catch (e) { toast("测试失败：" + e.message, "err"); }
-    finally { odTest.disabled = false; }
+    m.q("#odm-save").onclick = async () => {
+      const payload = {
+        tenant: String(m.q("#odm-tenant").value || "").trim(),
+        clientId: String(m.q("#odm-client").value || "").trim(),
+        clientSecret: String(m.q("#odm-secret").value || "").trim(),
+        user: String(m.q("#odm-user").value || "").trim(),
+      };
+      if (!payload.tenant || !payload.clientId || !payload.user) { toast("租户 / Client ID / 邮箱 必填", "err"); return; }
+      try {
+        await japi("/api/onedrive/credentials", { method: "POST", body: JSON.stringify(payload) });
+        libraryRoot.onedriveConfigured = true;
+        toast("凭据已保存", "ok");
+        m.close();
+        loadLibraryRoot().catch(() => {});
+      } catch (e) { toast("保存失败：" + e.message, "err"); }
+    };
   };
 }
 
