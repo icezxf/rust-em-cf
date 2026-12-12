@@ -35,3 +35,15 @@ node scripts/ui/screenshots.mjs  # 三档截图到 /tmp/shot-*.png
    覆盖，整页虚化无法输入；改为 `.hidden.hidden`（特异性 0,2,0）修复
 
 三个问题都是**只靠读代码/配色审计看不出来**、装了浏览器实测才暴露的。
+
+## 图片加载性能（2026-12-12）
+
+视觉复核时发现海报加载 4~5 秒：响应虽带 `Cache-Control`，但带
+Authorization 的请求 Cloudflare 默认不缓存，每次都回源 OneDrive。
+`src/emby/images.ts` 加 Cache API 边缘缓存（缓存键含 userId 防越权）后实测：
+
+```
+第1次 5.4s (miss) → 第2/3次 1.4s (hit)
+```
+
+响应头 `x-img-cache: hit/miss` 可用来验证。
