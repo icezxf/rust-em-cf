@@ -366,7 +366,7 @@ p { margin: 0 0 var(--sp-3); }
 .sort-sel {
   width: auto;
   min-width: 0;
-  max-width: 92px;
+  max-width: clamp(92px, 7vw, 124px);
   padding: 0 8px;
   height: var(--ctrl-h-sm);
   font-size: var(--fs-sm);
@@ -462,7 +462,7 @@ button.btn {
 .small.btn-danger,
 .btn-primary.small,
 .btn-ghost.small,
-.btn-danger.small { min-height: 32px; padding: 0 12px; font-size: var(--fs-sm); }
+.btn-danger.small { min-height: var(--ctrl-h-sm); padding: 0 12px; font-size: var(--fs-sm); }
 
 .btn-primary:disabled,
 .btn-ghost:disabled,
@@ -522,7 +522,7 @@ textarea {
   transition: border-color 0.16s var(--ease), box-shadow 0.16s var(--ease), background 0.16s;
 }
 
-textarea { min-height: 96px; resize: vertical; line-height: 1.6; }
+textarea { min-height: clamp(96px, 8vw, 120px); resize: vertical; line-height: 1.6; }
 
 input::placeholder,
 textarea::placeholder { color: var(--faint); }
@@ -656,7 +656,7 @@ select {
 }
 
 .poster-sub {
-  margin-top: 4px;
+  margin-top: var(--sp-1);
   font-size: var(--fs-xs);
   color: var(--faint);
   white-space: nowrap;
@@ -1385,7 +1385,7 @@ section[data-page="settings"] .erow-acc .e-sub {
 section[data-page="settings"] .erow-acc .e-act { gap: var(--sp-1); }
 section[data-page="settings"] .erow-acc .e-act .btn-ghost,
 section[data-page="settings"] .erow-acc .e-act .btn-danger {
-  min-height: 38px;      /* 每行只剩一个「更多⋯」按钮：热区做大 */
+  min-height: var(--ctrl-h);      /* 每行只剩一个「更多⋯」按钮：热区做大 */
   padding: 0 12px;
   font-size: var(--fs-sm);
 }
@@ -1420,7 +1420,7 @@ section[data-page="settings"] .erow-sync .es-top .e-act {
 }
 section[data-page="settings"] .erow-sync .es-top .e-act .btn-ghost,
 section[data-page="settings"] .erow-sync .es-top .e-act .btn-danger {
-  min-height: 38px;      /* 触控热区 */
+  min-height: var(--ctrl-h);      /* 触控热区 */
   padding: 0 12px;
   font-size: var(--fs-sm);
 }
@@ -1429,7 +1429,7 @@ section[data-page="settings"] .erow.erow-sync .e-body {
   flex-direction: row;
   flex-wrap: wrap;
   gap: 6px;
-  margin-top: 6px;
+  margin-top: var(--sp-1);
   width: 100%;
 }
 
@@ -1517,12 +1517,12 @@ section[data-page="settings"] .erow.erow-sync .e-body {
 
 @media (max-width: 900px) {
   .actor-hero-in { flex-direction: row; align-items: center; padding: var(--sp-4); gap: var(--sp-3); }
-  .actor-hero-photo { width: 88px; height: 88px; }
+  .actor-hero-photo { width: clamp(88px, 8vw, 112px); height: clamp(88px, 8vw, 112px); }
   .actor-hero-txt { flex: 1 1 auto; min-width: 0; }
   .actor-hero-txt h2 { font-size: var(--fs-xl); }
   .actor-hero-txt h2 { font-size: var(--fs-xl); }
   .ep-grid { grid-template-columns: 1fr; }
-  .ep-thumb { flex-basis: 112px; }
+  .ep-thumb { flex-basis: clamp(112px, 8vw, 132px); }
   .detail-cover { aspect-ratio: 3 / 2; }
   .avatar-grid { grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); }
 }
@@ -1882,7 +1882,7 @@ section[data-page="settings"] .erow .e-act {
 /* 操作按钮在窄屏压缩文字间距，保证多个按钮也能放下 */
 section[data-page="settings"] .erow .e-act .btn-ghost,
 section[data-page="settings"] .erow .e-act .btn-danger {
-  min-height: 32px;
+  min-height: var(--ctrl-h-sm);
   padding: 0 8px;
   font-size: var(--fs-xs);
 }
@@ -1902,7 +1902,7 @@ details.admin-panel > summary .summary-acts {
   flex: 0 0 auto;
 }
 details.admin-panel > summary .summary-acts .btn-ghost {
-  min-height: 32px;
+  min-height: var(--ctrl-h-sm);
   padding: 0 8px;
   font-size: var(--fs-xs);
 }
@@ -2118,8 +2118,8 @@ section[data-page="scrape"] details[data-group] > .chip-row { margin: var(--sp-2
 /* 演员详情头像框：即使没有图（显示「无头像」）也保持方形占位，布局不塌 */
 .actor-hero-photo-wrap {
   flex: 0 0 auto;
-  width: 96px;
-  height: 96px;
+  width: clamp(96px, 8vw, 120px);
+  height: clamp(96px, 8vw, 120px);
   border-radius: var(--r-md);
   overflow: hidden;
   background: var(--surface-2);
@@ -2139,7 +2139,7 @@ section[data-page="scrape"] details[data-group] > .chip-row { margin: var(--sp-2
 }
 .actor-hero-photo, .actor-hero-photo-wrap img { width: 100%; height: 100%; object-fit: cover; }
 @media (max-width: 520px) {
-  .actor-hero-photo-wrap { width: 88px; height: 88px; }
+  .actor-hero-photo-wrap { width: clamp(88px, 8vw, 112px); height: clamp(88px, 8vw, 112px); }
 }
 
 /* 同步账号行：驱动名做成小标签，与账号名清晰分隔 */
