@@ -434,8 +434,13 @@ button.btn {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
-  flex-wrap: wrap;
+  flex-wrap: nowrap;        /* 输入框 + 浏览/选择按钮始终一行（输入框可收缩） */
 }
+.row-inline > input,
+.row-inline > select { min-width: 0; flex: 1 1 auto; }
+.row-inline > .btn-ghost,
+.row-inline > .btn-primary,
+.row-inline > .btn-danger { flex: 0 0 auto; }
 
 .btn-row { margin: var(--sp-3) 0; }
 

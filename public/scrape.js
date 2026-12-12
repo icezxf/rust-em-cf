@@ -9,7 +9,7 @@
   // 前端分区：影视（电影+剧集）合一，刮削逻辑仍按 kind 区分
   const GROUPS = [
     { id: "video", label: "影视（电影 / 剧集）", icon: "i-movie", kinds: ["movie", "tv"], sources: ["tmdb"],
-      fields: ["kindPick", "mode", "organizeMethod", "source", "dest", "secondary", "libRootDriver", "libRootPath", "minSize", "generateStrm", "cleanupSource"] },
+      fields: ["kindPick", "mode", "organizeMethod", "source", "dest", "secondary", "minSize", "generateStrm", "cleanupSource"] },
     { id: "av", label: "日系 AV", icon: "i-user", kinds: ["av"], sources: ["javstash", "javdb", "jav8", "jav50", "hbook", "metatube"],
       fields: ["mode", "organizeMethod", "source", "dest", "naming", "removeWords", "minSize", "exts", "stills", "skipNoAvatar", "generateStrm", "cleanupSource", "isVr", "actorSets"] },
     { id: "west", label: "欧美", icon: "i-user", kinds: ["west"], sources: ["stashdb", "tpdb", "translate"],
@@ -21,13 +21,6 @@
     dest:          { label: "目标路径（整理后，可留空）", type: "dir", ph: "/片片/完成" },
     naming:        { label: "命名模板（可用 / 分层）", type: "text", ph: "默认 {resolution}/{actors}/{code}（欧美 code 为「片商-日期」）" },
     secondary:      { label: "按类型建二级目录（影视）", type: "bool" },
-    libRootDriver:  { label: "媒体库根（这条路径）", type: "select", options: [
-      { v: "", t: "继承全局" },
-      { v: "onedrive", t: "OneDrive" },
-      { v: "139", t: "139" },
-      { v: "openlist", t: "OpenList" },
-    ] },
-    libRootPath:    { label: "媒体库根路径", type: "dirpick", ph: "该盘内的目录，如 strmcf（留空=该盘默认根）" },
     removeWords:   { label: "要删除的关键词", type: "text", ph: "中文字幕,无码,4K" },
     minSize:       { label: "最小体积 (MB)", type: "num", ph: "100" },
     exts:          { label: "视频扩展名", type: "text", ph: "mp4,mkv,ts（留空=默认）" },
@@ -474,8 +467,6 @@
     let html = '<div class="field"><label class="flabel">名称</label><input id="pf-name" value="' + esc(p.name || "") + '" placeholder="给这条路径起个名字"></div>' +
       '<div class="field"><label class="flabel">网盘驱动</label><select id="pf-driver">' + drvOpts + '</select></div>' +
       '<div class="field"><label class="flabel">网盘账号（必须明确选择）</label><select id="pf-account"><option value="">— 请选择账号 —</option></select></div>';
-    // 回填媒体库根（存的是 libraryRoot 对象）
-    if (p.libraryRoot && p.libraryRoot.driver) { p.libRootDriver = p.libraryRoot.driver; p.libRootPath = p.libraryRoot.root || ""; }
     for (const f of meta.fields) {
       const spec = FIELD[f];
       if (spec.type === "dir") {
@@ -528,9 +519,8 @@
 
     M.body.querySelectorAll("[data-dirpick]").forEach((b) => {
       onTap(b, () => {
-        // 按这条路径选的媒体库根驱动浏览（继承全局时跟全局后端）
-        let driver = (M.body.querySelector("#pf-libRootDriver") || {}).value || "";
-        if (!driver) driver = (typeof libraryRoot !== "undefined" && libraryRoot.backend) || "repo";
+        // 目录浏览跟随全局媒体根驱动（这条路径不再单独指定媒体库根）
+        const driver = (typeof libraryRoot !== "undefined" && libraryRoot.backend) || "repo";
         const LABEL = { repo: "仓库", onedrive: "OneDrive", "139": "139 云盘", "115": "115", openlist: "OpenList" };
         const inp = M.body.querySelector("#pf-" + b.dataset.dirpick);
         let cur = (inp.value || "").trim();
@@ -580,9 +570,8 @@
         else if ((FIELD[f] || {}).type === "num") p[f] = Number(el.value) || 0;
         else p[f] = el.value.trim();
       }
-      // 媒体库根：选了驱动才写 libraryRoot，否则删除=继承全局
-      if (p.libRootDriver) p.libraryRoot = { driver: p.libRootDriver, root: String(p.libRootPath || "").trim() };
-      else delete p.libraryRoot;
+      // 媒体库根统一用全局设置（这条路径不再覆盖）
+      delete p.libraryRoot;
       p.enabled = M.body.querySelector("#pf-enabled").checked;
       M.close(); renderAll(); autoSave();
     });
