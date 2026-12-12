@@ -1027,35 +1027,26 @@ pre {
   .sec-row { margin-top: var(--sp-5); }
 }
 
-/* ---------- 平板/桌面：字号随屏幕放大（手机端保持不变） ----------
-   手机用户已确认字号正好，这里只在 ≥601px 放大：卡片变大时字也跟着大，不浪费空间 */
-@media (min-width: 601px) and (max-width: 900px) {
+/* ---------- 连续自适应：手机端锁死不变，601px 起字号/间距随视口平滑放大 ----------
+   clamp(手机值, 基准值 + 视口百分比, 桌面上限)：
+   不再用平板/桌面两套固定值，任意屏幕宽度都能得到合适的尺寸（对齐 QMS 各端契合的做法）。 */
+@media (min-width: 601px) {
   :root {
-    /* 间距同步放大：大屏上卡片宽了，留白也要跟着大，否则又挤又空 */
-    --sp-2: 10px; --sp-3: 14px; --sp-4: 18px; --sp-5: 28px; --sp-6: 36px; --sp-7: 54px;
-    --fs-xs: 12px;
-    --fs-sm: 13.5px;
-    --fs-sm-md: 14px;
-    --fs-md: 15px;
-    --fs-lg: 16px;
-    --fs-xl: 22px;
-    --fs-2xl: 29px;
-    --fs-3xl: 38px;
-  }
-}
-
-/* 桌面（901+）：再放大一档 */
-@media (min-width: 901px) {
-  :root {
-    --sp-2: 12px; --sp-3: 16px; --sp-4: 20px; --sp-5: 32px; --sp-6: 40px; --sp-7: 60px;
-    --fs-xs: 12.5px;
-    --fs-sm: 14px;
-    --fs-sm-md: 14.5px;
-    --fs-md: 15.5px;
-    --fs-lg: 16px;
-    --fs-xl: 23px;
-    --fs-2xl: 31px;
-    --fs-3xl: 40px;
+    /* 间距：手机值 → 桌面上限，随视口连续插值 */
+    --sp-2: clamp(8px, 0.9vw + 3px, 12px);
+    --sp-3: clamp(12px, 1.3vw + 4px, 16px);
+    --sp-4: clamp(16px, 1.6vw + 6px, 20px);
+    --sp-5: clamp(24px, 2.6vw + 8px, 32px);
+    --sp-6: clamp(32px, 3.5vw + 10px, 40px);
+    --sp-7: clamp(48px, 5vw + 18px, 60px);
+    /* 字号：正文 16px 固定（门禁），其余随视口平滑放大 */
+    --fs-xs: clamp(11px, 0.4vw + 9px, 12.5px);
+    --fs-sm: clamp(12.5px, 0.5vw + 9.5px, 14px);
+    --fs-sm-md: clamp(13px, 0.5vw + 10px, 14.5px);
+    --fs-md: clamp(14px, 0.5vw + 11px, 15.5px);
+    --fs-xl: clamp(20px, 1vw + 14px, 23px);
+    --fs-2xl: clamp(26px, 1.4vw + 18px, 31px);
+    --fs-3xl: clamp(34px, 1.8vw + 23px, 40px);
   }
 }
 
