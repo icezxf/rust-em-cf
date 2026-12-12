@@ -1505,9 +1505,7 @@ async function loadUsers() {
   const list = d.users || [];
   box.innerHTML = list.map((u) =>
     '<div class="erow"><div class="e-head"><span class="e-name">' + esc(u.username) + '</span>' +
-    '<span class="estate ' + (u.isAdmin ? "warn" : "neutral") + '">' + (u.isAdmin ? "管理员" : "普通用户") + '</span>' +
-    // 管理员天然拥有全部媒体库，不必再写一行；普通用户把数量并进首行
-    (u.isAdmin ? "" : '<span class="e-count">' + (u.libraryIds && u.libraryIds.length ? u.libraryIds.length + " 个库" : "全部") + '</span>') +
+    '<span class="estate ' + (u.isAdmin ? "warn" : "neutral") + '">' + (u.isAdmin ? "管理员" : (u.libraryIds && u.libraryIds.length ? u.libraryIds.length + " 库" : "全库")) + '</span>' +
     '</div>' +
     '<div class="e-act"><button class="btn-ghost small" data-edu="' + esc(u.id) + '" type="button">编辑</button>' +
     (u.id === 1 ? "" : '<button class="btn-danger small" data-delu="' + esc(u.id) + '" type="button">删除</button>') + '</div></div>'
