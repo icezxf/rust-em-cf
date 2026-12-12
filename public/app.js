@@ -1060,10 +1060,24 @@ async function setActorAvatar(name, url, stateEl) {
       ? "成功：已生效，并已同步给 actor-em"
       : "成功：本地已生效；actor-em 未同步：" + (r.error || "未知原因");
   }
-  const img = $("actor-hero-photo");
-  if (img) img.src = url;
-  const hero = $("actor-hero");
-  if (hero) hero.style.backgroundImage = "url('" + url + "')";
+  // 详情页头像：若之前因加载失败被换成「无头像」占位，这里要先换回 img，
+  // 否则 $("actor-hero-photo") 为空，换了头像详情页也看不到（用户反馈的现象）。
+  const wrap = document.querySelector(".actor-hero-photo-wrap");
+  let img = $("actor-hero-photo");
+  if (!img && wrap) {
+    const no = wrap.querySelector(".noimg");
+    if (no) no.remove();
+    img = document.createElement("img");
+    img.className = "actor-hero-photo";
+    img.id = "actor-hero-photo";
+    img.alt = "";
+    wrap.prepend(img);
+  }
+  if (img) {
+    img.removeAttribute("data-fb");
+    img.src = url + (url.indexOf("?") >= 0 ? "&" : "?") + "t=" + Date.now();
+  }
+  // 详情页已改成干净卡片，不再用头像当背景（旧的背景设置去掉，避免看着像"背景变了头像没变"）
   bumpActorTileThumb(name, url);
   toast("头像已更新", "ok");
 }

@@ -212,7 +212,16 @@ export async function embyPersonImage(env: Env, rawId: string, ctx?: ExecutionCo
     // 直接拉 TMDB（w500）。以前还会先找仓库里预下载的副本（meta/actors/），
     // 但那批图从来没入库（0 个文件），等于每次都白问一次 GitHub，已移除。
     try {
-      const res = await fetch(thumb, { signal: AbortSignal.timeout(15000) });
+      // javstash / stashdb 等站点会拦 Cloudflare 默认 UA（返回 403/空），
+      // 必须带浏览器 UA + Accept，否则演员头像永远 404（实测：curl 带 UA 200，Worker 裸 fetch 404）
+      const res = await fetch(thumb, {
+        headers: {
+          "User-Agent": "Mozilla/5.0 (Linux; Android 13; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36",
+          "Accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
+          "Referer": (() => { try { return new URL(thumb).origin + "/"; } catch { return ""; } })(),
+        },
+        signal: AbortSignal.timeout(20000),
+      });
       if (res.ok) {
         return new Response(res.body, {
           headers: { "Content-Type": res.headers.get("Content-Type") || "image/jpeg", "Cache-Control": "public, max-age=86400" },
