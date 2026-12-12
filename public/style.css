@@ -109,6 +109,7 @@
 
   --nav-h: 60px;
   --bottom-h: 64px;
+  --ico-size: 18px;   /* 601+ 随视口放大 */
   --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
 }
 
@@ -996,15 +997,6 @@ pre {
 
 /* ---------- 响应式 ---------- */
 @media (max-width: 900px) {
-  /* 移动端已有底部导航，顶部导航重复且占首屏 → 隐藏，但保留品牌/状态条 */
-  .sidebar { display: none; }
-  .side-foot { display: none; }
-  /* 顶部导航可横向滚动：窄屏下 5 个 tab 放不下，保证「刮削/设置」能滚到而不是被裁掉 */
-  .side-nav { min-width: 0; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
-  .side-nav::-webkit-scrollbar { display: none; }
-  .side-nav button { padding: 8px 12px; font-size: var(--fs-sm); }
-  .main-scroll { padding: var(--sp-4) var(--sp-4) calc(var(--bottom-h) + var(--sp-5)); }
-  .bottom-nav { display: flex; }
   .admin-panel { padding: var(--sp-4); }
   .actor-grid { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
   .selbar { top: var(--sp-2); border-radius: var(--r-lg); }
@@ -1019,6 +1011,16 @@ pre {
   .modal-head { padding: var(--sp-3) var(--sp-4); }
 }
 
+/* 导航模式切换：≤600 用底部 tab（手机），601+ 用顶部导航（平板/桌面）
+   平板上底部 tab 又小又挤，明显是手机式布局，所以断点从 900 收紧到 600 */
+@media (max-width: 600px) {
+  .sidebar { display: none; }
+  .side-foot { display: none; }
+  .bottom-nav { display: flex; }
+  .main-scroll { padding: var(--sp-4) var(--sp-4) calc(var(--bottom-h) + var(--sp-5)); }
+  .selbar { top: var(--sp-2); border-radius: var(--r-lg); }
+}
+
 @media (max-width: 520px) {
   .side-nav { gap: 0; }
   .side-nav button { padding: 8px 8px; }
@@ -1031,7 +1033,13 @@ pre {
    手机用户已确认正好；平板/桌面要明显放大（上一版只差 2px 看不出来），
    所以上限提高，并让 clamp 在 1440/1920 继续增长而不是 1024 就触顶。 */
 @media (min-width: 601px) {
+  .bottom-nav { display: none; }
+  .selbar { top: calc(var(--nav-h) + var(--sp-2)); }
   :root {
+    /* 导航与图标也随屏幕放大（原来写死 nav-h:60 / bottom-h:64 / 图标18px，平板上显得小） */
+    --nav-h: clamp(60px, 2.6vw + 44px, 76px);
+    --bottom-h: clamp(64px, 2.6vw + 48px, 80px);
+    --ico-size: clamp(18px, 0.55vw + 15px, 24px);
     /* 间距：手机值 → 大屏上限，随视口连续插值 */
     --sp-2: clamp(8px, 1.2vw + 1px, 16px);
     --sp-3: clamp(12px, 1.8vw + 1px, 24px);
@@ -1550,8 +1558,8 @@ section[data-page="settings"] .erow.erow-sync .e-body {
 /* SVG 图标（精灵 <use>）：统一尺寸与描边继承 */
 svg.ico,
 .ico > svg {
-  width: 18px;
-  height: 18px;
+  width: var(--ico-size);
+  height: var(--ico-size);
   flex: 0 0 auto;
   stroke: currentColor;
   fill: none;
@@ -1561,7 +1569,7 @@ svg.ico,
 }
 
 .bottom-nav svg.ico,
-.bottom-nav .ico > svg { width: 21px; height: 21px; }
+.bottom-nav .ico > svg { width: calc(var(--ico-size) + 3px); height: calc(var(--ico-size) + 3px); }
 
 .side-nav svg.ico { opacity: 0.9; margin-right: 8px; vertical-align: -3px; }
 .side-nav button { display: inline-flex; align-items: center; }
