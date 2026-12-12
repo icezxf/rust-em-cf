@@ -100,6 +100,7 @@
   /* 字号阶梯 */
   --fs-xs: 11px;
   --fs-sm: 12.5px;
+  --fs-sm-md: 13px;   /* 桌面卡片标题的过渡档 */
   --fs-md: 14px;
   --fs-lg: 16px;
   --fs-xl: 20px;
@@ -1027,7 +1028,7 @@ pre {
 @media (min-width: 1600px) {
   .main-scroll { max-width: 1680px; padding-inline: clamp(var(--sp-6), 4vw, var(--sp-7)); }
   .poster-grid { grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); }
-  .poster-title { font-size: 14px; }
+  .poster-title { font-size: var(--fs-md); }
 }
 
 /* 降低动效偏好 */
@@ -2005,7 +2006,7 @@ section[data-page="scrape"] details[data-group] > .chip-row { margin: var(--sp-2
   .toolbar { top: calc(var(--nav-h) + var(--sp-1)); }
   /* 桌面卡片更大：1440 下约 8 列 × 156px，不用挤成 9 列 */
   .poster-grid { grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)); }
-  .poster-title { font-size: 13px; }
+  .poster-title { font-size: var(--fs-sm-md); }
   .actor-grid { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); }
 }
 /* 窄屏：筛选按钮只留图标，给媒体库和排序让出宽度 */
