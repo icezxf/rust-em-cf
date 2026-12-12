@@ -1504,8 +1504,8 @@ details.admin-panel > summary {
   position: relative;
   display: flex;
   align-items: center;
-  min-height: 56px;
-  padding: var(--sp-4) var(--sp-5);
+  min-height: 60px;
+  padding: var(--sp-2) var(--sp-5);   /* 上下 8px：带按钮的 summary 也能单行 60px */
   cursor: pointer;
   list-style: none;              /* 去掉原生三角 */
   font-size: var(--fs-lg);
