@@ -208,7 +208,7 @@ const refreshInFlight = new Map<string, Promise<V115Token | null>>();
  * 而 115 的 refresh_token 是一次性的：两边同时刷 -> 一条链被烧掉。
  * 这里用 settings 表做一次"插入或抢占过期锁"，抢到才允许刷新。
  */
-async function acquireRefreshLock(env: Env, key: string, ttlSec = 30): Promise<boolean> {
+async function acquireRefreshLock(env: Env, key: string, ttlSec = 150): Promise<boolean> {
   const k = `v115_refresh_lock:${key}`;
   const now = Math.floor(Date.now() / 1000);
   try {
@@ -261,10 +261,11 @@ async function refreshTokenOnce(env: Env, account: string, stale: V115Token, opt
         }
         // 等不到就自己刷（锁可能已失效）
       }
-      // 刷新给 10 秒：passportapi 偶尔慢，3 秒会误判成"需要重新授权"
+      // 超时 120s：覆盖 cron 的 5 次重试（≈90s），又不至于把请求挂到 5 分钟；
+      // 必须小于锁 TTL(150s)，否则锁先过期、别的 isolate 会拿同一个一次性 refresh_token 再刷一次
       const fresh = await withTimeout(
         refreshToken(stale.refresh_token, stale.app_id || DEFAULT_115_APPID, stale.uid, opts),
-        300000, "115 刷新令牌",
+        120000, "115 刷新令牌",
       );
       await saveToken(env, fresh, account);
       return fresh;
@@ -355,11 +356,16 @@ export async function saveToken(env: Env, tok: V115Token, account = "default"): 
   // 不再写 v115_auth：单一数据源就是 drive_accounts（v115_auth 只读兜底，后续可删表）
 }
 
-export async function clearToken(env: Env, account = "default"): Promise<void> {
+export async function clearToken(env: Env, account = ""): Promise<void> {
+  // 不传 account = 清除 115 的**全部**授权（面板「清除授权」的语义）。
+  // 之前固定只删 name='default'，其它账号仍然授权可用，界面却显示已清除。
   try {
-    await env.DB.prepare("DELETE FROM drive_accounts WHERE driver='115' AND name=?1").bind(account || "default").run();
+    if (account) {
+      await env.DB.prepare("DELETE FROM drive_accounts WHERE driver='115' AND name=?1").bind(account).run();
+    } else {
+      await env.DB.prepare("DELETE FROM drive_accounts WHERE driver='115'").run();
+    }
   } catch { /* ignore */ }
-  if (account && account !== "default") return;
 }
 
 /** 调 115 开放平台 API：token 放 Authorization: Bearer 头；不同端点 GET/POST 不同 */

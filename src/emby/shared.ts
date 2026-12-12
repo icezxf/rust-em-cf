@@ -71,7 +71,7 @@ async function libraryBytes(
   }
   if (lib.driver === "openlist") {
     const { fileBytes } = await import("../drives/driveopenlist");
-    return await fileBytes(env, [lib.root, rel].filter(Boolean).join("/"));
+    return await fileBytes(env, [lib.root, rel].filter(Boolean).join("/"), lib.account);
   }
   if (lib.driver === "139" || lib.driver === "mcloud") {
     const { pathToId, directById } = await import("../drives/drive139");

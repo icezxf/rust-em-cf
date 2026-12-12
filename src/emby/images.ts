@@ -14,9 +14,9 @@ import { boxsetId } from "./people";
 import { PNG, githubRaw } from "./shared";
 
 /** /Items/{id}/RemoteImages：刮削客户端请求远程图片 */
-export async function embyRemoteImages(env: Env, id: string): Promise<Response> {
-  const row = await env.DB.prepare("SELECT type FROM items WHERE id = ?1").bind(Number(id)).first<{ type: string }>();
-  if (!row) return json({ Images: [] });
+export async function embyRemoteImages(_env: Env, _id: string): Promise<Response> {
+  // 我们不做远程图片检索（返回空即可让客户端走本地图片）。
+  // 以前这里先查一次 items 再无条件返回空，等于每次白跑一次 D1。
   return json({ Images: [] });
 }
 
@@ -92,8 +92,7 @@ async function embyImageUncached(env: Env, rawId: string, type: string, index?: 
       } else {
         // 图片留在 GitHub 仓库，Worker 用 GH_TOKEN 从 raw 代理读取；
         // 要小图时先试预生成的缩略图（省流量）
-        let response: Response | null = null;
-        if (!response) response = await githubRaw(path, env, ctx);
+        const response = await githubRaw(path, env, ctx);
         if (response) {
           const type = response.headers.get("Content-Type") || (/\.png$/i.test(path) ? "image/png" : "image/jpeg");
           return new Response(response.body, {
@@ -134,7 +133,9 @@ export async function embyImage(env: Env, rawId: string, type: string, index?: n
       }
     } catch { /* 查不到就不加版本，仍按旧键 */ }
   }
-  const key = `https://img-cache.internal/v2/${encodeURIComponent(`${rawId}|${type}|${index ?? ""}|${size?.w ?? 0}x${size?.h ?? 0}|u${userId}|${thumbVer}`)}`;
+  // 缓存键不含 maxWidth/maxHeight：Worker 不做缩放（实测 CF Image Resizing 未开通），
+  // 带上尺寸只会让同一张图按不同宽度各存一份，白占边缘缓存。
+  const key = `https://img-cache.internal/v3/${encodeURIComponent(`${rawId}|${type}|${index ?? ""}|u${userId}|${thumbVer}`)}`;
   const cache = typeof caches !== "undefined" ? (caches as unknown as { default: Cache }).default : null;
   if (cache) {
     try {

@@ -35,7 +35,23 @@ async function api(path, options = {}) {
   const gen = authGeneration;
   if (usedToken) headers.Authorization = "Bearer " + usedToken;
   if (options.body) headers["Content-Type"] = "application/json";
-  const r = await fetch(path, Object.assign({}, options, { headers }));
+  // 超时保护：Worker 卡住时 fetch 可以挂很久，界面表现为骨架屏永久转圈，
+  // 用户分不清「慢」和「死」。默认 20s，可由调用方覆盖。
+  const ctrl = typeof AbortController === "function" ? new AbortController() : null;
+  const timeoutMs = Number(options.timeoutMs) || 20000;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : 0;
+  let r;
+  try {
+    r = await fetch(path, Object.assign({}, options, { headers, signal: ctrl ? ctrl.signal : options.signal }));
+  } catch (e) {
+    if (timer) clearTimeout(timer);
+    if (e && (e.name === "AbortError" || /abort/i.test(String(e.message || "")))) {
+      throw new Error("请求超时（" + Math.round(timeoutMs / 1000) + "s），请检查网络后重试");
+    }
+    throw e;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
   if (r.status === 401 || r.status === 403) {
     // 竞态保护：如果期间已经重新登录（代际变了），旧请求的 403 不能踢掉新会话
     if (gen === authGeneration && usedToken === state.token && usedToken) {
@@ -282,6 +298,7 @@ function logout(reason) {
   // 清运行期缓存：否则换账号/会话过期重登后，演员页仍显示上一个会话的数据
   // （initActors 首行是 "if (actorsAll.length) ... return"，不清就永远不重拉）
   actorsAll = []; actorsView = []; actorSel.clear(); actorsMap = new Map();
+  authPollGen++;   // 作废还在跑的扫码轮询
   state.historyCache = null; state.historyUser = "";
   if (reason) { const le = $("login-error"); if (le) le.textContent = reason; }
 }
@@ -473,15 +490,18 @@ async function loadHistory() {
 const PANEL_VERSION = (typeof window !== "undefined" && window.APP_VERSION) || "20261213a";
 
 async function loadSettings() {
-  // 诊断输出框初始为空，点「运行诊断」后才填内容
-  loadLibraryAdmin().catch(() => {});
-  loadUsers().catch(() => {});
-  loadSyncDirs().catch(() => {});
-  loadLibraryRoot().catch(() => {});
-  loadV115().catch(() => {});
-  loadD139().catch(() => {});
-  loadOL().catch(() => {});
-  loadHistory().catch(() => {});
+  // 诊断输出框初始为空，点「运行诊断」后才填内容。
+  // 注意：这里以前全是 .catch(() => {})，token 过期/接口 500 时列表永久空白且没有任何提示，
+  // 用户只看到「媒体库管理/用户」空着。现在失败会 toast，至少能知道是加载失败。
+  const guard = (p, label) => p.catch((e) => toast(label + "加载失败：" + (e.message || e), "err"));
+  guard(loadLibraryAdmin(), "媒体库");
+  guard(loadUsers(), "用户");
+  guard(loadSyncDirs(), "同步目录");
+  guard(loadLibraryRoot(), "媒体根");
+  guard(loadV115(), "115 账号");
+  guard(loadD139(), "139 账号");
+  guard(loadOL(), "OpenList 账号");
+  guard(loadHistory(), "播放历史");
 }
 
 // ===== 首页（电影 / 剧集） =====
@@ -586,10 +606,10 @@ function renderHomeFilters() {
   const tags = tally((x) => x.tags).slice(0, 30);
   const years = Array.from(new Set(homeRaw.map((x) => String(x.year || "")).filter(Boolean))).sort().reverse().slice(0, 15);
 
-  fpChipsMulti(p + "f-genres", [{ value: "", label: "全部" }].concat(genres.map((g) => ({ value: g[0], label: g[0] + " " + g[1] }))), homeGenres, () => { renderHomeFilters(); applyHomeFilters(); });
-  fpChipsMulti(p + "f-tags", [{ value: "", label: "全部" }].concat(tags.map((g) => ({ value: g[0], label: g[0] + " " + g[1] }))), homeTags, () => { renderHomeFilters(); applyHomeFilters(); });
-  fpChipsMulti(p + "f-years", [{ value: "", label: "全部" }].concat(years.map((y) => ({ value: y, label: y }))), homeYears, () => { renderHomeFilters(); applyHomeFilters(); });
-  fpChipsMulti(p + "f-rating", [{ value: "", label: "全部" }, { value: "8", label: "★8+" }, { value: "7", label: "★7+" }, { value: "6", label: "★6+" }], homeRatings, () => { renderHomeFilters(); applyHomeFilters(); });
+  fpChipsMulti(p + "f-genres", [{ value: "", label: "全部" }].concat(genres.map((g) => ({ value: g[0], label: g[0] + " " + g[1] }))), homeGenres, () => { applyHomeFilters(); });
+  fpChipsMulti(p + "f-tags", [{ value: "", label: "全部" }].concat(tags.map((g) => ({ value: g[0], label: g[0] + " " + g[1] }))), homeTags, () => { applyHomeFilters(); });
+  fpChipsMulti(p + "f-years", [{ value: "", label: "全部" }].concat(years.map((y) => ({ value: y, label: y }))), homeYears, () => { applyHomeFilters(); });
+  fpChipsMulti(p + "f-rating", [{ value: "", label: "全部" }, { value: "8", label: "★8+" }, { value: "7", label: "★7+" }, { value: "6", label: "★6+" }], homeRatings, () => { applyHomeFilters(); });
 }
 
 function applyHomeFilters() {
@@ -1044,9 +1064,9 @@ async function openActor(name) {
       return '<a class="fchip" href="' + esc(u) + '" target="_blank" rel="noopener noreferrer">' + esc(l.name) + ' ↗</a>';
     }).join("") + '</div>' : "") +
     '<h3 class="sec-title">作品 <span class="hint">' + works.length + '</span></h3>' +
-    (works.length ? '<div class="hscroll">' + works.map((w) =>
+    (works.length ? '<div class="hscroll">' + works.slice(0, 60).map((w) =>
       '<div class="poster-card" data-work="' + esc(w.id) + '"><div class="poster-wrap">' +
-      (w.poster ? '<img src="' + esc(w.poster) + '" decoding="async" alt="">' : '<div class="noimg">无海报</div>') +
+      (w.poster ? '<img src="' + esc(w.poster) + '" loading="lazy" decoding="async" alt="">' : '<div class="noimg">无海报</div>') +
       (w.rating ? '<span class="poster-rating">★ ' + esc(w.rating) + '</span>' : "") +
       '</div><div class="poster-title">' + esc(w.title) + '</div><div class="poster-sub">' + esc(w.year) + '</div></div>').join("") + '</div>'
       : '<p class="hint">（暂无作品）</p>') +
@@ -2062,7 +2082,9 @@ function askAccountDialog({ title = "添加账号", withApp = false, defaultName
   });
 }
 
+let authPollGen = 0;   // 扫码轮询代际：关闭弹层/切页/重开都会作废正在跑的旧轮询
 async function startV115(accountArg) {
+  const myGen = ++authPollGen;
   const app = $("v115-app") ? $("v115-app").value : "";
   const account = String(accountArg || "default");
   const qr = $("v115-qr"), poll = $("v115-poll");
@@ -2072,6 +2094,7 @@ async function startV115(accountArg) {
   if (r.qrcode) renderQr("v115-qr-box", String(r.qrcode));
   for (let i = 0; i < 60; i++) {
     await new Promise((res) => setTimeout(res, 3000));
+    if (myGen !== authPollGen) return;   // 已被关闭/重开，停止轮询，别再写 DOM
     let p;
     try { p = await japi("/api/115/auth/poll"); } catch (e) { if (poll) poll.textContent = e.message; return; }
     if (p.status === 2) {
@@ -2087,6 +2110,7 @@ async function startV115(accountArg) {
 }
 
 async function startD139Qr(accountArg) {
+  const myGen = ++authPollGen;
   const account = String(accountArg || "default");
   const qr = $("d139-qr"), poll = $("d139-poll");
   if (qr) qr.innerHTML = '<div class="hint">正在获取二维码…</div><div id="d139-qr-box"></div>';
@@ -2099,6 +2123,7 @@ async function startD139Qr(accountArg) {
   renderQr("d139-qr-box", String(q));
   for (let i = 0; i < 80; i++) {
     await new Promise((res) => setTimeout(res, 3000));
+    if (myGen !== authPollGen) return;
     let p;
     try { p = await japi("/api/drive/139/qr/poll?token=" + encodeURIComponent(tok) + "&account=" + encodeURIComponent(account)); }
     catch (e) { if (poll) poll.textContent = e.message; return; }
@@ -2321,7 +2346,7 @@ async function loadOL() {
   box.innerHTML = items.map((a) =>
     '<div class="erow"><div class="e-head"><span class="e-name">' + esc(a.name) + '</span>' +
     '<span class="estate ok">已配置</span></div>' +
-    '<div class="e-meta"><span>' + esc(a.address) + '</span><span>' + esc(a.username) + '</span><span>密码 ' + esc(a.password || "") + '</span></div>' +
+    '<div class="e-meta"><span>' + esc(a.address) + '</span><span>' + esc(a.username) + '</span><span>密码 ' + (a.password ? "已设置" : "未设置") + '</span></div>' +
     '<div class="e-act"><button class="btn-ghost small" data-oledit="' + esc(a.id) + '" type="button">编辑</button>' +
     '<button class="btn-danger small" data-odel="' + esc(a.id) + '" type="button">删除</button></div></div>'
   ).join("") || '<div class="hint">还没有实例，点右上角「+ 添加」</div>';

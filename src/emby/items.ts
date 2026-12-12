@@ -882,7 +882,10 @@ export async function embyFilters(env: Env, url: URL): Promise<Response> {
   //   OfficialRatings = string[]，Years = number[]（倒序）。
   const parent = url.searchParams.get("ParentId") || "";
   const libScope = parent.startsWith("lib_") ? parent.slice(4) : "";
-  const scopeClause = libScope ? " AND library_id = " + Number(libScope) : "";
+  // ParentId=lib_abc 这类非数字会让 Number() 变 NaN，拼进 SQL 就是 "library_id = NaN" → 500，
+  // 这里必须校验是有效整数才拼
+  const libScopeNum = Number(libScope);
+  const scopeClause = libScope && Number.isFinite(libScopeNum) ? " AND library_id = " + libScopeNum : "";
 
   const genreRows = await env.DB.prepare(
     `SELECT DISTINCT genres FROM items WHERE genres IS NOT NULL AND genres != ''${scopeClause}`,
@@ -1140,7 +1143,7 @@ export async function embySimilar(env: Env, id: string, url: URL, user?: UserRow
     .sort((a, b) => (b.score - a.score) || (b.rating - a.rating) || (b.row.id - a.row.id))
     .slice(0, limit);
 
-  const items = scored.map((x) => itemDto(x.row, opts ? undefined : undefined, opts));
+  const items = scored.map((x) => itemDto(x.row, undefined, opts));
   return json({ Items: items, TotalRecordCount: items.length });
 }
 
@@ -1156,31 +1159,35 @@ export async function embyNextUp(env: Env, userId: number, url: URL): Promise<Re
   // 标准 Emby 的 NextUp：只看"已经开始看"的剧，每部剧返回【第一个未看】的集。
   // （rust-em 只返回看到一半的集，不是真机行为。）
   // D1 跑不动复杂的 CTE + 相关子查询，所以拆成两步小查询。
-  let startedSql = `SELECT DISTINCT e.series_id AS sid
-      FROM items e
-      JOIN user_data ud ON ud.item_id = CAST(e.id AS TEXT) AND ud.user_id = ?1
-     WHERE e.type = 'Episode'
-       AND (IFNULL(ud.play_count,0) > 0 OR IFNULL(ud.playback_position_ticks,0) > 0)`;
-  const startedParams: unknown[] = [userId];
-  if (seriesId) { startedSql += " AND e.series_id = ?"; startedParams.push(Number(seriesId)); }
-  if (parentId) { startedSql += " AND e.parent_id = ?"; startedParams.push(Number(parentId)); }
-  const started = await env.DB.prepare(startedSql).bind(...startedParams).all<{ sid: number }>();
-
-  const picked: number[] = [];
-  for (const row of started.results) {
-    const sid = Number(row.sid);
-    if (!sid) continue;
-    // 该剧第一个未看的集（按季、集号排序）
-    const ep = await env.DB.prepare(
-      `SELECT e.id FROM items e
-         LEFT JOIN user_data ud ON ud.item_id = CAST(e.id AS TEXT) AND ud.user_id = ?1
-        WHERE e.type = 'Episode' AND e.series_id = ?2 AND IFNULL(ud.play_count,0) = 0
-        ORDER BY IFNULL(e.season_number,0), IFNULL(e.episode_number,0)
-        LIMIT 1`,
-    ).bind(userId, sid).first<{ id: number }>();
-    if (ep?.id) picked.push(Number(ep.id));
-    if (picked.length >= limit) break;
-  }
+  // 一次查完：以前是「先查已开看的剧，再对每部剧单独查第一个未看的集」，
+  // 首页每次刷新要几十次 D1 往返。这里用窗口函数按剧分区取 rn=1。
+  const nuParams: unknown[] = [userId];
+  let nuFilter = "";
+  if (seriesId) { nuFilter += " AND e.series_id = ?" + (nuParams.length + 1); nuParams.push(Number(seriesId)); }
+  if (parentId) { nuFilter += " AND e.parent_id = ?" + (nuParams.length + 1); nuParams.push(Number(parentId)); }
+  nuParams.push(limit);
+  const picked = await env.DB.prepare(
+    `SELECT id FROM (
+        SELECT e.id AS id,
+               ROW_NUMBER() OVER (
+                 PARTITION BY e.series_id
+                 ORDER BY IFNULL(e.season_number,0), IFNULL(e.episode_number,0)
+               ) AS rn
+          FROM items e
+          LEFT JOIN user_data ud
+                 ON ud.item_id = CAST(e.id AS TEXT) AND ud.user_id = ?1
+         WHERE e.type = 'Episode'
+           AND IFNULL(ud.play_count,0) = 0
+           AND e.series_id IN (
+                 SELECT DISTINCT s.series_id FROM items s
+                   JOIN user_data ud2
+                     ON ud2.item_id = CAST(s.id AS TEXT) AND ud2.user_id = ?1
+                  WHERE s.type = 'Episode'
+                    AND (IFNULL(ud2.play_count,0) > 0 OR IFNULL(ud2.playback_position_ticks,0) > 0)
+               )
+           ${nuFilter}
+      ) WHERE rn = 1 LIMIT ?${nuParams.length}`,
+  ).bind(...nuParams).all<{ id: number }>().then((r) => r.results.map((x) => Number(x.id))).catch(() => [] as number[]);
 
   if (!picked.length) return json({ Items: [], TotalRecordCount: 0 });
   const ph = picked.map(() => "?").join(",");
@@ -1189,13 +1196,14 @@ export async function embyNextUp(env: Env, userId: number, url: URL): Promise<Re
     .map((id) => rows.results.find((r) => Number(r.id) === id))
     .filter(Boolean) as ItemRow[];
 
+  // 剧名批量取（原来每部剧一次查询）
   const seriesMap = new Map<number, string>();
-  for (const r of ordered) {
-    const sid = Number(r.series_id) || 0;
-    if (sid && !seriesMap.has(sid)) {
-      const t = await env.DB.prepare("SELECT title FROM items WHERE id = ?1").bind(sid).first<{ title: string }>();
-      seriesMap.set(sid, t?.title || "");
-    }
+  const sids = Array.from(new Set(ordered.map((r) => Number(r.series_id) || 0).filter(Boolean)));
+  if (sids.length) {
+    const st = await env.DB.prepare(
+      `SELECT id, title FROM items WHERE id IN (${sids.map(() => "?").join(",")})`,
+    ).bind(...sids).all<{ id: number; title: string }>();
+    for (const r of st.results) seriesMap.set(Number(r.id), String(r.title || ""));
   }
   const ud = await loadUserData(env, ordered.map((r) => r.id), userId);
   const nuOpts = { streams: wantsMediaStreams(url) };

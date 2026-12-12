@@ -89,16 +89,24 @@ export async function embyPerson(env: Env, rawId: string): Promise<Response> {
 
 
 /** /Persons/{id}/Items：该演员参演的作品 */
-export async function embyPersonItems(env: Env, rawId: string, url: URL): Promise<Response> {
+export async function embyPersonItems(env: Env, rawId: string, url: URL, userId = 1, isAdmin = true): Promise<Response> {
   const name = decodeURIComponent(rawId.replace(/^person_/, ""));
   const person = await env.DB.prepare("SELECT name FROM persons WHERE id = ?1 OR name = ?2 LIMIT 1")
     .bind(Number(rawId) || -1, name).first<{ name: string }>();
   const realName = person?.name || name;
   const limit = Math.min(200, Number(url.searchParams.get("Limit")) || 100);
-  // actors 列存 JSON，用 LIKE 粗筛后在 JS 里精确匹配
+  // ① 先按库权限过滤（演员作品列表同样是媒体内容，普通用户不该看到未授权库里的片名）
+  const libs = await allowedLibs(env, userId, isAdmin);
+  const f = libFilterClause(libs);
+  // ② 用精确的 JSON 片段匹配，而不是 %名字%（"小泽" 会匹配到 "小泽玛丽"，
+  //    粗筛占满 LIMIT 后精确过滤可能只剩几条甚至为空）
   const rows = await env.DB.prepare(
-    "SELECT * FROM items WHERE actors LIKE ?1 AND type IN ('Movie','movies','Series') LIMIT ?2",
-  ).bind(`%${realName}%`, limit).all<ItemRow>();
+    `SELECT * FROM items
+      WHERE (actors LIKE ?1 OR actors LIKE ?2)
+        AND type IN ('Movie','movies','Series')${f.clause}
+      ORDER BY COALESCE(year,'') DESC
+      LIMIT ?${f.params.length + 3}`,
+  ).bind(`%"name":"${realName}"%`, `%"name": "${realName}"%`, ...f.params, limit).all<ItemRow>();
   const items = rows.results
     .filter((r) => {
       try {
@@ -116,8 +124,17 @@ export async function embyPersonItems(env: Env, rawId: string, url: URL): Promis
 /* ---------- BoxSet（合集）列表 ---------- */
 
 /** 合集 ID：boxset_ + 名称 SHA256（与 rust-em 一致） */
+// 合集 id = sha256(合集名)。合集名是稳定数据，缓存起来避免每次请求反复算 WebCrypto 摘要
+// （详情接口以前对每条带 set_name 的条目都算一次，5000 条库会撞 CPU/时长上限）。
+const boxsetIdCache = new Map<string, string>();
 export async function boxsetId(name: string): Promise<string> {
-  return `boxset_${await sha256(name)}`;
+  const k = String(name || "");
+  const hit = boxsetIdCache.get(k);
+  if (hit) return hit;
+  const v = `boxset_${await sha256(k)}`;
+  if (boxsetIdCache.size > 4000) boxsetIdCache.clear();   // 上限保护
+  boxsetIdCache.set(k, v);
+  return v;
 }
 
 /** 列出所有合集（/Items?IncludeItemTypes=BoxSet），支持 IsFavorite 与按库过滤 */
@@ -283,15 +300,27 @@ export async function embyBoxSetDetail(env: Env, boxsetKey: string, user: UserRo
   const rows = await env.DB.prepare(
     `SELECT * FROM items WHERE set_name IS NOT NULL AND set_name != ''${f.clause}`,
   ).bind(...f.params).all<ItemRow>();
-  const matched: ItemRow[] = [];
+  // 先把所有不同的合集名去重算一次 id（配合 boxsetId 的缓存），
+  // 并记住命中的是哪个名字 —— 一个条目可能挂在多个合集里，
+  // 之前直接取 matched[0].set_name 的第一个名字，会显示成别的合集名。
+  const nameToId = new Map<string, string>();
   for (const r of rows.results) {
     for (const n of (r.set_name || "").split(" / ")) {
-      if ((await boxsetId(n.trim())) === target) { matched.push(r); break; }
+      const nm = n.trim();
+      if (nm && !nameToId.has(nm)) nameToId.set(nm, await boxsetId(nm));
+    }
+  }
+  const matched: ItemRow[] = [];
+  let matchedName = "";
+  for (const r of rows.results) {
+    for (const n of (r.set_name || "").split(" / ")) {
+      const nm = n.trim();
+      if (nm && nameToId.get(nm) === target) { matched.push(r); matchedName = matchedName || nm; break; }
     }
   }
   const ud = await loadUserData(env, matched.map((r) => r.id), user.id);
   return json({
-    Name: (matched[0]?.set_name || "").split(" / ")[0] || "",
+    Name: matchedName || (matched[0]?.set_name || "").split(" / ")[0] || "",
     Id: target,
     ServerId: "rust-em-server",
     Type: "BoxSet",

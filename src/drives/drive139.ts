@@ -309,16 +309,26 @@ async function pathToFileId(ctx: Ctx, path: string): Promise<string | null> {
   const clean = path.replace(/^\/+|\/+$/g, "").split("/").filter(Boolean);
   let parent = "/";
   for (const seg of clean) {
-    const j = await signedRequest(ctx, `${host}/file/list`, {
-      imageThumbnailStyleList: ["Small", "Large"],
-      orderBy: "updated_at",
-      orderDirection: "DESC",
-      pageInfo: { pageCursor: "", pageSize: 100 },
-      parentFileId: parent,
-    });
-    if (j?.code === "AUTH_EXPIRED") return null;
-    const items = j?.data?.items || [];
-    const found = items.find((it: any) => String(it.name || "").trim() === seg);
+    // 逐页找：之前只看第一页（100 条），目录项超过 100 时路径解析必然失败 →
+    // 播放返回「139 resolve failed」。翻页上限与 listDir 保持一致（50 页）。
+    let found: any = null;
+    let cursor = "";
+    for (let page = 0; page < 50; page++) {
+      const j = await signedRequest(ctx, `${host}/file/list`, {
+        imageThumbnailStyleList: ["Small", "Large"],
+        orderBy: "updated_at",
+        orderDirection: "DESC",
+        pageInfo: { pageCursor: cursor, pageSize: 100 },
+        parentFileId: parent,
+      });
+      if (j?.code === "AUTH_EXPIRED") return null;
+      const items = j?.data?.items || [];
+      found = items.find((it: any) => String(it.name || "").trim() === seg);
+      if (found) break;
+      cursor = String(j?.data?.nextPageCursor || "");
+      if (!cursor) break;
+      await new Promise((r) => setTimeout(r, OP_DELAY_MS));
+    }
     if (!found) return null;
     parent = String(found.fileId || found.catalogId || "");
     if (!parent) return null;

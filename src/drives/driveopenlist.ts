@@ -195,9 +195,13 @@ export async function listDir(env: Env, accountId: number, path: string): Promis
 }
 
 /** 取某个文件的字节（媒体库根 = OpenList 时给 /api/media 兜底用） */
-export async function fileBytes(env: Env, path: string): Promise<{ body: ArrayBuffer; type: string } | null> {
+export async function fileBytes(env: Env, path: string, accountName = ""): Promise<{ body: ArrayBuffer; type: string } | null> {
   const accounts = await listAccounts(env);
-  const acc = accounts[0];
+  // 多实例时必须按库绑定的账号取：之前固定 accounts[0]，
+  // 绑到第二个实例的库封面/strm 会去第一个实例找 → 404 或串文件
+  const acc = (accountName
+    ? accounts.find((a) => String(a.name) === String(accountName))
+    : undefined) || accounts[0];
   if (!acc) return null;
   const base = safeHttpUrl(acc.address);
   if (!base) return null;

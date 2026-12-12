@@ -147,6 +147,8 @@ export const progressThrottle = new Map<string, { pos: number; at: number }>();
 export function shouldPersistProgress(userId: number, itemId: number, pos: number): boolean {
   const key = `${userId}:${itemId}`;
   const now = Math.floor(Date.now() / 1000);
+  // 上限保护：长生命周期 isolate 里这个 Map 只增不减（每个用户×条目一个键）
+  if (progressThrottle.size > 5000) progressThrottle.clear();
   const prev = progressThrottle.get(key);
   if (!prev) { progressThrottle.set(key, { pos, at: now }); return true; }
   const posDelta = Math.abs(pos - prev.pos) / 10_000_000; // ticks -> 秒
@@ -335,8 +337,10 @@ export async function embyLogout(request: Request, env: Env): Promise<Response> 
 export async function requireUser(request: Request, env: Env): Promise<UserRow | null> {
   const token = tokenFromRequest(request);
   const user = token ? await userByToken(env, token) : null;
-  if (!user) {
-    // 客户端兼容排查：任何被拒的请求都记一行，能看出客户端到底发了哪些头和 token
+  // 只记录「带了 token 但无效」的情况：这才是客户端兼容问题的线索。
+  // 完全没带 token 的请求（爬虫/扫描器）不写库 —— 否则任何人都能靠刷请求
+  // 无限消耗 D1 写入额度（免费版每天 10 万），这也是 db.ts 里已经踩过的坑。
+  if (!user && token) {
     try {
       const u = new URL(request.url);
       await env.DB.prepare(
