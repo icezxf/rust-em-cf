@@ -2104,47 +2104,63 @@ async function renderDriveAccounts(driver, boxId) {
       '<span class="estate ' + tone + '">' + badge + '</span>' +
       '<span class="e-sub">' + esc(bits.join(' · ')) + '</span></div>' +
       '<div class="e-act">' +
-      '<button class="btn-ghost small" data-sec="' + esc(a.name) + '" type="button">密钥</button>' +
-      (driver === "115" || driver === "139" ? '<button class="btn-ghost small" data-refresh="' + esc(a.name) + '" type="button">刷新</button>' : "") +
-      '<button class="btn-ghost small" data-ren="' + esc(a.name) + '" type="button">改名</button>' +
-      '<button class="btn-danger small" data-del="' + esc(a.name) + '" type="button">删除</button></div></div>';
+      '<button class="btn-ghost small" data-more="' + esc(a.name) + '" type="button">更多⋯</button></div></div>';
   }).join("");
 
-  box.querySelectorAll("[data-refresh]").forEach((el) => { el.onclick = () => refreshAccount(driver, el.dataset.refresh).catch((e) => toast(e.message, "err")); });
-  box.querySelectorAll("[data-ren]").forEach((el) => {
-    el.onclick = async () => {
-      const from = el.dataset.ren;
-      const r = await new Promise((resolve) => {
-        const m = openModal("改名", '<label class="flabel" for="ren-to">新账号名</label><input id="ren-to" value="' + esc(from) + '" autocomplete="off">',
-          '<button class="btn-primary small" id="ren-ok" type="button">保存</button>', (v) => resolve(v));
-        m.q("#ren-ok").onclick = () => { m.settle(String(m.q("#ren-to").value || "").trim()); m.close(); };
-        m.q("#ren-to").focus();
-      });
-      if (!r || r === from) return;
-      try {
-        await japi("/api/drive/accounts", { method: "POST", body: JSON.stringify({ driver, from, to: r }) });
-        renderDriveAccounts(driver, boxId).catch(() => {});
-        loadSyncDirs().catch(() => {});
-      } catch (e) { toast("改名失败：" + e.message, "err"); }
-    };
-  });
-  box.querySelectorAll("[data-del]").forEach((el) => {
-    el.onclick = async () => {
-      if (!await askConfirm("删除账号", "确定删除账号「" + el.dataset.del + "」？凭据会被清除。")) return;
-      try {
-        await japi("/api/drive/accounts?driver=" + encodeURIComponent(driver) + "&name=" + encodeURIComponent(el.dataset.del), { method: "DELETE" });
-        renderDriveAccounts(driver, boxId).catch(() => {});
-        loadSyncDirs().catch(() => {});
-      } catch (e) { toast(e.message, "err"); }
-    };
-  });
-  box.querySelectorAll("[data-sec]").forEach((el) => {
+  // 账号动作收进「更多⋯」弹窗：按钮更大更好点，行也更宽松
+  const doRefresh = (name) => refreshAccount(driver, name).catch((e) => toast(e.message, "err"));
+  const doSecret = (name) => {
+    const row = items.find((x) => x.name === name);
+    if (!row) return;
+    let pretty = row.credentials || "";
+    try { pretty = JSON.stringify(JSON.parse(row.credentials || "{}"), null, 2); } catch { /* 原样 */ }
+    showSecretModal("密钥 · " + driver + " · " + name, pretty);
+  };
+  const doRename = async (from) => {
+    const r = await new Promise((resolve) => {
+      const m = openModal("改名", '<label class="flabel" for="ren-to">新账号名</label><input id="ren-to" value="' + esc(from) + '" autocomplete="off">',
+        '<button class="btn-primary small" id="ren-ok" type="button">保存</button>', (v) => resolve(v));
+      m.q("#ren-ok").onclick = () => { m.settle(String(m.q("#ren-to").value || "").trim()); m.close(); };
+      m.q("#ren-to").focus();
+    });
+    if (!r || r === from) return;
+    try {
+      await japi("/api/drive/accounts", { method: "POST", body: JSON.stringify({ driver, from, to: r }) });
+      renderDriveAccounts(driver, boxId).catch(() => {});
+      loadSyncDirs().catch(() => {});
+    } catch (e) { toast("改名失败：" + e.message, "err"); }
+  };
+  const doDelete = async (name) => {
+    if (!await askConfirm("删除账号", "确定删除账号「" + name + "」？凭据会被清除。")) return;
+    try {
+      await japi("/api/drive/accounts?driver=" + encodeURIComponent(driver) + "&name=" + encodeURIComponent(name), { method: "DELETE" });
+      renderDriveAccounts(driver, boxId).catch(() => {});
+      loadSyncDirs().catch(() => {});
+    } catch (e) { toast(e.message, "err"); }
+  };
+
+  box.querySelectorAll("[data-more]").forEach((el) => {
     el.onclick = () => {
-      const row = items.find((x) => x.name === el.dataset.sec);
-      if (!row) return;
-      let pretty = row.credentials || "";
-      try { pretty = JSON.stringify(JSON.parse(row.credentials || "{}"), null, 2); } catch { /* 原样 */ }
-      showSecretModal("密钥 · " + driver + " · " + el.dataset.sec, pretty);
+      const name = el.dataset.more;
+      const canRefresh = driver === "115" || driver === "139";
+      const body =
+        (canRefresh ? '<div class="more-row"><div class="more-txt"><b>刷新授权</b>' +
+          '<div class="hint">重新获取 ' + esc(driver) + ' 的登录状态</div></div>' +
+          '<button class="btn-ghost small" data-act="refresh" type="button">刷新</button></div>' : "") +
+        '<div class="more-row"><div class="more-txt"><b>查看密钥</b>' +
+        '<div class="hint">显示该账号保存在 D1 的凭据</div></div>' +
+        '<button class="btn-ghost small" data-act="secret" type="button">查看</button></div>' +
+        '<div class="more-row"><div class="more-txt"><b>改名</b>' +
+        '<div class="hint">改账号在本地的显示名（不影响云端）</div></div>' +
+        '<button class="btn-ghost small" data-act="rename" type="button">改名</button></div>' +
+        '<div class="more-row"><div class="more-txt"><b>删除账号</b>' +
+        '<div class="hint">清除本地保存的凭据，不会影响网盘里的文件</div></div>' +
+        '<button class="btn-danger small" data-act="delete" type="button">删除</button></div>';
+      const m = openModal((driver === "115" ? "115" : driver === "139" ? "139" : driver) + " · " + name, body);
+      m.q('[data-act="refresh"]') && (m.q('[data-act="refresh"]').onclick = () => { m.close(); doRefresh(name); });
+      m.q('[data-act="secret"]').onclick = () => { m.close(); doSecret(name); };
+      m.q('[data-act="rename"]').onclick = () => { m.close(); doRename(name); };
+      m.q('[data-act="delete"]').onclick = () => { m.close(); doDelete(name); };
     };
   });
 }

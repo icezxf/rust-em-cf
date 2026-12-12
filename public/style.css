@@ -1772,9 +1772,9 @@ section[data-page="settings"] .erow-acc .e-sub {
 section[data-page="settings"] .erow-acc .e-act { gap: 4px; }
 section[data-page="settings"] .erow-acc .e-act .btn-ghost,
 section[data-page="settings"] .erow-acc .e-act .btn-danger {
-  min-height: 30px;
-  padding: 0 7px;
-  font-size: var(--fs-xs);
+  min-height: 38px;      /* 每行只剩一个「更多⋯」按钮：热区做大 */
+  padding: 0 12px;
+  font-size: var(--fs-sm);
 }
 
 /* ---------- 同步账号行：确定性 flex 两行结构（不用 grid，避免规则互相覆盖） ---------- */
