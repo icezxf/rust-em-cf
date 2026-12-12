@@ -2101,3 +2101,22 @@ section[data-page="settings"] .erow-sync .sync-acct {
   white-space: nowrap;
   font-weight: 560;
 }
+
+/* ---------- 触屏热区：补丁块把按钮压到 32px，这里在 coarse 下统一提回 40px ----------
+   必须放在最后：上面这些压缩规则（.erow .e-act / .summary-acts）是后来追加的，
+   若不在这里覆盖，@media(pointer:coarse) 的 40px 会被它们盖掉（真机实测 36 个按钮仍 32px）。 */
+@media (pointer: coarse) {
+  section[data-page="settings"] .erow .e-act .btn-ghost,
+  section[data-page="settings"] .erow .e-act .btn-danger,
+  section[data-page="settings"] .erow-sync .e-act .btn-ghost,
+  section[data-page="settings"] .erow-sync .e-act .btn-danger,
+  details.admin-panel > summary .summary-acts .btn-ghost,
+  details.sub-panel > summary .summary-acts .btn-ghost,
+  details.sub-panel > summary .summary-acts .btn-danger,
+  .btn-ghost.small,
+  .btn-danger.small,
+  .btn-primary.small {
+    min-height: 40px;
+  }
+  .sort-sel { min-height: 40px; }
+}
