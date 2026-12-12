@@ -1625,3 +1625,24 @@ details.admin-panel > summary:has(.e-count) .e-count {
   white-space: normal;
 }
 details.admin-panel > summary:has(.e-count) .summary-act { order: 3; margin-left: auto; }
+
+/* 播放历史：用户行可点击选中 */
+button.hist-user {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+  color: var(--text-dim);
+}
+button.hist-user:hover { background: var(--surface-3); border-color: var(--line-strong); }
+button.hist-user.selected {
+  background: var(--accent-soft);
+  border-color: rgba(124, 156, 255, 0.45);
+  color: var(--text);
+}
+button.hist-user .e-name { flex: 0 0 auto; font-weight: 560; }
+button.hist-user .e-count { color: var(--muted); font-size: var(--fs-sm); }
+button.hist-user .e-meta { margin-left: auto; color: var(--faint); font-size: var(--fs-xs); }

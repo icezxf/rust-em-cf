@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0f1115">
   <meta name="color-scheme" content="dark">
   <title>Rust-Em CF · 管理端</title>
-  <link rel="stylesheet" href="/style.css?v=20261212r">
+  <link rel="stylesheet" href="/style.css?v=20261212s">
 </head>
 <body>
 
@@ -306,11 +306,10 @@
             <span class="e-count" id="hist-range">近 7 天</span>
             <button id="hist-reload" class="btn-ghost small summary-act" type="button">刷新</button>
           </summary>
-          <div class="sec-row"><h2>各用户用量</h2></div>
+          <!-- 点用户查看该用户的播放历史（不再单独列「最近播放」） -->
           <div id="history-users" class="entity-list"></div>
-          <div class="sec-row"><h2>最近播放</h2></div>
-          <div id="history-recent" class="entity-list"></div>
           <p id="history-state" class="hint"></p>
+          <div id="history-recent" class="entity-list"></div>
         </details>
       </section>
     </main>
