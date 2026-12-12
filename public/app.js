@@ -324,8 +324,11 @@ function initSettingsAccordion() {
       // toggle 派发时 DOM 的 open 状态可能还没稳定，延后一拍再互斥
       setTimeout(() => {
         if (!d.open) return;
-        for (const other of sec.querySelectorAll('details[open]')) {
-          if (other !== d) other.open = false;
+        const isSub = d.classList.contains('sub-panel');
+        // 一级面板之间互斥；二级子面板各自独立（方便同时配 115 和 139）
+        const scope = isSub ? d.parentElement : sec;
+        for (const other of scope.querySelectorAll(':scope > details[open]')) {
+          if (other !== d && other.classList.contains('sub-panel') === isSub) other.open = false;
         }
       }, 0);
     });
