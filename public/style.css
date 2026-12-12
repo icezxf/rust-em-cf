@@ -1722,8 +1722,16 @@ section[data-page="settings"] .erow .e-act .btn-danger {
   font-size: var(--fs-xs);
 }
 /* 同步账号行：目录 chips 在 head 区，允许换行（内容多时自然增高，是合理的自适应） */
-section[data-page="settings"] .erow-sync { grid-template-areas: "head act" "body act"; }
-section[data-page="settings"] .erow-sync .e-body { grid-area: body; flex-wrap: wrap; }
+section[data-page="settings"] .erow-sync {
+  grid-template-areas: "head act" "body act";
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+section[data-page="settings"] .erow-sync .e-body {
+  grid-area: body;
+  grid-column: 1;              /* 目录 chips 固定在左列，不跑到按钮右边 */
+  flex-wrap: wrap;
+  min-width: 0;
+}
 section[data-page="settings"] .erow-sync .e-act { align-self: center; }   /* 目录多时按钮也垂直居中 */
 
 /* 空的信息区不占网格行，让单行内容与按钮一起垂直居中 */
