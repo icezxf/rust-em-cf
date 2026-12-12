@@ -1516,21 +1516,33 @@ details.admin-panel > summary {
 
 details.admin-panel > summary::-webkit-details-marker { display: none; }
 
-/* 右侧箭头：展开时旋转（纯 transform，可打断） */
-details.admin-panel > summary::after {
+/* 箭头移到标题左侧：右侧要让位给「+ 添加 / 刷新」按钮，
+   放右边会和按钮重叠（实测按钮 r=335 与箭头同位） */
+details.admin-panel > summary::before {
   content: "";
-  position: absolute;
-  right: var(--sp-5);
-  top: 50%;
-  width: 8px;
-  height: 8px;
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  margin-right: var(--sp-2);
   border-right: 2px solid var(--muted);
   border-bottom: 2px solid var(--muted);
-  transform: translateY(-70%) rotate(45deg);
+  transform: rotate(45deg);
   transition: transform 0.2s var(--ease);
 }
+details.admin-panel[open] > summary::before { transform: rotate(225deg); }
 
-details.admin-panel[open] > summary::after { transform: translateY(-30%) rotate(225deg); }
+/* summary 内元素：标题占位，操作按钮推到最右，统计信息可换行到第二行 */
+details.admin-panel > summary { flex-wrap: wrap; row-gap: var(--sp-2); }
+details.admin-panel > summary .sum-title { flex: 0 0 auto; }
+details.admin-panel > summary .summary-act { margin-left: auto; flex: 0 0 auto; order: 2; }
+details.admin-panel > summary .e-count {
+  flex: 1 1 100%;
+  order: 3;              /* 统计永远排到最后一行 */
+  font-size: var(--fs-xs);
+  color: var(--faint);
+  white-space: normal;
+  line-height: 1.4;
+}
 
 /* 展开后的内容区 */
 details.admin-panel[open] > summary + * { padding-top: 0; }
