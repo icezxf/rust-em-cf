@@ -446,9 +446,9 @@ async function loadHistory() {
 const PANEL_VERSION = "20261210j";
 
 async function loadSettings() {
-  // 版本号放到诊断按钮 title 上，不再占页面空间
-  const dbgBtn = $("debug-btn");
-  if (dbgBtn) dbgBtn.title = "面板脚本 " + PANEL_VERSION;
+  // 版本号作为诊断输出的第一行（初始就可见，点运行后也保留）
+  const out = $("debug-output");
+  if (out) out.innerHTML = '<div class="hint">面板脚本 v' + esc(PANEL_VERSION) + ' · 点「运行诊断」检查状态</div>';
   loadLibraryAdmin().catch(() => {});
   loadUsers().catch(() => {});
   loadSyncDirs().catch(() => {});
@@ -1262,15 +1262,16 @@ async function triggerAction(action) {
 async function showDebug() {
   const box = $("debug-output");
   if (!box) return;
-  box.innerHTML = '<div class="hint">正在检查…（约 7 秒）</div>';
+  box.innerHTML = '<div class="hint">面板脚本 v' + esc(PANEL_VERSION) + ' · 正在检查…（约 7 秒）</div>';
   try {
     const d = await japi("/api/debug");
     const st = d.summary || {};
+    const verLine = '<div class="hint">面板脚本 v' + esc(PANEL_VERSION) + '</div>';
     const checks = (d.checks || []).map((c) =>
       '<div class="diag-row"><span class="' + (c.ok ? "diag-ok" : "diag-bad") + '">' + (c.ok ? "✓" : "✕") + '</span>' +
       '<span>' + esc(c.name) + '</span><span class="hint">' + esc(c.detail) + '</span></div>').join("");
     const s = (d.stats && d.stats.d1) || {};
-    box.innerHTML =
+    box.innerHTML = verLine +
       '<div class="diag-row"><b class="' + (st.ok ? "diag-ok" : "diag-bad") + '">' + esc(st.text || "") + '</b></div>' +
       checks + '<hr>' +
       '<div class="hint">条目 ' + (s.items || 0) + '，有海报 ' + (s.withPoster || 0) + '，演员 ' + (s.persons || 0) + '（有简介 ' + (s.personsWithBio || 0) + '）</div>' +
