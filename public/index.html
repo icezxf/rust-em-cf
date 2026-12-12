@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0f1115">
   <meta name="color-scheme" content="dark">
   <title>Rust-Em CF · 管理端</title>
-  <link rel="stylesheet" href="/style.css?v=20261212k">
+  <link rel="stylesheet" href="/style.css?v=20261212l">
 </head>
 <body>
 
@@ -181,13 +181,11 @@
         </details>
 
 <details class="card admin-panel" id="set-drives">
-          <summary><svg class="ico"><use href="#i-globe"/></svg><span class="sum-title">网盘驱动</span>
-            <span class="hint">账号与凭据都放这里，同步/刮削都从这里取</span>
-          </summary>
+          <summary><svg class="ico"><use href="#i-globe"/></svg><span class="sum-title">网盘驱动</span></summary>
 
                     <details class="sub-panel">
             <summary>OneDrive 凭据</summary>
-            <div class="sec-row"><h2>OneDrive</h2><span id="od-state" class="hint">Graph 应用权限</span></div>
+            <div class="sec-row"><h2>OneDrive</h2><span id="od-state" class="hint"></span></div>
           <div class="row-inline">
             <div class="field"><label class="flabel">租户</label><input id="od-tenant" placeholder="租户ID 或 xxx.onmicrosoft.com"></div>
             <div class="field"><label class="flabel">应用 Client ID</label><input id="od-client" placeholder="Client ID"></div>
@@ -235,21 +233,13 @@
           <div id="ol-state" class="hint"></div>
           </details>
 
-          <details class="sub-panel">
-            <summary>Google Drive</summary>
-            <div class="sec-row"><h2>Google Drive</h2><span class="hint">未接入（有需要再加驱动）</span></div>
-          </details>
+          <div class="sub-panel disabled"><span>Google Drive</span><span class="hint">未接入</span></div>
 
-          <details class="sub-panel">
-            <summary>Dropbox</summary>
-            <div class="sec-row"><h2>Dropbox</h2><span class="hint">未接入</span></div>
-          </details>
+          <div class="sub-panel disabled"><span>Dropbox</span><span class="hint">未接入</span></div>
         </details>
 
         <details class="card admin-panel" id="set-sync">
-          <summary><svg class="ico"><use href="#i-sync"/></svg><span class="sum-title">同步</span>
-            <span class="hint">媒体库根 / 同步目录 / 触发同步</span>
-          </summary>
+          <summary><svg class="ico"><use href="#i-sync"/></svg><span class="sum-title">同步</span></summary>
 
           <div class="sec-row">
             <h2>媒体库根目录</h2>

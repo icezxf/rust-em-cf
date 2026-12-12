@@ -1573,3 +1573,19 @@ details.sub-panel > :not(summary):last-child { margin-bottom: var(--sp-4); }
 /* 子面板内不再重复大标题留白 */
 details.sub-panel .sec-row { margin-top: var(--sp-3); margin-bottom: var(--sp-2); }
 details.sub-panel .sec-row > h2 { font-size: var(--fs-md); }
+
+/* 未接入的驱动：单行、弱化、不占展开空间 */
+.sub-panel.disabled {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  min-height: 44px;
+  margin: var(--sp-2) 0;
+  padding: var(--sp-2) var(--sp-4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  color: var(--faint);
+  font-size: var(--fs-md);
+}
