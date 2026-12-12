@@ -1209,7 +1209,8 @@ pre {
 .actor-photo {
   position: relative;
   display: block;
-  aspect-ratio: 1 / 1;
+  /* 头像多为竖图（实测 564x720 ≈ 0.78），1:1 会上下裁掉脑袋/下巴；改 3:4 */
+  aspect-ratio: 3 / 4;
   border-radius: var(--r-md);
   overflow: hidden;
   background: var(--surface-2);
@@ -1241,7 +1242,28 @@ pre {
 }
 .actor-cam { right: 8px; top: 8px; }
 .actor-dot { left: 8px; top: 8px; background: var(--ok); width: 8px; height: 8px; padding: 0; }
-.actor-check { right: 8px; bottom: 8px; background: var(--accent); color: var(--ink); font-weight: 700; }
+.actor-check {
+  right: 8px;
+  bottom: 8px;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(8, 9, 11, 0.55);
+  border: 2px solid var(--line-strong);
+  color: transparent;
+  font-weight: 700;
+  font-size: var(--fs-xs);
+  line-height: 1;
+}
+/* 选中态：实心 + 对勾（之前没有 .on 样式，选中了完全看不出来） */
+.actor-check.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--ink);
+}
+.actor-check.on::after { content: "✓"; }
 
 /* 头像候选面板 */
 .avatar-panel { display: flex; flex-direction: column; gap: var(--sp-3); }

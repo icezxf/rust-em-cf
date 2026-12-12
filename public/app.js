@@ -87,6 +87,21 @@ function fallbackActorImg(img) {
   img.dataset.fb = "1";
   const box = img.parentElement;
   if (!box) return;
+  // 真实加载失败 = 这位演员其实没有可用头像。同步标记数据，
+  // 否则「无头像」筛选永远是 0 人（服务端只按 DB 里有没有 thumb 字段判断，
+  // 而很多 thumb 指向的图已经 404），用户会觉得筛选失效。
+  const tile = img.closest(".actor-tile");
+  const nm = tile && tile.dataset.aname;
+  if (nm) {
+    const a = actorsMap.get(nm);
+    if (a && a.hasThumb) {
+      a.hasThumb = false;
+      a.thumbTag = "";
+      if (typeof applyActorFilters === "function" && (fpAvatar === "yes" || fpAvatar === "no")) {
+        applyActorFilters();
+      }
+    }
+  }
   img.remove();
   const no = document.createElement("div");
   no.className = "noimg";
