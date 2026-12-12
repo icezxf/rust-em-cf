@@ -1687,6 +1687,7 @@ section[data-page="settings"] .erow {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   grid-template-areas: "head act" "meta act";
+  align-content: center;        /* 多行内容整体垂直居中（不再压在顶部） */
   align-items: center;
   column-gap: var(--sp-2);
   row-gap: 2px;
