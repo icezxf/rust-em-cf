@@ -939,7 +939,8 @@ function actorCardHtml(a) {
     '<div class="actor-photo">' +
     (t ? '<img src="' + esc(t) + '" loading="lazy" alt="' + esc(a.name) + '">' : '<div class="noimg">无头像</div>') +
     (a.workCount ? '<span class="actor-works">' + esc(a.workCount) + '</span>' : "") +
-    '<span class="actor-dot ' + (st === "profile" ? "ok" : st === "thumb" ? "warn" : "bad") + '"></span>' +
+    '<span class="actor-dot ' + (st === "profile" ? "ok" : st === "thumb" ? "warn" : "bad") + '" title="' +
+      (st === "profile" ? "资料齐全（头像 + 档案）" : st === "thumb" ? "只有头像，缺档案" : "缺少头像与档案") + '"></span>' +
     (actorSelectMode ? '<span class="actor-check ' + (on ? "on" : "") + '"></span>' : "") +
     '</div><div class="actor-tile-name">' + esc(a.name) + '</div>' +
     '<div class="actor-tile-sub">' + (a.birthday ? esc(String(a.birthday).slice(0, 4)) : a.workCount ? a.workCount + " 部作品" : "—") + '</div></div>';

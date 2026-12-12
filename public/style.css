@@ -1019,7 +1019,7 @@ pre {
   .side-nav button { padding: 8px 8px; }
   .poster-title { font-size: var(--fs-xs); }
   .poster-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .actor-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .actor-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .sec-row { margin-top: var(--sp-5); }
 }
 
@@ -1164,18 +1164,23 @@ pre {
 .actor-links { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-3); }
 .actor-works { display: flex; flex-direction: column; gap: var(--sp-2); }
 
-.actor-tile,
+.actor-tile {
+  /* 卡片本体不裁切、不带边框：边框/圆角只给头像框，姓名与年份要能显示在下面 */
+  position: relative;
+  display: block;
+  text-align: center;
+}
 .actor-photo {
   position: relative;
   display: block;
+  aspect-ratio: 1 / 1;
   border-radius: var(--r-md);
   overflow: hidden;
   background: var(--surface-2);
   border: 1px solid var(--line);
 }
 
-.actor-tile { aspect-ratio: 1 / 1; }
-.actor-tile img, .actor-photo img { width: 100%; height: 100%; object-fit: cover; }
+.actor-photo img { width: 100%; height: 100%; object-fit: cover; }
 
 .actor-tile-name,
 .actor-tile-sub {

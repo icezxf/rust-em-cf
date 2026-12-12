@@ -122,7 +122,7 @@ async function embyImageUncached(env: Env, rawId: string, type: string, index?: 
 export async function embyImage(env: Env, rawId: string, type: string, index?: number, ctx?: ExecutionContext, size?: { w: number; h: number }, userId = 1, isAdmin = false): Promise<Response> {
   const key = `https://img-cache.internal/${encodeURIComponent(`${rawId}|${type}|${index ?? ""}|${size?.w ?? 0}x${size?.h ?? 0}|u${userId}`)}`;
   const cache = typeof caches !== "undefined" ? (caches as unknown as { default: Cache }).default : null;
-  if (cache && !rawId.startsWith("person_")) {
+  if (cache) {
     try {
       const hit = await cache.match(key);
       if (hit) {
