@@ -1679,9 +1679,9 @@ async function loadLibraryRoot() {
     setVal("od-user", d.onedriveUser);
     const ods = $("od-state");
     if (ods) {
-      ods.innerHTML = d.onedriveConfigured
-        ? '已配置：<b>' + esc(d.onedriveUser || "") + '</b>（凭据存 D1，不回显；留空=不修改）'
-        : 'Graph 应用权限，四项都填才会启用';
+      ods.textContent = d.onedriveConfigured
+        ? '已配置：' + (d.onedriveUser || "")
+        : '未配置';
     }
     if (st) {
       if (backend === "onedrive") st.textContent = d.onedriveConfigured
