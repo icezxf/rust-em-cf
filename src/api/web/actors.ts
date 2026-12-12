@@ -6,47 +6,6 @@ import { json } from "../../infra/util";
 import { dispatchWorkflow } from "../../infra/github";
 import { requireUser, requireAdmin, shardOf, shortTag, actorKey, ACTOR_EM_RAW, GFRIENDS_RAW } from "../web";
 
-/* ---------- gfriends 候选图（解密 actor-em 的加密分片） ----------
- * 格式与 actor-em/scripts/encrypt_site.mjs + site_src/assets/lock.js 完全一致：
- *   PBKDF2-HMAC-SHA256(password, "actor-em-pages-1", 200000) → AES-256-GCM
- *   密文 = [12B IV][ciphertext + 16B GCM tag]
- * 派生的 CryptoKey 在 isolate 内缓存，避免每次请求都跑 20 万轮 PBKDF2。
- */
-const GF_SALT = new TextEncoder().encode("actor-em-pages-1");
-const GF_PAGES = "https://icezxf.github.io/actor-em";
-let gfKeyPromise: Promise<CryptoKey | null> | null = null;
-
-function gfriendsKey(password: string): Promise<CryptoKey | null> {
-  if (gfKeyPromise) return gfKeyPromise;
-  gfKeyPromise = (async () => {
-    try {
-      const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveKey"]);
-      return await crypto.subtle.deriveKey(
-        { name: "PBKDF2", salt: GF_SALT as BufferSource, iterations: 200000, hash: "SHA-256" },
-        base, { name: "AES-GCM", length: 256 }, false, ["decrypt"],
-      );
-    } catch { return null; }
-  })();
-  return gfKeyPromise;
-}
-
-/** 拉一个 gfriends 分片（.enc）并解密为 { name: string[] }；失败返回空 */
-async function fetchGfriendsShard(name: string, password: string): Promise<Record<string, string[]>> {
-  try {
-    const key = await gfriendsKey(password);
-    if (!key) return {};
-    const shard = shardOf(name);
-    const res = await fetch(`${GF_PAGES}/data/gfriends/${shard}.json.enc`, { signal: AbortSignal.timeout(12000) });
-    if (!res.ok) return {};
-    const buf = await res.arrayBuffer();
-    if (buf.byteLength < 28) return {};
-    const iv = new Uint8Array(buf, 0, 12);
-    const data = new Uint8Array(buf, 12);
-    const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: iv as BufferSource }, key, data as BufferSource);
-    return JSON.parse(new TextDecoder().decode(plain)) as Record<string, string[]>;
-  } catch { return {}; }
-}
-
 export async function webActors(request: Request, env: Env, url: URL): Promise<Response> {
   if (!await requireAdmin(request, env)) return json({ error: "unauthorized" }, 401);
   const libRaw = url.searchParams.get("library_id") || "";

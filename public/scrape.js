@@ -63,7 +63,8 @@
     { v: "openlist", label: "OpenList" },
   ];
 
-  const BUILD = "20261210j";   // 写进诊断信息：能确认手机上跑的是哪一版
+  // 与 index.html 的 window.APP_VERSION 同源：诊断信息里的版本 = 缓存版本
+  const BUILD = (typeof window !== "undefined" && window.APP_VERSION) || "20261213a";
   let cfg = { paths: [], sources: {}, gh: {} };
   let inited = false;
   let lastActed = 0;           // 最近一次「动作真的跑起来了」的时间戳（点按自检用）
