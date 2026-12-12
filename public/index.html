@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0f1115">
   <meta name="color-scheme" content="dark">
   <title>Rust-Em CF · 管理端</title>
-  <link rel="stylesheet" href="/style.css?v=20261213a">
+  <link rel="stylesheet" href="/style.css?v=20261213b">
 </head>
 <body>
 
@@ -266,15 +266,15 @@
 
         <details class="card admin-panel">
           <summary><svg class="ico"><use href="#i-library"/></svg><span class="sum-title">媒体库管理</span>
-            <button id="lib-add" class="btn-ghost small summary-act" type="button">+ 添加</button>
+            <span class="summary-acts">
+              <button class="btn-ghost small" data-action="scan-incremental" type="button" title="增量扫描：只重扫变化的条目">增量</button>
+              <button class="btn-ghost small" data-action="scan-full" type="button" title="全量扫描：强制重扫所有条目（约 200 秒）">全量</button>
+              <button id="lib-add" class="btn-ghost small" type="button">+ 添加</button>
+            </span>
           </summary>
           <div id="library-list" class="entity-list"></div>
           <div id="library-state" class="hint"></div>
-          <div class="sync-toolbar">
-            <button class="btn-ghost small" data-action="scan-incremental" type="button">增量扫描</button>
-            <button class="btn-ghost small" data-action="scan-full" type="button">全量扫描</button>
-            <span id="library-scan-state" class="hint grow"></span>
-          </div>
+          <span id="library-scan-state" class="hint"></span>
         </details>
 
         <details class="card admin-panel">

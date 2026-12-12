@@ -1737,3 +1737,17 @@ section[data-page="settings"] .erow-sync .e-act { align-self: center; }   /* 目
 /* 空的信息区不占网格行，让单行内容与按钮一起垂直居中 */
 section[data-page="settings"] .erow .e-meta:empty,
 section[data-page="settings"] .erow .e-body:empty { display: none; }
+
+/* 标题行内的一组操作按钮（媒体库：增量 / 全量 / 添加） */
+details.admin-panel > summary .summary-acts {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-left: auto;
+  flex: 0 0 auto;
+}
+details.admin-panel > summary .summary-acts .btn-ghost {
+  min-height: 32px;
+  padding: 0 8px;
+  font-size: var(--fs-xs);
+}
