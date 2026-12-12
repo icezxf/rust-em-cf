@@ -1878,7 +1878,8 @@ details.sub-panel > summary #od-edit, .plain-row #od-edit { margin-left: var(--s
   text-overflow: ellipsis;
   text-align: right;
 }
-.sub-panel.plain-row #od-edit { margin-left: auto; }
+.sub-panel.plain-row #od-edit,
+.sub-panel.plain-row #root-edit { margin-left: auto; }
 
 /* 子面板 summary 里的按钮组也要靠右（之前只给一级面板写了 margin-left:auto） */
 details.sub-panel > summary .summary-acts,
