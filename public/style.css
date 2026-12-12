@@ -1027,6 +1027,8 @@ pre {
    手机用户已确认字号正好，这里只在 ≥601px 放大：卡片变大时字也跟着大，不浪费空间 */
 @media (min-width: 601px) and (max-width: 900px) {
   :root {
+    /* 间距同步放大：大屏上卡片宽了，留白也要跟着大，否则又挤又空 */
+    --sp-2: 10px; --sp-3: 14px; --sp-4: 18px; --sp-5: 28px; --sp-6: 36px; --sp-7: 54px;
     --fs-xs: 12px;
     --fs-sm: 13.5px;
     --fs-sm-md: 14px;
@@ -1041,6 +1043,7 @@ pre {
 /* 桌面（901+）：再放大一档 */
 @media (min-width: 901px) {
   :root {
+    --sp-2: 12px; --sp-3: 16px; --sp-4: 20px; --sp-5: 32px; --sp-6: 40px; --sp-7: 60px;
     --fs-xs: 12.5px;
     --fs-sm: 14px;
     --fs-sm-md: 14.5px;
