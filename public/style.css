@@ -1681,3 +1681,36 @@ details.sub-panel > summary #od-state {
 
 /* 驱动子面板：summary 里的「+ 添加」靠右，不随详情展开 */
 details.sub-panel > summary .summary-act { margin-left: auto; }
+
+/* ---------- 设置页行：按内容自适应，但操作区永远紧凑不独占整行 ---------- */
+section[data-page="settings"] .erow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "head act" "meta act";
+  align-items: center;
+  column-gap: var(--sp-2);
+  row-gap: 2px;
+  min-height: 52px;
+  padding: var(--sp-2) var(--sp-3);
+}
+section[data-page="settings"] .erow .e-head { grid-area: head; min-width: 0; }
+section[data-page="settings"] .erow .e-body { grid-area: head; min-width: 0; }
+section[data-page="settings"] .erow .e-meta { grid-area: meta; font-size: var(--fs-xs); line-height: 1.35; }
+section[data-page="settings"] .erow .e-act {
+  grid-area: act;
+  justify-self: end;
+  align-self: center;
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+/* 操作按钮在窄屏压缩文字间距，保证多个按钮也能放下 */
+section[data-page="settings"] .erow .e-act .btn-ghost,
+section[data-page="settings"] .erow .e-act .btn-danger {
+  min-height: 32px;
+  padding: 0 8px;
+  font-size: var(--fs-xs);
+}
+/* 同步账号行：目录 chips 在 head 区，允许换行（内容多时自然增高，是合理的自适应） */
+section[data-page="settings"] .erow-sync { grid-template-areas: "head act" "body act"; }
+section[data-page="settings"] .erow-sync .e-body { grid-area: body; flex-wrap: wrap; }
+section[data-page="settings"] .erow-sync .e-act { align-self: start; }
