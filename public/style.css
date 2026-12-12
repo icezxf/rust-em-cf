@@ -1695,7 +1695,12 @@ section[data-page="settings"] .erow {
 }
 section[data-page="settings"] .erow .e-head { grid-area: head; min-width: 0; }
 section[data-page="settings"] .erow .e-body { grid-area: head; min-width: 0; }
-section[data-page="settings"] .erow .e-meta { grid-area: meta; font-size: var(--fs-xs); line-height: 1.35; }
+section[data-page="settings"] .erow .e-meta {
+  grid-area: meta;
+  font-size: var(--fs-xs);
+  line-height: 1.35;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
 section[data-page="settings"] .erow .e-act {
   grid-area: act;
   justify-self: end;
