@@ -1879,3 +1879,19 @@ details.sub-panel > summary #od-edit, .plain-row #od-edit { margin-left: var(--s
   text-align: right;
 }
 .sub-panel.plain-row #od-edit { margin-left: auto; }
+
+/* 子面板 summary 里的按钮组也要靠右（之前只给一级面板写了 margin-left:auto） */
+details.sub-panel > summary .summary-acts,
+details.od-edit > summary .summary-acts {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-left: auto;
+  flex: 0 0 auto;
+}
+details.sub-panel > summary .summary-acts .btn-ghost,
+details.sub-panel > summary .summary-acts .btn-danger {
+  min-height: 34px;
+  padding: 0 10px;
+  font-size: var(--fs-sm);
+}
