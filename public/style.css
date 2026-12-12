@@ -109,7 +109,12 @@
 
   --nav-h: 60px;
   --bottom-h: 64px;
-  --ico-size: 18px;   /* 601+ 随视口放大 */
+  --ico-size: 18px;      /* 601+ 随视口放大 */
+  --ctrl-h-sm: 34px;     /* 小控件（排序下拉等） */
+  --ctrl-h: 40px;        /* 按钮最小高度 */
+  --row-h: 52px;         /* 列表行/子面板 summary */
+  --row-h-lg: 60px;      /* 一级面板 summary */
+  --avatar-lg: 108px;    /* 演员详情大头像 */
   --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
 }
 
@@ -280,7 +285,7 @@ p { margin: 0 0 var(--sp-3); }
 .side-nav button {
   position: relative;
   flex: 0 0 auto;
-  padding: 8px 16px;
+  padding: var(--sp-2) var(--sp-4);
   border: 0;
   background: transparent;
   color: var(--muted);
@@ -363,7 +368,7 @@ p { margin: 0 0 var(--sp-3); }
   min-width: 0;
   max-width: 92px;
   padding: 0 8px;
-  height: 34px;
+  height: var(--ctrl-h-sm);
   font-size: var(--fs-sm);
 }
 
@@ -380,7 +385,7 @@ p { margin: 0 0 var(--sp-3); }
 .chips-scroll {
   flex-wrap: nowrap;
   overflow-x: auto;
-  padding-bottom: 4px;
+  padding-bottom: var(--sp-1);
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
 }
@@ -389,7 +394,7 @@ p { margin: 0 0 var(--sp-3); }
 .chip,
 .fchip {
   flex: 0 0 auto;
-  padding: 8px 16px;
+  padding: var(--sp-2) var(--sp-4);
   border: 1px solid var(--line);
   border-radius: var(--r-pill);
   background: transparent;
@@ -422,7 +427,7 @@ button.btn {
   align-items: center;
   justify-content: center;
   gap: var(--sp-2);
-  min-height: 40px;
+  min-height: var(--ctrl-h);
   padding: 0 16px;
   border-radius: var(--r-pill);
   border: 1px solid transparent;
@@ -486,7 +491,7 @@ button.btn {
 .field {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--sp-2);
   margin-bottom: var(--sp-3);
   min-width: 0;
 }
@@ -506,8 +511,8 @@ input:not([type]),
 select,
 textarea {
   width: 100%;
-  min-height: 40px;
-  padding: 8px 12px;
+  min-height: var(--ctrl-h);
+  padding: var(--sp-2) var(--sp-3);
   background: var(--surface-2);
   color: var(--text);
   border: 1px solid var(--line);
@@ -626,7 +631,7 @@ select {
 .poster-badge {
   position: absolute;
   top: 8px;
-  padding: 4px 8px;
+  padding: var(--sp-1) var(--sp-2);
   border-radius: var(--r-pill);
   background: var(--scrim-strong);
   color: var(--star);
@@ -796,7 +801,7 @@ select {
 }
 
 .crumb-link {
-  padding: 4px 12px;
+  padding: var(--sp-1) var(--sp-3);
   border: 1px solid var(--line);
   border-radius: var(--r-pill);
   background: transparent;
@@ -956,8 +961,8 @@ pre {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
-  padding: 8px 4px;
+  gap: var(--sp-1);
+  padding: var(--sp-2) var(--sp-1);
   border: 0;
   background: transparent;
   color: var(--faint);
@@ -1040,6 +1045,11 @@ pre {
     --nav-h: clamp(60px, 2.6vw + 44px, 76px);
     --bottom-h: clamp(64px, 2.6vw + 48px, 80px);
     --ico-size: clamp(18px, 0.55vw + 15px, 24px);
+    --ctrl-h-sm: clamp(34px, 0.5vw + 30px, 42px);
+    --ctrl-h: clamp(40px, 0.6vw + 35px, 50px);
+    --row-h: clamp(52px, 0.7vw + 46px, 64px);
+    --row-h-lg: clamp(60px, 0.8vw + 53px, 74px);
+    --avatar-lg: clamp(108px, 2.2vw + 94px, 144px);
     /* 间距：手机值 → 大屏上限，随视口连续插值 */
     --sp-2: clamp(8px, 1.2vw + 1px, 16px);
     --sp-3: clamp(12px, 1.8vw + 1px, 24px);
@@ -1164,8 +1174,8 @@ pre {
 .actor-hero-photo-wrap { flex: 0 0 auto; }
 
 .actor-hero-photo {
-  width: 108px;
-  height: 108px;
+  width: var(--avatar-lg);
+  height: var(--avatar-lg);
   border-radius: var(--r-pill);
   object-fit: cover;
   border: 2px solid var(--overlay-strong);
@@ -1186,7 +1196,7 @@ pre {
   font-size: var(--fs-xs);
 }
 
-.actor-tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: var(--sp-3); }
+.actor-tags { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-3); }
 .actor-links { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-3); }
 .actor-works { display: flex; flex-direction: column; gap: var(--sp-2); }
 
@@ -1227,7 +1237,7 @@ pre {
   background: var(--scrim-strong);
   color: var(--text-dim);
   font-size: var(--fs-xs);
-  padding: 4px 8px;
+  padding: var(--sp-1) var(--sp-2);
 }
 .actor-cam { right: 8px; top: 8px; }
 .actor-dot { left: 8px; top: 8px; background: var(--ok); width: 8px; height: 8px; padding: 0; }
@@ -1255,7 +1265,7 @@ pre {
 .avatar-cand-site {
   position: absolute;
   inset: auto 0 0 0;
-  padding: 4px 8px;
+  padding: var(--sp-1) var(--sp-2);
   font-size: var(--fs-xs);
   color: var(--text-dim);
   background: var(--scrim-strong);
@@ -1282,7 +1292,7 @@ pre {
 }
 
 /* ---------- 目录浏览 ---------- */
-.dir-list { display: flex; flex-direction: column; gap: 4px; }
+.dir-list { display: flex; flex-direction: column; gap: var(--sp-1); }
 
 .dir-item {
   display: flex;
@@ -1304,7 +1314,7 @@ pre {
 .dir-item.selected { background: var(--accent-soft); border-color: var(--accent-bound); color: var(--text); }
 .dir-ico { flex: 0 0 auto; color: var(--muted); }
 .dir-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dir-crumb { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: var(--sp-2); }
+.dir-crumb { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; margin-bottom: var(--sp-2); }
 .sc-diritem { display: contents; }
 
 /* ---------- 剧集 ---------- */
@@ -1335,7 +1345,7 @@ pre {
 .ep-num { color: var(--muted); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
 .ep-title { font-size: var(--fs-sm); font-weight: 560; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ep-sub, .ep-series { color: var(--faint); font-size: var(--fs-xs); }
-.ep-head-txt { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.ep-head-txt { min-width: 0; display: flex; flex-direction: column; gap: var(--sp-1); }
 
 /* ---------- chips 复数/计数 ---------- */
 .chips { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
@@ -1359,7 +1369,7 @@ details.sub-panel > .acc-list:last-child { padding-bottom: var(--sp-3); }
 /* 账号行单行布局：名字/状态/次要信息在一行，按钮靠右且垂直居中 */
 section[data-page="settings"] .erow-acc {
   grid-template-areas: "head act";
-  min-height: 52px;
+  min-height: var(--row-h);
 }
 section[data-page="settings"] .erow-acc .e-head { flex-wrap: wrap; gap: 2px 6px; }
 section[data-page="settings"] .erow-acc .e-sub {
@@ -1372,7 +1382,7 @@ section[data-page="settings"] .erow-acc .e-sub {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-section[data-page="settings"] .erow-acc .e-act { gap: 4px; }
+section[data-page="settings"] .erow-acc .e-act { gap: var(--sp-1); }
 section[data-page="settings"] .erow-acc .e-act .btn-ghost,
 section[data-page="settings"] .erow-acc .e-act .btn-danger {
   min-height: 38px;      /* 每行只剩一个「更多⋯」按钮：热区做大 */
@@ -1406,7 +1416,7 @@ section[data-page="settings"] .erow-sync .es-top .e-head {
 section[data-page="settings"] .erow-sync .es-top .e-act {
   flex: 0 0 auto;
   display: flex;
-  gap: 4px;
+  gap: var(--sp-1);
 }
 section[data-page="settings"] .erow-sync .es-top .e-act .btn-ghost,
 section[data-page="settings"] .erow-sync .es-top .e-act .btn-danger {
@@ -1436,12 +1446,12 @@ section[data-page="settings"] .erow.erow-sync .e-body {
 .acc-row.selected { border-color: var(--accent-bound-strong); background: var(--accent-soft); }
 .acc-pick, .acc-del { margin-left: auto; }
 .driver-name { color: var(--text-dim); font-size: var(--fs-md); font-weight: 560; }
-.e-body { min-width: 0; flex: 1 1 auto; display: flex; flex-direction: column; gap: 4px; }
+.e-body { min-width: 0; flex: 1 1 auto; display: flex; flex-direction: column; gap: var(--sp-1); }
 .erow-sync { align-items: flex-start; }
 
 .chk-row { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-sm); color: var(--text-dim); }
 .eulib-cb { accent-color: var(--accent); }
-.eulib-chip { display: inline-flex; align-items: center; gap: 8px; }
+.eulib-chip { display: inline-flex; align-items: center; gap: var(--sp-2); }
 
 /* ---------- 诊断 ---------- */
 .diag-row { display: flex; gap: var(--sp-2); padding: 4px 0; font-size: var(--fs-xs); }
@@ -1491,7 +1501,7 @@ section[data-page="settings"] .erow.erow-sync .e-body {
   box-shadow: 0 0 0 3px var(--ok-ring);
 }
 
-.btn-label { display: inline-flex; align-items: center; gap: 8px; }
+.btn-label { display: inline-flex; align-items: center; gap: var(--sp-2); }
 
 /* ---------- 状态类 ---------- */
 .on { color: var(--ok); }
@@ -1502,7 +1512,7 @@ section[data-page="settings"] .erow.erow-sync .e-body {
 
 /* 骨架屏卡片 */
 .skeleton-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: var(--sp-3); }
-.skeleton-card { display: flex; flex-direction: column; gap: 8px; }
+.skeleton-card { display: flex; flex-direction: column; gap: var(--sp-2); }
 .skeleton-poster { aspect-ratio: 2 / 3; border-radius: var(--r-md); }
 
 @media (max-width: 900px) {
@@ -1621,16 +1631,16 @@ p, .detail-overview, .hint { text-wrap: pretty; }
 @media (pointer: coarse) {
   .btn-primary,
   .btn-ghost,
-  .btn-danger { min-height: 44px; padding-inline: 18px; }
+  .btn-danger { min-height: 44px; padding-inline: var(--sp-4); }
 
   .btn-primary.small,
   .btn-ghost.small,
   .btn-danger.small,
   .small.btn-primary,
   .small.btn-ghost,
-  .small.btn-danger { min-height: 40px; }
+  .small.btn-danger { min-height: var(--ctrl-h); }
 
-  .chip, .fchip { min-height: 40px; padding-inline: 16px; border-radius: var(--r-pill); }
+  .chip, .fchip { min-height: var(--ctrl-h); padding-inline: 16px; border-radius: var(--r-pill); }
   .dir-item { min-height: 48px; }
   .icon-btn, .acc-pick, .acc-del { min-width: 44px; min-height: 44px; }
 }
@@ -1645,7 +1655,7 @@ details.admin-panel > summary {
   position: relative;
   display: flex;
   align-items: center;
-  min-height: 60px;
+  min-height: var(--row-h-lg);
   padding: var(--sp-2) var(--sp-5);   /* 上下 8px：带按钮的 summary 也能单行 60px */
   cursor: pointer;
   list-style: none;              /* 去掉原生三角 */
@@ -1712,7 +1722,7 @@ details.admin-panel:has(> .sub-panel) > .sub-panel:last-child {
 }
 
 @media (pointer: coarse) {
-  details.admin-panel > summary { min-height: 60px; }
+  details.admin-panel > summary { min-height: var(--row-h-lg); }
 }
 
 /* ---------- 设置页二级折叠（统一宽度，无双层缩进） ---------- */
@@ -1732,7 +1742,7 @@ div.sub-panel.disabled {
 details.sub-panel > summary {
   display: flex;
   align-items: center;
-  min-height: 52px;
+  min-height: var(--row-h);
   padding: var(--sp-3) var(--sp-4);
   cursor: pointer;
   list-style: none;
@@ -1762,7 +1772,7 @@ div.sub-panel.disabled {
   align-items: center;
   justify-content: space-between;
   gap: var(--sp-3);
-  min-height: 52px;
+  min-height: var(--row-h);
   padding: 0 var(--sp-4);
   color: var(--faint);
   font-size: var(--fs-md);
@@ -1793,7 +1803,7 @@ details.hist-user > summary {
   display: flex;
   align-items: center;
   gap: var(--sp-3);
-  min-height: 52px;
+  min-height: var(--row-h);
   padding: var(--sp-3) var(--sp-4);
   cursor: pointer;
   list-style: none;
@@ -1812,7 +1822,7 @@ details.hist-user .hist-record:last-child { margin-bottom: var(--sp-4); }
 .plain-panel .sec-row {
   display: flex;
   align-items: center;
-  min-height: 60px;
+  min-height: var(--row-h-lg);
   margin: 0;
 }
 .plain-panel .sum-title { display: inline-flex; align-items: center; gap: var(--sp-2); }
@@ -1846,7 +1856,7 @@ section[data-page="settings"] .erow {
   align-items: center;
   column-gap: var(--sp-2);
   row-gap: 2px;
-  min-height: 52px;
+  min-height: var(--row-h);
   padding: var(--sp-2) var(--sp-3);
 }
 /* 只有存在 e-meta/e-body 时才用两行布局（信息在上、次要信息在下） */
@@ -1867,7 +1877,7 @@ section[data-page="settings"] .erow .e-act {
   justify-self: end;
   align-self: center;
   flex-wrap: nowrap;
-  gap: 4px;
+  gap: var(--sp-1);
 }
 /* 操作按钮在窄屏压缩文字间距，保证多个按钮也能放下 */
 section[data-page="settings"] .erow .e-act .btn-ghost,
@@ -1948,7 +1958,7 @@ details.sub-panel > summary #od-edit, .plain-row #od-edit { margin-left: var(--s
   display: flex;
   align-items: center;
   gap: var(--sp-2);
-  min-height: 52px;
+  min-height: var(--row-h);
   margin: var(--sp-2) 0;
   padding: 0 var(--sp-4);
   border: 1px solid var(--line);
@@ -1985,7 +1995,7 @@ details.od-edit > summary .summary-acts {
 }
 details.sub-panel > summary .summary-acts .btn-ghost,
 details.sub-panel > summary .summary-acts .btn-danger {
-  min-height: 34px;
+  min-height: var(--ctrl-h-sm);
   padding: 0 10px;
   font-size: var(--fs-sm);
 }
@@ -2022,14 +2032,14 @@ section[data-page="settings"] .erow-acc .e-sub:empty { display: none; }
 .src-fields .src-input {
   flex: 1 1 auto;
   min-width: 0;
-  height: 34px;
+  height: var(--ctrl-h-sm);
   font-size: var(--fs-sm);
   margin: 0;
 }
 .src-toggle {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--sp-1);
   flex: 0 0 auto;
   font-size: var(--fs-xs);
   color: var(--muted);
@@ -2165,7 +2175,7 @@ section[data-page="settings"] .erow-sync .sync-acct {
   .btn-ghost.small,
   .btn-danger.small,
   .btn-primary.small {
-    min-height: 40px;
+    min-height: var(--ctrl-h);
   }
-  .sort-sel { min-height: 40px; }
+  .sort-sel { min-height: var(--ctrl-h); }
 }
