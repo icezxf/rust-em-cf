@@ -64,8 +64,9 @@
     hbook: { fields: {}, toggle: true, defaultOn: true, note: "hbook.tv 中文标题/简介兜底（人工翻译）" },
     jav50: { fields: {}, toggle: true, defaultOn: true, note: "jav50.com 中文标题 + 中文字幕直链（覆盖 SONE/START/VR，无需验证码）" },
     metatube: { fields: { server: { label: "服务器地址", ph: "https://metatube.example.com" } }, toggle: true, defaultOn: false },
-    stashdb: { fields: { key: { label: "API Key", ph: "stash-box API Key" }, endpoint: { label: "服务地址", ph: "https://stashdb.org/graphql" } } },
-    tpdb: { fields: { key: { label: "API Key", ph: "TPDB API Key" }, endpoint: { label: "服务地址", ph: "" } } },
+    // endpoint 类字段平时用内置默认地址，不渲染输入框（避免一排空框）；保存时保留已存值
+    stashdb: { fields: { key: { label: "API Key", ph: "stash-box API Key" }, endpoint: { label: "服务地址", ph: "https://stashdb.org/graphql", hidden: true } } },
+    tpdb: { fields: { key: { label: "API Key", ph: "TPDB API Key" }, endpoint: { label: "服务地址", ph: "", hidden: true } } },
     translate: { fields: {
       key: { label: "DeepL API Key", ph: "DeepL-Auth-Key（:fx 结尾为免费版）" },
       target: { label: "目标语言", ph: "zh（默认简体中文）" }
@@ -601,19 +602,24 @@
     const rows = allSources.map((s) => {
       const st = (cfg.sources || {})[s] || {};
       const spec = SOURCE_SPEC[s] || { fields: { key: { label: "API Key", ph: "" } } };
-      const inputs = Object.entries(spec.fields || {}).map(([f, fo]) =>
-        '<input id="ks-' + s + '-' + f + '" type="text" autocomplete="off" spellcheck="false" value="' + esc(st[f] || "") + '" placeholder="' + esc(fo.ph || "") + '" style="margin-top:6px">'
-      ).join("");
+      // 一行一个数据源：隐藏字段（如内置服务地址）不渲染，避免一排空输入框
+      const inputs = Object.entries(spec.fields || {})
+        .filter(([, fo]) => !fo.hidden)
+        .map(([f, fo]) =>
+          '<input id="ks-' + s + '-' + f + '" class="src-input" type="text" autocomplete="off" spellcheck="false" value="' + esc(st[f] || "") + '" placeholder="' + esc(fo.ph || "") + '">'
+        ).join("");
       const toggle = spec.toggle
-        ? '<label style="display:flex;align-items:center;gap:8px;margin-top:8px"><input id="ks-' + s + '-enabled" type="checkbox"' +
+        ? '<label class="src-toggle"><input id="ks-' + s + '-enabled" type="checkbox"' +
           (String(st.enabled || (spec.defaultOn ? "1" : "0")) === "1" ? " checked" : "") + '> <span>启用</span></label>'
         : "";
-      const note = spec.note ? '<p class="hint">' + esc(spec.note) + '</p>' : "";
       const filled = Object.keys(spec.fields || {}).some((f) => String(st[f] || "").trim());
       const on = spec.toggle ? String(st.enabled || (spec.defaultOn ? "1" : "0")) === "1" : filled;
-      const usedBy = (groupOf[s] || []).join('、');
-      return '<div class="field"><label class="flabel">' + (SOURCE_LABEL[s] || s) + (usedBy ? ' <span class="hint">（用于' + esc(usedBy) + '）</span>' : '') + '</label>' + inputs + toggle + note +
-        '<p class="hint' + (on ? " ok" : "") + '">' + (on ? "已启用" : "未启用") + '</p></div>';
+      const noFields = inputs === "";
+      return '<div class="src-row" title="' + esc(spec.note || "") + '">' +
+        '<span class="src-name">' + esc(SOURCE_LABEL[s] || s) + '</span>' +
+        '<span class="src-fields">' + (noFields ? '<span class="hint">无需配置</span>' : inputs) + toggle + '</span>' +
+        '<span class="src-state ' + (on ? "ok" : "") + '">' + (on ? "✓" : "—") + '</span>' +
+        '</div>';
     }).join("");
     M.body.innerHTML = rows + '<div class="btn-row modal-actions"><button class="btn-primary small" id="ks-save" type="button">保存</button></div>';
     onTap(M.body.querySelector("#ks-save"), async () => {
@@ -623,6 +629,8 @@
         const spec = SOURCE_SPEC[s] || { fields: {} };
         const obj = { ...(sources[s] || {}) };
         for (const f of Object.keys(spec.fields || {})) {
+          const fo = spec.fields[f] || {};
+          if (fo.hidden) continue;              // 未渲染的字段：保留已存值
           const el = M.body.querySelector("#ks-" + s + "-" + f);
           const v = String((el || {}).value || "").trim();
           if (v) obj[f] = v; else delete obj[f];
