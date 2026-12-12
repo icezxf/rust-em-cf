@@ -1536,13 +1536,19 @@ details.admin-panel > summary { flex-wrap: wrap; row-gap: var(--sp-2); }
 details.admin-panel > summary .sum-title { flex: 0 0 auto; }
 details.admin-panel > summary .summary-act { margin-left: auto; flex: 0 0 auto; order: 2; }
 details.admin-panel > summary .e-count {
-  flex: 1 1 100%;
-  order: 3;              /* 统计永远排到最后一行 */
+  /* 统计直接跟在标题后，允许收缩；刷新按钮靠 margin-left:auto 保持最右 */
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-left: var(--sp-2);
   font-size: var(--fs-xs);
   color: var(--faint);
-  white-space: normal;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   line-height: 1.4;
 }
+/* 统计太长时（播放历史）省略号截断，不换行撑高 */
+details.admin-panel > summary .e-count ~ .summary-act { margin-left: auto; }
 
 /* 展开后的内容区 */
 details.admin-panel[open] > summary + * { padding-top: 0; }
