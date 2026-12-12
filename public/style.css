@@ -1668,3 +1668,6 @@ details.sub-panel > summary #od-state {
   text-overflow: ellipsis;
   max-width: 55%;
 }
+
+/* 诊断输出框：空的时候不占空间，有结果才显示 */
+#debug-output:empty { display: none; }
