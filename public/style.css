@@ -1719,4 +1719,4 @@ section[data-page="settings"] .erow .e-act .btn-danger {
 /* 同步账号行：目录 chips 在 head 区，允许换行（内容多时自然增高，是合理的自适应） */
 section[data-page="settings"] .erow-sync { grid-template-areas: "head act" "body act"; }
 section[data-page="settings"] .erow-sync .e-body { grid-area: body; flex-wrap: wrap; }
-section[data-page="settings"] .erow-sync .e-act { align-self: start; }
+section[data-page="settings"] .erow-sync .e-act { align-self: center; }   /* 目录多时按钮也垂直居中 */
