@@ -1561,13 +1561,16 @@ function renderSelectedDirs() {
       const dirs = (a.dirs || []).map((d, di) =>
         '<span class="chip active" data-k="' + k + '" data-ai="' + ai + '" data-di="' + di + '">' + esc(d) + ' ×</span>').join("")
         || '<span class="hint">未选目录 → 不同步</span>';
+      // 两行结构：上行 = 驱动+账号 / 按钮；下行 = 目录 chips（横排占满宽度）
       rows.push('<div class="erow erow-sync">' +
+        '<div class="es-top">' +
         '<div class="e-head"><span class="driver-name">' + esc(syncDriverLabel(k)) + '</span>' +
         '<span class="e-name">' + esc(a.name) + '</span></div>' +
-        '<div class="e-body">' + dirs + '</div>' +
         '<div class="e-act"><button class="btn-ghost small acc-pick" data-k="' + k + '" data-i="' + ai + '" type="button">选目录</button>' +
         '<button class="btn-danger small acc-del" data-k="' + k + '" data-i="' + ai + '" type="button">删除</button>' +
-        '</div></div>');
+        '</div></div>' +
+        '<div class="e-body">' + dirs + '</div>' +
+        '</div>');
     });
   }
   root.innerHTML = rows.length ? rows.join("")

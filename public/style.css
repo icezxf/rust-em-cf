@@ -1722,21 +1722,6 @@ section[data-page="settings"] .erow .e-act .btn-danger {
   font-size: var(--fs-xs);
 }
 /* 同步账号行：目录 chips 在 head 区，允许换行（内容多时自然增高，是合理的自适应） */
-section[data-page="settings"] .erow-sync {
-  /* 标题与按钮同一行，目录 chips 独占下一行并占满整宽（2 个目录能并排） */
-  grid-template-areas: "head act" "body body";
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-content: center;
-  row-gap: 6px;
-}
-section[data-page="settings"] .erow-sync .e-body {
-  grid-area: body;
-  flex-direction: row;      /* 覆盖全局的 column：目录横排，2 个可并排 */
-  flex-wrap: wrap;
-  gap: 6px;
-  min-width: 0;
-  width: 100%;
-}
 section[data-page="settings"] .erow-sync .e-act { align-self: center; }   /* 目录多时按钮也垂直居中 */
 
 /* 空的信息区不占网格行，让单行内容与按钮一起垂直居中 */
@@ -1798,4 +1783,45 @@ section[data-page="settings"] .erow-acc .e-act .btn-danger {
   min-height: 30px;
   padding: 0 7px;
   font-size: var(--fs-xs);
+}
+
+/* ---------- 同步账号行：确定性 flex 两行结构（不用 grid，避免规则互相覆盖） ---------- */
+section[data-page="settings"] .erow-sync {
+  display: block;
+  min-height: 0;
+  padding: var(--sp-3) var(--sp-3);
+}
+section[data-page="settings"] .erow-sync .es-top {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+section[data-page="settings"] .erow-sync .es-top .e-head {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+section[data-page="settings"] .erow-sync .es-top .e-act {
+  flex: 0 0 auto;
+  display: flex;
+  gap: 4px;
+}
+section[data-page="settings"] .erow-sync .es-top .e-act .btn-ghost,
+section[data-page="settings"] .erow-sync .es-top .e-act .btn-danger {
+  min-height: 30px;
+  padding: 0 7px;
+  font-size: var(--fs-xs);
+}
+section[data-page="settings"] .erow-sync .e-body {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+  width: 100%;
 }
