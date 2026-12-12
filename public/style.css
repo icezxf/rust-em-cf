@@ -344,8 +344,11 @@ p { margin: 0 0 var(--sp-3); }
   gap: var(--sp-2);
   flex-wrap: nowrap;
   margin-bottom: var(--sp-4);
-  padding: var(--sp-2) 0;
-  background: var(--bg);
+  padding: var(--sp-2) 0 var(--sp-3);
+  /* 不再画一整块纯黑：顶部与页面同色，底部渐隐，内容往下淡出 */
+  background: linear-gradient(to bottom, var(--bg) 0%, var(--bg) 62%, rgba(8, 9, 11, 0) 100%);
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
 }
 .toolbar .chips-scroll { flex: 1 1 auto; min-width: 0; }
 .toolbar > #m-filter, .toolbar > #t-filter, .toolbar > #actors-filter,
