@@ -1,9 +1,9 @@
 {
-  "at": "2026-12-12T10:43:41.257Z",
+  "at": "2026-12-12T11:54:16.582Z",
   "url": "https://re.icefire000.eu.org/",
   "checks": {
     "tokens": {
-      "defined": 83,
+      "defined": 84,
       "selfRef": [],
       "missing": []
     }
@@ -28,14 +28,14 @@
         "scrollW": 375,
         "viewW": 375,
         "cols": 3,
-        "hits": "main#main",
+        "hits": "div#-",
         "visible": true
       },
       "actors": {
         "scrollW": 375,
         "viewW": 375,
         "cols": 3,
-        "hits": "main#main",
+        "hits": "div#-",
         "visible": true
       },
       "scrape": {
@@ -72,7 +72,7 @@
         "scrollW": 768,
         "viewW": 768,
         "cols": 3,
-        "hits": "div#-",
+        "hits": "main#main",
         "visible": true
       },
       "actors": {
@@ -108,14 +108,14 @@
       "movies": {
         "scrollW": 1440,
         "viewW": 1440,
-        "cols": 0,
-        "hits": "div#-",
+        "cols": 8,
+        "hits": "main#main",
         "visible": true
       },
       "tvshows": {
         "scrollW": 1440,
         "viewW": 1440,
-        "cols": 8,
+        "cols": 3,
         "hits": "div#-",
         "visible": true
       },

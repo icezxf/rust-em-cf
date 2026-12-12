@@ -97,12 +97,41 @@ function pageProbe() {
   const toastInfo = toast ? { pos: cs(toast, 'position'), inView: (() => {
     const b = toast.getBoundingClientRect(); return b.width > 0 && b.top >= 0 && b.bottom <= innerHeight + 1;
   })() } : null;
+  // 【重叠检测】兄弟块级元素之间大面积重叠 = 排版错乱
+  // 真实案例：.erow-sync 的 .e-body 用 grid-area:head 跑到左上角盖住 .e-head
+  // 只查关键容器的直接子块；跳过 absolute/fixed 定位（角标、徽标本就叠在图上）和隐藏元素
+  const overlapTargets = [...document.querySelectorAll('.erow, .erow-sync, .es-top, .src-row, .actor-hero-in')];
+  const overlaps = [];
+  const area = (b) => Math.max(0, b.width) * Math.max(0, b.height);
+  for (const box of overlapTargets) {
+    // 取容器内所有关键块（含孙级，如 .e-head 在 .es-top 内），排除祖先-后代包含关系
+    const kids = [...box.querySelectorAll('.e-head, .e-body, .e-act, .es-top, .driver-name, .sync-acct')].filter(e => {
+      const c = getComputedStyle(e);
+      return c.position !== 'absolute' && c.position !== 'fixed' && c.display !== 'none' && area(e.getBoundingClientRect()) > 0;
+    });
+    for (let i = 0; i < kids.length; i++) {
+      for (let j = i + 1; j < kids.length; j++) {
+        if (kids[i].contains(kids[j]) || kids[j].contains(kids[i])) continue;  // 父子包含不算重叠
+        const a = kids[i].getBoundingClientRect(), b = kids[j].getBoundingClientRect();
+        const ix = Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left));
+        const iy = Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+        const inter = ix * iy;
+        const small = Math.min(area(a), area(b));
+        if (small > 0 && inter / small > 0.25) {
+          overlaps.push(`${String(box.className||'').slice(0,10)}: ${String(kids[i].className||kids[i].tagName).slice(0,12)} ↔ ${String(kids[j].className||kids[j].tagName).slice(0,12)} ${Math.round(inter/small*100)}%`);
+        }
+      }
+    }
+  }
+  const uniqOverlaps = [...new Set(overlaps)].slice(0, 5);
+
   // 海报列数（度量，非门禁）
   const grid = document.querySelector('.poster-grid');
   const cols = grid ? getComputedStyle(grid).gridTemplateColumns.split(' ').length : 0;
   return {
     scrollW: document.documentElement.scrollWidth, viewW: innerWidth,
     overflow: over, leaks,
+    overlaps: uniqOverlaps,
     hit: `${hit?.tagName.toLowerCase()||'-'}#${hit?.id||'-'}`, hitBlocked,
     toast: toastInfo,
     bodyFont: cs(document.body, 'fontSize'),
@@ -143,6 +172,7 @@ for (const vp of VIEWPORTS) {
   if (login.btnBg === login.btnColor) fail(where, `按钮同色 ${login.btnBg}（白底白字回归）`); else pass(where, '按钮配色正常');
   if (probeLogin.scrollW !== probeLogin.viewW) fail(where, `横向溢出 ${probeLogin.scrollW}/${probeLogin.viewW}`);
   if (probeLogin.leaks.length) fail(where, `隐藏元素泄漏: ${probeLogin.leaks.join(', ')}`);
+  if (probeLogin.overlaps && probeLogin.overlaps.length) fail(where, `元素重叠: ${probeLogin.overlaps.join(', ')}`);
   // 命中测试：视口中心不能被隐藏层拦截（曾经的 bug 是命中 hidden 的 #modal-root）。
   // 平板/桌面登录页中心未必是输入框，故不强求命中元素类型，只做记录。
   if (probeLogin.leaks.length === 0 && !login.hit.startsWith('div#modal-root')) pass(where, `视口中心正常: ${login.hit}`);
@@ -172,6 +202,7 @@ for (const vp of VIEWPORTS) {
       if (!visible) fail(w, 'section 不可见');
       if (pr.scrollW !== pr.viewW) fail(w, `横向溢出 ${pr.scrollW}/${pr.viewW}`);
       if (pr.leaks.length) fail(w, `隐藏元素泄漏: ${pr.leaks.join(', ')}`);
+      if (pr.overlaps && pr.overlaps.length) fail(w, `元素重叠: ${pr.overlaps.join(', ')}`);
       if (pr.hitBlocked) fail(w, `视口中心被隐藏层拦截: ${pr.hit}`);
       if (errs.length > errBefore) fail(w, `JS 错误: ${errs.slice(errBefore).join(' | ')}`);
       if (pr.toast && pr.toast.pos !== 'fixed') fail(w, `toast 非 fixed: ${pr.toast.pos}`);

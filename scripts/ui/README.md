@@ -56,6 +56,9 @@ Authorization 的请求 Cloudflare 默认不缓存，每次都回源 OneDrive。
 2. 3 视口（375/768/1440）× 登录页 + 5 个登录后页面：
    无横向溢出、无隐藏元素泄漏、无 JS 错误、section 可见、toast 为 fixed 且在视口内
 3. 登录页按钮非同色、视口中心不被隐藏层拦截
+4. **元素重叠检测**：关键行容器内 `.e-head/.e-body/.e-act` 等块之间大面积重叠（>25%）→ FAIL
+   （真实案例：同步目录的 `.e-body` 抢到 `.e-head` 的 grid 区，目录胶囊浮到左上角盖住驱动名；
+    数字审计——宽高/溢出/配色——全绿，只有看截图或这条重叠检测才能发现）
 
 ```bash
 export PUPPETEER_EXECUTABLE_PATH=/path/to/chrome
