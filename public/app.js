@@ -447,7 +447,12 @@ async function loadHistory() {
         '<span class="e-meta">' + esc(relTime(u.lastAt)) + '</span>' +
       '</button>').join("") : '<div class="hint">近 ' + (d.days || 7) + ' 天没有播放记录</div>';
     box.querySelectorAll('.hist-user').forEach((b) => {
-      b.onclick = () => { state.historyUser = b.dataset.user || ''; renderHistoryRecent(); };
+      b.onclick = () => {
+        state.historyUser = b.dataset.user || '';
+        // 更新选中态（只改 class，不重渲染整个列表，避免闪烁）
+        box.querySelectorAll('.hist-user').forEach((x) => x.classList.toggle('selected', x === b));
+        renderHistoryRecent();
+      };
     });
     renderHistoryRecent();
     if (st) st.textContent = "";
