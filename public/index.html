@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0f1115">
   <meta name="color-scheme" content="dark">
   <title>Rust-Em CF · 管理端</title>
-  <link rel="stylesheet" href="/style.css?v=20261213l">
+  <link rel="stylesheet" href="/style.css?v=20261213m">
 </head>
 <body>
 
@@ -213,35 +213,33 @@
         <details class="card admin-panel" id="set-sync">
           <summary><svg class="ico"><use href="#i-sync"/></svg><span class="sum-title">同步</span></summary>
 
-          <div class="sec-row">
-            <h2>媒体库根目录</h2>
-            <div class="btn-row">
-              <button id="root-save" class="btn-primary small" type="button">保存</button>
+          <details class="sub-panel">
+            <summary>媒体库根目录<button id="root-save" class="btn-ghost small summary-act" type="button">保存</button></summary>
+            <p id="root-current" class="hint">当前：读取中…</p>
+            <div class="field">
+              <label class="flabel">位置（来自「网盘驱动」里已配置的盘）</label>
+              <select id="root-target"></select>
             </div>
-          </div>
-          <p id="root-current" class="hint">当前：读取中…</p>
-          <div class="field">
-            <label class="flabel">位置（来自「网盘驱动」里已配置的盘）</label>
-            <select id="root-target"></select>
-          </div>
-          <div class="field">
-            <label class="flabel">路径</label>
-            <div class="row-inline">
-              <input id="root-path" placeholder="点右侧「选择」逐层挑目录" readonly>
-              <button id="root-pick" class="btn-ghost small" type="button">选择…</button>
+            <div class="field">
+              <label class="flabel">路径</label>
+              <div class="row-inline">
+                <input id="root-path" placeholder="点右侧「选择」逐层挑目录" readonly>
+                <button id="root-pick" class="btn-ghost small" type="button">选择…</button>
+              </div>
             </div>
-          </div>
-          <p id="root-state" class="hint"></p>
+            <p id="root-state" class="hint"></p>
+          </details>
 
-          <div class="sec-row">
-            <h2>同步目录</h2>
-            <div class="btn-row">
-              <button id="sync-dirs-add" class="btn-ghost small" type="button">+ 添加</button>
-              <button id="sync-dirs-save" class="btn-primary small" type="button">保存</button>
-            </div>
-          </div>
-          <div id="sync-accounts" class="acc-list"></div>
-          <p id="sync-dirs-state" class="hint"></p>
+          <details class="sub-panel">
+            <summary>同步目录
+              <span class="summary-acts">
+                <button id="sync-dirs-add" class="btn-ghost small" type="button">+ 添加</button>
+                <button id="sync-dirs-save" class="btn-ghost small" type="button">保存</button>
+              </span>
+            </summary>
+            <div id="sync-accounts" class="acc-list"></div>
+            <p id="sync-dirs-state" class="hint"></p>
+          </details>
           <div class="sync-toolbar">
             <button class="btn-primary small" data-action="sync-incremental" type="button">增量同步</button>
             <button class="btn-ghost small" data-action="sync-full" type="button" title="目录改名/移动没反映时：重建 115 目录映射（比全量快很多）">重建映射</button>
