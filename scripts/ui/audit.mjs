@@ -25,8 +25,17 @@ for (const s of [{n:'desktop',w:1440,h:900},{n:'tablet',w:768,h:1024},{n:'mobile
     out.bodyFont = cs(document.body,'fontSize');
     out.inputs = inputs.map(i=>({...rect(i), fs: cs(i,'fontSize')}));
     // 溢出检查：任何元素右边缘超出 viewport
+    // 溢出检测：排除被祖先 overflow:hidden/auto 裁剪的元素（视觉上不可见，属误报）
     const over = [...document.querySelectorAll('body *')].filter(e=>{
-      const b=e.getBoundingClientRect(); return b.width>0 && (b.right > innerWidth+1 || b.left < -1);
+      const b=e.getBoundingClientRect();
+      if (!(b.width>0 && (b.right > innerWidth+1 || b.left < -1))) return false;
+      let n=e.parentElement;
+      while(n && n!==document.body){
+        const ov=getComputedStyle(n).overflowX;
+        if(ov==='hidden'||ov==='clip'||ov==='auto'||ov==='scroll') return false;
+        n=n.parentElement;
+      }
+      return true;
     }).slice(0,6).map(e=>`${e.tagName.toLowerCase()}.${e.className||''}`.slice(0,50));
     out.overflow = over;
     out.scrollW = document.documentElement.scrollWidth; out.viewW = innerWidth;
