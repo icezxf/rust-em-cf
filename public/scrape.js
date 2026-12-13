@@ -742,16 +742,26 @@
       if (!p) return;
       if (!p.source) { if (st) st.textContent = "这条路径还没选源目录"; toast("这条路径还没选源目录", "err"); return; }
       if (typeof askConfirm !== "function") { toast("确认组件未就绪，请刷新后重试", "err"); return; }
-      if (!await askConfirm("开始刮削（单条）", "将真实执行「" + (p.name || p.source) + "」并可能移动源文件，确定？")) return;
-      if (st) st.textContent = "正在触发：" + (p.name || p.source);
+      const label = p.name || p.source;
+      if (!await askConfirm("开始刮削（单条）", "将真实执行「" + label + "」并可能移动源文件，确定？")) return;
+      // 确认后立刻给反馈：按钮变「触发中…」+ toast，别让用户以为点了没反应
+      const btn = b.closest("[data-runone]") || b;
+      const oldText = btn.textContent;
+      btn.textContent = "触发中…";
+      btn.disabled = true;
+      if (st) st.textContent = "正在触发：" + label;
+      toast("正在提交刮削任务：" + label, "info");
       try {
         await api("/api/scrape/config", { method: "POST", body: JSON.stringify({ patch: { paths: cfg.paths } }) });
-        await api("/api/scrape/trigger", { method: "POST", body: JSON.stringify({ kind: p.kind || "movie", pathIds: [p.id], dryRun: false, limit: 20 }) });
-        if (st) st.textContent = "已触发：" + (p.name || p.source);
-        toast("已触发", "ok");
+        const r = await api("/api/scrape/trigger", { method: "POST", body: JSON.stringify({ kind: p.kind || "movie", pathIds: [p.id], dryRun: false, limit: 20 }) });
+        if (st) st.textContent = "✅ 已开始刮削：" + label + "（去 Actions 看进度）";
+        toast("✅ 已开始刮削：" + label + " · 去 Actions 看进度", "ok");
       } catch (e) {
         if (st) st.textContent = "触发失败：" + e.message;
         toast("触发失败：" + e.message, "err");
+      } finally {
+        btn.textContent = oldText;
+        btn.disabled = false;
       }
     });
 
@@ -800,12 +810,13 @@
     if (typeof askConfirm !== "function") { toast("确认组件未就绪，请刷新后重试", "err"); return; }
     if (!await askConfirm("开始刮削", "将真实执行并可能移动源文件，确定开始？")) return;
     if (st) st.textContent = "保存路径并触发中…";
+    toast("正在提交全部刮削任务…", "info");
     try {
       // 先落库，避免"加了路径但没保存"导致跑了个空任务
       await api("/api/scrape/config", { method: "POST", body: JSON.stringify({ patch: { paths: cfg.paths } }) });
       await api("/api/scrape/trigger", { method: "POST", body: JSON.stringify({ kind: "all", dryRun: false, limit: 20 }) });
-      if (st) st.textContent = "已触发，去 Actions 看进度";
-      toast("已触发", "ok");
+      if (st) st.textContent = "✅ 已开始全部刮削（去 Actions 看进度）";
+      toast("✅ 已开始全部刮削 · 去 Actions 看进度", "ok");
     } catch (e) { if (st) st.textContent = "触发失败：" + e.message; toast("触发失败：" + e.message, "err"); }
   }
 

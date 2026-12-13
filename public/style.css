@@ -76,7 +76,7 @@
   --nav-blur: rgba(8, 9, 11, 0.82);
   --ok-ring: rgba(74, 222, 128, 0.35);
   --shadow-lg: 0 18px 48px rgba(0, 0, 0, 0.55);
-  --z-toast: 300;
+  --z-toast: 1100;   /* 高于弹层(1000)：刮削确认后 toast 不能被弹层盖住 */
 
   /* 形状与阴影 */
   --r-sm: 8px;
@@ -2122,7 +2122,7 @@ section[data-page="scrape"] details[data-group] > .chip-row { margin: var(--sp-2
   left: 50%;
   bottom: calc(var(--sp-4) + env(safe-area-inset-bottom, 0px));
   transform: translateX(-50%) translateY(6px);
-  z-index: var(--z-toast, 300);
+  z-index: var(--z-toast);
   max-width: min(92vw, 420px);
   padding: 10px 16px;
   border-radius: var(--r-pill);
