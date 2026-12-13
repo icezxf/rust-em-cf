@@ -43,7 +43,14 @@ function repoTree(rootAbs) {
       try { return fs.existsSync(at(rel)); } catch { return false; }
     },
     async remove(rel) {
-      try { fs.rmSync(at(rel), { force: true, recursive: false }); return true; } catch { return false; }
+      // rmSync(recursive:false) 在 Linux 上删目录会 EISDIR —— 空目录要用 rmdirSync。
+      // 这个 bug 让 selftest 每次都在媒体根留下空目录链（修 tree.selftest 后暴露出来）。
+      try {
+        const abs = at(rel);
+        if (fs.statSync(abs).isDirectory()) fs.rmdirSync(abs);
+        else fs.unlinkSync(abs);
+        return true;
+      } catch (e) { return e && e.code === 'ENOENT'; }
     },
     async mkdir(rel) {
       try { fs.mkdirSync(at(rel), { recursive: true }); return true; } catch { return false; }

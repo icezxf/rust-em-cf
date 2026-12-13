@@ -1,7 +1,7 @@
 /**
  * 媒体库树自检（repo 后端，本地可跑）：
- *   node scripts/lib/tree-selftest.mjs
- * OneDrive 后端要真实凭据，见 .github/workflows/odtest.yml
+ *   node scripts/lib/tree.selftest.mjs
+ * OneDrive 后端要真实凭据（apply-layout-env.mjs 从 D1 注入）
  */
 import { openTree } from './tree.mjs';
 
@@ -22,8 +22,10 @@ ok((await tree.list('__不存在__')).length === 0, 'list 不存在返回空');
 ok(await tree.remove(`${dir}/a/b/c.strm`), 'remove');
 ok(!(await tree.exists(`${dir}/a/b/c.strm`)), '删除后 exists=false');
 
-// 清理（repo 后端直接递归删测试目录）
-import fs from 'node:fs';
-import path from 'node:path';
-try { fs.rmSync(path.join(tree.root, dir), { recursive: true, force: true }); } catch { /* ignore */ }
+// 清理：必须用 tree.remove() 从叶子往根删，不能用 fs.rmSync ——
+// 历史上这里只删本地，若环境把后端切到 OneDrive，就会在媒体根留下
+// 「_tree_selftest_x/a/b/」空目录链（实测累积了 152 个，已用 clean-tree-selftest.mjs 清掉）。
+for (const rel of [`${dir}/a/b`, `${dir}/a`, dir]) {
+  try { await tree.remove(rel); } catch { /* 清理失败不阻塞自检结果 */ }
+}
 console.log(pass >= 8 ? `✓ 媒体库树（repo）自检通过：${pass} 项` : '自检未全部通过');
