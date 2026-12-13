@@ -179,6 +179,9 @@ async function readSetting(key) {
   } catch { return ''; }
 }
 async function saveSetting(key, value) {
+  // --dry 必须真的只读：以前「无条目变化」分支会走到 commitCursor() → 这里，
+  // 即使 DRY 也把 delta 游标写进 D1（语义上 dry-run 不该写任何东西）
+  if (DRY) { console.log(`[dry] 跳过写入 settings.${key}`); return; }
   if (!value) return;
   try {
     await setSetting(key, value);
