@@ -8,7 +8,6 @@ on:
       # 一旦 GH_TOKEN 过期，strm 变更就静默不进 D1。
       - 'strm/**'
       - 'meta/covers/**'
-      - 'meta/thumbs/**'
       - 'scripts/scan-offline.mjs'
       - 'scripts/covers.mjs'
       # 面板与 Worker 源码：改了就该重新部署（之前漏了，导致前端开关不生效）
@@ -72,7 +71,6 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add meta/covers/ 2>/dev/null || true
-          git add meta/thumbs/ 2>/dev/null || true
           if git diff --cached --quiet; then
             echo "封面无变化"
             exit 0
@@ -87,8 +85,6 @@ jobs:
             if ! git rebase origin/main; then
               git checkout --ours meta/covers/ 2>/dev/null || true
               git add meta/covers/ 2>/dev/null || true
-              git checkout --ours meta/thumbs/ 2>/dev/null || true
-              git add meta/thumbs/ 2>/dev/null || true
               GIT_EDITOR=true git rebase --continue 2>/dev/null || git rebase --skip 2>/dev/null || git rebase --abort 2>/dev/null || true
             fi
             sleep 3
