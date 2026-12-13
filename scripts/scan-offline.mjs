@@ -995,6 +995,22 @@ async function scanLibrary(lib, existing) {
   }
   console.log(`预告片/花絮：${trailerAttach.length} 个地址回填父条目`);
 
+  // 级联清理：本轮删掉了失效条目（或历史遗留）时，把指向「已不存在条目」的
+  // user_data / play_history 一起清掉。没有外键兜底，不清就会留下孤儿行；
+  // 而 Series/Season 的 id 是路径哈希（删了重建会复用同一 id），
+  // 孤儿会让旧的收藏/进度静默附着到新条目上。
+  // 只删「纯数字 id」的孤儿：person_ / studio_ 是合法的虚拟 id（收藏演员/工作室），不能删。
+  const orphanCond = (col) =>
+    `${col} GLOB '[0-9-]*' AND ${col} <> '' AND ${col} NOT LIKE 'person_%' AND ${col} NOT LIKE 'studio_%'`;
+  statements.push(
+    `DELETE FROM user_data WHERE ${orphanCond("item_id")} AND NOT EXISTS (SELECT 1 FROM items i WHERE CAST(i.id AS TEXT) = user_data.item_id)`,
+  );
+  statements.push(
+    `DELETE FROM play_history WHERE ${orphanCond("item_id")} AND NOT EXISTS (SELECT 1 FROM items i WHERE CAST(i.id AS TEXT) = play_history.item_id)`,
+  );
+  // 注意：boxset_favorites 的 boxset_id 永远是虚拟 id（boxset_<hash>），
+  // 不会出现「指向已删条目」的孤儿，这里故意不清，避免误删正常合集收藏。
+
   // 游标推进统一放这里：写库成功（或确实无变化）后才提交，失败则不推进 → 下轮重试
   const commitCursor = async () => {
     if (deltaNext) await saveSetting(DELTA_KEY, deltaNext);
