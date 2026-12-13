@@ -1,4 +1,4 @@
-import { authenticate, createToken, hashUserPassword, updatePassword, userByToken } from "../infra/db";
+import { authenticate, createSession, createToken, hashUserPassword, updatePassword, userByToken } from "../infra/db";
 import { strmPath } from '../infra/layout';
 import type { Env, ItemRow, LibraryRow, UserRow } from "../infra/types";
 import { json, nowSec, sha256, tokenFromRequest } from "../infra/util";
@@ -28,7 +28,10 @@ export async function webLogin(request: Request, env: Env): Promise<Response> {
   const body = (await request.json().catch(() => ({}))) as { username?: string; password?: string };
   const user = await authenticate(env, body.username || "", body.password || "");
   if (!user) return json({ error: "用户名或密码错误" }, 401);
-  const sessionId = crypto.randomUUID();
+  // 面板登录也要建真实 session：之前只把随机 UUID 塞进 tokens.session_id，
+  // sessions 表里没有对应行 → 活动设备列表看不到、登出删不到、播放状态关联不上（静默不一致）。
+  // client/device 标成面板，便于和设备客户端区分。
+  const sessionId = await createSession(env, user, "WebPanel", "管理面板");
   const token = await createToken(env, user, sessionId);
   return json({ token, user: { id: user.id, username: user.username, isAdmin: user.is_admin === 1 } });
 }
@@ -301,6 +304,13 @@ export async function webTrigger(request: Request, env: Env): Promise<Response> 
     shard?: string;
   };
   const act = body.action || "sync-incremental";
+  // action 白名单：之前任意以 sync/scan 开头的字符串都能派生 inputs 传给 Actions，
+  // shard 也原样透传 —— 误调/恶意构造可触发非预期的工作流输入组合（admin 权限内，但没必要留口子）
+  const ALLOWED_ACTS = new Set(["sync-incremental", "sync-full", "sync-force", "scan-incremental", "scan-full", "all"]);
+  if (!ALLOWED_ACTS.has(act)) return json({ error: `不支持的 action: ${act}` }, 400);
+  if (body.shard && !/^[a-zA-Z0-9_-]{1,64}$/.test(String(body.shard))) {
+    return json({ error: "shard 格式不合法" }, 400);
+  }
 
   // 只同步 strm（不扫描）
   // 只扫描（不同步）
@@ -1146,11 +1156,16 @@ export async function webHome(request: Request, env: Env, url: URL): Promise<Res
 
   if (parentId) {
     const pRow = await env.DB.prepare(
-      "SELECT id, title, type, series_id, poster, fanart FROM items WHERE id = ?1",
+      "SELECT id, title, type, series_id, library_id, poster, fanart FROM items WHERE id = ?1",
     ).bind(parentId).first<{
-      id: number; title: string; type: string; series_id: number;
+      id: number; title: string; type: string; series_id: number; library_id: number;
       poster: string | null; fanart: string | null;
     }>();
+    // 越权防护：parent_id 指向的剧集/季必须属于用户可访问的库，
+    // 否则传「自己有权限的 library_id + 未授权库的 Series/Season id」就能读到剧名/海报/集数
+    if (pRow && !permitted(Number(pRow.library_id))) {
+      return json({ items: [], total: 0, level: "library", parentId, parentTitle: "", libraryId: 0, libraryIds: scope, type: kindParam });
+    }
     params.push(parentId);
     const pi = params.length;
     if (pRow?.type === "Season") {

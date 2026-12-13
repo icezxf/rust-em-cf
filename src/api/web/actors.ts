@@ -101,8 +101,9 @@ export async function webActorDetail(request: Request, env: Env, url: URL): Prom
   ).bind(name).first<Record<string, unknown>>();
   const rows = await env.DB.prepare(
     `SELECT id, title, type, year, poster, rating, series_id, series FROM items
-      WHERE actors LIKE ?1 ORDER BY COALESCE(year,'') DESC, title LIMIT 300`,
-  ).bind(`%"name":"${name}"%`).all<{
+      WHERE actors LIKE ?1 ESCAPE '\' ORDER BY COALESCE(year,'') DESC, title LIMIT 300`,
+  // LIKE 通配符转义：演员名含 % 或 _ 时会匹配到别人的作品（bound 参数防注入但不防通配语义）
+  ).bind(`%"name":"${String(name).replace(/[\\%_]/g, "\\$&")}"%`).all<{
     id: number; title: string; type: string; year: string;
     poster: string | null; rating: number; series_id: number; series: string | null;
   }>();
