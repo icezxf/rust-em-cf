@@ -209,9 +209,9 @@ async function accumulateWatch(env: Env, userId: number, itemId: number, positio
   ).bind(add, position, Math.round(position / 10_000_000), open.id).run();
 }
 
-export async function embyPlaying(request: Request, env: Env, user: UserRow, stop = false): Promise<Response> {
+export async function embyPlaying(request: Request, env: Env, user: UserRow, stop = false, pathItemId = ""): Promise<Response> {
   try {
-    return await embyPlayingInner(request, env, user, stop);
+    return await embyPlayingInner(request, env, user, stop, pathItemId);
   } catch {
     // 写库失败不干扰播放：客户端只关心 2xx，静默降级
     return new Response(null, { status: 204 });
@@ -219,9 +219,10 @@ export async function embyPlaying(request: Request, env: Env, user: UserRow, sto
 }
 
 
-export async function embyPlayingInner(request: Request, env: Env, user: UserRow, stop: boolean): Promise<Response> {
+export async function embyPlayingInner(request: Request, env: Env, user: UserRow, stop: boolean, pathItemId = ""): Promise<Response> {
   const body = await bodyJson(request);
-  const itemId = Number(body.ItemId);
+  // /Videos/{id}/Progress 的 id 在路径里，body 可能没有 ItemId；路径优先
+  const itemId = Number(pathItemId || body.ItemId);
   const position = Number(body.PositionTicks) || 0;
   const paused = body.IsPaused === true;
 

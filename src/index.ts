@@ -354,6 +354,11 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
   if (path === "/Sessions" && method === "GET") return embySessions(env, user);
   if (path === "/Sessions/Playing" && method === "POST") return embyPlaying(request, env, user);
   if (path === "/Sessions/Playing/Progress" && method === "POST") return embyPlaying(request, env, user);
+  // Emby/Jellyfin 客户端也用 /Videos/{id}/Progress 上报进度（id 在路径里，body 可能没有 ItemId）
+  if (segments.length === 3 && segments[0] === "Videos" && segments[2] === "Progress" && method === "POST")
+    return embyPlaying(request, env, user, false, segments[1]);
+  if (segments.length === 3 && segments[0] === "Items" && segments[2] === "Progress" && method === "POST")
+    return embyPlaying(request, env, user, false, segments[1]);
   if (path === "/Sessions/Playing/Stopped" && method === "POST") return embyPlaying(request, env, user, true);
 
   if (path === "/Items/Filters" || path === "/Items/Filters2") return embyFilters(env, new URL(request.url), user);

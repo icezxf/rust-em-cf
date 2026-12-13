@@ -1,3 +1,6 @@
+/** LIKE 通配符转义：搜 % / _ 不该命中全库（bound 参数防注入但不防 LIKE 语义） */
+const likeEsc = (s: string) => String(s).replace(/[\\%_]/g, "\\$&");
+
 /** 由前缀+名称生成稳定 GUID（Emby 的 NameGuidPair.Id 必须是 GUID 形状） */
 function guidOf(kind: string, name: string): string {
   // 与 rust-em 一致：genre_/tag_/studio_ 前缀（客户端靠它反查筛选）
@@ -277,7 +280,8 @@ export async function embyItems(env: Env, url: URL, user: UserRow): Promise<Resp
   // Emby 客户端多选筛选用 | 连接（Genres=a|b|c），也有客户端用逗号。
   // 之前只按逗号切，导致「痴女|偶像艺人」被当成一个完整字符串 → 结果永远为空，
   // 表现为某些客户端筛选后整个库是空的。
-  const splitIds = (v: string | null) => (v || "").split(/[|,]/).map((x) => x.trim()).filter(Boolean);
+
+const splitIds = (v: string | null) => (v || "").split(/[|,]/).map((x) => x.trim()).filter(Boolean);
   const splitLibScope = (raw: string): [string, number | null] => {
     // l3_剧情 -> ("剧情", 3)
     if (raw.startsWith("l")) {
@@ -366,11 +370,12 @@ export async function embyItems(env: Env, url: URL, user: UserRow): Promise<Resp
   // 搜索：与 Emby 一致——按空格分词，每个词都要命中（AND），可跨字段
   const tokens = search.split(/\s+/).filter(Boolean);
   for (const tk of tokens) {
-    where += " AND (title LIKE ? OR COALESCE(num,'') LIKE ? OR REPLACE(COALESCE(num,''),'-','') LIKE ?"
-      + " OR COALESCE(original_title,'') LIKE ? OR COALESCE(sort_title,'') LIKE ?"
-      + " OR COALESCE(genres,'') LIKE ? OR COALESCE(tags,'') LIKE ?)";
-    const like = `%${tk}%`;
-    const nodash = `%${tk.replace(/-/g, "")}%`;
+    // 每个 LIKE 都带 ESCAPE：搜 % / _ 时只当普通字符，不再命中全库
+    where += " AND (title LIKE ? ESCAPE '\\' OR COALESCE(num,'') LIKE ? ESCAPE '\\' OR REPLACE(COALESCE(num,''),'-','') LIKE ? ESCAPE '\\'"
+      + " OR COALESCE(original_title,'') LIKE ? ESCAPE '\\' OR COALESCE(sort_title,'') LIKE ? ESCAPE '\\'"
+      + " OR COALESCE(genres,'') LIKE ? ESCAPE '\\' OR COALESCE(tags,'') LIKE ? ESCAPE '\\')";
+    const like = `%${likeEsc(tk)}%`;
+    const nodash = `%${likeEsc(tk.replace(/-/g, ""))}%`;
     params.push(like, like, nodash, like, like, like, like);
   }
 
@@ -983,11 +988,12 @@ export async function searchHints(env: Env, url: URL, user?: UserRow): Promise<R
   let where = "1=1";
   const params: unknown[] = [];
   for (const tk of tokens) {
-    where += " AND (title LIKE ? OR COALESCE(num,'') LIKE ? OR REPLACE(COALESCE(num,''),'-','') LIKE ?"
-      + " OR COALESCE(original_title,'') LIKE ? OR COALESCE(sort_title,'') LIKE ?"
-      + " OR COALESCE(genres,'') LIKE ? OR COALESCE(tags,'') LIKE ?)";
-    const like = `%${tk}%`;
-    const nodash = `%${tk.replace(/-/g, "")}%`;
+    // 每个 LIKE 都带 ESCAPE：搜 % / _ 时只当普通字符，不再命中全库
+    where += " AND (title LIKE ? ESCAPE '\\' OR COALESCE(num,'') LIKE ? ESCAPE '\\' OR REPLACE(COALESCE(num,''),'-','') LIKE ? ESCAPE '\\'"
+      + " OR COALESCE(original_title,'') LIKE ? ESCAPE '\\' OR COALESCE(sort_title,'') LIKE ? ESCAPE '\\'"
+      + " OR COALESCE(genres,'') LIKE ? ESCAPE '\\' OR COALESCE(tags,'') LIKE ? ESCAPE '\\')";
+    const like = `%${likeEsc(tk)}%`;
+    const nodash = `%${likeEsc(tk.replace(/-/g, ""))}%`;
     params.push(like, like, nodash, like, like, like, like);
   }
   if (user) {
