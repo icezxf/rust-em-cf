@@ -96,6 +96,9 @@ export function mergeResults(results = [], preferChinese = true) {
     if (!best.date && r.date) best.date = r.date;
     if (!best.trailer && r.trailer) best.trailer = r.trailer;
     best.images = uniq([...(best.images || []), ...(r.images || [])]);
+    // 剧照（MetaTube preview_images）单独合并：它不参与 poster/fanart 分类，
+    // 只做 extrafanart；不合并的话 best 不是 MetaTube 时 10 张剧照会丢
+    best.backdrops = uniq([...(best.backdrops || []), ...(r.backdrops || [])]);
     // 演员按别名合并补字段
     best.actors = Array.isArray(best.actors) ? best.actors : [];
     for (const a of (r.actors || [])) {
