@@ -209,7 +209,13 @@ function openModal(title, bodyHtml, footHtml = "", onClose = null) {
   const q = (sel) => box.querySelector(sel);
   const qa = (sel) => Array.from(box.querySelectorAll(sel));
   q("[data-modal-x]").onclick = close;
-  $("modal-root").onclick = (e) => { if (e.target === $("modal-root")) close(); };
+  // 弹窗刚打开时，真机触摸的补发 click 会落在遮罩上，把刚弹出的确认框立刻关掉
+  // （askConfirm 因此 resolve(false)，表现为「点了开始没反应」）。
+  // 打开后 400ms 内忽略遮罩点击；确认/取消按钮不受影响。
+  const openedAt = Date.now();
+  $("modal-root").onclick = (e) => {
+    if (e.target === $("modal-root") && Date.now() - openedAt > 400) close();
+  };
   activeModalClose = close;
   return { q, qa, close, settle: (value) => { if (settled) return; settled = true; if (onClose) onClose(value); } };
 }
