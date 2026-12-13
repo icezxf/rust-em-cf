@@ -39,13 +39,33 @@ export const SCHEMA_STATEMENTS: string[] = [
   `CREATE INDEX IF NOT EXISTS idx_play_history_user ON play_history(user_id, ended_at)`,
   `CREATE INDEX IF NOT EXISTS idx_req_log_ts ON req_log(ts)`,
   `CREATE INDEX IF NOT EXISTS idx_scrape_items_path ON scrape_items (path_id, status)`,
-  `CREATE UNIQUE INDEX IF NOT EXISTS idx_scrape_items_src ON scrape_items (driver, src_id)`,
+  // 旧索引 idx_scrape_items_src (driver, src_id) 已移除：src_id 默认是空串，
+  // 同一 driver 下所有拿不到 fid 的条目会被压成一行、元数据互相覆盖。
+  // 新的唯一键加上 path_id，避免误伤同一刮削路径下的多条记录。
+  `CREATE UNIQUE INDEX IF NOT EXISTS ux_scrape_items_path ON scrape_items (driver, path_id, src_id)`,
   `CREATE INDEX IF NOT EXISTS idx_scrape_records_created ON scrape_records (created_at DESC)`,
   `CREATE INDEX IF NOT EXISTS idx_scrape_records_status ON scrape_records (status, created_at DESC)`,
   `CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id)`,
   `CREATE INDEX IF NOT EXISTS idx_tokens_user ON tokens(user_id)`,
   `CREATE INDEX IF NOT EXISTS idx_ula_user ON user_library_access(user_id)`,
   `CREATE INDEX IF NOT EXISTS idx_user_data_item ON user_data(item_id)`,
+  // 首页/最近添加：原来按 mtime / updated_at 排序全表扫 + 临时排序
+  `CREATE INDEX IF NOT EXISTS idx_items_lib_type_mtime ON items(library_id, type, mtime DESC)`,
+  `CREATE INDEX IF NOT EXISTS idx_items_mtime ON items(mtime DESC)`,
+  `CREATE INDEX IF NOT EXISTS idx_items_updated ON items(updated_at DESC)`,
+  `CREATE INDEX IF NOT EXISTS idx_items_series_type ON items(series_id, type, season_number, episode_number)`,
+  `CREATE INDEX IF NOT EXISTS idx_items_strm_path ON items(strm_path)`,
+  `CREATE INDEX IF NOT EXISTS idx_items_set_name ON items(set_name)`,
+  // 进行中播放记录的部分唯一索引（两台设备同时播同一集时会重复收口）
+  `CREATE UNIQUE INDEX IF NOT EXISTS ux_play_history_open ON play_history(user_id, item_id) WHERE ended_at = 0`,
+  // 重复保存同一目录会建两行 libraries，按 local_dir 取回时拿到哪行看运气
+  `CREATE UNIQUE INDEX IF NOT EXISTS ux_libraries_path ON libraries(path)`,
+  // 演员查询用 lower(trim(name))，但 name 的 UNIQUE 区分大小写/空格
+  `CREATE UNIQUE INDEX IF NOT EXISTS ux_persons_norm ON persons(lower(trim(name)))`,
+  // 刮削记录重复跑会产生重复行
+  `CREATE UNIQUE INDEX IF NOT EXISTS ux_scrape_records_batch ON scrape_records(path_id, batch_id, src_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_play_cache_expires ON play_cache(expires)`,
+  `CREATE INDEX IF NOT EXISTS idx_auth_log_ts ON auth_log(ts)`,
 ];
 
 let schemaReady: Promise<void> | null = null;
