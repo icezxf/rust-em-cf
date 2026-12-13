@@ -4,7 +4,7 @@ import {
 } from "../infra/db";
 import { ensureSchema } from '../infra/schema';
 import type { Env, ItemRow, LibraryRow, SessionRow, UserRow } from "../infra/types";
-import { intParam, isoDate, json, nowSec, sha256, tokenFromRequest } from "../infra/util";
+import { intParam, isoDate, json, nowSec, sha256, tokenFromRequest, SERVER_ID } from "../infra/util";
 import { allowedLibs, itemAccessible, libFilterClause } from "../infra/perms";
 import { resolve139, directById as d139Direct } from "../drives/drive139";
 import { resolveOpenList } from "../drives/driveopenlist";
@@ -946,7 +946,7 @@ export async function embyTrailerItem(env: Env, rawId: string, origin: string): 
   return json({
     Name: `${row?.title || "预告片"} - 预告片`,
     Id: `${parentId}-trailer`,
-    ServerId: "rust-em-server",
+    ServerId: SERVER_ID,
     Type: "Trailer",
     MediaType: "Video",
     IsFolder: false,
@@ -1002,7 +1002,7 @@ export async function embyLocalTrailers(env: Env, id: string, origin = ""): Prom
   return json([{
     Name: `${row?.title || "预告片"} - 预告片`,
     Id: `${row!.id}-trailer`,
-    ServerId: "rust-em-server",
+    ServerId: SERVER_ID,
     ParentId: String(row!.id),
     Type: "Trailer",
     MediaType: "Video",

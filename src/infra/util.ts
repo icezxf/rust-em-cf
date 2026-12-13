@@ -67,6 +67,9 @@ export async function sha256(value: string): Promise<string> {
  * PASSWORD_ITERATIONS 上调（付费版建议 100000+）。
  * ------------------------------------------------------------------ */
 
+/** Emby 协议里的 ServerId：所有 DTO 统一用这个常量（以前 19 处硬编码字符串，容易漂移） */
+export const SERVER_ID = "rust-em-server";
+
 export const PBKDF2_MIN_ITERATIONS = 1_000;
 export const PBKDF2_DEFAULT_ITERATIONS = 10_000;
 export const PBKDF2_MAX_ITERATIONS = 200_000;

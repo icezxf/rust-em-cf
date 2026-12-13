@@ -3,7 +3,7 @@ import {
   removeUserSessions, stopPlaying, updatePlaying, userByToken,
 } from "../infra/db";
 import type { Env, ItemRow, LibraryRow, SessionRow, UserRow } from "../infra/types";
-import { intParam, isoDate, json, nowSec, sha256, tokenFromRequest } from "../infra/util";
+import { intParam, isoDate, json, nowSec, sha256, tokenFromRequest, SERVER_ID } from "../infra/util";
 import { allowedLibs, libFilterClause } from "../infra/perms";
 import { resolve139, directById as d139Direct } from "../drives/drive139";
 import { resolveOpenList } from "../drives/driveopenlist";
@@ -54,7 +54,7 @@ export async function embyAuthenticate(request: Request, env: Env): Promise<Resp
     User: userDto(user),
     SessionInfo: { Id: sessionId, UserId: String(user.id), UserName: user.username, IsActive: true },
     AccessToken: token,
-    ServerId: "rust-em-server",
+    ServerId: SERVER_ID,
   });
 }
 
@@ -106,7 +106,7 @@ export async function embySessions(env: Env, user: UserRow): Promise<Response> {
     if (session.now_playing) {
       const item = await env.DB.prepare("SELECT id, title, type FROM items WHERE id = ?1")
         .bind(session.now_playing).first<{ id: number; title: string; type: string }>();
-      if (item) nowPlaying = { Id: String(item.id), Name: item.title, Type: item.type, ServerId: "rust-em-server" };
+      if (item) nowPlaying = { Id: String(item.id), Name: item.title, Type: item.type, ServerId: SERVER_ID };
     }
     return {
       Id: session.id,

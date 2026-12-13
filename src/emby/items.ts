@@ -9,7 +9,7 @@ import {
   removeUserSessions, stopPlaying, updatePlaying, userByToken,
 } from "../infra/db";
 import type { Env, ItemRow, LibraryRow, SessionRow, UserRow } from "../infra/types";
-import { intParam, isoDate, json, nowSec, sha256, tokenFromRequest } from "../infra/util";
+import { intParam, isoDate, json, nowSec, sha256, tokenFromRequest, SERVER_ID } from "../infra/util";
 import { allowedLibs, itemAccessible, libFilterClause } from "../infra/perms";
 import { resolve139, directById as d139Direct } from "../drives/drive139";
 import { resolveOpenList } from "../drives/driveopenlist";
@@ -39,7 +39,7 @@ export async function embyItems(env: Env, url: URL, user: UserRow): Promise<Resp
         "SELECT 1 AS x FROM boxset_favorites WHERE user_id = ?1 AND boxset_id = ?2",
       ).bind(user.id, id).first<{ x: number }>();
       out.push({
-        Name: name, Id: id, ServerId: "rust-em-server", Type: "BoxSet",
+        Name: name, Id: id, ServerId: SERVER_ID, Type: "BoxSet",
         IsFolder: true, MediaType: "Video",
         ImageTags: { Primary: `${id}_cover` }, BackdropImageTags: [],
         UserData: { PlaybackPositionTicks: 0, PlayCount: 0, IsFavorite: !!fav, Played: false },
@@ -86,7 +86,7 @@ export async function embyItems(env: Env, url: URL, user: UserRow): Promise<Resp
       if (!hit) continue;
       const tag = `tag_person_${encodeURIComponent(name)}_${shortHash(name)}`;
       items.push({
-        Name: name, Id: r.item_id, ServerId: "rust-em-server", Type: "Person",
+        Name: name, Id: r.item_id, ServerId: SERVER_ID, Type: "Person",
         IsFolder: false, MediaType: "Video",
         ImageTags: { Primary: tag }, PrimaryImageTag: tag,
         UserData: { PlaybackPositionTicks: 0, PlayCount: 0, IsFavorite: true, Played: false },
@@ -155,7 +155,7 @@ export async function embyItems(env: Env, url: URL, user: UserRow): Promise<Resp
         const items = [...folders.entries()]
           .sort((a, b) => a[0].localeCompare(b[0], "zh"))
           .map(([name, abs]) => ({
-            Name: name, Id: `folder_${toHex(abs)}`, ServerId: "rust-em-server",
+            Name: name, Id: `folder_${toHex(abs)}`, ServerId: SERVER_ID,
             Type: "Folder", IsFolder: true, MediaType: "Video",
             ImageTags: {}, BackdropImageTags: [], ImageBlurHashes: {}, LocationType: "FileSystem",
             UserData: { PlaybackPositionTicks: 0, PlayCount: 0, IsFavorite: false, Played: false, PlayedPercentage: 0, UnplayedItemCount: 1 },
@@ -855,7 +855,7 @@ export async function filterFacet(env: Env, column: string, kind: string, url: U
     const id = kind === "year" || kind === "officialrating" ? name : `${kind}_${scoped}`;
     const hasCover = false;   // 拼接封面已移除
     return {
-      Name: name, Id: id, ServerId: "rust-em-server",
+      Name: name, Id: id, ServerId: SERVER_ID,
       Type: kind === "tag" ? "Tag" : typeName, IsFolder: false, MediaType: "Video",
       PrimaryImageAspectRatio: 0.6666666666666666,
       ImageTags: hasCover ? { Primary: `${id}_cover` } : {}, BackdropImageTags: [],
@@ -925,7 +925,7 @@ export async function embyAncestors(env: Env, id: string): Promise<Response> {
       const t = itemType(row.type);
       chain.push({
         Id: String(row.id), Name: row.title, Type: t,
-        IsFolder: isFolder(row.type), ServerId: "rust-em-server",
+        IsFolder: isFolder(row.type), ServerId: SERVER_ID,
       });
     }
     const next = row.type === "Episode" ? (row.parent_id || 0) : row.type === "Season" ? (row.series_id || 0) : 0;

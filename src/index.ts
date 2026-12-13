@@ -9,7 +9,7 @@ import {
   embyAuthenticate, embyBoxSetDetail, embyBoxSetItems, embyBoxSets, embyEpisodes, embyFilters, embyImage, embyItemDetail, embyItems, embyVideo139, embyTrailerStream, embyTrailerItem, embyTrailerPlaybackInfo, embyExternalUrls, embyRemoteImages, embyLocalTrailers, embyLatest, embyLogout, embyPlaybackInfo, embyPlaying, embyPublicUsers, embySeasons, embyAncestors, embySimilar, embyNextUp, embyAncestorsFull, embyCounts, embyUserRoot, embyPerson, embyPersonItems, embyPersonImage, embySubtitle, embyResume, embyFavorite, embyPlayed, embyHideFromResume, embySessions, embyStream, embyDownload, embyV115Video, embyUser, embyViews, edgeJson, filterFacet, searchHints, emptyResult, requireUser, } from "./emby/index";
 import { libraryRootGet, libraryRootSave, libraryRootBrowse, libraryRootMkdir, onedriveCredentials, onedriveTest } from "./infra/syncroot";
 import type { Env, UserRow } from "./infra/types";
-import { intParam, json, normalizeEmbyRequest, redactQuery, redactSecret, tokenFromRequest } from "./infra/util";
+import { intParam, json, normalizeEmbyRequest, redactQuery, redactSecret, tokenFromRequest, SERVER_ID } from "./infra/util";
 import { allowedLibs, canAccessLib, itemLibraryId } from "./infra/perms";
 import {
   webMedia, webRepoList, webConfig, webItems, webItemSource, webLibraries, webHistory, webCreateLibrary, webUpdateLibrary, webDeleteLibrary, webTrigger, webLogin, webChangePassword, webListUsers, webCreateUser, webDeleteUser, webSetUserLibraries, webDebug, webPlayLog, webPlayCheck, webSyncDirs, webSyncDirsSave, webEditUser, webHome, webAuthLog, webGhBlob, webReqLog, ciAuthorized,
@@ -137,7 +137,7 @@ function systemInfo(): Response {
   return json({
     ServerName: "Rust-Em",
     Version: "4.8.0.0",
-    Id: "rust-em-server",
+    Id: SERVER_ID,
     OperatingSystem: "Cloudflare Workers",
     OperatingSystemDisplayName: "Cloudflare Workers",
     HasPendingRestart: false,
@@ -152,7 +152,7 @@ function publicInfo(): Response {
   return json({
     ServerName: "Rust-Em",
     Version: "4.8.0.0",
-    Id: "rust-em-server",
+    Id: SERVER_ID,
     OperatingSystem: "Cloudflare Workers",
     StartupWizardCompleted: true,
   });
@@ -517,7 +517,7 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
   if (path === "/Items/Root") {
     const n = await env.DB.prepare("SELECT COUNT(*) AS c FROM libraries").first<{ c: number }>();
     return json({
-      Name: "root", Id: "root", ServerId: "rust-em-server",
+      Name: "root", Id: "root", ServerId: SERVER_ID,
       IsFolder: true, Type: "CollectionFolder", CollectionType: null, ParentId: null,
       ChildCount: n?.c ?? 0, RecursiveItemCount: n?.c ?? 0,
       ImageTags: {}, BackdropImageTags: [], ImageBlurHashes: {}, ProviderIds: {},

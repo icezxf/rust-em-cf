@@ -10,7 +10,7 @@ import {
   removeUserSessions, stopPlaying, updatePlaying, userByToken,
 } from "../infra/db";
 import type { Env, ItemRow, LibraryRow, SessionRow, UserRow } from "../infra/types";
-import { intParam, isoDate, json, nowSec, sha256, tokenFromRequest } from "../infra/util";
+import { intParam, isoDate, json, nowSec, sha256, tokenFromRequest, SERVER_ID } from "../infra/util";
 import { allowedLibs, libFilterClause } from "../infra/perms";
 import { resolve139, directById as d139Direct } from "../drives/drive139";
 import { resolveOpenList } from "../drives/driveopenlist";
@@ -454,7 +454,7 @@ export function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolea
   const dto: Record<string, unknown> = {
     Name: displayName,
     Id: String(row.id),
-    ServerId: "rust-em-server",
+    ServerId: SERVER_ID,
     ParentId: parentIdOut,
     Type: type,
     IsFolder: isFolder(rawType),
@@ -714,7 +714,7 @@ export function viewDto(library: LibraryRow, childCount = 0, hasLibCover = false
   const collectionType = library.type === "movies" ? "movies" : "tvshows";
   return {
     Name: library.name,
-    ServerId: "rust-em-server",
+    ServerId: SERVER_ID,
     Id: idStr,
     Guid: idStr,
     Etag: `libetag_${library.id}`,
@@ -748,7 +748,7 @@ export function publicUser(user: UserRow): Record<string, unknown> {
   return {
     Id: String(user.id),
     Name: user.username,
-    ServerId: "rust-em-server",
+    ServerId: SERVER_ID,
     HasPassword: true,
     HasConfiguredPassword: true,
     PrimaryImageTag: null,
@@ -791,7 +791,7 @@ export function userDto(user: UserRow): Record<string, unknown> {
   return {
     Id: String(user.id),
     Name: user.username,
-    ServerId: "rust-em-server",
+    ServerId: SERVER_ID,
     HasPassword: true,
     HasConfiguredPassword: true,
     Policy: policy(user.is_admin === 1),

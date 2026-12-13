@@ -3,7 +3,7 @@ import {
   removeUserSessions, stopPlaying, updatePlaying, userByToken,
 } from "../infra/db";
 import type { Env, ItemRow, LibraryRow, SessionRow, UserRow } from "../infra/types";
-import { intParam, isoDate, json, nowSec, sha256, tokenFromRequest } from "../infra/util";
+import { intParam, isoDate, json, nowSec, sha256, tokenFromRequest, SERVER_ID } from "../infra/util";
 import { allowedLibs, libFilterClause } from "../infra/perms";
 import { resolve139, directById as d139Direct } from "../drives/drive139";
 import { resolveOpenList } from "../drives/driveopenlist";
@@ -46,7 +46,7 @@ export async function embyPerson(env: Env, rawId: string): Promise<Response> {
   return json({
     Name: row.name,
     Id: pid,
-    ServerId: "rust-em-server",
+    ServerId: SERVER_ID,
     Type: "Person",
     SortName: sortName,
     ForcedSortName: sortName,
@@ -236,7 +236,7 @@ export async function embyBoxSets(env: Env, url: URL, user: UserRow): Promise<Re
     const obj = {
       Name: name,
       Id: id,
-      ServerId: "rust-em-server",
+      ServerId: SERVER_ID,
       Type: "BoxSet",
       IsFolder: true,
       MediaType: "Video",
@@ -311,7 +311,7 @@ export async function embyBoxSetDetail(env: Env, boxsetKey: string, user: UserRo
   return json({
     Name: matchedName || (matched[0]?.set_name || "").split(" / ")[0] || "",
     Id: target,
-    ServerId: "rust-em-server",
+    ServerId: SERVER_ID,
     Type: "BoxSet",
     IsFolder: true,
     MediaType: "Video",
