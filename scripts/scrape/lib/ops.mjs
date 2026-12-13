@@ -303,6 +303,9 @@ export async function writeShowArt(pathCfg, driver, account, showRel, art = {}, 
  * 来源根目录本身绝不删。
  */
 
+/** 源根目录 id 缓存（原先定义在 run.mjs，ops.mjs 直接引用 → ReferenceError） */
+const SRC_ROOT_IDS = new Map();
+
 export async function sourceRootId(drive, sourcePath) {
   if (SRC_ROOT_IDS.has(sourcePath)) return SRC_ROOT_IDS.get(sourcePath);
   let id = null;

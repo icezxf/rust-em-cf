@@ -279,7 +279,6 @@ async function collectForPlan(drive, rootHandle, kind, cap = 300) {
 }
 /* ---------- 直接生成 strm（省掉整库 strm 同步） ---------- */
 const SYNC_INDEX_CACHE = new Map();   // idxRel -> { tree, idx }
-const SRC_ROOT_IDS = new Map();
 async function cmdKind() {
   if (!KIND || !KIND_LABEL[KIND]) throw new Error(`--kind 必须是 movie/tv/av/west 之一，收到: ${KIND || '(空)'}`);
   const cfg = await loadConfig();
