@@ -186,7 +186,9 @@ export function isoDate(seconds: number): string {
   // 标准 Emby / rust-em 格式：7 位小数（.0000000Z）。
   // JS 的 toISOString() 只有 3 位（.000Z），部分严格客户端（Yamby 等）
   // 反序列化时会报 "type string is not a subtype"，必须补到 7 位。
-  if (!Number.isFinite(seconds) || seconds <= 0) return "2024-01-01T00:00:00.0000000Z";
+  // 未设置日期用 Emby 标准的 0001 哨兵，而不是伪造成 2024-01-01
+  // （后者让没 mtime 的条目/演员显示成 2024 年，是假数据）
+  if (!Number.isFinite(seconds) || seconds <= 0) return "0001-01-01T00:00:00.0000000Z";
   return new Date(seconds * 1000).toISOString().replace(/\.\d{3}Z$/, ".0000000Z");
 }
 

@@ -145,6 +145,13 @@ function systemInfo(): Response {
     SupportsLibraryMonitor: false,
     SupportsHttps: true,
     HttpServerPortNumber: 443,
+    // Emby/Jellyfin 官方客户端靠这些字段识别服务器类型与能力；
+    // 之前缺失会被当成未知服务或落入兼容模式
+    ProductName: "Emby Server",
+    ApiVersion: "4.8.0.0",
+    WebSocketPortNumber: 443,
+    LocalAddress: "",       // 由客户端当前连接的 host 决定，留空让它用当前地址
+    WANAddress: "",
   });
 }
 
@@ -155,6 +162,8 @@ function publicInfo(): Response {
     Id: SERVER_ID,
     OperatingSystem: "Cloudflare Workers",
     StartupWizardCompleted: true,
+    ProductName: "Emby Server",
+    ApiVersion: "4.8.0.0",
   });
 }
 
@@ -503,8 +512,8 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
   // UserData 单独接口（部分客户端会调）
   if (path.startsWith("/Users/") && segments.length === 5 && segments[2] === "Items" && segments[4] === "UserData") {
     const row = await env.DB.prepare(
-      "SELECT play_count, is_favorite, playback_position_ticks FROM user_data WHERE user_id = ?1 AND item_id = ?2",
-    ).bind(user.id, segments[3]).first<{ play_count: number; is_favorite: number; playback_position_ticks: number }>();
+      "SELECT play_count, is_favorite, playback_position_ticks, last_played_date FROM user_data WHERE user_id = ?1 AND item_id = ?2",
+    ).bind(user.id, segments[3]).first<{ play_count: number; is_favorite: number; playback_position_ticks: number; last_played_date: string | null }>();
     const played = Number(row?.play_count) > 0;
     return json({
       PlaybackPositionTicks: Number(row?.playback_position_ticks) || 0,
@@ -512,6 +521,7 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
       IsFavorite: Number(row?.is_favorite) > 0,
       Played: played,
       PlayedPercentage: 0,
+      LastPlayedDate: row?.last_played_date || null,
       Key: segments[3],
       ItemId: segments[3],
     });
