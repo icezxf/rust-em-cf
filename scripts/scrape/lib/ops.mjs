@@ -144,7 +144,7 @@ export const PLAY_ORIGIN = (process.env.PLAY_ORIGIN || 'https://re.icefire000.eu
 /** 按驱动拼播放地址（与 sync-115 / sync-139 保持一致） */
 
 export async function probeAndBuild(drive, fileId, fileName, urlHint = '', pickCode = '', sizeHint = 0) {
-  const mi = await import('../lib/mediainfo.mjs');
+  const mi = await import('../../lib/mediainfo.mjs');
   if (!(await mi.hasFfprobe())) { console.log('     ! 环境没有 ffprobe，跳过 mediainfo'); return null; }
   // urlHint：同一文件已经取过直链时复用，少一次网盘请求
   // pickCode：115 的 downurl 只认 pickcode，传 file_id 会拿到空直链（实测）

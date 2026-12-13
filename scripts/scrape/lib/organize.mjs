@@ -166,7 +166,7 @@ export async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf,
       } else {
                 const pr = await probeAndBuild(drive, moveIds[0], firstVideoName, '', firstVideoPickcode);
         if (pr) {
-          extraArt.mediainfo = (await import('../lib/mediainfo.mjs')).mediainfoJson(pr);
+          extraArt.mediainfo = (await import('../../lib/mediainfo.mjs')).mediainfoJson(pr);
           if (pr.oshash && !meta.oshash) { meta.oshash = pr.oshash; console.log(`     · oshash：${pr.oshash}`); }
         } else console.log('     ! mediainfo 未生成');
       }
@@ -381,7 +381,7 @@ export async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf,
           try {
             const pr = await probeAndBuild(drive, src.id || src.fid, base + ext, '', src.pickcode || '', Number(src.size) || 0);
             if (pr && pr.info) {
-              const buf = Buffer.from((await import('../lib/mediainfo.mjs')).mediainfoJson(pr), 'utf8');
+              const buf = Buffer.from((await import('../../lib/mediainfo.mjs')).mediainfoJson(pr), 'utf8');
               await putIfMissing(finalId, `${base}-mediainfo.json`, buf);
               // 键名必须是 <分片基名>-mediainfo.json：extraFiles 直接用 name 当文件名，
               // 少写后缀会在媒体树里生成一堆没有扩展名的怪文件（3DSVR-1572-8K-cd1 之类）

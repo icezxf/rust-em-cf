@@ -38,8 +38,9 @@ async function skipIfTreeUnchanged() {
 if (process.env.SCAN_DELTA_SKIP !== '0' && await skipIfTreeUnchanged()) process.exit(0);
 
 const { make139Driver } = await import('./scrape/lib/drive/d139.mjs');
-const auth = await import('./scrape/lib/d139-auth.mjs').then((m) => m.loadAuth?.() || null).catch(() => null);
-let rawAuth = process.env.D139_AUTH || process.env.V139_AUTHORIZATION || auth;
+// 旧的 ./scrape/lib/d139-auth.mjs 从来不存在（残留引用，靠 catch 吞掉）；
+// 凭据统一从下面的环境变量或 D1 drive_accounts 取
+let rawAuth = process.env.D139_AUTH || process.env.V139_AUTHORIZATION || '';
 if (!rawAuth) {
   // CI 里没有环境变量时，从 D1 drive_accounts 取（面板里登录过的 139 账号）
   try {
