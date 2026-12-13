@@ -163,8 +163,11 @@ export function toMeta(s, fallbackCode = '') {
     label: String(s.studio?.name || ''),
     tags: (s.tags || []).map((t) => t?.name).filter(Boolean),
     actors,
-    poster: images[0] || '',
-    images,
+    // 对齐 QMS javstash.go:125-130：images[0] → fanart（场景主图），
+    // 其余 → PreviewImages（剧照）；以前错把 images[0] 塞进 poster 字段（横图当海报语义错）。
+    fanart: images[0] || '',
+    images: images.slice(1),        // 剩余图进分类池（QMS PreviewImages）
+    backdrops: images.slice(1),     // 剧照只做 extrafanart，不参与 poster/fanart 分类
     urls: Array.isArray(s.urls) ? s.urls.map((u) => (u && u.url) || u).filter(Boolean) : [],
     source: 'JavStash',
     sceneId: String(s.id || ''),
