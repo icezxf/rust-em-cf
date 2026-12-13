@@ -10,7 +10,7 @@ import {
   removeUserSessions, stopPlaying, updatePlaying, userByToken,
 } from "../infra/db";
 import type { Env, ItemRow, LibraryRow, SessionRow, UserRow } from "../infra/types";
-import { intParam, isoDate, json, nowSec, sha256, tokenFromRequest, SERVER_ID } from "../infra/util";
+import { intParam, isoDate, json, nowSec, sha256, tokenFromRequest, SERVER_ID, embyDate } from "../infra/util";
 import { allowedLibs, libFilterClause } from "../infra/perms";
 import { resolve139, directById as d139Direct } from "../drives/drive139";
 import { resolveOpenList } from "../drives/driveopenlist";
@@ -465,11 +465,7 @@ export function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolea
     MediaType: "Video",
     ProductionYear: productionYearOf(row),
     // Emby 的 PremiereDate 必须是完整 ISO 时间戳；NFO 里的 <premiered> 常是纯日期
-    PremiereDate: (() => {
-      const v = String(row.premiered || "").trim();
-      if (v) return /^\d{4}-\d{2}-\d{2}$/.test(v) ? `${v}T00:00:00.0000000Z` : v;
-      return row.year ? `${row.year}-01-01T00:00:00.0000000Z` : null;
-    })(),
+    PremiereDate: embyDate(row.premiered) || (row.year ? `${row.year}-01-01T00:00:00.0000000Z` : null),
     ReleaseDate: row.releasedate || row.premiered || (row.year ? `${row.year}-01-01T00:00:00.0000000Z` : null),
     Overview: row.plot || "",
     OriginalTitle: row.original_title || row.title,

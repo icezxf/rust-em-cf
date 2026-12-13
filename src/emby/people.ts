@@ -3,7 +3,7 @@ import {
   removeUserSessions, stopPlaying, updatePlaying, userByToken,
 } from "../infra/db";
 import type { Env, ItemRow, LibraryRow, SessionRow, UserRow } from "../infra/types";
-import { intParam, isoDate, json, nowSec, sha256, tokenFromRequest, SERVER_ID } from "../infra/util";
+import { embyDate, intParam, isoDate, json, nowSec, sha256, tokenFromRequest, SERVER_ID } from "../infra/util";
 import { allowedLibs, libFilterClause } from "../infra/perms";
 import { resolve139, directById as d139Direct } from "../drives/drive139";
 import { resolveOpenList } from "../drives/driveopenlist";
@@ -64,8 +64,9 @@ export async function embyPerson(env: Env, rawId: string): Promise<Response> {
     IsFolder: false,
     MediaType: "Video",
     Overview: overview,
-    PremiereDate: row.birthday || null,
-    EndDate: row.deathday || null,
+    // Emby 要求完整 ISO 时间戳，纯日期（生日 YYYY-MM-DD）会让严格客户端反序列化失败
+    PremiereDate: embyDate(row.birthday),
+    EndDate: embyDate(row.deathday),
     ProductionLocations: row.birthplace ? [row.birthplace] : [],
     ImageTags: hasThumb ? { Primary: thumbTag } : {},
     PrimaryImageTag: thumbTag,

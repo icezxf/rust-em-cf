@@ -182,6 +182,14 @@ export function nowSec(): number {
   return Math.floor(Date.now() / 1000);
 }
 
+/** Emby 日期字段：完整 ISO 时间戳（7 位小数）；纯日期 YYYY-MM-DD 补零点，空值给 null */
+export function embyDate(v: string | null | undefined): string | null {
+  const s = String(v || "").trim();
+  if (!s) return null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return `${s}T00:00:00.0000000Z`;
+  return s;
+}
+
 export function isoDate(seconds: number): string {
   // 标准 Emby / rust-em 格式：7 位小数（.0000000Z）。
   // JS 的 toISOString() 只有 3 位（.000Z），部分严格客户端（Yamby 等）
