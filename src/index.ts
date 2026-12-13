@@ -722,7 +722,11 @@ export default {
 
   async fetch(rawRequest: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
     // Emby 查询参数不区分大小写：入口统一归一成标准拼写（camelCase 客户端常发）
-    const request = normalizeEmbyRequest(rawRequest);
+    // 参数归一化只针对 Emby 客户端（它们大小写不统一）。
+    // /api/* 是我们自己的面板：那里的 type / limit 等**小写**参数会被 canon 表改名成
+    // Type / Limit，导致面板读不到 —— 表现为「切剧集页仍返回电影」「limit 不生效」。
+    const isApiPath = new URL(rawRequest.url).pathname.startsWith("/api/");
+    const request = isApiPath ? rawRequest : normalizeEmbyRequest(rawRequest);
     const url = new URL(request.url);
     const segments = url.pathname.split("/").filter(Boolean);
 
