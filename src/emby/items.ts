@@ -554,11 +554,14 @@ export async function embyLatest(env: Env, url: URL, user?: UserRow): Promise<Re
 /** /Items/{id}/ExternalUrls：部分客户端刮削时单独请求 */
 export async function embyExternalUrls(env: Env, id: string): Promise<Response> {
   const row = await env.DB.prepare(
-    "SELECT type, tmdb_id, imdb_id, title FROM items WHERE id = ?1",
-  ).bind(Number(id)).first<{ type: string; tmdb_id: string | null; imdb_id: string | null; title: string }>();
+    "SELECT type, tmdb_id, imdb_id, title, season_number, episode_number FROM items WHERE id = ?1",
+  ).bind(Number(id)).first<{ type: string; tmdb_id: string | null; imdb_id: string | null; title: string; season_number: number | null; episode_number: number | null }>();
   if (!row) return json({ Items: [], TotalRecordCount: 0 });
   return json({
-    Items: externalUrls(itemType(row.type), String(row.tmdb_id || ""), String(row.imdb_id || ""), row.title),
+    Items: externalUrls(
+      itemType(row.type), String(row.tmdb_id || ""), String(row.imdb_id || ""), row.title,
+      {}, row.season_number, row.episode_number,
+    ),
   });
 }
 

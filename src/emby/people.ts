@@ -189,9 +189,10 @@ export async function embyBoxSets(env: Env, url: URL, user: UserRow): Promise<Re
     const own = new Set<string>();
     if (wantedIds.length) {
       const ph = wantedIds.map(() => "?").join(",");
+      // 补库权限：与同文件其它查询一致，不能通过构造 item id 探测未授权库的合集名
       const r2 = await env.DB.prepare(
-        `SELECT DISTINCT set_name FROM items WHERE id IN (${ph}) AND IFNULL(set_name,'') != ''`,
-      ).bind(...wantedIds).all<{ set_name: string }>();
+        `SELECT DISTINCT set_name FROM items WHERE id IN (${ph}) AND IFNULL(set_name,'') != ''${f.clause}`,
+      ).bind(...wantedIds, ...f.params).all<{ set_name: string }>();
       for (const r of r2.results) {
         for (const n of (r.set_name || "").split(" / ")) {
           const name = n.trim();

@@ -514,13 +514,18 @@ export function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolea
     ...(row.set_name ? { SetName: row.set_name } : {}),
     ProbeEngine: "cf-native",
     HideMissingActorImages: true,
-    ExternalUrls: externalUrls(itemType(row.type), String(row.tmdb_id || ""), String(row.imdb_id || ""), String(row.title || "")),
+    ExternalUrls: externalUrls(
+      itemType(row.type), String(row.tmdb_id || ""), String(row.imdb_id || ""), String(row.title || ""),
+      {}, row.season_number, row.episode_number,
+    ),
     ImageTags: (() => {
       const tags: Record<string, string> = {};
       if (hasPoster) tags.Primary = posterTag;
-      if (row.logo_path) tags.Logo = `logo_${row.id}`;
-      if (row.thumb_path) tags.Thumb = `thumb_${row.id}`;
-      if (row.banner_path) tags.Banner = `banner_${row.id}`;
+      // 和 Primary/Backdrop 一样带路径哈希：换图后 tag 变化，客户端才会刷新缓存，
+      // 否则换 logo/thumb/banner 后 7 天内仍显示旧图（max-age=604800）
+      if (row.logo_path) tags.Logo = `logo_${row.id}_${shortHash(row.logo_path)}`;
+      if (row.thumb_path) tags.Thumb = `thumb_${row.id}_${shortHash(row.thumb_path)}`;
+      if (row.banner_path) tags.Banner = `banner_${row.id}_${shortHash(row.banner_path)}`;
       return tags;
     })(),
     // 背景/剧照：extrafanart 里的多张图存在 items.stills，要逐张声明，
@@ -671,14 +676,24 @@ export function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolea
 }
 
 /** 与 rust-em build_external_urls 一致：TMDB/IMDb/JavStash/StashDB/TPDB/Wikidata/Wikipedia 链接 */
-export function externalUrls(itemType: string, tmdbId: string, imdbId: string, name = "", providerIds: Record<string, string> = {}): Record<string, string>[] {
+export function externalUrls(
+  itemType: string, tmdbId: string, imdbId: string, name = "",
+  providerIds: Record<string, string> = {}, season?: number | null, episode?: number | null,
+): Record<string, string>[] {
   const urls: Record<string, string>[] = [];
   const tmdb = String(tmdbId || "");
   const imdb = String(imdbId || "");
   if (tmdb && tmdb !== "0") {
-    const path = itemType === "Series" || itemType === "tvshows" ? "tv"
-      : itemType === "Person" ? "person" : "movie";
-    urls.push({ Name: "TheMovieDb", Url: `https://www.themoviedb.org/${path}/${tmdb}` });
+    let url: string;
+    if (itemType === "Person") url = `https://www.themoviedb.org/person/${tmdb}`;
+    else if (itemType === "Season" && Number(season) > 0)
+      url = `https://www.themoviedb.org/tv/${tmdb}/season/${season}`;
+    else if (itemType === "Episode" && Number(season) > 0 && Number(episode) > 0)
+      url = `https://www.themoviedb.org/tv/${tmdb}/season/${season}/episode/${episode}`;
+    else if (itemType === "Series" || itemType === "tvshows" || itemType === "Season" || itemType === "Episode")
+      url = `https://www.themoviedb.org/tv/${tmdb}`;
+    else url = `https://www.themoviedb.org/movie/${tmdb}`;
+    urls.push({ Name: "TheMovieDb", Url: url });
   }
   if (imdb && imdb !== "0" && imdb.startsWith("tt")) {
     const path = itemType === "Person" ? "name" : "title";
