@@ -352,7 +352,9 @@ async function runKindPath(p, cfg) {
       if (dirs.length) console.log(`[${KIND}] 还有 ${dirs.length} 个子目录（该类未实现抓取）`);
     }, p);
   } catch (e) {
-    console.log(`[${KIND}] 网盘未就绪，跳过：${e.message}`);
+    // 这个 catch 包住整个刮削链路（列目录/探测/整理/D1 写入都可能在这里抛），
+    // 旧文案一律说「网盘未就绪」会误导——实测 D1 SQLITE_TOOBIG 也被报成网盘问题。
+    console.log(`[${KIND}] 本条路径处理失败（含网盘/D1/整理）：${e.message}`);
   }
   console.log(`\n[${KIND}] 本批完成：识别 / 元数据 / NFO / 移动 / strm 已按配置执行。`);
 }

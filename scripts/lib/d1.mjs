@@ -93,13 +93,22 @@ export async function d1Exec(sql) {
  * 大批量写入：把语句数组切成若干块，每块一次请求。
  * 之前是写一个 .sql 文件再 spawn wrangler；现在直接分批提交，省掉子进程。
  */
-export async function d1Batch(statements, { chunk = 40 } = {}) {
-  const list = (statements || []).filter((s) => String(s || '').trim());
+export async function d1Batch(statements, { chunk = 40, maxBytes = 80 * 1024 } = {}) {
+  const list = (statements || []).filter((s) => String(s || '').trim()).map((s) => String(s).replace(/;+\s*$/, ''));
   let done = 0;
   let totalRows = 0;
-  for (let i = 0; i < list.length; i += chunk) {
-    const slice = list.slice(i, i + chunk);
-    const parts = await d1All(slice.map((s) => String(s).replace(/;+\s*$/, '')).join('; '));
+  // 按「条数 + 字节数」双重切块：只按条数(40)会在 meta_json 很大时拼出
+  // 40 × 20KB = 800KB 的单条 SQL，触发 D1 的 statement too long: SQLITE_TOOBIG。
+  let i = 0;
+  while (i < list.length) {
+    const slice = [];
+    let bytes = 0;
+    while (i < list.length && slice.length < chunk) {
+      const n = list[i].length + (slice.length ? 2 : 0);
+      if (slice.length && bytes + n > maxBytes) break;   // 下一条会超字节上限
+      slice.push(list[i++]); bytes += n;
+    }
+    const parts = await d1All(slice.join('; '));
     // D1 多语句请求可能 HTTP 200 / 整体 success=true，但其中某条语句 success=false。
     // 以前只看 changes → 部分失败被当成全部成功（数据静默丢失，刮削/扫描都以为写进去了）。
     // 这里显式检查每条，失败就抛出块号 + 全局语句号，让调用方/CI 看得见。
