@@ -128,9 +128,28 @@ export function parseName(input, opts = {}) {
   if (split.locked && split.year) {
     out.year = split.year;
   } else {
-    const yr = /[\(\[]?\b(19\d{2}|20\d{2})\b[\)\]]?/.exec(s);
+    // QMS extract.go:528：支持「1999年」写法（年后缀），同时兼容 (2012) / 2012 / .2012.
+    const yr = /[\(\[]?\b(19\d{2}|20\d{2})\b(?:年|[\)\]]?)/.exec(s);
     if (yr) { out.year = yr[1]; s = s.replace(yr[0], " "); }
     else if (split.year) out.year = split.year;
+  }
+
+  // QMS finalProcess（extract.go:714-781）：
+  // 单个 . / - / _ 分隔且含中文 → 取首段；
+  // 含中文且被切成 ≥2 段（中英混合或纯中文多段）→ 取首段
+  // （剧名通常是第一段，后面是集标题/演讲人等）
+  const cut = (str, sep) => {
+    if (str.split(sep).length === 2 && /[\u4e00-\u9fff]/.test(str)) return str.split(sep)[0];
+    return str;
+  };
+  for (const sep of ['.', '-', '_']) s = cut(s, sep);
+  // 只有「首段本身含中文」才取首段：纯中文多段 / 中文名+英文附加词；
+  // 若首段是 [FRDS] 这类组名（不含中文），交给后面的组名剥离流程处理，不能在这里截断
+  const segs0 = s.split(/\s+/);
+  if (segs0.length >= 2 && /[\u4e00-\u9fff]/.test(segs0[0])) {
+    // 中英混合（中文名 The Crazy Stone）与纯中文多段都取首段；
+    // 但「寒战 2012」这种中文名+纯数字年份已被上面年份提取删掉，不受影响
+    s = segs0[0];
   }
 
   s = s.replace(/[-_\s][A-Za-z0-9]{2,12}$/, (m) => (/^[-_\s](CMCT|FRDS|WiKi|HDS|HDCTV|ADWeb|QHstudIo|CHD|MySiLU|NGB|TLF|iNT|EVO|FGT|DDR|MAC|PandaQT|HONE)$/i.test(m.trim().replace(/^[-_\s]+/, '') ? m : '') ? ' ' : m));
@@ -195,6 +214,39 @@ function splitTitle(str, opts = {}) {
   const res = { text: str, year: '', locked: false };
   // 剧集里裸的 2-3 位数字多半是集号（[组][龙族][03][1080p]），电影不做季集识别就不留
   const keepEpNum = !opts.movie;
+  // QMS extract.go:228-241：没有 ][/)(/}{ 堆叠时，按出现次数最多的
+  // 空格 / . / _ / - / / / |（≥2 次）切段；这样 `片名.年份.分辨率` 这类
+  // 不规则命名也能正确取到标题，而不是整串保留。
+  // 有方括号/书名号标记的命名走原有清洗链（组名前缀剥离依赖它），回退分段只处理
+  // 纯「片名.年份.分辨率」这类没有方括号的不规则命名，避免误伤 [FRDS] 寒战 (2012)
+  const hasBrackets = /[\[\]【】()]/.test(str);
+  if (!hasBrackets && !['][', ')(', '}{'].some((d) => str.split(d).length - 1 >= 3)) {
+    let best = '', bestN = 1;
+    for (const d of [' ', '.', '_', '-', '/', '|']) {
+      const n = str.split(d).length - 1;
+      if (n >= 2 && n > bestN) { bestN = n; best = d; }
+    }
+    if (best) {
+      const segs = [];
+      const years = [];
+      for (const raw of str.split(best)) {
+        const seg = raw.trim();
+        if (!seg) continue;
+        if (SEG_GROUP.test(seg)) continue;
+        if (SEG_YEAR.test(seg)) { years.push(seg); continue; }
+        // 只丢「明确的」技术标记（分辨率/编码/组名），不要把普通英文单词
+        // （House / of / the / Dragon）当噪声丢掉——那是合法片名
+        const isTech = /^(?:4k|8k|2160p|1080p|720p|480p|uhd|hdr\+?|bluray|blu-ray|x264|x265|h264|h265|hevc|aac|dts|remux|webrip|web-dl|hdtv|10bit|proper|repack|extended|remastered)$/i.test(seg);
+        if (isTech) continue;
+        segs.push(seg);
+      }
+      if (years.length) { res.year = years[years.length - 1]; res.locked = true; }
+      if (segs.length) res.text = segs.join(' ');
+      // 注意：不能在这里 return！已有的组名前缀剥离 / QUALITY 去噪 / 书名号等
+      // 清洗流程还要继续跑（[FRDS] 寒战 (2012) 这类命名依赖它们）。
+      // 只把分段结果写进 res.text，外层会用它替换 s 后继续清洗。
+    }
+  }
   for (const delim of ['][', ')(', '}{']) {
     if (str.split(delim).length - 1 < 3) continue;
     const segs = [];

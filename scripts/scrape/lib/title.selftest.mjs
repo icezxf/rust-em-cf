@@ -1,0 +1,58 @@
+/**
+ * title.mjs 命名解析自检：重点覆盖「3/4/5 对齐 QMS」的命名规则。
+ * 每条断言都来自 QMS helpers/extract.go 的对应行为。
+ */
+import { parseName, seasonFromName, hasExplicitSeason, extractTmdbId } from './title.mjs';
+
+let pass = 0, fail = 0;
+const t = (got, want, msg) => {
+  if (String(got) === String(want)) pass++;
+  else { fail++; console.log(`FAIL ${msg}\n     得到: ${JSON.stringify(got)}\n     期望: ${JSON.stringify(want)}`); }
+};
+
+// ===== 已对齐项（防回归） =====
+t(parseName('寒战 (2012)', { kind: 'movie' }).title, '寒战', '规范名 标题(年份)');
+t(parseName('寒战 (2012)', { kind: 'movie' }).year, '2012', '规范名年份');
+t(parseName('{tmdbid-123}流浪地球').tmdbId, 123, 'TMDB ID');
+t(parseName('权力的游戏 S01E02', { kind: 'tv' }).episode, 2, 'S01E02 集号');
+t(seasonFromName('第3季'), 3, '中文季号');
+t(hasExplicitSeason('Show S02E01.mp4'), true, '显式季集');
+
+// ===== 3. SplitTitle 回退分段（QMS extract.go:228-241）=====
+// 「.」出现 ≥2 次且没有 ][ 堆叠 → 按 . 切段，丢掉噪声段，取标题
+{
+  const r = parseName('疯狂的石头.2006.国语中字.mkv', { kind: 'movie' });
+  t(r.title, '疯狂的石头', '点分隔回退：取标题首段');
+  t(r.year, '2006', '点分隔回退：年份');
+}
+// 「_」分隔
+t(parseName('流浪地球_2019_1080p.mkv', { kind: 'movie' }).title, '流浪地球', '下划线分隔回退');
+// 「-」分隔
+t(parseName('让子弹飞-2010-蓝光.mkv', { kind: 'movie' }).title, '让子弹飞', '横线分隔回退');
+// 「|」分隔（全角 ｜ 已在 toHalfWidth 映射）
+t(parseName('阿凡达｜2009｜1080p.mkv', { kind: 'movie' }).title, '阿凡达', '竖线分隔回退');
+
+// ===== 4. 纯中文截断（QMS extract.go:714-781）=====
+// 单个 . 且含中文 → 取首段
+t(parseName('肖申克的救赎.1994.mkv', { kind: 'movie' }).title, '肖申克的救赎', '单个点+中文取首段');
+// 纯中文被切成 ≥3 段 → 取首段
+t(parseName('百家讲坛 专题集 历史人物 邱紫华', { kind: 'movie' }).title, '百家讲坛', '纯中文多段取首段');
+// 中英混合（含中文+英文，≥2 空格）→ 取首段
+t(parseName('疯狂的石头 The Crazy Stone 2006', { kind: 'movie' }).title, '疯狂的石头', '中英混合取首段');
+
+// ===== 5. 年份「1999年」后缀（QMS extract.go:528）=====
+{
+  const r = parseName('卧虎藏龙 2000年 4K.mkv', { kind: 'movie' });
+  t(r.year, '2000', '年份带「年」后缀');
+  t(r.title, '卧虎藏龙', '年份年后缀不影响标题');
+}
+
+
+// ===== 防误伤：英文片名带空格不该被截 ====
+t(parseName('The Dark Knight (2008)', { kind: 'movie' }).title, 'The Dark Knight', '英文片名多词不截断');
+t(parseName('Interstellar.2014.mkv', { kind: 'movie' }).title, 'Interstellar', '英文点分隔去噪不截断');
+// 中文片名里的单个点（如「变形金刚4.绝迹重生」）QMS 取首段，确认不误伤规范名
+t(parseName('沙丘2 (2024)', { kind: 'movie' }).title, '沙丘2', '规范名中文带数字不受截断影响');
+
+console.log(`title 自检：${pass} 通过 / ${fail} 失败`);
+process.exit(fail ? 1 : 0);
