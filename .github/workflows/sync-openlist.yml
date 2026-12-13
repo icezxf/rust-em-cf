@@ -127,6 +127,8 @@ jobs:
             const row=(j[0]&&j[0].results&&j[0].results[0])||null;
             let r=null; try{r=row?JSON.parse(row.credentials):null}catch{}
             if(r && r.access_token){
+              // 先把值打成 ::add-mask::，避免后续步骤回显 env 时 token 进公开日志
+              for (const v of [r.access_token, r.refresh_token]) console.log(`::add-mask::${v}`);
               fs.appendFileSync(process.env.GITHUB_ENV,
                 `V115_UID=${r.uid}\nV115_APPID=${r.app_id}\nV115_ACCESS_TOKEN=${r.access_token}\nV115_REFRESH_TOKEN=${r.refresh_token}\n`);
             } else {
@@ -282,6 +284,7 @@ jobs:
             const row=(j[0]&&j[0].results&&j[0].results[0])||null;
             let c=null; try{c=row?JSON.parse(row.credentials):null}catch{}
             if(c&&c.address){
+              if (c.password) console.log(`::add-mask::${c.password}`);
               const env=(k,v)=>fs.appendFileSync(process.env.GITHUB_ENV,`${k}=${v||""}\n`);
               env("OPENLIST_URL",c.address); env("OPENLIST_USER",c.username); env("OPENLIST_PASSWORD",c.password);
               console.log("OpenList 实例:",c.address,"用户:",c.username);
@@ -336,8 +339,16 @@ jobs:
 
   # ④ 所有分片完成后触发扫描
   notify:
-    needs: sync
-    if: always() && needs.sync.result != 'cancelled'
+    # 三个同步 job 任一产生 strm 变更都要触发 scan。
+    # 之前只 needs: sync（OpenList job）：只配了 115/139 时 sync 被跳过 → notify 也跳过
+    # → 115/139 同步出来的 strm 永远不进 D1。
+    needs: [sync115, sync139, sync]
+    if: >-
+      always()
+      && needs.sync115.result != 'cancelled'
+      && needs.sync139.result != 'cancelled'
+      && needs.sync.result != 'cancelled'
+      && (needs.sync115.result == 'success' || needs.sync139.result == 'success' || needs.sync.result == 'success')
     runs-on: ubuntu-24.04
     steps:
       - name: Trigger scan workflow

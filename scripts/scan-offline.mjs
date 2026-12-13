@@ -188,7 +188,14 @@ const readDeltaLink = () => readSetting(DELTA_KEY);   // 返回 Promise
 function libAffected(lib, changedRels) {
   const paths = (lib.paths || []).map((x) => String(x || '').replace(/^\/+|\/+$/g, '')).filter(Boolean);
   if (!paths.length) return true;                       // 没配路径 → 保守重扫
-  return changedRels.some((rel) => paths.some((p) => rel === p || rel.startsWith(p + '/')));
+  return changedRels.some((rel) => paths.some((p) => {
+    if (rel === p || rel.startsWith(p + '/')) return true;
+    // 命名空间不一致的兼容：delta 的 rel 相对 strm/ 根，带驱动段（如 onedrive/strmcf/...），
+    // 而面板存的 lib.paths 常常不带驱动段（strmcf/...）→ 原实现永远匹配不上，
+    // 只新增/修改（无删除）时该库被跳过、游标又照推 → 这批变化永久丢失。
+    // 宁可多扫（安全），不能漏扫（丢数据）。
+    return rel.endsWith('/' + p) || rel.includes('/' + p + '/');
+  }));
 }
 
 /* ---------- 路径辅助 ---------- */
@@ -719,8 +726,11 @@ async function scanLibrary(lib, existing) {
         const s = seriesFromPath(abs);
         const season = parsed?.season ?? s.season;
         const episode = parsed?.episode ?? 0;
-        const seriesId = stableId(`series:${s.seriesKey}`);
-        const seasonId = stableId(`season:${s.seriesKey}:${season}`);
+        // 哈希键必须含 library_id：id 是 items 的 PRIMARY KEY，而 upsert 的冲突目标是
+        // UNIQUE(library_id,strm_path)。两个库若出现相同的 seriesKey，会算出同一个 id →
+        // INSERT 撞 PK 而不是命中 ON CONFLICT → 整批写入失败（不可自愈，每次重扫都撞）。
+        const seriesId = stableId(`series:${lib.id}:${s.seriesKey}`);
+        const seasonId = stableId(`season:${lib.id}:${s.seriesKey}:${season}`);
         const seriesExtra = seriesMeta.title ? {
           rating: seriesMeta.rating || 0, mpaa: seriesMeta.mpaa || '',
           directors: seriesMeta.directors || '',
@@ -849,7 +859,8 @@ async function scanLibrary(lib, existing) {
   // 库配置指纹：新增/删除库、改路径/类型/驱动后，即使媒体树没变也必须重扫
   const libSig = JSON.stringify(libraries.map((l) => [l.id, l.type, String(l.driver || ''), String(l.account || ''), String(l.root || ''), (l.paths || []).slice().sort()]));
   const prevLibSig = await readSetting(LIBSIG_KEY);
-  const libsChanged = prevLibSig !== libSig;
+  // prevLibSig 为空（首次/上次写失败）也算配置变化 → 强制全量，避免被 delta 跳过吞掉
+  const libsChanged = !prevLibSig || prevLibSig !== libSig;
   if (libsChanged && prevLibSig && !FULL) {
     forceFull = true;
     console.log('媒体库配置有变化（新增/删除/改路径/改类型）→ 本轮全量扫描');

@@ -298,7 +298,9 @@ jobs:
       # 刮削也会产出 strm（和同步同样的语义），所以要像 sync 一样触发一次扫描，
       # 否则新刮削的条目只躺在仓库里，D1 里查不到、客户端也不显示。
       - name: Trigger scan workflow
-        if: always()
+        # 只在刮削真正成功后才触发：以前是 always()，刮削失败也会把半成品仓库写进 D1
+        # 并推进 delta 游标，故障被掩盖成「数据好像更新了」。
+        if: needs.scrape.result == 'success'
         env:
           GH_TOKEN: ${{ secrets.GH_TOKEN }}
           REPO: ${{ github.repository }}
