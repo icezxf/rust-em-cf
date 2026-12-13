@@ -16,7 +16,10 @@ export async function webV115AuthStart(request: Request, env: Env): Promise<Resp
   try {
     const body = await request.json().catch(() => ({})) as { app_id?: string; account?: string };
     if (body.app_id && /^\d+$/.test(body.app_id)) appId = body.app_id;
-    account = safeName(String(body.account || ""));
+    // 必须先判原始值再 safeName：safeName("") 会兜底成 "default"，
+    // 导致下面的 if (!account) 永远不成立，又造出幽灵 default 账号
+    const raw = String(body.account || "").trim();
+    if (raw) account = safeName(raw);
   } catch { /* 无 body */ }
   // 账号名必填：之前空名字会落成 'default'，在 115 里造出一个谁都不认识的账号
   if (!account) return json({ error: "缺少账号名 account（不做 default 兜底）" }, 400);
@@ -137,7 +140,7 @@ export async function webV115Refresh(request: Request, env: Env): Promise<Respon
   // 脚本侧规则也是「账号为空就报错、不做 default 兜底」，这里对齐。
   const accountRaw = String(new URL(request.url).searchParams.get("account") || "").trim();
   if (!accountRaw) return json({ error: "缺少 account 参数（115 刷新必须指定账号，不做 default 兜底）" }, 400);
-  const account = safeName(accountRaw);
+  const account = safeName(accountRaw);   // accountRaw 已非空，safeName 不会兜底成 default
   // CI 侧（刮削/同步自动请求）不强制轮换：token 还够用就直接复用，
   // 否则并发反复请求会让 refresh_token 不断轮换、旧 token 立刻失效而互相打死。
   const force = !viaCi || new URL(request.url).searchParams.get("force") === "1";
