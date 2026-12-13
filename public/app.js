@@ -5,6 +5,7 @@
 
 // ===== 工具函数 =====
 const TOKEN_KEY = "cfem_token";
+const homeCache = new Map();   // scope -> { at, data }，切页时复用，最多 30s
 const state = {
   token: localStorage.getItem(TOKEN_KEY) || "",
   user: null,
@@ -691,9 +692,17 @@ async function loadGrid(reset = true) {
     ).join("") + '</div>';
   }
   // 后端契约：/api/home?type=movies|tvshows；library_id 为可选库视图切换
+  // 30s 内存缓存：在 电影↔设置↔演员 之间来回切时不必重拉同一份列表（每次约 1s）
+  const cacheKey = scope;
   let d;
   try {
-    d = await japi("/api/home?" + scope);
+    const hit = reset ? homeCache.get(cacheKey) : null;
+    if (hit && Date.now() - hit.at < 30000) {
+      d = hit.data;
+    } else {
+      d = await japi("/api/home?" + scope);
+      if (reset) homeCache.set(cacheKey, { at: Date.now(), data: d });
+    }
   } catch (e) {
     if (myGen !== gridGen) return;   // 已被更新的请求取代，别再覆盖界面
     if (host && reset) host.innerHTML = '<p class="hint">加载失败：' + esc(e.message || "") + '（可重试或检查网络）</p>';
@@ -1726,10 +1735,15 @@ async function loadLibraryRoot() {
     const backend = d.backend || "repo";
 
     // 可用驱动 = 网盘驱动模块里已配置的盘（OneDrive / 139 / OpenList），下拉动态生成
+    // 一次拿全部驱动账号，避免每个驱动各发一次请求（手机上每次都要一个往返）
     const counts = { "139": 0, openlist: 0 };
-    for (const drv of ["139", "openlist"]) {
-      try { counts[drv] = ((await japi("/api/drive/accounts?driver=" + drv)).Items || []).length; } catch { counts[drv] = 0; }
-    }
+    try {
+      const all = (await japi("/api/drive/accounts")).Items || [];
+      for (const a of all) {
+        const drv = String(a.driver || "");
+        if (drv in counts) counts[drv]++;
+      }
+    } catch { /* 拿不到就当 0 */ }
     rootOpts = [
       { v: "onedrive", t: d.onedriveConfigured ? "OneDrive" : "OneDrive（未配置）" },
       { v: "139", t: "移动云盘" },
