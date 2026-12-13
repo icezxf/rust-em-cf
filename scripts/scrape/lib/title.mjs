@@ -65,8 +65,10 @@ export function parseName(input, opts = {}) {
   // 季集识别：完整复刻 QMS helpers/extract.go:307-322 的 12 条规则（按顺序，命中即停）
   const QMS_PATTERNS = [
     /S(\d{1,4})E[P]?(\d{1,4})/i,          // S01E01 / S01EP01 / S100E01
-    /E[P]?(\d{1,3})/i,                      // E01 / EP01
+    // 「Season N Episode M」必须排在裸 E 之前：否则 Season2.Episode5 会先被
+    // E5 命中只拿到集号、没拿到季号，最后兜底成第 1 季（QMS 也有这个顺序问题）
     /Season\s*(\d+)\s*Episode\s*(\d+)/i,  // Season 1 Episode 1
+    /E[P]?(\d{1,3})/i,                      // E01 / EP01
     /(\d{1,2})x(\d{1,3})/i,                 // 1x01
     /第\s*(\d+)\s*季.*第\s*(\d+)\s*集/,     // 第1季第1集
     /第\s*(\d+)\s*集/,                     // 第1集

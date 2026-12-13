@@ -15,6 +15,13 @@ t(parseName('寒战 (2012)', { kind: 'movie' }).title, '寒战', '规范名 标�
 t(parseName('寒战 (2012)', { kind: 'movie' }).year, '2012', '规范名年份');
 t(parseName('{tmdbid-123}流浪地球').tmdbId, 123, 'TMDB ID');
 t(parseName('权力的游戏 S01E02', { kind: 'tv' }).episode, 2, 'S01E02 集号');
+// Season N Episode M 必须早于裸 E 匹配，否则季号丢失兜底成第 1 季
+{
+  const r = parseName('剧中人.2023.Season2.Episode5.720p.mkv', { kind: 'tv' });
+  t(r.season, 2, 'Season2.Episode5 季号');
+  t(r.episode, 5, 'Season2.Episode5 集号');
+  t(r.year, '2023', 'Season2.Episode5 年份');
+}
 t(seasonFromName('第3季'), 3, '中文季号');
 t(hasExplicitSeason('Show S02E01.mp4'), true, '显式季集');
 
