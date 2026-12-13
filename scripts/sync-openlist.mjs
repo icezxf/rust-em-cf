@@ -39,6 +39,22 @@ async function readMediaText(abs) {
   const b = await TREE.read(relInMedia(abs));
   return b ? b.toString('utf8') : '';
 }
+// TREE 感知的判存/列目录：媒体树在 OneDrive 时 OUT_ROOT 本地根本不存在，
+// 用 fs.existsSync/readdirSync 会恒 false → 每轮全量重下、prune 永不生效（元数据永久残留）。
+async function statMedia(abs) {
+  if (TREE.kind === 'repo') { try { const st = fs.statSync(abs); return { size: st.size }; } catch { return null; } }
+  return await TREE.stat(relInMedia(abs));
+}
+async function listMediaDir(abs) {
+  if (TREE.kind === 'repo') {
+    try { return fs.readdirSync(abs, { withFileTypes: true }).map((e) => ({ name: e.name, dir: e.isDirectory() })); } catch { return []; }
+  }
+  return (await TREE.list(relInMedia(abs))).map((e) => ({ name: e.name, dir: !!e.dir }));
+}
+async function removeMedia(abs) {
+  if (TREE.kind === 'repo') { fs.unlinkSync(abs); return; }
+  await TREE.remove(relInMedia(abs));
+}
 // 源固定为 OpenList /strm，目标固定为仓库 strm/openlist/<账号>/，【完整镜像、保留所有层级】。
 // 例：OpenList /strm/移动/整理完成/电影  ->  仓库 strm/openlist/<账号>/移动/整理完成/电影
 const SRC_ROOT = '/strm';
@@ -432,8 +448,8 @@ async function retryPending() {
       const remotePath = `${d.remoteDir}/${e.name}`;
       const localFile = path.join(OUT_ROOT, d.localDir, e.name);
       const mtime = e.modified ? Math.floor(Date.parse(e.modified) / 1000) || 0 : 0;
-      const usable = fs.existsSync(localFile) && fs.statSync(localFile).size > 0
-        && /^https?:\/\//i.test((await readMediaText(localFile)).trim());
+      const st = await statMedia(localFile);
+      const usable = st && st.size > 0 && /^https?:\/\//i.test((await readMediaText(localFile)).trim());
       if (isPending(relPath(localFile))) { /* 上次失败，强制重下 */ }
       else if (!FORCE && usable) {
         const rf = realFileFromStrm(await readMediaText(localFile));
@@ -447,7 +463,7 @@ async function retryPending() {
         try {
           const buf = await downloadViaFsGet(remotePath, localFile);
           const txt = buf.toString('utf8').trim();
-          if (!/^https?:\/\//i.test(txt)) { try { fs.unlinkSync(localFile); } catch {} throw new Error('PERM strm 内容非法'); }
+          if (!/^https?:\/\//i.test(txt)) { try { await removeMedia(localFile); } catch {} throw new Error('PERM strm 内容非法'); }
           const rf = realFileFromStrm(txt);
           if (rf) realDirOf.set(d.remoteDir, rf.slice(0, rf.lastIndexOf('/')));
           sourceMtime[relPath(localFile)] = mtime;
@@ -514,8 +530,9 @@ async function retryPending() {
       const mtime = e.modified ? Math.floor(Date.parse(e.modified) / 1000) || 0 : 0;
       const rel = relPath(localFile);
       const source = realDir ? `${realDir}/${e.name}` : '';
-      if (!isPending(rel) && !FORCE && fs.existsSync(localFile)) {
-        const ls = fs.statSync(localFile).size, rs = Number(e.size) || 0;
+      const st = await statMedia(localFile);
+      if (!isPending(rel) && !FORCE && st) {
+        const ls = st.size, rs = Number(e.size) || 0;
         if (ls > 0 && (rs === 0 || ls === rs)) {
           sourceMtime[rel] = mtime; markFile(rel, 'done', rs, source); skipped++; stat.skippedSize++; continue;
         }
@@ -580,13 +597,12 @@ async function retryPending() {
     let pruned = 0;
     for (const d of dirs) {
       const localDir = path.join(OUT_ROOT, d.localDir);
-      let entries = [];
-      try { entries = fs.readdirSync(localDir, { withFileTypes: true }); } catch { continue; }
+      const entries = await listMediaDir(localDir);
       for (const e of entries) {
-        if (e.isDirectory()) continue;
+        if (e.dir) continue;
         if (keepState.has(e.name)) continue;
         const rel = relPath(path.join(localDir, e.name));
-        if (!keep.has(rel)) { try { fs.unlinkSync(path.join(localDir, e.name)); pruned++; } catch { /* ignore */ } }
+        if (!keep.has(rel)) { try { await removeMedia(path.join(localDir, e.name)); pruned++; } catch { /* ignore */ } }
       }
     }
     if (pruned) console.log(`清理 ${pruned} 个 OpenList 已不存在的本地文件`);

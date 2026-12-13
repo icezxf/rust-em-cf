@@ -1245,8 +1245,7 @@ pre {
 .actor-tile-sub { color: var(--faint); }
 
 .actor-cam,
-.actor-dot,
-.actor-check {
+.actor-dot {
   position: absolute;
   border-radius: var(--r-pill);
   background: var(--scrim-strong);
@@ -1555,7 +1554,6 @@ section[data-page="settings"] .erow.erow-sync .e-body {
   .actor-hero-in { flex-direction: row; align-items: center; padding: var(--sp-4); gap: var(--sp-3); }
   .actor-hero-photo { width: clamp(88px, 8vw, 112px); height: clamp(88px, 8vw, 112px); }
   .actor-hero-txt { flex: 1 1 auto; min-width: 0; }
-  .actor-hero-txt h2 { font-size: var(--fs-xl); }
   .actor-hero-txt h2 { font-size: var(--fs-xl); }
   .ep-grid { grid-template-columns: 1fr; }
   .ep-thumb { flex-basis: clamp(112px, 8vw, 132px); }

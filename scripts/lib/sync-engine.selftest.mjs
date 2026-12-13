@@ -95,5 +95,41 @@ function mkAdapter({ tree, mirror, onWrite = [], onRemove = [], onRemoveDir = []
   ok(!onRemove.includes('d/e/v.strm'), '深层应有的保留');
 }
 
+// ⑧ OneDrive 模式：镜像在远端（outRoot 本地不存在），只靠 listLocal 回调提供镜像清单。
+//    这是 sync-openlist 在 TREE.kind!=='repo' 时的真实场景 ——
+//    以前它用 fs.existsSync/readdirSync 判存，恒 false → 每轮全量重下且 prune 永不生效。
+//    引擎本身用 listLocal 抽象，这里证明：只要提供正确的 listLocal，远端镜像也能正确增量。
+{
+  const tree = {
+    '/': [
+      { name: 'a.mkv', isDir: false, size: 10, ref: 'a' },
+      { name: 'poster.jpg', isDir: false, size: 1, ref: 'p' },
+    ],
+  };
+  // 远端镜像已有 a.strm + poster.jpg + 一个孤儿 old.strm；内容相同
+  const remoteMirror = { '': { files: ['a.strm', 'poster.jpg', 'old.strm'], dirs: [] } };
+  const onWrite = [], onRemove = [];
+  const ad = mkAdapter({ tree, mirror: remoteMirror, onWrite, onRemove });
+  // 真实的远端 adapter 必须提供 readText（115 的 TREE 适配器就有）：
+  // 引擎靠它读回 strm 内容，内容相同才跳过写入；没有它就会每轮全量重写。
+  ad.readText = async (rel) => rel === 'a.strm' ? 'http://play/a.mkv' : null;
+  // outRoot 指向一个绝对不存在的路径：模拟 OneDrive 无本地副本
+  await runSync(ad, { rootRef: '/', outRoot: '/definitely/not/a/local/path', prune: true });
+  ok(onWrite.length === 0, '远端镜像已有的文件不应重写（不因本地不存在而全量重下）');
+  ok(onRemove.includes('old.strm'), '远端镜像的孤儿仍应被 prune（不能因本地不存在而永不清理）');
+}
+
+// ⑨ verifyDirBeforePrune：复核判定清单不完整时，整个目录都不删。
+//    这是「115/139 分页截断 → 残缺清单喂给 prune → 误删镜像」的兜底。
+{
+  const tree = { '/': [{ name: 'a.mkv', isDir: false, size: 1, ref: 'a' }] };
+  const mirror = { '': { files: ['a.strm', 'ghost.strm'], dirs: [] } };
+  const onRemove = [], onRemoveVerify = [];
+  await runSync(mkAdapter({ tree, mirror, onRemove }), { rootRef: '/', outRoot: '/x', prune: true, verifyDirBeforePrune: async () => false });
+  ok(onRemove.length === 0, '复核拒绝时不得删任何文件');
+  await runSync(mkAdapter({ tree, mirror, onRemove: onRemoveVerify }), { rootRef: '/', outRoot: '/x', prune: true, verifyDirBeforePrune: async () => true });
+  ok(onRemoveVerify.includes('ghost.strm'), '复核通过时正常 prune');
+}
+
 console.log(`sync-engine 自检：${pass} 通过 / ${fail} 失败`);
 process.exit(fail ? 1 : 0);
