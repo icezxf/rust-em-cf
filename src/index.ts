@@ -703,7 +703,8 @@ export default {
   /** 定时任务：提前刷新 115 token（refresh_token 一次性，必须由 Worker 统一刷新） */
   async scheduled(_event: unknown, env: Env, ctx: ExecutionContext): Promise<void> {
     ctx.waitUntil(
-      refreshDue115(env, 6 * 3600)   // 每日保活：剩余 <6 小时才刷
+      // 剩余 <30 分钟就提前刷新：配合 5 分钟一次的 cron，到期前至少有 6 次机会
+      refreshDue115(env, 1800)
         .then((r) => console.log("[cron] 115 刷新：", JSON.stringify(r)))
         .catch((e) => console.log("[cron] 115 刷新失败：", e instanceof Error ? e.message : String(e))),
     );
