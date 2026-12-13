@@ -17,6 +17,7 @@
 import fs from 'node:fs';
 import { LAYOUT, strmAbs, strmPrefix } from './lib/paths.mjs';
 import path from 'node:path';
+import { canSkipItem } from './lib/scan-skip.mjs';
 import { getBaseStem, cdPartNum } from './lib/media-ext.mjs';
 import { execFileSync } from 'node:child_process';
 import { openTreeAsync } from './lib/tree.mjs';
@@ -253,6 +254,7 @@ const resolveAsset = (dir, v) => {
 };
 function hashStr(s) { let h = 0; for (let i = 0; i < s.length; i++) h = ((h << 5) - h + s.charCodeAt(i)) | 0; return h; }
 const stableId = (key) => -Math.abs(hashStr(key)) || -1;
+
 
 /* ---------- SQL ---------- */
 /** 预告片/花絮目录：不产生独立条目，挂到父条目 trailer 上（与 Worker 版 scan.ts 保持一致） */
@@ -598,20 +600,19 @@ async function scanLibrary(lib, existing) {
         set.add(web);
       }
       const old = existing.get(web);
+      // 先读 strm 里的播放地址：直链/pickcode 变了（同步重签、换 CDN）也必须重扫，
+      // 否则只看 mtime 会认为「没变化」而永久保留旧地址（客户端播放 403）。
+      // readStrmUrl 走已建好的索引（远端是一次性建好的 texts 映射），不产生额外网络请求。
+      const curUrl = readStrmUrl(abs);
       // 旁挂（-mediainfo.json / poster / nfo）新增不会改变 strm 的 mtime，
       // 只看 mtime 会导致「库里永远没有媒体信息」—— 所以这里额外要求：
       // 若该条目在媒体树里已有 -mediainfo.json，而库里的 media_streams 还是空的，就必须重扫。
       const miAvailable = mediainfoMap.has(String(baseStem).toLowerCase());
       const miStale = miAvailable && !(Number(old && old.ms) > 0) && partsList.length === 1;
-      if (!FULL && old && old.mtime >= mtime && !miStale && old.type && old.type !== 'Series' && old.type !== 'Season'
-        && (Number(old.parts) || 0) === (partsList.length > 1 ? partsList.length : 0)
-        // 多分片但 parts_media 还空着的旧行要重写（否则客户端里各分片媒体信息仍然一样）
-        // 多分片条目不参与增量跳过：它的 Item 级时长/大小取自主源，
-        // 规则变更后必须能重写（否则会出现「播放前 116min、播放后 22min」这种残留）
-        && partsList.length === 1) {
+      if (canSkipItem({ full: FULL, old, mtime, curUrl, miStale, partsCount: partsList.length })) {
         skipped++; continue;
       }
-      const url = readStrmUrl(abs);
+      const url = curUrl;
       const strmContent = readStrmContent(abs);
       const name = path.basename(abs);
       const base = baseStem;
@@ -921,8 +922,8 @@ async function scanLibrary(lib, existing) {
   let existing = new Map();
   if (!EFFECTIVE_FULL) {
     try {
-      const rows = await d1Query("SELECT strm_path, mtime, type, parts, length(parts_media) AS pm, length(media_streams) AS ms FROM items WHERE strm_path NOT LIKE 'series:%' AND strm_path NOT LIKE 'season:%';");
-      existing = new Map(rows.map((r) => [r.strm_path, { mtime: Number(r.mtime) || 0, type: r.type, parts: (() => { try { return JSON.parse(r.parts || '[]').length; } catch { return 0; } })(), pm: Number(r.pm) || 0, ms: Number(r.ms) || 0 }]));
+      const rows = await d1Query("SELECT strm_path, mtime, type, strm_url, parts, length(parts_media) AS pm, length(media_streams) AS ms FROM items WHERE strm_path NOT LIKE 'series:%' AND strm_path NOT LIKE 'season:%';");
+      existing = new Map(rows.map((r) => [r.strm_path, { mtime: Number(r.mtime) || 0, type: r.type, url: String(r.strm_url || ''), parts: (() => { try { return JSON.parse(r.parts || '[]').length; } catch { return 0; } })(), pm: Number(r.pm) || 0, ms: Number(r.ms) || 0 }]));
       console.log(`增量水位: 已有 ${existing.size} 个条目`);
     } catch (e) { console.warn(`读取水位失败，改为全量: ${e.message}`); }
   }

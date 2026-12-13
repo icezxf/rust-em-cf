@@ -3,6 +3,10 @@ name: Scan Media and Deploy
 on:
   push:
     paths:
+      # 兜底：同步/刮削写出 strm 后推送会命中这里（GITHUB_TOKEN 推送不会递归触发）。
+      # 之前完全依赖上游 workflow 主动 dispatch，而那个 curl 用 `|| echo` 吞掉了失败 ——
+      # 一旦 GH_TOKEN 过期，strm 变更就静默不进 D1。
+      - 'strm/**'
       - 'meta/covers/**'
       - 'meta/thumbs/**'
       - 'scripts/scan-offline.mjs'

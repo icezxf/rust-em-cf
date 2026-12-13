@@ -362,4 +362,4 @@ jobs:
             -H "Content-Type: application/json" \
             "https://api.github.com/repos/$REPO/actions/workflows/scan.yml/dispatches" \
             -d '{"ref":"main","inputs":{"full":"false"}}' \
-            && echo "scan workflow 已触发" || echo "触发失败（可手动运行 Scan Media and Deploy）"
+            && echo "scan workflow 已触发" || { echo "::error::触发 scan 失败（GH_TOKEN 可能过期），请手动运行 Scan Media and Deploy"; exit 1; }
