@@ -216,9 +216,14 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
 
       // ===== ③ 没有分辨率 → 中止该条目（QMS L399-407）=====
       if (!probeDims || !probeDims.h) {
-        console.log('     ✗ ffprobe 探测失败，未获取到分辨率 → 该条目暂停，不整理');
+        // 区分「目录里压根没视频」和「有视频但探测失败」：
+        // 之前一律报「ffprobe 探测失败」，空目录也这么报，误导排查方向
+        const noVideo = c.isDir && partVideos.length === 0;
+        const why = noVideo ? '目录内没有视频文件（网盘上该目录是空的）' : 'ffprobe 未探测到分辨率';
+        console.log('     ✗ ' + why + ' → 该条目暂停，不整理');
         row.status = 'paused';
-        row.missingFields = 'Resolution';
+        row.missingFields = noVideo ? 'NoVideo' : 'Resolution';
+        row.error = why;
         report.push(row);
         continue;
       }

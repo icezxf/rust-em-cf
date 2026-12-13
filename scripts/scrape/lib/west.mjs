@@ -74,9 +74,10 @@ export async function scrapeWest(ctx, drive, _dirs, _direct, limit, pathCfg = {}
           if (!probeHeight) {
             row.status = 'paused';
             row.missingFields = 'Resolution';
-            row.error = 'ffprobe 未探测到分辨率';
+            const why = 'ffprobe 未探测到分辨率（或无可用直链）';
+            row.error = why;
             report.push(row);
-            console.log('     ✗ ffprobe 探测失败，未获取到分辨率 → 该条目暂停，不整理');
+            console.log('     ✗ ' + why + ' → 该条目暂停，不整理');
             continue;
           }
         }
