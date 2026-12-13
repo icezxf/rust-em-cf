@@ -360,7 +360,8 @@
 
   async function api(path, opts) {
     if (typeof window.japi === "function") return window.japi(path, opts || {});
-    const t = localStorage.getItem(TOKEN_KEY) || "";
+    // 这是 app.js 未加载时的兜底路径，不能用 app.js 里的 TOKEN_KEY 常量（那时它不存在）
+    const t = localStorage.getItem("cfem_token") || "";
     const r = await fetch(path, Object.assign({}, opts, {
       headers: Object.assign({ "Content-Type": "application/json" }, t ? { Authorization: "Bearer " + t } : {}, (opts && opts.headers) || {}),
     }));
@@ -707,7 +708,15 @@
       const p = cfg.paths[idx];
       const label = p ? (p.name || p.source || "这条路径") : "这条路径";
       // 删除会立刻 autoSave 写进 D1，无法撤销 → 必须二次确认
-      if (typeof askConfirm === "function" && !await askConfirm("删除刮削路径", "确定删除「" + label + "」？删除后立即保存。")) return;
+      // 删除会立刻 autoSave 写 D1，必须有二次确认。
+      // 以前用 `typeof askConfirm === "function" && ...`：万一 app.js 没加载成功（网络抖动），
+      // 确认框缺失就**静默跳过确认直接删** —— 安全操作不该在依赖缺失时降级成不安全。
+      // 这里改成：确认函数不在就中止删除，宁可不删也不能误删。
+      if (typeof askConfirm !== "function") {
+        toast("删除确认组件未就绪，请刷新页面后重试", "err");
+        return;
+      }
+      if (!await askConfirm("删除刮削路径", "确定删除「" + label + "」？删除后立即保存。")) return;
       cfg.paths.splice(idx, 1); renderAll(); autoSave();
     });
     onTapBox(kinds, "data-runone", async (b) => {

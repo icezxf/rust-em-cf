@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { SOURCE_VIDEO_EXT } from '../../lib/media-ext.mjs';
+import { mediainfoJson } from '../../lib/mediainfo.mjs';   // 早期探测写 mediainfo 用；之前漏导入 → 探测成功反而抛错
 import { fetchDmmPoster, fetchDmmFanart, fetchDmmPreviews } from './image-ops.mjs';
 
 /** AV：厂商官网封面兜底（仅 VR，QMS 同策略）——排除聚合站，抓 og:image */

@@ -11,6 +11,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';   // bufSha1 用 createHash；Node 的全局 crypto 是 WebCrypto，没有 createHash
 import { DRY_RUN, SUB_EXT } from './cli.mjs';
 import { mediaPath } from '../../lib/paths.mjs';
+import { SOURCE_VIDEO_EXT } from '../../lib/media-ext.mjs';   // 目录型候选找视频用；之前漏导入 → 一进该分支就 ReferenceError
 import { buildNames, episodeCompanions } from './naming.mjs';
 import { buildSeasonNfo } from './nfo.mjs';
 import { parseName, seasonFromName } from './title.mjs';

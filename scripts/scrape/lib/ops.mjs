@@ -5,7 +5,9 @@
  *       源目录定位、过滤器、路径校验。
  * 这些都是「给谁用都一样」的能力，av.mjs / west.mjs / movie-tv 都通过 ctx 拿到。
  */
+import path from 'node:path';   // countVideo / passFilters 用；之前漏导入 → --plan 直接崩
 import { mediaPath, scrapeAbs } from '../../lib/paths.mjs';
+import { SOURCE_VIDEO_EXT } from '../../lib/media-ext.mjs';
 import { openTreeAsync } from '../../lib/tree.mjs';
 import { buildNames, episodeCompanions } from './naming.mjs';
 import { showAssetEntries } from '../../lib/show-art.mjs';
@@ -51,13 +53,24 @@ export async function fetchImage(url, { maxBytes = 12 * 1024 * 1024 } = {}) {
   if (IMAGE_CACHE.has(url)) return IMAGE_CACHE.get(url);
   let buf = null;
   try {
-    const r = await fetch(url, { signal: AbortSignal.timeout(25000) });
+    // 防盗链站点（javstash/stashdb/DMM）会拦 Node 默认 UA → 403，
+    // 与 Worker 侧 fetchRemoteImage 保持一致：带浏览器 UA + Accept + Referer
+    const r = await fetch(url, {
+      headers: {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        "Accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
+        "Referer": (() => { try { return new URL(url).origin + "/"; } catch { return ""; } })(),
+      },
+      signal: AbortSignal.timeout(25000),
+    });
     if (r.ok) {
       const b = Buffer.from(await r.arrayBuffer());
       if (b.length && b.length <= maxBytes) buf = b;
     }
   } catch { buf = null; }
-  if (IMAGE_CACHE.size < 200) IMAGE_CACHE.set(url, buf);
+  // 只缓存成功结果：失败(403/超时)若也缓存成 null，同一次运行里永远不会重试，
+  // 即使网络恢复或换了 Referer 也不再取（配合上面的 UA 修复，失败应可重试）
+  if (buf && IMAGE_CACHE.size < 200) IMAGE_CACHE.set(url, buf);
   return buf;
 }
 

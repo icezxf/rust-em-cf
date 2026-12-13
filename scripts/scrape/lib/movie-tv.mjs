@@ -7,7 +7,8 @@
  * loadCachedMeta / upsertItems / writeRecords  D1 读写（抓取结果与记录）
  */
 import path from 'node:path';
-import { d1Query, q2 } from '../../lib/d1.mjs';
+import fs from 'node:fs';   // previewDir mkdirSync 用；之前漏导入
+import { d1Query, d1Batch, q2 } from '../../lib/d1.mjs';
 import { scrapeAbs, mediaPath } from '../../lib/paths.mjs';
 import { buildNfo, buildSeasonNfo } from './nfo.mjs';
 import { showAssetEntries } from '../../lib/show-art.mjs';
@@ -26,9 +27,9 @@ import {
 } from './cli.mjs';
 
 export async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCands = null) {
-  const { parseName } = await import('./lib/title.mjs');
-  const { buildNfo } = await import('./lib/nfo.mjs');
-  const { findTitle, findTitleById } = await import('./lib/tmdb.mjs');
+  const { parseName } = await import('./title.mjs');
+  const { buildNfo } = await import('./nfo.mjs');
+  const { findTitle, findTitleById } = await import('./tmdb.mjs');
   const apiKey = ((cfg.sources || {}).tmdb || {}).key || process.env.TMDB_API_KEY || '';
   if (!apiKey) { console.log(`[${KIND}] 缺少 TMDB 密钥（在刮削页「数据源密钥」里填）`); return; }
   const previewDir = scrapeAbs('preview');
@@ -102,7 +103,7 @@ export async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCand
         // 豆瓣评分（影视类）：失败回退 TMDB
         if (KIND === 'movie' || KIND === 'tv') {
           try {
-            const { doubanRating, doubanTvRatingByImdb } = await import('./lib/douban.mjs');
+            const { doubanRating, doubanTvRatingByImdb } = await import('./douban.mjs');
             // 剧集先走 QMS 同口径（IMDb → 豆瓣映射服务），再退回按标题搜
             let tvDb = null;
             if (KIND === 'tv') {
@@ -128,7 +129,7 @@ export async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCand
         {
           try {
             const art = await downloadArtwork(meta, { stillsMax: pathCfg.stillsMax || 0 });
-            const tvm = KIND === 'tv' ? await import('./lib/tmdb.mjs') : null;
+            const tvm = KIND === 'tv' ? await import('./tmdb.mjs') : null;
             // 季海报按季缓存：整部剧一次跑完，别每集都重下
             const seasonPosterCache = new Map();
             const seasonInfoCache = new Map();
@@ -139,7 +140,7 @@ export async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCand
                 info = info || {};
                 // 季评分按 QMS 口径优先豆瓣（GetSeasonRatingByTitle），取不到才用 TMDB
                 try {
-                  const { doubanSeasonRating } = await import('./lib/douban.mjs');
+                  const { doubanSeasonRating } = await import('./douban.mjs');
                   const db = await doubanSeasonRating({ title: meta.title, originalTitle: meta.originalTitle, tvDoubanTitle: meta.doubanTitle, season: sn });
                   if (db && db.rating > 0) { info.rating = db.rating; info.ratingName = 'douban'; }
                   else if (!info.ratingName) info.ratingName = 'tmdb';
@@ -195,7 +196,7 @@ export async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCand
                     if (typeof drive.directUrl === 'function') {
                       // 探测失败返回 null，JSON.stringify(null) 是 "null" 字符串，会往网盘写个假文件
                       const pr = await probeAndBuild(drive, ep.id, ep.name);
-                      if (pr) epArt.episodeMediainfo = (await import('../lib/mediainfo.mjs')).mediainfoJson(pr);
+                      if (pr) epArt.episodeMediainfo = (await import('../../lib/mediainfo.mjs')).mediainfoJson(pr);
                     }
                   } catch { /* ignore */ }
                   const org = await organizeOne(drive, pathCfg,
@@ -218,7 +219,7 @@ export async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCand
                 if (!art.episodeNfo) art.episodeNfo = buildNfo({ ...meta, title: `第 ${c.episode || 1} 集`, plot: '' }, { root: 'episodedetails' });
                 if (det) {
                   art.episodeName = det.title || '';
-                  art.episodeNfo = buildNfo({ ...meta, title: det.title || `第 ${en || c.episode || 1} 集`, plot: det.plot || '',
+                  art.episodeNfo = buildNfo({ ...meta, title: det.title || `第 ${c.episode || 1} 集`, plot: det.plot || '',
                     date: det.airDate || meta.date, runtime: det.runtime || meta.runtime, rating: det.rating || meta.rating,
                     cast: det.cast && det.cast.length ? det.cast : meta.cast }, { root: 'episodedetails' });
                   art.episodeStill = det.still ? await fetchImage(det.still) : null;
@@ -227,7 +228,7 @@ export async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCand
                 try {
                   if (typeof drive.directUrl === 'function') {
                     const pr = await probeAndBuild(drive, c.id, c.name);
-                    if (pr) art.episodeMediainfo = (await import('../lib/mediainfo.mjs')).mediainfoJson(pr);
+                    if (pr) art.episodeMediainfo = (await import('../../lib/mediainfo.mjs')).mediainfoJson(pr);
                   }
                 } catch { /* ignore */ }
               }
@@ -367,7 +368,7 @@ export async function scrapeInPlace(drive, parentId, itemId, itemName, xml, artw
   // 媒体信息 JSON：能拿直链且 runner 有 ffprobe 才做
   try {
     if (typeof drive.directUrl === 'function') {
-      const mi = await import('../lib/mediainfo.mjs');
+      const mi = await import('../../lib/mediainfo.mjs');
       if (await mi.hasFfprobe()) {
         const url = await drive.directUrl(itemId);
         const info = await mi.probeUrl(url);
@@ -400,7 +401,7 @@ export async function upsertItems(driver, pathId, kind, rows) {
   const q = (v) => String(v == null ? '' : v).replace(/'/g, "''").slice(0, 2000);
   // meta_json 是完整元数据，2000 字会截断成非法 JSON（缓存复用就失效了）
   const qLong = (v) => String(v == null ? '' : v).replace(/'/g, "''").slice(0, 100000);
-  const sql = rows.map((r) => {
+  const statements = rows.map((r) => {
     const m = r.meta || {};
     return `INSERT INTO scrape_items (path_id,driver,kind,src_id,src_name,src_path,code,title,original_title,year,plot,date,runtime,rating,studio,label,director,genres,tags,actors,poster,fanart,tmdb_id,source,meta_json,folder_name,status,failed_reason,attempts,created_at,updated_at) VALUES (` +
       `'${q(pathId)}','${q(driver)}','${q(kind)}','${q(r.srcId)}','${q(r.name)}','${q(r.srcPath)}','${q(m.code)}','${q(m.title)}','${q(m.originalTitle)}','${q((m.date || '').slice(0, 4))}',` +
@@ -408,12 +409,20 @@ export async function upsertItems(driver, pathId, kind, rows) {
       `'${q((m.genres || []).join('/'))}','${q((m.tags || []).join('/'))}','${q((m.actors || []).join('/'))}','${q(m.poster)}','${q(m.fanart)}','${q(m.tmdbId)}','${q(m.source)}',` +
       `'${qLong(JSON.stringify(m))}','${q(r.folderName)}','${q(r.status || 'scraped')}','${q(r.error || '')}',1,${now},${now}) ` +
       // 失败累计 attempts，成功后清零；状态与原因一起更新（QMS 的 failed_reason / 重入语义）
-      `ON CONFLICT(driver,src_id) DO UPDATE SET title=excluded.title, meta_json=excluded.meta_json, ` +
+      // 唯一索引是 (driver,path_id,src_id)（db-migrate 建的 ux_scrape_items_path），
+      // 之前写 ON CONFLICT(driver,src_id) 匹配不到索引 → 每次 upsert 都报错，
+      // 而错误又被吞掉，表现为「刮削成功但 scrape_items 没有数据」
+      `ON CONFLICT(driver,path_id,src_id) DO UPDATE SET title=excluded.title, meta_json=excluded.meta_json, ` +
       `folder_name=excluded.folder_name, status=excluded.status, failed_reason=excluded.failed_reason, ` +
       `attempts=CASE WHEN excluded.status IN ('failed','no_match') THEN scrape_items.attempts + 1 ELSE 0 END, ` +
       `updated_at=excluded.updated_at`;
-  }).join('; ');
-  try { await d1Query(sql); } catch (e) { console.log(`  元数据入库失败：${e.message}`); }
+  });
+  // 逐条语句交给 d1Batch 分块：以前把全部行拼成一条超长 SQL，
+  // 任一行出错/超限就整批不入库，而且只打日志（前端记录页看着像没抓到数据）
+  const res = await d1Batch(statements, { chunk: 40 });
+  if (res.changes < statements.length) {
+    console.warn(`  元数据入库不完整：${statements.length} 条中只提交 ${res.statements} 条`);
+  }
 }
 /** 仅整理：读 scrape_items 里待整理的条目，按模板移动到目标目录 */
 
@@ -422,7 +431,7 @@ export async function writeRecords(kind, driver, report, pathId, batchId) {
   if (!report.length) return;
   const now = Math.floor(Date.now() / 1000);
   const esc = (v) => String(v == null ? '' : v).replace(/'/g, "''").slice(0, 300);
-  const rows = report.map((r) => {
+  const statements = report.map((r) => {
     // 状态细分：failed（出错）/ no_match（没搜到）/ incomplete（缺件）/ scraped
     const miss = [];
     if (r.matched && !r.poster) miss.push('poster');
@@ -434,20 +443,17 @@ export async function writeRecords(kind, driver, report, pathId, batchId) {
     return `('${esc(pathId)}','${esc(kind)}','${esc(driver)}','${esc(r.name)}','${esc(r.fid)}','${esc(r.code)}',` +
       `'${esc(r.title)}','${esc(r.date ? String(r.date).slice(0, 4) : '')}','${esc(r.folderPreview)}',` +
       `'${status}','${esc(r.error || '')}','${esc(batchId)}',${now},${now},'${esc(r._missing || '')}')`;
-  }).join(',');
-  const sql = 'INSERT INTO scrape_records (path_id,kind,driver,src_name,src_id,code,title,year,folder_preview,status,message,batch_id,created_at,updated_at,missing) VALUES ' + rows;
+  }).map((values) =>
+    'INSERT INTO scrape_records (path_id,kind,driver,src_name,src_id,code,title,year,folder_preview,status,message,batch_id,created_at,updated_at,missing) VALUES ' + values);
   const stat = { ok: 0, no_match: 0, incomplete: 0, failed: 0 };
   for (const r of report) {
     const st = r.error ? 'failed' : !r.matched ? 'no_match' : (r._missing ? 'incomplete' : 'ok');
     stat[st] = (stat[st] || 0) + 1;
   }
   console.log(`  批次汇总：共 ${report.length}｜成功 ${stat.ok}｜无匹配 ${stat.no_match}｜缺件 ${stat.incomplete}｜失败 ${stat.failed}`);
-  try {
-    await d1Query(sql);
-    console.log(`  记录已写入 D1：${report.length} 条`);
-  } catch (e) {
-    console.log(`  记录写入失败（不影响抓取）：${e.message}`);
-  }
+  // 分块写入 + 失败抛错：以前吞掉错误，CI 显示成功但记录页一条都没有
+  await d1Batch(statements, { chunk: 40 });
+  console.log(`  记录已写入 D1：${report.length} 条`);
 }
 /** 按模板生成目标文件夹名（{code} {title} {year} {studio} {actor}） */
 /* ---------- 电影 / 剧集抓取（TMDB） ---------- */
