@@ -126,7 +126,12 @@ export async function webV115Refresh(request: Request, env: Env): Promise<Respon
   const viaCi = await ciAuthorized(request, env);
   const ok = viaCi || Boolean(await requireAdmin(request, env));
   if (!ok) return json({ error: "unauthorized" }, 401);
-  const account = safeName(String(new URL(request.url).searchParams.get("account") || "default"));
+  // 不传账号一律拒绝：以前默认成 "default"，一旦有人漏带参数就会刷出一个叫 default 的
+  // 幽灵账号（历史上出过一次，导致播放侧按第一个账号兜底、账号列表多一行）。
+  // 脚本侧规则也是「账号为空就报错、不做 default 兜底」，这里对齐。
+  const accountRaw = String(new URL(request.url).searchParams.get("account") || "").trim();
+  if (!accountRaw) return json({ error: "缺少 account 参数（115 刷新必须指定账号，不做 default 兜底）" }, 400);
+  const account = safeName(accountRaw);
   // CI 侧（刮削/同步自动请求）不强制轮换：token 还够用就直接复用，
   // 否则并发反复请求会让 refresh_token 不断轮换、旧 token 立刻失效而互相打死。
   const force = !viaCi || new URL(request.url).searchParams.get("force") === "1";
