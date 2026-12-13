@@ -96,8 +96,9 @@ export function mergeResults(results = [], preferChinese = true) {
     if (!best.date && r.date) best.date = r.date;
     if (!best.trailer && r.trailer) best.trailer = r.trailer;
     best.images = uniq([...(best.images || []), ...(r.images || [])]);
-    // 剧照（MetaTube preview_images）单独合并：它不参与 poster/fanart 分类，
-    // 只做 extrafanart；不合并的话 best 不是 MetaTube 时 10 张剧照会丢
+    // 剧照合并：QMS 在 MetaTube 内部只取第一个有剧照的 provider；跨源这块 QMS 没有明确规则。
+    // 这里合并所有源的剧照并去重，保证 best 不是 MetaTube 时不丢剧照（实测 DLDSS-289 10 张）。
+    // 已知与 QMS 的细微差异：极端情况下会混入其它源的剧照，但都是同一作品的，风险低。
     best.backdrops = uniq([...(best.backdrops || []), ...(r.backdrops || [])]);
     // 演员按别名合并补字段
     best.actors = Array.isArray(best.actors) ? best.actors : [];
