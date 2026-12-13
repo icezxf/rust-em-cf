@@ -2,7 +2,7 @@
  * D1 索引/重复数据迁移（审计第四轮遗留的 6 项）。
  *
  * 默认 dry-run：只读取、只报告「会清理多少重复行、会建哪些索引」，绝不写库。
- * 加 --apply 才真正执行：清掉线上的有害旧索引；新索引已写进 schema.ts 由 Worker 自动建。
+ * 加 --apply 才真正执行：清掉有害旧索引 + 建 12 个新索引（ensureSchema 不会自动建，见脚本内注释）。
  *
  * 用法（在 /tmp/rxw 下）：
  *   node scripts/db-migrate.mjs              # dry-run
@@ -80,11 +80,24 @@ if (!APPLY) {
 }
 
 console.log('\n=== 开始执行迁移 ===');
-// 其余 12 个索引已写进 src/infra/schema.ts，Worker 首次请求时 ensureSchema 会自动建，
-// 这里只负责清掉「已存在于线上、但 schema.ts 里已删除」的有害旧索引。
+// 注意：ensureSchema 只在「写库失败」时才作为兼容逻辑触发；线上表都已存在，
+// 所以 schema.ts 里新增的索引不会自动建 —— 必须由本脚本显式执行（全部 IF NOT EXISTS，幂等）。
 const steps = [
   ['DROP INDEX IF EXISTS idx_scrape_items_src',
     '删除有害旧唯一索引 (driver,src_id) —— src_id 会为空导致元数据互相覆盖'],
+  ['CREATE UNIQUE INDEX IF NOT EXISTS ux_scrape_items_path ON scrape_items (driver, path_id, src_id)', 'ux_scrape_items_path'],
+  ['CREATE UNIQUE INDEX IF NOT EXISTS ux_libraries_path ON libraries(path)', 'ux_libraries_path'],
+  ['CREATE UNIQUE INDEX IF NOT EXISTS ux_persons_norm ON persons(lower(trim(name)))', 'ux_persons_norm'],
+  ['CREATE UNIQUE INDEX IF NOT EXISTS ux_play_history_open ON play_history(user_id, item_id) WHERE ended_at = 0', 'ux_play_history_open'],
+  ['CREATE UNIQUE INDEX IF NOT EXISTS ux_scrape_records_batch ON scrape_records(path_id, batch_id, src_id)', 'ux_scrape_records_batch'],
+  ['CREATE INDEX IF NOT EXISTS idx_items_lib_type_mtime ON items(library_id, type, mtime DESC)', 'idx_items_lib_type_mtime'],
+  ['CREATE INDEX IF NOT EXISTS idx_items_mtime ON items(mtime DESC)', 'idx_items_mtime'],
+  ['CREATE INDEX IF NOT EXISTS idx_items_updated ON items(updated_at DESC)', 'idx_items_updated'],
+  ['CREATE INDEX IF NOT EXISTS idx_items_series_type ON items(series_id, type, season_number, episode_number)', 'idx_items_series_type'],
+  ['CREATE INDEX IF NOT EXISTS idx_items_strm_path ON items(strm_path)', 'idx_items_strm_path'],
+  ['CREATE INDEX IF NOT EXISTS idx_items_set_name ON items(set_name)', 'idx_items_set_name'],
+  ['CREATE INDEX IF NOT EXISTS idx_play_cache_expires ON play_cache(expires)', 'idx_play_cache_expires'],
+  ['CREATE INDEX IF NOT EXISTS idx_auth_log_ts ON auth_log(ts)', 'idx_auth_log_ts'],
 ];
 for (const [sql, label] of steps) {
   try {
