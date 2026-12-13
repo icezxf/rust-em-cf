@@ -354,17 +354,24 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
             const logs = dz.applyDictionaries(meta);
             if (logs.length) console.log(`     · 字典：${logs.slice(0, 5).join('；')}`);
           } catch { /* ignore */ }
-          // 演员头像兜底：JavStash 没给时用 gfriends（按日文名索引，中文名先经字典转日文）
+          // 演员头像：gfriends 按日文名精确匹配优先于数据源给的（JavStash images[0]）。
+          // 原因：实测 DLDSS-289 的「美乃雀」被 JavStash images[0] 塞了错误头像（下载失败/疑似别人），
+          // 而 gfriends 按名字索引不会错配。gfriends 没命中才保留数据源的 thumb（不丢覆盖度）。
           try {
-            if (Array.isArray(meta.actors) && meta.actors.some((a) => !a.thumb)) {
+            if (Array.isArray(meta.actors) && meta.actors.length) {
               const [gf, dz2] = await Promise.all([import('./gfriends.mjs'), import('./dict.mjs')]);
-              let filled = 0;
+              let filled = 0, replaced = 0;
               for (const a of meta.actors) {
-                if (a.thumb) continue;
                 const url = await gf.avatarFor(dz2.jpCandidates(a.name));
-                if (url) { a.thumb = url; filled += 1; }
+                if (!url) continue;                       // gfriends 没有 → 保留数据源原值
+                if (a.thumb && a.thumb === url) continue; // 已是同一个，不算改动
+                if (a.thumb) replaced += 1; else filled += 1;
+                a.thumb = url;
               }
-              if (filled) console.log(`     · 演员头像：gfriends 补 ${filled}/${meta.actors.length}`);
+              if (filled || replaced) {
+                console.log(`     · 演员头像：gfriends 补 ${filled}/${meta.actors.length}` +
+                  (replaced ? `、纠正 ${replaced} 个数据源错配` : ''));
+              }
             }
           } catch (e) { console.log(`     ! gfriends 头像失败：${(e.message || '').slice(0, 60)}`); }
           // 外挂字幕（javzimu）：源目录已有字幕文件、或内嵌中文字幕时跳过
