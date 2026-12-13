@@ -187,7 +187,9 @@ jobs:
           echo "$HOME/.local/ffbin" >> "$GITHUB_PATH"
           "$HOME/.local/ffbin/ffprobe" -version | head -1
       - name: Load 115 token from D1
-        run: node scripts/scrape/lib/load-115-env.mjs
+        # 必须按分片的账号加载：不传 --account 时脚本会「取第一个 115 账号」，
+        # 多账号配置下 B 分片会拿到 A 的 token（跨账号写操作）。
+        run: node scripts/scrape/lib/load-115-env.mjs --account "${{ matrix.shard.account }}"
       - name: Scrape ${{ matrix.shard.key }}
         env:
           JAVSTASH_API_KEY: ${{ secrets.JAVSTASH_API_KEY }}

@@ -84,8 +84,43 @@ async function withDrive(fn, driverCfg = {}) {
       extra = { address: acc.address, username: acc.username, password: acc.password, token: acc.token };
     } catch { /* 拿不到就走下面的报错 */ }
   }
+  // 115 的 token 必须按「这条路径自己的账号」取：
+  // 驱动构造只认 env（V115_ACCESS_TOKEN / V115_ACCOUNT），而 CI 一次加载的 token
+  // 属于某一个账号。多账号配置下若沿用环境里那个账号，就会用 A 的 token 去操作 B 的盘
+  // （跨账号写操作 + 1 QPS 实际被两个账号同时打）。这里按需从 D1 换出对应账号的凭据。
+  if (kind === '115') {
+    const want = String(driverCfg.account || process.env.V115_ACCOUNT || process.env.SYNC_ACCOUNT || '').trim();
+    const cur = String(process.env.V115_ACCOUNT || process.env.SYNC_ACCOUNT || '').trim();
+    // 两种情况都要回 D1 取：①账号不一致（多账号串用）②账号一致但环境里没有 token
+    if (want && (want !== cur || !process.env.V115_ACCESS_TOKEN)) {
+      try {
+        const rows = await d1Query(
+          `SELECT credentials FROM drive_accounts WHERE driver='115' AND name='${want.replace(/'/g, "''")}' LIMIT 1`,
+        );
+        const cred = rows.length ? JSON.parse(rows[0].credentials) : null;
+        if (cred && cred.access_token) {
+          extra = {
+            env: {
+              ...process.env,
+              V115_ACCESS_TOKEN: cred.access_token,
+              V115_REFRESH_TOKEN: cred.refresh_token || '',
+              V115_UID: cred.uid || '',
+              V115_APPID: cred.app_id || cred.appid || '100197303',
+              V115_ACCOUNT: want,
+              SYNC_ACCOUNT: want,
+            },
+          };
+        } else {
+          throw new Error(`115 账号「${want}」在 D1 里没有可用 token`);
+        }
+      } catch (e) {
+        if (/没有可用 token/.test(String(e && e.message))) throw e;
+        /* 读库失败就让驱动用自己的 env，由它报缺账号 */
+      }
+    }
+  }
   const drive = await openDrive(kind, {
-    env: process.env,
+    env: (extra.env || process.env),
     qps: Number(argEq('qps', '')) || 1,
     ...extra,
   });
