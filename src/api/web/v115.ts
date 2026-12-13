@@ -40,6 +40,12 @@ export async function webV115AuthPoll(request: Request, env: Env): Promise<Respo
     uid: string; time: number; sign: string; verifier: string; app_id: string; account?: string; at: number;
   } | null;
   if (!pending) return json({ status: -1, error: "没有进行中的授权，请先获取二维码" });
+  // 旧版本可能写入了不带 account 的 pending；这类必须重新扫码，
+  // 不能落成 default 账号（历史上因此在 115 里多出一个幽灵账号）
+  if (!String(pending.account || "").trim()) {
+    await setSetting(env, "v115_pending", "");
+    return json({ status: -1, error: "授权会话缺少账号名（旧版本遗留），请重新获取二维码" });
+  }
   if (Math.floor(Date.now() / 1000) - pending.at > 300) {
     return json({ status: 5, error: "二维码已过期，请重新获取" });
   }
@@ -47,8 +53,8 @@ export async function webV115AuthPoll(request: Request, env: Env): Promise<Respo
     // 优先直接尝试换 token（绕过 qrcodeapi/get/status，该域名从海外访问常超时）
     const direct = await pollTokenDirect(pending.uid, pending.verifier, pending.app_id);
     if (direct.token) {
-      await saveToken(env, direct.token, pending.account || "default");
-      await sync115Account(env, direct.token, pending.account || "default");
+      await saveToken(env, direct.token, pending.account);
+      await sync115Account(env, direct.token, pending.account);
       await setSetting(env, "v115_pending", "");
       return json({ status: 2, ok: true });
     }
@@ -61,8 +67,8 @@ export async function webV115AuthPoll(request: Request, env: Env): Promise<Respo
       // 已扫码确认：再换一次 token
       const retry = await pollTokenDirect(pending.uid, pending.verifier, pending.app_id);
       if (retry.token) {
-        await saveToken(env, retry.token, pending.account || "default");
-        await sync115Account(env, retry.token, pending.account || "default");
+        await saveToken(env, retry.token, pending.account);
+        await sync115Account(env, retry.token, pending.account);
         await setSetting(env, "v115_pending", "");
         return json({ status: 2, ok: true });
       }

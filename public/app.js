@@ -2096,7 +2096,9 @@ let authPollGen = 0;   // 扫码轮询代际：关闭弹层/切页/重开都会�
 async function startV115(accountArg) {
   const myGen = ++authPollGen;
   const app = $("v115-app") ? $("v115-app").value : "";
-  const account = String(accountArg || "default");
+  // 不默认成 "default"：空账号会在 115 里造出谁也认不出的账号（弹窗已校验必填，这里兜底防御）
+  const account = String(accountArg || "").trim();
+  if (!account) { const st = $("v115-poll"); if (st) st.textContent = "缺少账号名，无法授权"; return; }
   const qr = $("v115-qr"), poll = $("v115-poll");
   if (qr) qr.innerHTML = '<div class="hint">正在获取二维码…</div><div id="v115-qr-box"></div>';
   if (poll) poll.textContent = "";
