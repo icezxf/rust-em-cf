@@ -29,9 +29,9 @@ Cloudflare Worker + D1 的 Emby / Jellyfin 兼容媒体服务。
 网盘（115 / 139 / OpenList）
    │  同步脚本在 GitHub Actions 里跑（不在 Worker 里跑）
    ▼
-仓库 strm/                    每个视频一个 .strm，内容是本机播放地址
-仓库 meta/                    海报 / 缩略图 / 演员头像（元数据）
-   │  扫描脚本解析 → 写入 D1
+OneDrive strmcf/（媒体树，面板 library_root 配置）
+   │  每个视频一个 .strm，内容是本机播放地址；海报 / nfo / mediainfo 同树
+   │  扫描脚本（scan-offline）读 OneDrive delta → 解析 → 写入 D1
    ▼
 Cloudflare Worker  rust-em-cf
    ├─ /emby/*   Emby API 兼容（列表、详情、图片、播放 302）
@@ -57,33 +57,36 @@ src/            Worker（Cloudflare），按职责分组
 public/         网页前端（index.html / app.js / style.css / qrcode.min.js）
 
 scripts/        GitHub Actions 用脚本
-  sync-115.mjs  sync-139.mjs  sync-openlist.mjs   同步三个网盘 → 仓库 strm/
-  scan-offline.mjs                                扫描 strm → 写 D1
+  sync-115.mjs  sync-139.mjs  sync-openlist.mjs   同步三个网盘 → 媒体树（OneDrive）
+  scan-offline.mjs                                扫描媒体树 → 写 D1（delta + 全量）
+  scrape/run.mjs + scrape/lib/                    刮削（移动 / 上传 / strm / 元数据）
   actor-sync.mjs                                  演员资料同步（actor-em → persons 表）
-  thumbs.mjs                                      缩略图（源：meta/covers）
-  covers.mjs                                      拼接封面
-
-（无 meta/ 目录：拼接封面与缩略图两块功能均已移除）
+  db-migrate.mjs                                  D1 索引/重复数据迁移（默认 dry-run）
+  db-clean-orphans.mjs                            清理孤立 user_data / play_history（默认 dry-run）
+  test-all.mjs                                    全部自检的唯一入口（当前 10 个）
 
 （无 strm/ 目录：媒体树在 OneDrive，D1 里的 strm_path 只是逻辑前缀）
 
-src/infra/schema.ts   D1 建表（唯一来源，19 张表 + 16 索引；Worker 首次用时自动执行）
-.github/workflows/  7 个自动化流程
+src/infra/schema.ts   D1 建表（唯一来源，19 张表 + 28 索引；新库首次用时自动执行）
+.github/workflows/  6 个自动化流程（见下表）
+
+详细的技术债与「已评估但不做」清单见 [TECH_DEBT.md](TECH_DEBT.md)。
 ```
 
 ## 自动化流程
 
 | 工作流 | 触发 | 作用 |
 |---|---|---|
-| `sync-openlist.yml` | 每天 09:37 / 21:37 | 矩阵并行同步 115 / 139 / OpenList |
-| `scan.yml` | 每天 10:17 / 22:17 | 扫 `strm/` 写 D1，并生成封面 |
-| `thumbs.yml` | 手动 / 脚本变更 | 生成缩略图与演员头像 |
-| `actor-sync.yml` | 手动 | 从 actor-em 拉演员资料 |
-| `diag-139.yml` | 手动 | 139 网络诊断 |
+| `scan.yml` | push + 每 12h（10:17 / 22:17 北京）+ 手动 | 扫 OneDrive 媒体树 → 写 D1 → 部署 Worker |
+| `sync-openlist.yml` | 手动 | 矩阵并行同步 115 / 139 / OpenList（共用 `media-netdisk` 锁，保证 QPS=1） |
+| `scrape.yml` | 手动 | 刮削（按 `(driver,account)` 分片）→ 触发 scan |
+| `actor-sync.yml` | 手动 | 从 actor-em 拉演员资料 → persons |
+| `dict-sync.yml` | 每周一 + 手动 | 同步刮削字典 |
+| `verify.yml` | 手动 | 探测线上端点 |
 
 ## 网页管理端
 
-登录后（仅 `isAdmin`）四个页面：**电影 / 剧集 / 演员 / 设置**。
+登录后（仅 `isAdmin`）五个页面：**电影 / 剧集 / 演员 / 刮削 / 设置**。
 设置页模块：系统诊断、同步、媒体库管理、用户与账号、115 授权、移动云盘、OpenList。
 所有增删改都走弹窗，一行一个实体（账号 / 用户 / 媒体库）。
 
@@ -92,7 +95,7 @@ src/infra/schema.ts   D1 建表（唯一来源，19 张表 + 16 索引；Worker 
 1. **建 D1**
    ```bash
    npx wrangler d1 create rust-em-cf-db      # 记下 database_id，填进 wrangler.toml
-   # 建表已自动化：src/schema.ts 会在 Worker 首次访问数据库时执行（IF NOT EXISTS）
+   # 新库建表：src/infra/schema.ts（19 表 + 28 索引）；存量库的索引用 scripts/db-migrate.mjs --apply 迁移
    ```
 2. **Worker Secrets**（`npx wrangler secret put <NAME>`）
    - `GITHUB_TOKEN` 读私有仓库的图片/strm
@@ -104,7 +107,7 @@ src/infra/schema.ts   D1 建表（唯一来源，19 张表 + 16 索引；Worker 
    - 其它：`ALIST_STRM_ROOT`（分片根）、`GDRIVE_*` / `ONEDRIVE_*`（仅镜像用）
 4. **部署**
    ```bash
-   npm run deploy          # = bump-assets（版本号取 git SHA）+ wrangler deploy
+   npm run deploy          # = wrangler deploy（前端版本号在 public/index.html 的 APP_VERSION，改前端时手动升）
    ```
 5. **验证**
    ```bash
@@ -120,3 +123,7 @@ src/infra/schema.ts   D1 建表（唯一来源，19 张表 + 16 索引；Worker 
 - **115 应用选择**：扫码时必须选 **OpenList** 那个应用，其它应用可能只能读目录、不能取直链（`590031`）。
 - **115 文件移动会失效**：`.strm` 里存的是 `pickcode`，网盘里文件改名/移动后需重新同步该库。
 - 片源是 `.strm`，Emby 直接读外链；不支持直链的网盘无法播放。
+- **115 授权会过期**：Worker 每 5 分钟检查、到期前 30 分钟自动刷新（QMS 同款节奏）；
+  若 `refresh_token` 本身失效只能到面板重新扫码。详见 [TECH_DEBT.md](TECH_DEBT.md) 第六节。
+- **默认账号**：写路径（授权 / 刷新）必须显式指定账号，不做 default 兜底；
+  读路径（播放老 strm）允许退回第一个账号。
