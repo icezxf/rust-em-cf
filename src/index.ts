@@ -772,7 +772,11 @@ async function dispatch(request: Request, env: Env, segments: string[], ctx?: Ex
     try {
       const id = env.FETCHER.idFromName("apac-fetch");
       const stub = env.FETCHER.get(id, { locationHint: "apac" });
-      const r = await stub.fetch("https://do.local/fetch", { method: "POST", body: JSON.stringify({ url, headers, method, body: reqBody }) });
+      const r = await stub.fetch("https://do.local/fetch", {
+        method: "POST",
+        headers: { "X-CI-Token": String(env.CI_REFRESH_TOKEN || "") },
+        body: JSON.stringify({ url, headers, method, body: reqBody }),
+      });
       const j = (await r.json()) as { status?: number; text?: string };
       return { status: Number(j.status) || 0, text: String(j.text || "") };
     } catch (e) {

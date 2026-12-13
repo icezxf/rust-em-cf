@@ -100,6 +100,13 @@ export async function d1Batch(statements, { chunk = 40 } = {}) {
   for (let i = 0; i < list.length; i += chunk) {
     const slice = list.slice(i, i + chunk);
     const parts = await d1All(slice.map((s) => String(s).replace(/;+\s*$/, '')).join('; '));
+    // D1 多语句请求可能 HTTP 200 / 整体 success=true，但其中某条语句 success=false。
+    // 以前只看 changes → 部分失败被当成全部成功（数据静默丢失，刮削/扫描都以为写进去了）。
+    // 这里显式检查每条，失败就抛出块号 + 全局语句号，让调用方/CI 看得见。
+    const failedAt = parts.findIndex((p) => p.success === false);
+    if (failedAt >= 0) {
+      throw new Error(`D1 批量写入部分失败：块 ${Math.floor(i / chunk) + 1}，第 ${i + failedAt + 1}/${list.length} 条语句（已提交块数 ${done}）`);
+    }
     totalRows += parts.reduce((n, p) => n + p.changes, 0);
     done += slice.length;
     if (globalThis.process && process.stderr.isTTY && list.length > chunk) {

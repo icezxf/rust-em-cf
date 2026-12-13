@@ -253,6 +253,11 @@
       holdTimer = setTimeout(() => {
         holdTimer = 0;
         if (moved || consumed) return;   // 已经滑动了就不算点按
+        // 复核手指仍落在原控件上：长按复制/选中文本时 elementFromPoint 会变，
+        // 不能只靠 moved（原地长按 500ms 也会被当成点击触发删除/刮削）
+        const under = typeof document.elementFromPoint === "function"
+          ? document.elementFromPoint(x, y) : null;
+        if (under && under !== act && !act.contains(under) && !under.contains(act)) return;
         if (dispatchTap(act, x, y, "保持")) consumed = true;
       }, 500);   // 160ms 太短：手指在按钮上开始滚动列表时会被误判成点按
     }, true);
@@ -456,10 +461,21 @@
   }
 
   /* ---------- 路径编辑（按类型出字段） ---------- */
-  function editPath(kinds, idx, group) {
+  function editPath(kinds, idx, group, isNew = false) {
     const p = cfg.paths[idx];
+    // 新建路径先 push 占位；若用户关闭弹层没保存（source 仍为空），回滚掉这条假路径，
+    // 否则界面上会残留一条永远不会被保存的空行
+    let committed = !isNew;
     const meta = { fields: group.fields, label: group.label };
     const M = makeModal(meta.label + " · 刮削路径");
+    const baseClose = M.close;
+    M.close = () => {
+      if (!committed && !p.source) {
+        const i = cfg.paths.indexOf(p);
+        if (i >= 0) cfg.paths.splice(i, 1);
+      }
+      baseClose();
+    };
     const drvOpts = DRIVERS.map((d) => '<option value="' + d.v + '"' + (p.driver === d.v ? " selected" : "") + '>' + d.label + '</option>').join("");
     let html = '<div class="field"><label class="flabel">名称</label><input id="pf-name" value="' + esc(p.name || "") + '" placeholder="给这条路径起个名字"></div>' +
       '<div class="field"><label class="flabel">网盘驱动</label><select id="pf-driver">' + drvOpts + '</select></div>' +
@@ -570,6 +586,7 @@
       // 媒体库根统一用全局设置（这条路径不再覆盖）
       delete p.libraryRoot;
       p.enabled = M.body.querySelector("#pf-enabled").checked;
+      committed = true;
       M.close(); renderAll(); autoSave();
     });
   }
@@ -689,10 +706,10 @@
       if (!g) return;
       const kind = g.kinds[0];
       const defaults = { id: "p" + Date.now(), kind, driver: "115", name: "", source: "", dest: "", enabled: true };
-      if (g.id === "av") { defaults.stillsMax = 20; defaults.naming = "{resolution}/{actors}/{code}"; }
-      if (g.id === "west") { defaults.stillsMax = 20; defaults.naming = "{resolution}/{actors}/{title}"; }
+      if (g.id === "av") { defaults.stills = 20; defaults.naming = "{resolution}/{actors}/{code}"; }
+      if (g.id === "west") { defaults.stills = 20; defaults.naming = "{resolution}/{actors}/{title}"; }
       cfg.paths.push(defaults);
-      editPath(g.kinds, cfg.paths.length - 1, g);
+      editPath(g.kinds, cfg.paths.length - 1, g, true);
     });
 
     onTapBox(kinds, "data-edit", (b) => {
@@ -724,6 +741,8 @@
       const st = $("sc-state");
       if (!p) return;
       if (!p.source) { if (st) st.textContent = "这条路径还没选源目录"; toast("这条路径还没选源目录", "err"); return; }
+      if (typeof askConfirm !== "function") { toast("确认组件未就绪，请刷新后重试", "err"); return; }
+      if (!await askConfirm("开始刮削（单条）", "将真实执行「" + (p.name || p.source) + "」并可能移动源文件，确定？")) return;
       if (st) st.textContent = "正在触发：" + (p.name || p.source);
       try {
         await api("/api/scrape/config", { method: "POST", body: JSON.stringify({ patch: { paths: cfg.paths } }) });
@@ -768,6 +787,7 @@
       } catch (e) {
         const st = $("sc-state");
         if (st) st.textContent = "自动保存失败：" + e.message;
+        toast("自动保存失败：" + e.message, "err");
       }
     }, 400);
   }
@@ -775,6 +795,10 @@
   async function trigger() {
     const st = $("sc-state");
     if (!cfg.paths.length) { if (st) st.textContent = "还没有刮削路径，先添加一条"; toast("还没有刮削路径", "err"); return; }
+    // 开始刮削会真实移动源文件（organizeMethod 默认 move），不可撤销 —— 必须二次确认。
+    // 和删除一样：确认组件没就绪就中止，不降级成静默执行。
+    if (typeof askConfirm !== "function") { toast("确认组件未就绪，请刷新后重试", "err"); return; }
+    if (!await askConfirm("开始刮削", "将真实执行并可能移动源文件，确定开始？")) return;
     if (st) st.textContent = "保存路径并触发中…";
     try {
       // 先落库，避免"加了路径但没保存"导致跑了个空任务

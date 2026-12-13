@@ -12,12 +12,26 @@ export class Fetcher {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   constructor(_state: unknown, _env: unknown) {}
 
-  async fetch(request: Request): Promise<Response> {
+  async fetch(request: Request, env: { CI_REFRESH_TOKEN?: string }): Promise<Response> {
+    // 安全：DO 是「亚太出口代理」，若无鉴权 + 不限域名，任何能拿到 stub 的调用方
+    // 都能让它请求内网/元数据地址（169.254.169.254、localhost、CF 内部端点）并回显响应。
+    const want = String(env?.CI_REFRESH_TOKEN || "");
+    const got = request.headers.get("X-CI-Token") || "";
+    if (!want || !got || got.length !== want.length || got !== want) {
+      return new Response(JSON.stringify({ error: 'unauthorized' }), { status: 401 });
+    }
     const req = (await request.json().catch(() => null)) as
       | { url?: string; headers?: Record<string, string>; method?: string; body?: string }
       | null;
     const url = req && req.url;
     if (!url) return new Response(JSON.stringify({ error: 'missing url' }), { status: 400 });
+    // 域名白名单：这个 DO 只服务于 javdb/jav50/115 等固定外部站点，绝不能代理任意 URL
+    const ALLOWED_HOSTS = ["javdb.com", "www.javdb.com", "jav50.com", "javzimu.com", "proapi.115.com", "passportapi.115.com"];
+    let u: URL;
+    try { u = new URL(url); } catch { return new Response(JSON.stringify({ error: 'bad url' }), { status: 400 }); }
+    if (u.protocol !== "https:" || !ALLOWED_HOSTS.includes(u.hostname.toLowerCase())) {
+      return new Response(JSON.stringify({ error: 'host not allowed' }), { status: 403 });
+    }
     try {
       const r = await fetch(url, {
         method: req?.method || 'GET',

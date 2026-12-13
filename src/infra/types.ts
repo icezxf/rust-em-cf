@@ -4,6 +4,7 @@ export interface Env {
   DB: D1Database;
   ASSETS: Fetcher;
   ADMIN_PASSWORD?: string;
+  CI_REFRESH_TOKEN?: string;   // DO 亚太代理鉴权 + /api/115/refresh 的 CI 密钥
   REQ_LOG?: string;
   PLAY_LOG?: string;   // 设 "1" 才把播放解析记录写进 play_log（默认关，省 D1 写入额度）
   GH_TOKEN?: string;

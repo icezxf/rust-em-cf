@@ -201,7 +201,9 @@ export function redactSecret(value: string, keep = 6): string {
   return `${value.slice(0, keep)}***`;
 }
 
-const SENSITIVE_PARAM = /^(api_key|apikey|token|x-emby-token|x-media-browser-token|pw|password|pwd|auth|authorization|x-emby-authorization)$/i;
+// 用「包含」匹配而非精确白名单：客户端可能传 api_key[] / XEmbyToken / access_token / sig 等变体，
+// 精确名单漏掉任何一个都会让 token 明文落进 req_log
+const SENSITIVE_PARAM = /token|password|secret|api[_-]?key|auth|sig|session|credential/i;
 
 /** 把 query string 里的敏感参数值打码（保留参数名，便于排查） */
 export function redactQuery(rawSearch: string): string {

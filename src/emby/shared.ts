@@ -724,7 +724,9 @@ export function shortHash(input: string): string {
     h1 = (h1 ^ c) * 0x01000193 >>> 0;
     h2 = (h2 + c) * 0x811c9dc5 >>> 0;
   }
-  return (h1.toString(16).padStart(8, "0") + h2.toString(16).padStart(8, "0")).slice(0, 8);
+  // 完整保留 64 位（16 hex）：以前只取前 8 hex（32 位），5 万条条目下碰撞概率约 0.29，
+  // 不同图片/UA 拿到相同 tag → 客户端缓存不刷新、串图
+  return h1.toString(16).padStart(8, "0") + h2.toString(16).padStart(8, "0");
 }
 
 export function viewDto(library: LibraryRow, childCount = 0, hasLibCover = false): Record<string, unknown> {
