@@ -321,8 +321,14 @@ export async function embyLogout(request: Request, env: Env): Promise<Response> 
   try {
     const token = tokenFromRequest(request);
     if (token) {
-      const user = await userByToken(env, token);
-      if (user) await removeUserSessions(env, user.id);
+      // 只删当前 token 对应的 session。
+      // 之前调 removeUserSessions(env, user.id) 会删掉该用户【所有设备】的 session，
+      // 但只删当前 token —— B 设备 token 还有效、session 却没了（设备列表/播放状态丢失，
+      // 还会造成「session 已删但 token 仍有效」的不一致）。
+      const row = await env.DB.prepare("SELECT session_id FROM tokens WHERE token = ?1")
+        .bind(token).first<{ session_id: string }>();
+      const sid = String(row?.session_id || "");
+      if (sid) await env.DB.prepare("DELETE FROM sessions WHERE id = ?1").bind(sid).run();
       await deleteToken(env, token);
     }
   } catch { /* ignore */ }

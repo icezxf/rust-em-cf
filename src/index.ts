@@ -33,16 +33,19 @@ function corsAllowOrigin(request: Request, env: Env): string {
   const origin = request.headers.get("Origin") || "";
   if (!origin) return "";
   try {
-    const selfHost = new URL(request.url).host;
-    if (new URL(origin).host === selfHost) return origin;
+    const self = new URL(request.url);
+    const o = new URL(origin);
+    // 同 host 也要同协议：只比 host 的话，若服务同时可从 http 访问，
+    // 恶意 http 页面可以带凭证访问 https 服务（CORS 同源判定必须 scheme+host+port）
+    if (o.host === self.host && o.protocol === self.protocol) return origin;
   } catch {
     return "";
   }
   const allowList = (env.ALLOWED_ORIGINS || "")
     .split(",")
-    .map((s) => s.trim())
+    .map((s) => s.trim().replace(/\/+$/, ""))   // 白名单带结尾斜杠会静默失配，统一去掉
     .filter(Boolean);
-  return allowList.includes(origin) ? origin : "";
+  return allowList.includes(origin.replace(/\/+$/, "")) ? origin : "";
 }
 
 function corsHeadersFor(request: Request, env: Env): Record<string, string> {
