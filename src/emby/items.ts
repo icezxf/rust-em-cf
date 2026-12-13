@@ -867,29 +867,41 @@ export async function filterFacet(env: Env, column: string, kind: string, url: U
 }
 
 
-export async function embyFilters(env: Env, url: URL): Promise<Response> {
+export async function embyFilters(env: Env, url: URL, user: UserRow): Promise<Response> {
   // 与 rust-em / 标准 Emby 一致：
   //   Genres = [{Name, Id}]（带库作用域），Tags = string[]，
   //   OfficialRatings = string[]，Years = number[]（倒序）。
   const parent = url.searchParams.get("ParentId") || "";
   const libScope = parent.startsWith("lib_") ? parent.slice(4) : "";
-  // ParentId=lib_abc 这类非数字会让 Number() 变 NaN，拼进 SQL 就是 "library_id = NaN" → 500，
-  // 这里必须校验是有效整数才拼
+  // ① 必须按用户可访问的库收窄：之前不接收 user、也不查 allowedLibs，
+  //    普通用户传 ParentId=lib_<未授权库id> 就能枚举那个库的 Genres/Tags/Years/Ratings。
+  // ② scope 用 ? 绑定而不是字符串拼接（lib_abc → NaN → SQL "library_id = NaN" 500）。
+  const libs = await allowedLibs(env, user.id, user.is_admin === 1);
+  const f = libFilterClause(libs);
+  let scopeClause = f.clause;
+  const scopeParams: number[] = [...f.params];
   const libScopeNum = Number(libScope);
-  const scopeClause = libScope && Number.isFinite(libScopeNum) ? " AND library_id = " + libScopeNum : "";
+  if (libScope && Number.isFinite(libScopeNum)) {
+    // 显式指定库时还要intersect用户权限：如果用户无权访问该库，条件变成恒假
+    if (libs !== null && !libs.includes(libScopeNum)) scopeClause = " AND 1=0";
+    else if (!scopeClause.includes("1=0")) {
+      scopeClause += " AND library_id = ?";
+      scopeParams.push(libScopeNum);
+    }
+  }
 
   const genreRows = await env.DB.prepare(
     `SELECT DISTINCT genres FROM items WHERE genres IS NOT NULL AND genres != ''${scopeClause}`,
-  ).all<{ genres: string }>();
+  ).bind(...scopeParams).all<{ genres: string }>();
   const tagRows = await env.DB.prepare(
     `SELECT DISTINCT tags FROM items WHERE tags IS NOT NULL AND tags != ''${scopeClause}`,
-  ).all<{ tags: string }>();
+  ).bind(...scopeParams).all<{ tags: string }>();
   const yearRows = await env.DB.prepare(
     `SELECT DISTINCT year FROM items WHERE year IS NOT NULL AND year != ''${scopeClause}`,
-  ).all<{ year: string }>();
+  ).bind(...scopeParams).all<{ year: string }>();
   const ratingRows = await env.DB.prepare(
     `SELECT DISTINCT mpaa FROM items WHERE mpaa IS NOT NULL AND mpaa != ''${scopeClause}`,
-  ).all<{ mpaa: string }>();
+  ).bind(...scopeParams).all<{ mpaa: string }>();
 
   const split = (s: string) => String(s || "").split(" / ").map((x) => x.trim()).filter(Boolean);
   const gs = new Set<string>();

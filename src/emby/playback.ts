@@ -48,8 +48,10 @@ function logCdn(env: Env, ctx: ExecutionContext | undefined, id: string, loc: st
  * 详情页解析、PlaybackInfo 解析、embyStream 三处都用它，保证一次播放只打一次 115 downurl。
  * 必须按 UA 隔离：115 直链签名严格绑定签链时的 UA（实测同 UA 200 / 换 UA 403）。
  */
-export function v115LinkKey(pickcode: string, ua: string): Request {
-  return new Request(`https://v115-play.internal/v4link/${encodeURIComponent(pickcode)}/${shortHash(ua)}`);
+export function v115LinkKey(pickcode: string, ua: string, acct = "default"): Request {
+  // 多账号：pickcode 可能在不同 115 账号下重复（或同一 pickcode 属于不同账号），
+  // 缓存键必须带账号，否则 A 账号签出的直链会被 B 账号的播放请求命中 → 403
+  return new Request(`https://v115-play.internal/v4link/${encodeURIComponent(acct)}/${encodeURIComponent(pickcode)}/${shortHash(ua)}`);
 }
 
 export function playCacheKey(userId: number, id: string, part: number, ua = "", driver = ""): Request {
@@ -652,8 +654,13 @@ export async function embyStream(request: Request, env: Env, id: string, ctx?: E
     logPlay(env, ctx, id, "any", "cachelookup", Date.now() - tCache);
     if (hit) {
       const cachedUrl = await hit.text();
-      // 命中也要校验签名剩余：不足 120 秒就当未命中，走重新解析，绝不吐过期直链
-      const cachedLeft = cachedUrl && /X-Amz-Expires=/i.test(cachedUrl) ? signatureTtl(cachedUrl, 0) : 999;
+      // 命中也要校验签名剩余：不足 120 秒就当未命中，走重新解析，绝不吐过期直链。
+      // 115 直链的过期写在 `t=<unix 秒>`（不是 X-Amz-Expires），
+      // 之前只认 X-Amz-Expires → 115 恒回退 999 → 剩几十秒的直链仍被吐出，客户端拖动就 403。
+      const cachedIs115 = cachedUrl && /115cdn\.net|115\.com/i.test(cachedUrl);
+      const cachedLeft = !cachedUrl ? 0
+        : cachedIs115 ? v115Ttl(cachedUrl)
+        : /X-Amz-Expires=/i.test(cachedUrl) ? signatureTtl(cachedUrl, 0) : 999;
       if (cachedUrl && cachedLeft > 120) {
         logPlay(env, ctx, id, "any", "edge", Date.now() - t0);
         return new Response(null, {
@@ -1042,13 +1049,15 @@ export async function embyVideo139(request: Request, env: Env, ctx?: ExecutionCo
 export async function embyV115Video(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
   const url = new URL(request.url);
   const pickcode = url.searchParams.get("pickcode") || "";
+  // 多账号：strm 里的 /115/url/video 带 acct 参数（老数据没有就从 path 推断）
+  const acct = url.searchParams.get("acct") || accountFromPath(url.searchParams.get("path") || "", "115") || "default";
   // 115 的签名直链（f=1）绑定【生成时的 UA】：必须用客户端自己的 UA 生成，
   // 客户端再用同一个 UA 取 CDN 才能过签名校验（实测同 UA 206、换 UA 403）
   const ua = resolveUa(request);
   if (!pickcode) return new Response("missing pickcode", { status: 400 });
 
   const cache = (caches as unknown as { default: Cache }).default;
-  const key = new Request(`https://v115-play.internal/v3/${encodeURIComponent(pickcode)}/${shortHash(ua)}`);
+  const key = new Request(`https://v115-play.internal/v3/${encodeURIComponent(acct)}/${encodeURIComponent(pickcode)}/${shortHash(ua)}`);
   try {
     const hit = await cache.match(key);
     if (hit) {
@@ -1061,7 +1070,7 @@ export async function embyV115Video(request: Request, env: Env, ctx?: ExecutionC
   // 实测会把账号打进 770004「已达到当前访问上限」，表现为「以前秒播现在播不了」
   // 详情/PlaybackInfo 已经解析过就直连命中，避免第二次 downurl
   try {
-    const hit115 = await cache.match(v115LinkKey(pickcode, ua));
+    const hit115 = await cache.match(v115LinkKey(pickcode, ua, acct));
     if (hit115) {
       const target0 = await hit115.text();
       if (target0) {
@@ -1070,7 +1079,7 @@ export async function embyV115Video(request: Request, env: Env, ctx?: ExecutionC
     }
   } catch { /* ignore */ }
 
-  const errKey = new Request(`https://v115-play.internal/v3err/${encodeURIComponent(pickcode)}/${shortHash(ua)}`);
+  const errKey = new Request(`https://v115-play.internal/v3err/${encodeURIComponent(acct)}/${encodeURIComponent(pickcode)}/${shortHash(ua)}`);
   try {
     const bad = await cache.match(errKey);
     if (bad) {
@@ -1097,7 +1106,7 @@ export async function embyV115Video(request: Request, env: Env, ctx?: ExecutionC
     }
   } catch { /* ignore */ }
 
-  const token = await loadV115Token(env);
+  const token = await loadV115Token(env, acct);
   if (!token) return new Response("115 not authorized", { status: 503 });
 
   const putErr = (status: number, msg: string, retry = 30) => {

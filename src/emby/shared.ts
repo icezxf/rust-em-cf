@@ -449,7 +449,11 @@ export function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolea
   const displayName = numStr && !isEpisode && !isSeason && !row.title.toUpperCase().includes(numStr.toUpperCase())
     ? `${numStr} ${row.title}`
     : row.title;
-  const aspectRatio = type === "Episode" ? 1.7777777777777777 : 0.6666666666666666;
+  // 优先用扫描器算好并存库的真实宽高比；没有才按类型兜底
+  // （原来一律 0.666，扫描器存的 primary_image_aspect_ratio 白存了）
+  const storedRatio = Number(row && row.primary_image_aspect_ratio);
+  const aspectRatio = storedRatio > 0 ? storedRatio
+    : type === "Episode" ? 1.7777777777777777 : 0.6666666666666666;
 
   const dto: Record<string, unknown> = {
     Name: displayName,
@@ -735,7 +739,8 @@ export function viewDto(library: LibraryRow, childCount = 0, hasLibCover = false
     MediaType: "Video",
     CollectionType: collectionType,
     UserData: { Played: false, PlayCount: 0, IsFavorite: false, PlaybackPositionTicks: 0 },
-    ChildCount: childCount > 0 ? childCount : 1,
+    // 空库照实报 0：之前兜底成 1，首页显示「1 个项目」，点进去却是空列表
+    ChildCount: childCount,
     DisplayPreferencesId: idStr,
     ImageTags: hasLibCover ? { Primary: `cover_lib_${library.id}` } : {},
     BackdropImageTags: [],

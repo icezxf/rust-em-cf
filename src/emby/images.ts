@@ -26,6 +26,26 @@ export async function embyRemoteImages(_env: Env, _id: string): Promise<Response
  */
 
 
+/**
+ * 远程图片统一 fetch：TMDB original→w500 修正 + 浏览器 UA/Referer。
+ * 之前只有演员头像走这套头部，海报/背景/继承图裸 fetch → javstash/stashdb 403、
+ * TMDB original 404，最后都落到 1×1 占位图（用户看到空白封面）。
+ */
+async function fetchRemoteImage(url: string): Promise<Response | null> {
+  const fixed = url.replace(/image\.tmdb\.org\/t\/p\/original\//i, "image.tmdb.org/t/p/w500/");
+  try {
+    const res = await fetch(fixed, {
+      headers: {
+        "User-Agent": "Mozilla/5.0 (Linux; Android 13; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36",
+        "Accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
+        "Referer": (() => { try { return new URL(fixed).origin + "/"; } catch { return ""; } })(),
+      },
+      signal: AbortSignal.timeout(20000),
+    });
+    return res.ok ? res : null;
+  } catch { return null; }
+}
+
 async function embyImageUncached(env: Env, rawId: string, type: string, index?: number, ctx?: ExecutionContext, size?: { w: number; h: number }, userId = 1, isAdmin = false): Promise<Response> {
   // pathname 是 URL 编码的，必须先解码，否则中文名会被二次编码导致 404
   let id = rawId;
@@ -67,7 +87,7 @@ async function embyImageUncached(env: Env, rawId: string, type: string, index?: 
           : t === "logo" ? se.logo_path
           : se.thumb_path;
         if (inherit) {
-          const raw = /^https?:\/\//i.test(inherit) ? await fetch(inherit) : await githubRaw(inherit, env, ctx);
+          const raw = /^https?:\/\//i.test(inherit) ? await fetchRemoteImage(inherit) : await githubRaw(inherit, env, ctx);
           if (raw) {
             return new Response(raw.body, {
               headers: {
@@ -83,8 +103,8 @@ async function embyImageUncached(env: Env, rawId: string, type: string, index?: 
   if (path) {
     try {
       if (/^https?:\/\//i.test(path)) {
-        const response = await fetch(path);
-        if (response.ok) {
+        const response = await fetchRemoteImage(path);
+        if (response) {
           return new Response(response.body, {
             headers: { "Content-Type": response.headers.get("Content-Type") || "image/jpeg", "Cache-Control": "public, max-age=3600" },
           });
@@ -176,8 +196,9 @@ export async function embyPersonImage(env: Env, rawId: string, ctx?: ExecutionCo
         if (!libs.length) return new Response(PNG, { headers: PNG_H });
         const ph = libs.map(() => "?").join(",");
         const hit = await env.DB.prepare(
-          `SELECT 1 AS ok FROM items WHERE library_id IN (${ph}) AND actors LIKE ? LIMIT 1`,
-        ).bind(...libs, `%"name":"${name}"%`).first<{ ok: number }>();
+          `SELECT 1 AS ok FROM items WHERE library_id IN (${ph})
+             AND (actors LIKE ? OR actors LIKE ?) LIMIT 1`,
+        ).bind(...libs, `%"name":"${name}"%`, `%"name": "${name}"%`).first<{ ok: number }>();
         if (!hit?.ok) return new Response(PNG, { headers: PNG_H });
       }
     } catch { /* 校验失败不阻塞 */ }
@@ -203,23 +224,11 @@ export async function embyPersonImage(env: Env, rawId: string, ctx?: ExecutionCo
   }
 
   if (thumb && /^https?:\/\//i.test(thumb)) {
-    // TMDB 的 /t/p/original/ 路径会 404（真实验证），w500 才有效。
-    const tmdbFixed = thumb.replace(/image\.tmdb\.org\/t\/p\/original\//i, "image.tmdb.org/t/p/w500/");
-    if (tmdbFixed !== thumb) thumb = tmdbFixed;
-    // 直接拉 TMDB（w500）。以前还会先找仓库里预下载的副本（meta/actors/），
-    // 但那批图从来没入库（0 个文件），等于每次都白问一次 GitHub，已移除。
+    // 统一走 fetchRemoteImage：TMDB original→w500 + 浏览器 UA/Referer
+    // （javstash/stashdb 拦 CF 默认 UA，裸 fetch 会 403）
     try {
-      // javstash / stashdb 等站点会拦 Cloudflare 默认 UA（返回 403/空），
-      // 必须带浏览器 UA + Accept，否则演员头像永远 404（实测：curl 带 UA 200，Worker 裸 fetch 404）
-      const res = await fetch(thumb, {
-        headers: {
-          "User-Agent": "Mozilla/5.0 (Linux; Android 13; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36",
-          "Accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
-          "Referer": (() => { try { return new URL(thumb).origin + "/"; } catch { return ""; } })(),
-        },
-        signal: AbortSignal.timeout(20000),
-      });
-      if (res.ok) {
+      const res = await fetchRemoteImage(thumb);
+      if (res) {
         return new Response(res.body, {
           headers: { "Content-Type": res.headers.get("Content-Type") || "image/jpeg", "Cache-Control": "public, max-age=604800" },
         });

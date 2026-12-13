@@ -42,6 +42,15 @@ export async function embyPerson(env: Env, rawId: string): Promise<Response> {
   const providerIds: Record<string, string> = {};
   if (row.tmdb_id) providerIds.Tmdb = String(row.tmdb_id);
   if (row.imdb_id) providerIds.Imdb = String(row.imdb_id);
+  // persons.provider_ids 里存着 JavStash / StashDB / TPDB / Wikidata / Wikipedia 的 ID，
+  // externalUrls 支持它们但之前从未合并进来 → Emby 客户端的演员外链只剩 TMDB/IMDb（AV 演员常常没有）
+  try {
+    const pids = JSON.parse(String(row.provider_ids || "{}")) as Record<string, unknown>;
+    for (const [k, v] of Object.entries(pids || {})) {
+      const val = String(v ?? "").trim();
+      if (val) providerIds[k] = val;
+    }
+  } catch { /* 坏 JSON 忽略，不影响详情 */ }
   const sortName = row.sort_name || row.name;
   return json({
     Name: row.name,
@@ -210,9 +219,9 @@ export async function embyBoxSets(env: Env, url: URL, user: UserRow): Promise<Re
   try {
     const memRows = await env.DB.prepare(
       "SELECT i.set_name, IFNULL(ud.play_count,0) AS pc FROM items i " +
-      "LEFT JOIN user_data ud ON ud.item_id = i.id AND ud.user_id = ?1 " +
-      "WHERE IFNULL(i.set_name,'') != ''",
-    ).bind(user.id).all<{ set_name: string; pc: number }>();
+      "LEFT JOIN user_data ud ON ud.item_id = CAST(i.id AS TEXT) AND ud.user_id = ?1 " +
+      "WHERE IFNULL(i.set_name,'') != ''" + f.clause,
+    ).bind(user.id, ...f.params).all<{ set_name: string; pc: number }>();
     for (const r of memRows.results) {
       for (const n of (r.set_name || "").split(" / ")) {
         const name = n.trim();

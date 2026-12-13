@@ -356,7 +356,7 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
   if (path === "/Sessions/Playing/Progress" && method === "POST") return embyPlaying(request, env, user);
   if (path === "/Sessions/Playing/Stopped" && method === "POST") return embyPlaying(request, env, user, true);
 
-  if (path === "/Items/Filters" || path === "/Items/Filters2") return embyFilters(env, new URL(request.url));
+  if (path === "/Items/Filters" || path === "/Items/Filters2") return embyFilters(env, new URL(request.url), user);
   // 筛选维度：从 D1 真实数据生成（对齐 rust-em）
   const facetCache = (fn: () => Promise<Response>) => edgeJson(request, ctx, user.id, 300, fn);
   if (path === "/Genres") return facetCache(() => filterFacet(env, "genres", "genre", new URL(request.url)));
