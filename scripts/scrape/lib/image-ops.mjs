@@ -72,7 +72,14 @@ function dmmContentIds(code) {
   const digits = m[2];
   const padded = label + digits.padStart(5, '0');
   const plain = label + digits;
-  return padded === plain ? [padded] : [padded, plain];
+  // DMM 的 content_id 常带前缀「1」（digital 视频）：DLDSS-289 → 1dldss00289。
+  // 以前只推导 dldss00289/dldss289，实测 DMM ps.jpg 全 404；带 1 前缀的 digital 路径
+  // https://awsimgsrc.dmm.com/dig/digital/video/1dldss00289/1dldss00289ps.jpg → 200 (338KB)。
+  // QMS 靠数据源的 DMMContentIDs 拿到它；我们没有那个字段，就把 1 前缀变体也加进去。
+  const out = [padded, plain];
+  if (!padded.startsWith('1')) out.push('1' + padded);
+  if (!plain.startsWith('1')) out.push('1' + plain);
+  return [...new Set(out)];
 }
 
 async function fetchDmmBuf(url) {
