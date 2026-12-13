@@ -2066,9 +2066,12 @@ function askAccountDialog({ title = "添加账号", withApp = false, defaultName
     let apps = [];
     if (withApp) {
       try { apps = (await japi("/api/115/apps")).apps || []; } catch { apps = []; }
-      // 兜底用 OpenList（100197303）：与 QMS 同一个应用，才有 downurl 下载权限。
-      // MoviePilot-115（100197847）只能列目录，取直链会被 115 拒绝（590031）
-      if (!apps.length) apps = [{ id: "100197303", name: "OpenList" }];
+      // 兜底给几个常见应用供选（接口失败时至少能扫码，不再声称某个应用是唯一可用的）
+      if (!apps.length) apps = [
+        { id: "100197303", name: "OpenList" },
+        { id: "100197847", name: "MoviePilot-115" },
+        { id: "100195313", name: "CloudDrive" },
+      ];
     }
     const m = openModal(title,
       '<label class="flabel" for="acc-name-input">账号名</label>' +
@@ -2076,7 +2079,7 @@ function askAccountDialog({ title = "添加账号", withApp = false, defaultName
       '<p class="error" id="acc-err"></p>' +
       (withApp ? '<label class="flabel" for="acc-app-input">应用</label><select id="acc-app-input">' +
         apps.map((a) => '<option value="' + esc(a.id) + '"' + (a.id === "100197303" ? " selected" : "") + '>' + esc(a.name || a.id) + (a.id === "100197303" ? "（推荐）" : "") + '</option>').join("") + '</select>' +
-        '<p class="hint">必须用 OpenList 这个应用扫码：只有它有取直链的权限，其它应用能读目录但播不了</p>' : ""),
+        '<p class="hint">选一个你在 115 开放平台创建的应用扫码即可；应用需具备文件读取/直链权限</p>' : ""),
       '<button class="btn-primary small" id="acc-ok" type="button">生成二维码</button>',
       (v) => resolve(v || null));
     const submit = () => {
