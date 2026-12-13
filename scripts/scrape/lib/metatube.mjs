@@ -55,11 +55,15 @@ export async function metatubeFind(code, server, { minIntervalMs = 3000 } = {}) 
       actors: (Array.isArray(d.actors) ? d.actors : []).map((n) => ({ name: String(n), thumb: '' })),
       poster,
       // 剧照：QMS 用 preview_images 作为 extrafanart 来源
+      // QMS sourceImagePriority：正式封面(poster/fanart)优先于剧照(preview_images)。
+      // 以前把 preview_images 放最前、cover 放最后 → classifyImages 遍历时第一张剧照就占了
+      // fanart 位，真正的高清封面(fanart=cover_url)排在最后永远轮不到（实测 DLDSS-289：
+      // fanart 错选 900x677 剧照而非 1200x806 官方封面）。现在正式图在前。
       images: [
-        ...(Array.isArray(d.preview_images) ? d.preview_images : []),
-        ...(Array.isArray(hit.preview_images) ? hit.preview_images : []),
         poster,
         fanart,
+        ...(Array.isArray(d.preview_images) ? d.preview_images : []),
+        ...(Array.isArray(hit.preview_images) ? hit.preview_images : []),
       ].filter(Boolean),
       // 厂商官网（QMS: homepage；VR 封面兜底会用）
       urls: [pick(d.homepage, hit.homepage)].filter(Boolean),
