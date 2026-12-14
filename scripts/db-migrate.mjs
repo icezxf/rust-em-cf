@@ -65,6 +65,7 @@ const want = [
   'idx_items_series_type', 'idx_items_strm_path', 'idx_items_set_name',
   'ux_play_history_open', 'idx_play_cache_expires', 'idx_auth_log_ts',
   'ux_libraries_path', 'ux_persons_norm', 'ux_scrape_items_path',
+  'idx_items_lib_type_title', 'idx_items_lib_mtime', 'idx_items_lib_sortname',
 ];
 console.log('\n索引状态:');
 for (const name of want) {
@@ -91,6 +92,10 @@ const steps = [
   ['CREATE UNIQUE INDEX IF NOT EXISTS ux_play_history_open ON play_history(user_id, item_id) WHERE ended_at = 0', 'ux_play_history_open'],
   ['CREATE UNIQUE INDEX IF NOT EXISTS ux_scrape_records_batch ON scrape_records(path_id, batch_id, src_id)', 'ux_scrape_records_batch'],
   ['CREATE INDEX IF NOT EXISTS idx_items_lib_type_mtime ON items(library_id, type, mtime DESC)', 'idx_items_lib_type_mtime'],
+  // 列表排序：面板 ORDER BY title / Emby 的 COALESCE 表达式排序（否则每次翻页排全库）
+  ['CREATE INDEX IF NOT EXISTS idx_items_lib_type_title ON items(library_id, type, title)', 'idx_items_lib_type_title'],
+  ['CREATE INDEX IF NOT EXISTS idx_items_lib_mtime ON items(library_id, COALESCE(mtime,0) DESC)', 'idx_items_lib_mtime'],
+  ["CREATE INDEX IF NOT EXISTS idx_items_lib_sortname ON items(library_id, COALESCE(NULLIF(sort_title,''),title))", 'idx_items_lib_sortname'],
   ['CREATE INDEX IF NOT EXISTS idx_items_mtime ON items(mtime DESC)', 'idx_items_mtime'],
   ['CREATE INDEX IF NOT EXISTS idx_items_updated ON items(updated_at DESC)', 'idx_items_updated'],
   ['CREATE INDEX IF NOT EXISTS idx_items_series_type ON items(series_id, type, season_number, episode_number)', 'idx_items_series_type'],

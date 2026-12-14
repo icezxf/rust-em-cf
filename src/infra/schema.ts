@@ -51,6 +51,12 @@ export const SCHEMA_STATEMENTS: string[] = [
   `CREATE INDEX IF NOT EXISTS idx_user_data_item ON user_data(item_id)`,
   // 首页/最近添加：原来按 mtime / updated_at 排序全表扫 + 临时排序
   `CREATE INDEX IF NOT EXISTS idx_items_lib_type_mtime ON items(library_id, type, mtime DESC)`,
+  // 列表排序索引（实测 10 万行：8.9~12ms → 0.09~0.13ms，快约 100 倍）
+  // 面板 /api/home 的 ORDER BY title；Emby 的 COALESCE(mtime,0) / COALESCE(NULLIF(sort_title,''),title)
+  // 都是表达式/复合排序，普通索引盖不住 → 每次翻页 USE TEMP B-TREE 排全库。
+  `CREATE INDEX IF NOT EXISTS idx_items_lib_type_title ON items(library_id, type, title)`,
+  `CREATE INDEX IF NOT EXISTS idx_items_lib_mtime ON items(library_id, COALESCE(mtime,0) DESC)`,
+  `CREATE INDEX IF NOT EXISTS idx_items_lib_sortname ON items(library_id, COALESCE(NULLIF(sort_title,''),title))`,
   `CREATE INDEX IF NOT EXISTS idx_items_mtime ON items(mtime DESC)`,
   `CREATE INDEX IF NOT EXISTS idx_items_updated ON items(updated_at DESC)`,
   `CREATE INDEX IF NOT EXISTS idx_items_series_type ON items(series_id, type, season_number, episode_number)`,
