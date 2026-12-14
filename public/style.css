@@ -1256,6 +1256,10 @@ pre {
 .actor-cam { right: 8px; top: 8px; }
 .actor-dot { left: 8px; top: 8px; background: var(--ok); width: 8px; height: 8px; padding: 0; }
 .actor-check {
+  /* 必须 absolute：.actor-cam/.actor-dot 共用块里带了 position:absolute，但这个选择器
+     当时没写进去 → right/bottom 在 static 下完全无效，22px 方块被塞进 .actor-photo
+     的文档流（还被 overflow:hidden 裁掉），选了演员页面上看不出选中状态。 */
+  position: absolute;
   right: 8px;
   bottom: 8px;
   width: 22px;
@@ -1265,16 +1269,23 @@ pre {
   place-items: center;
   background: rgba(8, 9, 11, 0.55);
   border: 2px solid var(--line-strong);
+  border-radius: var(--r-pill);
   color: transparent;
   font-weight: 700;
   font-size: var(--fs-xs);
   line-height: 1;
+  z-index: 2;
 }
 /* 选中态：实心 + 对勾（之前没有 .on 样式，选中了完全看不出来） */
 .actor-check.on {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--ink);
+}
+/* 选中的卡片整体描边：小方块在深色封面上不明显，加一层卡片级强调 */
+.actor-tile.selected .actor-photo {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
 }
 .actor-check.on::after { content: "✓"; }
 
