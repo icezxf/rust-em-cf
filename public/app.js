@@ -1291,8 +1291,17 @@ function setActorSelectMode(on) {
       const name = el.dataset.aname;
       const photo = el.querySelector(".actor-photo");
       let c = el.querySelector(".actor-check");
-      if (on && !c && photo) photo.insertAdjacentHTML("beforeend", '<span class="actor-check ' + (actorSel.has(name) ? "on" : "") + '"></span>');
-      else if (!on && c) c.remove();
+      if (on) {
+        if (!c && photo) {
+          photo.insertAdjacentHTML("beforeend", '<span class="actor-check"></span>');
+          c = el.querySelector(".actor-check");
+        }
+        // 必须每次都同步 .on：以前只在「首次插入」时带状态，
+        // 所以「清空」「全选本页」这类批量改 actorSel 的操作不会更新已存在的勾。
+        if (c) c.classList.toggle("on", actorSel.has(name));
+      } else if (c) {
+        c.remove();
+      }
       el.classList.toggle("selected", on && actorSel.has(name));
     });
   }
