@@ -634,7 +634,8 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
               try {
                 // 先清掉旧的 oshash-*.txt（算法修正/重算后 hash 会变，否则目录里会堆多份）
                 const olds = (await drive.listDir(org.finalId)).filter((x) => !x.isDir && /^oshash-[0-9a-f]+\.txt$/i.test(x.name) && x.name.toLowerCase() !== `oshash-${meta.oshash}.txt`.toLowerCase());
-                if (olds.length) await drive.remove(olds.map((x) => ({ id: x.id, parentCid: String(org.finalId) }))).catch(() => {});
+                // 删旧 oshash 小文件不阻塞上传，990019 不重试
+                if (olds.length) await drive.remove(olds.map((x) => ({ id: x.id, parentCid: String(org.finalId) })), { maxRetry: 0 }).catch(() => {});
                 await drive.upload(org.finalId, `oshash-${meta.oshash}.txt`, Buffer.from(meta.oshash, 'utf8'));
               } catch { /* 忽略 */ }
             }

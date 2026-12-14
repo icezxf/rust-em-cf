@@ -299,7 +299,8 @@ export async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf,
         const list = await drive.listDir(dirId);
         const olds = list.filter((x) => !x.isDir && x.name.toLowerCase() === name.toLowerCase() && x.id);
         if (olds.length) {
-          await drive.remove(olds.map((x) => ({ id: x.id, parentCid: String(dirId) })));
+          // 删旧图不阻塞上传（status=2 秒传会处理同名），990019 不重试，避免白等 2 分钟
+          await drive.remove(olds.map((x) => ({ id: x.id, parentCid: String(dirId) })), { maxRetry: 0 });
           invalidateDir(dirId);
           console.log(`     · 覆盖前删除旧 ${name} ×${olds.length}`);
         }
@@ -696,10 +697,9 @@ async function moveSubtitles(drive, caps, videoName, parentId, finalId, newBase)
       plan.push({ x, want: `${newBase}.nfo` });
     } else if (/^oshash-[0-9a-f]+\.txt$/i.test(x.name)) {
       plan.push({ x, want: x.name });
-    } else if (/\.(jpe?g|png|webp)$/i.test(x.name) && !destNames.has(lower)) {
-      // 源目录带的旧图：成品没有同名文件才搬，避免覆盖新生成的 poster/fanart/thumb
-      plan.push({ x, want: x.name });
     }
+    // 源目录里的图片一律不搬（对齐 QMS 常规模式：海报/背景用刮削新生成的，
+    // 源盘自带的旧 poster/fanart/thumb 是上次的残留或杂图，不是本次产物）。
   }
   if (!plan.length) return [];
   const out = [];

@@ -106,7 +106,7 @@ export async function make115Driver({ env = process.env, qps = 1, logger = conso
     },
 
     /** 删除：115 用 /open/ufile/delete，按父目录 + file_ids */
-    async remove(items) {
+    async remove(items, opts = {}) {
       // 兼容三种写法：裸 id、"id"、{parentCid, ids} / {id, parentCid}
       let n = 0;
       for (const raw of items || []) {
@@ -116,8 +116,10 @@ export async function make115Driver({ env = process.env, qps = 1, logger = conso
         // 115 的 delete 必须带 parent_id：优先用调用方给的，否则用 listDir 记下的父子关系
         const parent = it.parentCid || parentByCid.get(String(ids[0])) || '';
         if (!parent) throw new Error(`115 删除缺少父目录 cid（${ids[0]}）`);
-        // 删除给足重试：115 异步删除延迟可达 1~2 分钟（990019），maxRetry=8 配 3s 递增退避
-        await d.api('/open/ufile/delete', { parent_id: String(parent), file_ids: ids.join(',') }, 'POST', { maxRetry: 8 });
+        // 删源目录要给足重试（990019 异步删除延迟 1~2 分钟）；
+        // 但「覆盖前删旧图」不阻塞后续上传，传 maxRetry=0 避免白等 2 分钟。
+        const maxRetry = Number.isFinite(opts.maxRetry) ? opts.maxRetry : 8;
+        await d.api('/open/ufile/delete', { parent_id: String(parent), file_ids: ids.join(',') }, 'POST', { maxRetry });
         n += ids.length;
       }
       return n;
