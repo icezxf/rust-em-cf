@@ -48,6 +48,10 @@ export async function make115Driver({ env = process.env, qps = 1, logger = conso
         handle: e.isDir ? e.fid : undefined,   // 递归用子目录 cid
         size: e.size,
         pickcode: e.pickcode,
+        // 目录/文件的更新时间（115 的 upt）。Drive115.listDir 已经解析好了，
+        // 但这一层映射以前把它丢了 → sync-engine 拿不到目录 mtime，
+        // 无法做「目录没变就跳过整棵子树」，导致每轮都无条件全树遍历（700+ 目录 × 1 QPS ≈ 12 分钟）。
+        mtime: Number(e.mtime) || 0,
       }));
     },
 
