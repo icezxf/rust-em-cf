@@ -68,7 +68,7 @@ scripts/        GitHub Actions 用脚本
 （无 strm/ 目录：媒体树在 OneDrive，D1 里的 strm_path 只是逻辑前缀）
 
 src/infra/schema.ts   D1 建表（唯一来源，19 张表 + 28 索引；新库首次用时自动执行）
-.github/workflows/  6 个自动化流程（见下表）
+.github/workflows/  5 个自动化流程（见下表）
 
 详细的技术债与「已评估但不做」清单见 [TECH_DEBT.md](TECH_DEBT.md)。
 ```
@@ -82,7 +82,6 @@ src/infra/schema.ts   D1 建表（唯一来源，19 张表 + 28 索引；新库�
 | `scrape.yml` | 手动 | 刮削（按 `(driver,account)` 分片）→ 触发 scan |
 | `actor-sync.yml` | 手动 | 从 actor-em 拉演员资料 → persons |
 | `dict-sync.yml` | 每周一 + 手动 | 同步刮削字典 |
-| `verify.yml` | 手动 | 探测线上端点 |
 
 ## 网页管理端
 
