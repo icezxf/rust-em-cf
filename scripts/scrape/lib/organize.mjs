@@ -527,7 +527,13 @@ export async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf,
             const r = [destRoot, ...destParts, f.name].filter(Boolean).join('/').replace(/^\/+/, '');
             const u = buildPlayUrl(drive.kind, { fileId: f.id, pickcode: f.pickcode, relPath: r, account: pathCfg.account || '' });
             try {
-              return await writeStrmFile(pathCfg, drive.kind, pathCfg.account || '', r, u, k === 0 ? sidecars : {}, itemBase, k === 0 ? { ...subBuffers, ...partMediainfo } : {});
+              // 字幕必须跟着每片 strm：Emby 按 <片名>.strm 找同名 <片名>.zh.srt。
+              // 以前只有 k===0 传全部 subBuffers，cd2/cd3 的旁挂缺失；但不能每次都传全部
+              // （8 路并发会把同一 srt 覆盖写 8 次）。每片只写自己那份 cd(k+1) 字幕。
+              // 注意字幕名用的是 realBase（条目基名），这里和 subNames 的生成保持一致。
+              const ownSubName = `${realBase}-cd${k + 1}.zh.${String(meta.subtitle?.ext || 'srt').toLowerCase()}`;
+              const extras = { ...(subBuffers[ownSubName] ? { [ownSubName]: subBuffers[ownSubName] } : {}), ...(k === 0 ? partMediainfo : {}) };
+              return await writeStrmFile(pathCfg, drive.kind, pathCfg.account || '', r, u, k === 0 ? sidecars : {}, itemBase, extras);
             } catch (e) {
               console.log(`     ! strm 写入失败 cd${k + 1}：${(e.message || '').slice(0, 120)}`);
               return '';
