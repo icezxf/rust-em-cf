@@ -464,7 +464,7 @@ export async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf,
         const realBase = wantBase || names.fileBase;
         const itemBase = [destRoot, ...destParts, realBase].filter(Boolean).join('/').replace(/^\/+/, '');
         // 刮削时下载的外挂字幕：上传到成品目录 + 写进媒体树（与 strm 同名，Emby 才认）
-        // 多分片挂到首片（字幕时间轴只对第一段有效）
+        // 多分片按各片时长切开、每片各自从 0 开始（见下面 multiPart 分支）
         let subNote = '';
 
         if (meta.subtitle && meta.subtitle.buf && meta.subtitle.buf.length) {
