@@ -401,6 +401,17 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
   // MediaFolders 复用库视图（rust-em 同款）；VirtualFolders 是另一种结构
   if (path === "/Library/MediaFolders") return embyViews(env, String(user.id), user.is_admin === 1);
   if (path === "/ScheduledTasks/Running/RefreshLibrary") return new Response(null, { status: 204 });
+  // Emby 官方 POST /Library/Refresh（客户端「扫描媒体库」按钮；Lux 同款路由）。
+  // 之前只有 ScheduledTasks/Running/RefreshLibrary 且只回 204、不真的扫描 —— 客户端点了没反应。
+  // 这里对齐 Lux：仅 admin 可触发（普通用户 403），真派发 Actions 的 scan.yml（增量），
+  // 成功回 204（Emby 官方语义；Lux 回 202+JSON，204 对客户端更兼容），派发失败回 502。
+  if (path === "/Library/Refresh" && method === "POST") {
+    if (user.is_admin !== 1) return json({ error: "Forbidden" }, 403);
+    const { dispatchWorkflow } = await import("./infra/github");
+    const r = await dispatchWorkflow(env, { wf: "scan.yml", inputs: { full: "false" } });
+    if (!r.ok) return json({ error: r.error || "trigger failed" }, 502);
+    return new Response(null, { status: 204 });
+  }
   if (path === "/Library/VirtualFolders") {
     // 安全修复：以前不分用户直接返回全部库 + 真实存储路径，
     // 普通用户也能看到自己无权访问的库。现在按 allowedLibs 过滤。
