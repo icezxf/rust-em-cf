@@ -163,7 +163,7 @@ export async function probeAndBuild(drive, fileId, fileName, urlHint = '', pickC
 // 同一次运行内的图片缓存：AV 的 fanart 与 thumb 常常是同一个 URL（如 DMM pl.jpg），
 // 以前会下载两次、上传两次；缓存后只下一次，内容完全相同。
 
-export async function downloadArtwork(meta, { stillsMax = 0, maxStills = 20 } = {}) {
+export async function downloadArtwork(meta, { stillsMax = 0, maxStills = 20, fetchImage: fetcher = fetchImage } = {}) {
   const out = { poster: null, fanart: null, logo: null, stills: [] };
   const rawBacks = (meta.backdrops && meta.backdrops.length
     ? meta.backdrops
@@ -175,15 +175,15 @@ export async function downloadArtwork(meta, { stillsMax = 0, maxStills = 20 } = 
   // 没有 meta.fanart 时才退回旧行为（backs[0]），保持 movie/tv 与其它 provider 兼容。
   const fanartCandidates = [...(meta.fanart ? [meta.fanart] : []), ...rawBacks];
   const [posterBuf, fanartBuf] = await Promise.all([
-    meta.poster ? fetchImage(sized(meta.poster, 780)) : null,
-    fanartCandidates.length ? fetchImage(sized(fanartCandidates[0], 1280)) : null,
+    meta.poster ? fetcher(sized(meta.poster, 780)) : null,
+    fanartCandidates.length ? fetcher(sized(fanartCandidates[0], 1280)) : null,
   ]);
   out.poster = posterBuf;
   out.fanart = fanartBuf;
   if (fanartCandidates.length && !out.fanart) {
     // 候选依次重试；都不行就退回海报，否则成品目录会缺 fanart.jpg
     for (const alt of fanartCandidates.slice(1, 4)) {
-      out.fanart = await fetchImage(sized(alt, 1280));
+      out.fanart = await fetcher(sized(alt, 1280));
       if (out.fanart) break;
     }
     if (!out.fanart) {
@@ -194,8 +194,8 @@ export async function downloadArtwork(meta, { stillsMax = 0, maxStills = 20 } = 
   const logoUrl = (meta.logos && meta.logos[0]) || "";
   if (logoUrl) {
     // TMDB logo 不是所有尺寸都支持；先试 w500，失败退回原图，仍失败要打日志（之前是静默的）
-    out.logo = await fetchImage(sized(logoUrl, 500));
-    if (!out.logo) out.logo = await fetchImage(logoUrl);
+    out.logo = await fetcher(sized(logoUrl, 500));
+    if (!out.logo) out.logo = await fetcher(logoUrl);
     if (!out.logo) console.log('     ! logo 下载失败: ' + logoUrl.slice(0, 70));
   } else {
     console.log('     · 无 logo 资源（TMDB images.logos 为空）');
@@ -203,7 +203,7 @@ export async function downloadArtwork(meta, { stillsMax = 0, maxStills = 20 } = 
   const n = Math.max(0, Math.min(Number(stillsMax) || 0, maxStills));
   if (n > 0) {
     const pool = rawBacks.slice(0, n);   // QMS PreviewImages 全集做剧照
-    const bufs = await mapLimit(pool, 3, (u) => fetchImage(sized(u, 780)));
+    const bufs = await mapLimit(pool, 3, (u) => fetcher(sized(u, 780)));
     for (const b of bufs) if (b) out.stills.push(b);
   }
   return out;
