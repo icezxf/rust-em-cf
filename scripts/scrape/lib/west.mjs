@@ -235,15 +235,10 @@ export async function scrapeWest(ctx, drive, _dirs, _direct, limit, pathCfg = {}
       if (row.paused) {
         console.log(`     ⏸ 元数据致命缺失，跳过整理（QMS paused）`);
       } else {
-        const art = await ctx.downloadArtwork(meta, { stillsMax: pathCfg.stillsMax || 0 });
-        // 剧照：TPDB 的 image（场景图）+ StashDB 的第 2 张起图片。
-        // QMS 欧美剧照只来自 StashDB scene.Images[1:]，往往为空；TPDB 的 image 能补一张。
-        if ((pathCfg.stillsMax || 0) > 0 && Array.isArray(meta.extraStills) && meta.extraStills.length) {
-          const want = Math.min(Number(pathCfg.stillsMax) || 0, meta.extraStills.length);
-          const bufs = await Promise.all(meta.extraStills.slice(0, want).map((u) => ctx.fetchImage(u).catch(() => null)));
-          for (const b of bufs) if (b && !art.stills.some((x) => x.length === b.length)) art.stills.push(b);
-          if (art.stills.length) console.log(`     · 剧照：${art.stills.length} 张（含 TPDB 场景图）`);
-        }
+        // 欧美不生成剧照（用户决定）：数据源上限本来就只有 1-2 张
+        // （StashDB images[1:] 常空 + TPDB 单张 image），不值得写 extrafanart。
+        // 日系 AV 的 MetaTube preview_images 图集不受影响。
+        const art = await ctx.downloadArtwork(meta, { stillsMax: 0 });
             // ===== QMS 图片分类：共用 classifyArtwork（欧美特有的兜底留在下面）=====
             try {
               const { classifyArtwork } = await import('./artwork.mjs');
