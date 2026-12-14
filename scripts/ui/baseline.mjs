@@ -17,11 +17,13 @@
  * 用法：
  *   export PUPPETEER_EXECUTABLE_PATH=/path/to/chrome
  *   export UI_TOKEN=<登录后 token>（没有则跳过登录后页面，明确标注）
- *   node scripts/ui/baseline.mjs            # 跑门禁 + 打印快照
- *   node scripts/ui/baseline.mjs --save     # 同时保存快照到 .audit/baseline.json
- *   node scripts/ui/baseline.mjs --compare  # 与已保存快照对比，报告变化
+ *   node scripts/ui/baseline.mjs
  *
- * 退出码：任一不变量 FAIL → 1；全部 PASS → 0（对比模式：有变化 → 1）
+ * 退出码：任一不变量 FAIL → 1；全部 PASS → 0
+ *
+ * 注：以前的 --save/--compare（快照对比 .audit/baseline.json）已移除——
+ * 快照没进 CI、只是过时的 12-12 数据、且只比 5 个字段抓不到实际问题。
+ * 真正有价值的是下面这些**不变量**，它们独立工作、不需要任何快照文件。
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -30,9 +32,6 @@ import puppeteer from 'puppeteer';
 const ROOT = process.cwd();
 const CSS = path.join(ROOT, 'public/style.css');
 const URL = process.env.UI_URL || 'https://re.icefire000.eu.org/';
-const SNAP = path.join(ROOT, '.audit/baseline.json');
-const SAVE = process.argv.includes('--save');
-const COMPARE = process.argv.includes('--compare');
 
 // token：环境变量优先，其次历史临时文件（仅本机开发用）
 let TOKEN = process.env.UI_TOKEN || '';
@@ -41,7 +40,6 @@ if (!TOKEN) {
 }
 
 const failures = [];
-const snapshot = { at: new Date().toISOString(), url: URL, checks: {}, metrics: {} };
 const fail = (where, msg) => { failures.push(`${where}: ${msg}`); console.log(`  ✗ ${where}: ${msg}`); };
 const pass = (where, msg) => console.log(`  ✓ ${where}${msg ? ': ' + msg : ''}`);
 
@@ -53,7 +51,6 @@ function checkTokens() {
   const selfRef = [...root.matchAll(/(--[\w-]+)\s*:\s*var\(\1\)/g)].map(m => m[1]);
   const used = new Set([...css.matchAll(/var\((--[\w-]+)/g)].map(m => m[1]));
   const missing = [...used].filter(u => !defined.has(u)).sort();
-  snapshot.checks.tokens = { defined: defined.size, selfRef, missing };
   if (selfRef.length) fail('CSS令牌', `${selfRef.length} 个自引用: ${selfRef.join(', ')}`);
   else pass('CSS令牌', `${defined.size} 个令牌，无自引用`);
   if (missing.length) fail('CSS令牌', `${missing.length} 个未定义: ${missing.join(', ')}`);
@@ -150,8 +147,6 @@ for (const vp of VIEWPORTS) {
   await page.setViewport({ width: vp.w, height: vp.h, deviceScaleFactor: 1 });
   const errs = [];
   page.on('pageerror', e => errs.push(String(e.message).slice(0, 100)));
-  const key = `${vp.n}_${vp.w}`;
-  snapshot.metrics[key] = {};
 
   // --- 登录页 ---
   await page.goto(URL, { waitUntil: 'networkidle2', timeout: 60000 });
@@ -167,7 +162,6 @@ for (const vp of VIEWPORTS) {
     };
   });
   const probeLogin = await page.evaluate(pageProbe);
-  snapshot.metrics[key].login = { btnBg: login.btnBg, btnColor: login.btnColor, hit: login.hit, cols: probeLogin.cols, bodyFont: probeLogin.bodyFont };
   const where = `${vp.n}/登录`;
   if (login.btnBg === login.btnColor) fail(where, `按钮同色 ${login.btnBg}（白底白字回归）`); else pass(where, '按钮配色正常');
   if (probeLogin.scrollW !== probeLogin.viewW) fail(where, `横向溢出 ${probeLogin.scrollW}/${probeLogin.viewW}`);
@@ -199,7 +193,6 @@ for (const vp of VIEWPORTS) {
         const sec = document.querySelector(`section[data-page="${name}"]`);
         return sec && getComputedStyle(sec).display !== 'none';
       }, pg);
-      snapshot.metrics[key][pg] = { scrollW: pr.scrollW, viewW: pr.viewW, cols: pr.cols, hits: pr.hit, visible };
       const w = `${vp.n}/${pg}`;
       if (!visible) fail(w, 'section 不可见');
       if (pr.scrollW !== pr.viewW) fail(w, `横向溢出 ${pr.scrollW}/${pr.viewW}`);
@@ -214,37 +207,9 @@ for (const vp of VIEWPORTS) {
     console.log('  ⚠ 无 UI_TOKEN，跳过登录后页面检查（设置 UI_TOKEN 后重跑以覆盖全部页面）');
   }
   await page.close();
-  console.log(`  ${vp.n} 检查完成，海报列数(登录页度量): ${snapshot.metrics[key].login.cols}`);
+  console.log(`  ${vp.n} 检查完成`);
 }
 await browser.close();
-
-/* ---------- 3. 快照保存 / 对比 ---------- */
-if (SAVE) {
-  fs.mkdirSync(path.dirname(SNAP), { recursive: true });
-  fs.writeFileSync(SNAP, JSON.stringify(snapshot, null, 2));
-  console.log(`\n快照已保存: ${SNAP}`);
-}
-if (COMPARE) {
-  if (!fs.existsSync(SNAP)) { console.log(`\n✗ 无基线快照 ${SNAP}，先跑 --save`); process.exit(1); }
-  const base = JSON.parse(fs.readFileSync(SNAP, 'utf8'));
-  const diffs = [];
-  // 只对比稳定指标：hits（视口中心命中）/cols（异步加载列数）会随时机波动，
-  // 属于噪声，不能当回归信号。门禁本身（FAIL 列表）已经覆盖了这些的不变量。
-  const STABLE = ['scrollW', 'viewW', 'visible', 'bodyFont', 'btnBg', 'btnColor'];
-  for (const vp of Object.keys(snapshot.metrics)) {
-    for (const pg of Object.keys(snapshot.metrics[vp])) {
-      const a = base.metrics?.[vp]?.[pg], b = snapshot.metrics[vp][pg];
-      if (!a) { diffs.push(`${vp}/${pg} 新增`); continue; }
-      for (const k of STABLE) {
-        if (k in b && JSON.stringify(a[k]) !== JSON.stringify(b[k]))
-          diffs.push(`${vp}/${pg}.${k}: ${JSON.stringify(a[k])} → ${JSON.stringify(b[k])}`);
-      }
-    }
-  }
-  if (diffs.length) { console.log('\n✗ 与基线有变化:'); diffs.forEach(d => console.log('  · ' + d)); }
-  else console.log('\n✓ 与基线一致');
-  if (diffs.length) process.exit(1);
-}
 
 console.log(`\n${'='.repeat(50)}`);
 if (failures.length) {

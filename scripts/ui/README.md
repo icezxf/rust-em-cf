@@ -63,9 +63,10 @@ Authorization 的请求 Cloudflare 默认不缓存，每次都回源 OneDrive。
 ```bash
 export PUPPETEER_EXECUTABLE_PATH=/path/to/chrome
 export UI_TOKEN=<登录后 token>          # 没有则只测登录页，会明确标注
-node scripts/ui/baseline.mjs             # 跑门禁
-node scripts/ui/baseline.mjs --save      # 保存基线到 .audit/baseline.json
-node scripts/ui/baseline.mjs --compare   # 与基线对比（只看稳定指标，忽略异步噪声）
+node scripts/ui/baseline.mjs             # 跑全部不变量门禁（不需要任何快照文件）
 ```
 
-整理 CSS 时：**先 `--save` 保存基线 → 改 → `baseline.mjs --compare` 全绿才算安全**。
+整理 CSS / 改前端时：**改完跑一遍 `baseline.mjs`，全部不变量 PASS 才算安全**。
+
+（以前的 `--save` / `--compare` 快照对比已移除：快照没进 CI、是过时数据、
+且只比 5 个字段，抓不到实际问题。真正防回归的是上面这些不变量。）
