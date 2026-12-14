@@ -531,8 +531,12 @@ export async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf,
               // 以前只有 k===0 传全部 subBuffers，cd2/cd3 的旁挂缺失；但不能每次都传全部
               // （8 路并发会把同一 srt 覆盖写 8 次）。每片只写自己那份 cd(k+1) 字幕。
               // 注意字幕名用的是 realBase（条目基名），这里和 subNames 的生成保持一致。
-              const ownSubName = `${realBase}-cd${k + 1}.zh.${String(meta.subtitle?.ext || 'srt').toLowerCase()}`;
-              const extras = { ...(subBuffers[ownSubName] ? { [ownSubName]: subBuffers[ownSubName] } : {}), ...(k === 0 ? partMediainfo : {}) };
+              // 从 subBuffers 的实际 key 里找属于当前分片的那份字幕。
+              // 不能用 subExt（定义在 if(meta.subtitle) 块内，无字幕时是 undefined → ReferenceError），
+              // 也不重新拼名字（扩展名/基名可能与切分时不一致）。直接匹配已生成的 key 最稳。
+              const prefix = `${realBase}-cd${k + 1}.zh.`;
+              const ownSubName = Object.keys(subBuffers).find((n) => n.startsWith(prefix));
+              const extras = { ...(ownSubName ? { [ownSubName]: subBuffers[ownSubName] } : {}), ...(k === 0 ? partMediainfo : {}) };
               return await writeStrmFile(pathCfg, drive.kind, pathCfg.account || '', r, u, k === 0 ? sidecars : {}, itemBase, extras);
             } catch (e) {
               console.log(`     ! strm 写入失败 cd${k + 1}：${(e.message || '').slice(0, 120)}`);
