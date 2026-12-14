@@ -131,5 +131,35 @@ function mkAdapter({ tree, mirror, onWrite = [], onRemove = [], onRemoveDir = []
   ok(onRemoveVerify.includes('ghost.strm'), '复核通过时正常 prune');
 }
 
+// ⑩ 没有待删项时不应调用 verifyDirBeforePrune。
+//    复核是一次源盘 API 调用（115 是 1 QPS）；以前每个目录都无条件复核，
+//    700 个目录 × 1s ≈ 12 分钟纯等待，而这些目录往往一个文件都不用删。
+{
+  const tree = { '/': [{ name: 'a.mkv', isDir: false, size: 1, ref: 'a' }] };
+  const mirror = { '': { files: ['a.strm'], dirs: [] } };   // 镜像与源完全一致，无待删项
+  let verifyCalls = 0;
+  const onRemove = [];
+  await runSync(mkAdapter({ tree, mirror, onRemove }), {
+    rootRef: '/', outRoot: '/x', prune: true,
+    verifyDirBeforePrune: async () => { verifyCalls++; return true; },
+  });
+  ok(verifyCalls === 0, '没有待删项时不应调用 verifyDirBeforePrune（省掉每目录一次 API）');
+  ok(onRemove.length === 0, '没有待删项时不该删任何东西');
+}
+
+// ⑪ 有待删项时仍必须复核（安全语义不能丢）
+{
+  const tree = { '/': [{ name: 'a.mkv', isDir: false, size: 1, ref: 'a' }] };
+  const mirror = { '': { files: ['a.strm', 'ghost.strm'], dirs: [] } };
+  let verifyCalls = 0;
+  const onRemove = [];
+  await runSync(mkAdapter({ tree, mirror, onRemove }), {
+    rootRef: '/', outRoot: '/x', prune: true,
+    verifyDirBeforePrune: async () => { verifyCalls++; return true; },
+  });
+  ok(verifyCalls === 1, '有待删项时必须复核一次');
+  ok(onRemove.includes('ghost.strm'), '复核通过后正常删除');
+}
+
 console.log(`sync-engine 自检：${pass} 通过 / ${fail} 失败`);
 process.exit(fail ? 1 : 0);

@@ -110,6 +110,15 @@ export async function runSync(adapter, opts = {}) {
       expect.add(adapter.isVideo(e, ext) ? strmNameFor(e.name) : e.name);
     }
 
+    // 递归清单先算好（下面 prune 判断「哪些目录该保留」要用到 keepDirs）
+    const keepDirs = new Set();
+    const dirsToWalk = srcDirs.filter((d) => {
+      if (skipDirPattern && skipDirPattern.test(d.name)) { console.log(`  跳过非媒体目录 ${d.name}`); return false; }
+      if (syncDirs.length && depth === 0 && !syncDirs.some((p) => p === d.name || p.startsWith(d.name + '/'))) return false;
+      keepDirs.add(d.name);
+      return true;
+    });
+
     await mapLimit(srcFiles, fileConcurrency, async (e) => {
       const ext = path.extname(e.name).toLowerCase();
       if (adapter.isVideo(e, ext)) {
@@ -149,7 +158,17 @@ export async function runSync(adapter, opts = {}) {
     // 复核：调用方可用 verifyDirBeforePrune 在删除前再真实列一遍源目录，
     // 发现「真实目录比清单多」就说明本轮清单残缺（分页截断/缓存），此时整个目录都不删。
     let pruneAllowed = prune && !!mirrorFiles;
-    if (pruneAllowed && typeof verifyDirBeforePrune === "function") {
+    // 待删项：镜像里有、源里没有（文件）+ 镜像里多余的目录。
+    // 只有「确实要删东西」时才做「真实列一遍」的复核 —— 复核本身是一次源盘 API 调用
+    // （115 是 1 QPS），以前每个目录都无条件复核：700 个目录 × 1s ≈ 12 分钟纯等待，
+    // 而这些目录绝大多数一个文件都不用删（2026-12-14 实测：写 0 / 旁挂 0 / 删 0）。
+    // 没有待删项时复核毫无意义（不删任何东西，不存在误删风险）。
+    const filesToDelete = pruneAllowed && mirrorFiles
+      ? [...mirrorFiles].filter((name) => !expect.has(name)) : [];
+    const dirsToDelete = pruneAllowed && mirrorDirs
+      ? [...mirrorDirs].filter((name) => !keepDirs.has(name)) : [];
+    if (pruneAllowed && (filesToDelete.length || dirsToDelete.length)
+        && typeof verifyDirBeforePrune === "function") {
       try {
         const okToPrune = await verifyDirBeforePrune(relDir, rootRef);
         if (!okToPrune) { pruneAllowed = false; console.warn(`  跳过删除 ${relDir || "/"}：复核判定源清单不完整`); }
@@ -159,8 +178,7 @@ export async function runSync(adapter, opts = {}) {
       }
     }
     if (pruneAllowed && mirrorFiles) {
-      for (const name of mirrorFiles) {
-        if (expect.has(name)) continue;
+      for (const name of filesToDelete) {
         const rel = joinRel(relDir, name);
         if (pruneDry) { console.log(`  [prune-dry] 删除多余文件: ${rel}`); stats.pruned++; continue; }
         try { await adapter.remove?.(rel); stats.pruned++; console.log(`  删除多余文件: ${rel}`); }
@@ -168,17 +186,8 @@ export async function runSync(adapter, opts = {}) {
       }
     }
 
-    // 递归 + 删镜像里多出来的目录
-    const keepDirs = new Set();
-    const dirsToWalk = srcDirs.filter((d) => {
-      if (skipDirPattern && skipDirPattern.test(d.name)) { console.log(`  跳过非媒体目录 ${d.name}`); return false; }
-      if (syncDirs.length && depth === 0 && !syncDirs.some((p) => p === d.name || p.startsWith(d.name + '/'))) return false;
-      keepDirs.add(d.name);
-      return true;
-    });
     if (pruneAllowed && mirrorDirs) {
-      for (const name of mirrorDirs) {
-        if (keepDirs.has(name)) continue;
+      for (const name of dirsToDelete) {
         const rel = joinRel(relDir, name);
         if (pruneDry) { console.log(`  [prune-dry] 删除多余目录: ${rel}`); stats.dirsPruned++; continue; }
         try { await adapter.removeDir?.(rel); stats.dirsPruned++; console.log(`  删除多余目录: ${rel}`); }
