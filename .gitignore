@@ -20,6 +20,9 @@ scrape-report-*.json
 # 刮削 plan 阶段产物（工作流用 artifact 传递，不入库；避免拿到过期候选）
 scrape-plan.json
 
+# 刮削中间产物（preview 的 nfo/图，每次运行重新生成，不入库）
+meta/scrape/
+
 # 同步状态只存在媒体树里（115/<账号>/、139/<账号>/），仓库根的旧文件不再使用
 /.sync-*-state.json
 /.sync-*-index.json

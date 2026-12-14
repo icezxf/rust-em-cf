@@ -279,29 +279,29 @@ async function collectForPlan(drive, rootHandle, kind, cap = 300) {
 }
 /* ---------- 直接生成 strm（省掉整库 strm 同步） ---------- */
 const SYNC_INDEX_CACHE = new Map();   // idxRel -> { tree, idx }
-async function cmdKind() {
-  if (!KIND || !KIND_LABEL[KIND]) throw new Error(`--kind 必须是 movie/tv/av/west 之一，收到: ${KIND || '(空)'}`);
+async function cmdKind(kind = KIND) {
+  if (!kind || !KIND_LABEL[kind]) throw new Error(`--kind 必须是 movie/tv/av/west 之一，收到: ${kind || '(空)'}`);
   const cfg = await loadConfig();
   // 同一类可以有多条路径（例如「日本」和「日本vr」都是 av）：
   // 以前用 find() 只跑第一条，另一条永远刮不到（2026-12-09 实录：VR 路径里 4 个文件被整批漏掉）
-  const targets = cfg.paths.filter((x) => x.kind === KIND && x.enabled && (!PATH_IDS.length || PATH_IDS.includes(x.id)));
-  if (!targets.length) { console.log(`[${KIND}] 没有启用的路径，跳过`); return; }
+  const targets = cfg.paths.filter((x) => x.kind === kind && x.enabled && (!PATH_IDS.length || PATH_IDS.includes(x.id)));
+  if (!targets.length) { console.log(`[${kind}] 没有启用的路径，跳过`); return; }
   for (const p of targets) {
-    console.log(`\n[${KIND}] ── 路径 ${p.name || p.id} ──`);
-    try { await runKindPath(p, cfg); }
-    catch (e) { console.log(`[${KIND}] ${p.name || p.id} 处理失败：${(e.message || '').slice(0, 90)}`); }
+    console.log(`\n[${kind}] ── 路径 ${p.name || p.id} ──`);
+    try { await runKindPath(p, cfg, kind); }
+    catch (e) { console.log(`[${kind}] ${p.name || p.id} 处理失败：${(e.message || '').slice(0, 90)}`); }
   }
   return;
 }
 /** 处理单条路径（cmdKind 对同类路径逐条调用） */
-async function runKindPath(p, cfg) {
+async function runKindPath(p, cfg, kind = KIND) {
   const driverKind = String(p.driver || '115').toLowerCase();
-  console.log(`[${KIND}] 驱动=${driverKind} 源=${p.source} 目标=${p.dest || '(未设)'}`);
+  console.log(`[${kind}] 驱动=${driverKind} 源=${p.source} 目标=${p.dest || '(未设)'}`);
   try {
     await withDrive(async (drive) => {
       const caps = drive.capabilities || {};
-      if (!caps.list) { console.log(`[${KIND}] ${driverKind} 不支持列目录，跳过`); return; }
-      if (!caps.move) console.log(`[${KIND}] ⚠ ${driverKind} 不支持移动/上传，本次只做识别+抓取（不改动网盘）`);
+      if (!caps.list) { console.log(`[${kind}] ${driverKind} 不支持列目录，跳过`); return; }
+      if (!caps.move) console.log(`[${kind}] ⚠ ${driverKind} 不支持移动/上传，本次只做识别+抓取（不改动网盘）`);
       // --from-plan：直接用 plan 阶段写下的候选，避免重复列目录（115/139 限流严重）
       let preCands = null;
       if (USEPLAN) {
@@ -316,10 +316,10 @@ async function runKindPath(p, cfg) {
       // 收集候选：子目录（番号通常在目录名上）+ 直接散落的视频文件
       const dirs = list.filter((e) => e.isDir);
       const direct = list.filter((e) => !e.isDir && SOURCE_VIDEO_EXT.has(path.extname(e.name).toLowerCase()));
-      console.log(`[${KIND}] 源目录：${dirs.length} 个子目录 / ${direct.length} 个散落视频`);
-      if (KIND === 'av') {
+      console.log(`[${kind}] 源目录：${dirs.length} 个子目录 / ${direct.length} 个散落视频`);
+      if (kind === 'av') {
         await scrapeAv({
-          kind: KIND, dryRun: DRY_RUN, ROOT, sourceOverride: SOURCE_OVERRIDE,
+          kind: kind, dryRun: DRY_RUN, ROOT, sourceOverride: SOURCE_OVERRIDE,
           loadConfig, scrapeAbs, buildNfo: (m, o) => buildNfo(m, o), downloadArtwork, fetchImage,
           probeAndBuild, organizeOne, scrapeInPlace, upsertItems, writeRecords,
           sourceRootId, removeSourceDirOnce,
@@ -330,9 +330,9 @@ async function runKindPath(p, cfg) {
         }
         return;
       }
-      if (KIND === 'west') {
+      if (kind === 'west') {
         await scrapeWest({
-          kind: KIND, dryRun: DRY_RUN, ROOT, sourceOverride: SOURCE_OVERRIDE,
+          kind: kind, dryRun: DRY_RUN, ROOT, sourceOverride: SOURCE_OVERRIDE,
           loadConfig, scrapeAbs, buildNfo: (m, o) => buildNfo(m, o), downloadArtwork, fetchImage,
           probeAndBuild, organizeOne, scrapeInPlace, upsertItems, writeRecords,
           sourceRootId, removeSourceDirOnce,
@@ -342,21 +342,21 @@ async function runKindPath(p, cfg) {
         }
         return;
       }
-      if (KIND === 'movie' || KIND === 'tv') {
+      if (kind === 'movie' || kind === 'tv') {
         await scrapeMovieTv(drive, cid, LIMIT, p, cfg, preCands);
         return;
       }
       const vids = direct;
-      console.log(`[${KIND}] 直接子项里 ${vids.length} 个视频，前 5 个：`);
+      console.log(`[${kind}] 直接子项里 ${vids.length} 个视频，前 5 个：`);
       for (const v of vids.slice(0, 5)) console.log(`   - ${v.name}  (fid=${v.fid})`);
-      if (dirs.length) console.log(`[${KIND}] 还有 ${dirs.length} 个子目录（该类未实现抓取）`);
+      if (dirs.length) console.log(`[${kind}] 还有 ${dirs.length} 个子目录（该类未实现抓取）`);
     }, p);
   } catch (e) {
     // 这个 catch 包住整个刮削链路（列目录/探测/整理/D1 写入都可能在这里抛），
     // 旧文案一律说「网盘未就绪」会误导——实测 D1 SQLITE_TOOBIG 也被报成网盘问题。
-    console.log(`[${KIND}] 本条路径处理失败（含网盘/D1/整理）：${e.message}`);
+    console.log(`[${kind}] 本条路径处理失败（含网盘/D1/整理）：${e.message}`);
   }
-  console.log(`\n[${KIND}] 本批完成：识别 / 元数据 / NFO / 移动 / strm 已按配置执行。`);
+  console.log(`\n[${kind}] 本批完成：识别 / 元数据 / NFO / 移动 / strm 已按配置执行。`);
 }
 async function cmdPublish() {
   // strm 由 workflow 的 publish job 提交；这里只做收尾提示，不写库、不动网盘
@@ -388,6 +388,13 @@ process.on('uncaughtException', (err) => {
   try {
     if (flag('plan')) return await cmdPlan();
     if (flag('publish')) return await cmdPublish();
+    if (KIND === 'all') {
+      // workflow 的 shard fallback 会传 --kind=all（plan 没候选时）；以前直接报错
+      // 「--kind 必须是 movie/tv/av/west 之一」，让整次刮削 job 失败。
+      // 现在按 4 类依次跑（同类路径仍串行，115 QPS=1 不破）。
+      for (const k of Object.keys(KIND_LABEL)) await cmdKind(k);
+      return;
+    }
     if (KIND) return await cmdKind();
     console.error('用法: node scripts/scrape/run.mjs --plan | --kind=movie|tv|av|west | --publish');
     process.exit(1);
