@@ -42,7 +42,8 @@ on:
         default: '5'
 
 concurrency:
-  # 115/139 共用同一把锁：同步与刮削串行执行，避免并发把一次性 refresh_token 或频控打爆
+  # 与 sync 的 115 job 共用一把锁：刮削与 115 同步串行，避免并发把一次性 refresh_token 刷死。
+  # 139 同步已改用独立的 sync-139 组（固定 token、不刷新），可与刮削并行。
   group: media-netdisk
   cancel-in-progress: false
 

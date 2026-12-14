@@ -176,8 +176,13 @@ jobs:
       contents: write
     # 同一个账号串行，不同账号并行
     concurrency:
-      # 同上：139 与 115 共用 media-netdisk，避免与刮削并发
-      group: media-netdisk
+      # 139（移动云盘）用独立锁，不与 115/scrape 互斥：
+      # · 139 是另一家服务商（yun.139.com），API 侧互不影响
+      # · 139 用固定的 D139_AUTHORIZATION（sync-139.mjs 只读不刷新，401 就报授权失效），
+      #   没有 115 那种「一次性 refresh_token 被并发刷死」的风险
+      # · 唯一共享资源是 OneDrive 媒体树（Graph API 429 有退避重试兜底）
+      # 以前误把 115 的 QPS=1 规则套到 139 上，导致 139 白等 115 跑完。
+      group: sync-139
       cancel-in-progress: false
     if: ${{ needs.prepare.outputs.j139 != '[]' && needs.prepare.outputs.j139 != '' }}
     strategy:
