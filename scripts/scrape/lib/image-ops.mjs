@@ -107,8 +107,21 @@ async function jpegSize(buf) {
  *   ps.jpg / jp-1.jpg 竖版 → poster（要求 height>width 且 width>=500）
  *   pl.jpg 横版 → fanart（实测 ps 只有 147x200，pl 是 800x538）
  */
-export async function fetchDmmImage(code, want, isVr = false) {
-  const ids = dmmContentIds(code);
+/**
+ * QMS service.go:441 extractR18ContentID：从 r18.dev 链接提取 DMM content_id。
+ * 这是拿正确 content_id 的关键——VR 片 code=3DSVR-1572 但实际 id=13dsvr01572（开头多 1），
+ * 从 code 猜永远猜错；数据源(JavStash)的 urls 里有 r18.dev/.../id=13dsvr01572/。
+ */
+export function dmmIdFromUrls(urls = []) {
+  for (const u of urls || []) {
+    const m = /(?:r18\.dev|dmm\.co\.jp)[^\s]*?(?:id|combined)=([^/?&\s]+)/i.exec(String(u || ''));
+    if (m && m[1]) return m[1].toLowerCase();
+  }
+  return '';
+}
+
+export async function fetchDmmImage(code, want, isVr = false, cidOverride = '') {
+  const ids = cidOverride ? [cidOverride, ...dmmContentIds(code)] : dmmContentIds(code);
   if (!ids.length) return null;
   // 严格照 QMS：
   //   · dmmCoverCandidates 只生成 ps.jpg 两个 host（mono / digital），raw 是去横线不补零的写法
@@ -142,16 +155,16 @@ export async function fetchDmmImage(code, want, isVr = false) {
 }
 
 /** DMM poster 兜底（QMS：只用 ps.jpg 候选，宽度 >=500 才接受） */
-export async function fetchDmmPoster(code, isVr = false) {
-  return fetchDmmImage(code, 'poster', isVr);
+export async function fetchDmmPoster(code, isVr = false, cidOverride = '') {
+  return fetchDmmImage(code, 'poster', isVr, cidOverride);
 }
 
 /**
  * QMS scanner.go:871-899：VR 专用 DMM jp-1 兜底（ps.jpg → jp-1.jpg）
  * 条件与 QMS 一致：宽度 >= 500 且竖版（H > W）；失败静默返回 null。
  */
-export async function fetchDmmJp1Poster(code) {
-  const ids = dmmContentIds(code);
+export async function fetchDmmJp1Poster(code, cidOverride = '') {
+  const ids = cidOverride ? [cidOverride, ...dmmContentIds(code)] : dmmContentIds(code);
   if (!ids.length) return null;
   for (const raw of ids) {
     for (const b of [
@@ -168,8 +181,8 @@ export async function fetchDmmJp1Poster(code) {
 }
 
 /** DMM pl.jpg 横版包装图当 fanart */
-export async function fetchDmmFanart(code) {
-  return fetchDmmImage(code, 'fanart');
+export async function fetchDmmFanart(code, cidOverride = '') {
+  return fetchDmmImage(code, 'fanart', false, cidOverride);
 }
 
 /**

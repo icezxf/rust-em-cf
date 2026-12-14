@@ -543,14 +543,21 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
               if (cls.posterDropped) console.log('     · 初始 poster 不可用（竖版/宽度不足），丢弃后走兜底');
             } catch { /* 分类失败用原图 */ }
             // ===== 兜底顺序严格照 QMS prepareMetaFiles =====
+            // QMS service.go:239：从 r18.dev 链接提取真正的 DMM content_id（code 猜不准，VR 尤其）
+            let dmmCid = '';
+            try {
+              const { dmmIdFromUrls } = await import('./image-ops.mjs');
+              dmmCid = dmmIdFromUrls(meta.urls);
+              if (dmmCid) console.log('     · DMM content_id（r18.dev）：' + dmmCid);
+            } catch { /* 提取失败就从 code 猜 */ }
             // ② DMM ps.jpg（所有片子）——L790-848
             if (!art2.poster && meta.code) {
-              const fb = await fetchDmmPoster(meta.code, pathCfg.isVr === true);
+              const fb = await fetchDmmPoster(meta.code, pathCfg.isVr === true, dmmCid);
               if (fb) {
                 art2.poster = fb;
                 console.log('     · poster 兜底：DMM ps.jpg');
                 // QMS L826-840：DMM 给了 poster 时，用同作品的 pl.jpg 替换 fanart
-                const pl = await fetchDmmFanart(meta.code);
+                const pl = await fetchDmmFanart(meta.code, dmmCid);
                 if (pl) { art2.fanart = pl; if (!art2.thumb) art2.thumb = pl; console.log('     · fanart 替换：DMM pl.jpg'); }
               }
             }
@@ -562,7 +569,7 @@ export async function scrapeAv(ctx, drive, limit, pathCfg = {}, preCands = null)
             // ②.7 DMM jp-1（仅 VR）——L871-899
             if (!art2.poster && pathCfg.isVr === true && meta.code) {
               const { fetchDmmJp1Poster } = await import('./image-ops.mjs');
-              const jp1 = await fetchDmmJp1Poster(meta.code);
+              const jp1 = await fetchDmmJp1Poster(meta.code, dmmCid);
               if (jp1) { art2.poster = jp1; console.log('     · poster 兜底：DMM jp-1（VR）'); }
             }
             // 预告片：QMS 把 URL 写进 trailers/trailer.strm
