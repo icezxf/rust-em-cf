@@ -13,7 +13,7 @@
     { id: "av", label: "日系 AV", icon: "i-user", kinds: ["av"], sources: ["javstash", "javdb", "jav8", "jav50", "hbook", "metatube"],
       fields: ["organizeMethod", "source", "dest", "naming", "removeWords", "minSize", "exts", "stills", "skipNoAvatar", "generateStrm", "cleanupSource", "isVr", "actorSets"] },
     { id: "west", label: "欧美", icon: "i-user", kinds: ["west"], sources: ["stashdb", "tpdb", "translate"],
-      fields: ["organizeMethod", "source", "dest", "naming", "removeWords", "minSize", "exts", "stills", "skipNoAvatar", "generateStrm", "cleanupSource", "actorSets"] },
+      fields: ["organizeMethod", "source", "dest", "naming", "removeWords", "minSize", "exts", "skipNoAvatar", "generateStrm", "cleanupSource", "actorSets"] },
   ];
 
   const FIELD = {
@@ -707,7 +707,8 @@
       const kind = g.kinds[0];
       const defaults = { id: "p" + Date.now(), kind, driver: "115", name: "", source: "", dest: "", enabled: true };
       if (g.id === "av") { defaults.stills = 20; defaults.naming = "{resolution}/{actors}/{code}"; }
-      if (g.id === "west") { defaults.stills = 20; defaults.naming = "{resolution}/{actors}/{title}"; }
+      // 欧美不生成剧照（数据源只有 1-2 张，见 west.mjs），表单也不再给这个字段
+      if (g.id === "west") { defaults.naming = "{resolution}/{actors}/{title}"; }
       cfg.paths.push(defaults);
       editPath(g.kinds, cfg.paths.length - 1, g, true);
     });
