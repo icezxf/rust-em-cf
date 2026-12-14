@@ -6,12 +6,20 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
 
 // import ops/paths 之前设好环境变量：LAYOUT 在 import 时就固定了，设晚了不生效。
+// ⚠️ 必须把所有相关变量都显式覆盖——CI 的 scan.yml 会先跑 apply-layout-env.mjs
+// 把 STRM_DIR / LIBRARY_TARGET / ONEDRIVE_* 写进 GITHUB_ENV，后续 selftest 全部继承。
+// 之前只设 REPO_ROOT/MEDIA_BACKEND，没设 STRM_DIR → 实际写到 strmcf/repo/…，
+// 断言找 strm/repo/… → CI 里 4 项全失败（本地因为没这些变量所以通过）。
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'strm-subtitle-'));
+process.env.REPO_ROOT = root;
 process.env.MEDIA_BACKEND = 'repo';
-process.env.REPO_ROOT = '/tmp/rxw-strm-selftest';
-const root = process.env.REPO_ROOT;
-fs.rmSync(root, { recursive: true, force: true });
+process.env.LIBRARY_TARGET = 'repo';
+process.env.STRM_DIR = 'strm';
+process.env.MEDIA_ROOT = '';
+process.env.ONEDRIVE_DEST = '';
 
 let pass = 0, fail = 0;
 const ok = (name, cond) => { if (cond) pass++; else { fail++; console.log(`  ✗ ${name}`); } };

@@ -5,7 +5,10 @@
  */
 import { openTree } from './tree.mjs';
 
-const tree = openTree({ target: 'repo' });
+// 参数名必须是 backend（以前写 target，openTree 不认识 → 回退到 resolveMedia(env)：
+// CI 里 apply-layout-env 注入了 MEDIA_BACKEND=onedrive，于是这个自检实际在连 OneDrive
+// 跑 10 秒，还依赖真实凭据；本地没有凭据则直接失败）
+const tree = openTree({ backend: 'repo' });
 const dir = `_tree_selftest_${Date.now()}`;
 let pass = 0;
 const ok = (cond, label) => { if (cond) pass++; else { console.error(`✗ ${label}`); process.exitCode = 1; } };
