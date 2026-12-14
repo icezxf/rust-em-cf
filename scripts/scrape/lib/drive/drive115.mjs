@@ -116,7 +116,8 @@ export async function make115Driver({ env = process.env, qps = 1, logger = conso
         // 115 的 delete 必须带 parent_id：优先用调用方给的，否则用 listDir 记下的父子关系
         const parent = it.parentCid || parentByCid.get(String(ids[0])) || '';
         if (!parent) throw new Error(`115 删除缺少父目录 cid（${ids[0]}）`);
-        await d.api('/open/ufile/delete', { parent_id: String(parent), file_ids: ids.join(',') }, 'POST');
+        // 删除给足重试：115 异步删除延迟可达 1~2 分钟（990019），maxRetry=8 配 3s 递增退避
+        await d.api('/open/ufile/delete', { parent_id: String(parent), file_ids: ids.join(',') }, 'POST', { maxRetry: 8 });
         n += ids.length;
       }
       return n;

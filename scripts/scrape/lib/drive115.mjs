@@ -203,7 +203,16 @@ export class Drive115 {
         throw new Error(`115 token 失效且 Worker 未能刷新（${j.code}）：刷新冷却中或 Worker 未刷新，稍后重试`);
       }
 
-      // 115 的业务错误码是 9900xx（参数错误/操作失败），不能当成"服务器繁忙"重试
+      // 990019「删除操作尚未执行完成」是 115 的异步删除瞬时状态（上一个删除还在跑），
+      // 不是参数错误——必须等待重试，否则连续删除源目录会连锁失败、留一堆空目录。
+      if (j.code === 990019 && attempt < maxRetry) {
+        const wait = 3000 * (attempt + 1);
+        this.log(`${endpoint} 删除尚未完成(990019)，${wait / 1000}s 后重试`);
+        await sleep(wait);
+        continue;
+      }
+
+      // 其余 115 的业务错误码 9900xx（参数错误/操作失败）不能当"服务器繁忙"重试
       const bizError = typeof j.code === 'number' && j.code >= 990000;
       if (!bizError && (j.code === 770004 || j.code === 406 || j.code === 590031 || j.code >= 500)) {
         if (attempt < maxRetry) {
