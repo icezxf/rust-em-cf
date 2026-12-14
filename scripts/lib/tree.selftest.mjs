@@ -24,7 +24,7 @@ ok(!(await tree.exists(`${dir}/a/b/c.strm`)), '删除后 exists=false');
 
 // 清理：必须用 tree.remove() 从叶子往根删，不能用 fs.rmSync ——
 // 历史上这里只删本地，若环境把后端切到 OneDrive，就会在媒体根留下
-// 「_tree_selftest_x/a/b/」空目录链（实测累积了 152 个，已用 clean-tree-selftest.mjs 清掉）。
+// 「_tree_selftest_x/a/b/」空目录链（实测曾累积 152 个，已一次性清掉）。
 for (const rel of [`${dir}/a/b`, `${dir}/a`, dir]) {
   try { await tree.remove(rel); } catch { /* 清理失败不阻塞自检结果 */ }
 }

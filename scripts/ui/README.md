@@ -14,11 +14,10 @@ PUPPETEER_DOWNLOAD_BASE_URL=https://cdn.npmmirror.com/binaries/chrome-for-testin
 export PUPPETEER_EXECUTABLE_PATH=/tmp/chs/chrome-headless-shell-linux-arm64/chrome-headless-shell
 
 # 3) 跑
-node scripts/ui/audit.mjs        # 三档视口的渲染后布局审计（配色/溢出/字号/热区）
-node scripts/ui/screenshots.mjs  # 三档截图到 /tmp/shot-*.png
+node scripts/ui/baseline.mjs     # 三档视口的渲染后布局门禁（配色/溢出/字号/热区/重叠/令牌）
 ```
 
-`audit.mjs` 检查：按钮实际计算配色、正文字号、输入框高度、页面级横向溢出、
+`baseline.mjs` 检查：按钮实际计算配色、正文字号、输入框高度、页面级横向溢出、
 顶部/底部导航可见性、JS 运行时错误，以及：
 
 - **隐藏元素泄漏**：带 `hidden` / `.hidden` 的元素是否真的 `display:none`
