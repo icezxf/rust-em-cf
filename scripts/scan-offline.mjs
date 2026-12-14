@@ -300,15 +300,15 @@ function upsertItem(libId, v) {
     if (v.strmPath) set.add(v.strmPath);
   }
   const cols = ['library_id','title','type','strm_path','strm_url','strm_content','pick_code','poster','fanart','plot','year','genres','tags','runtime','size','mtime','series_id','season_number','episode_number','parent_id','updated_at',
-    'logo_path','thumb_path','banner_path','rating','mpaa','directors','actors','num','premiered','tagline','studios','tmdb_id','imdb_id','series','label','set_name',
+    'logo_path','banner_path','rating','mpaa','directors','actors','num','premiered','tagline','studios','tmdb_id','imdb_id','series','label','set_name',
     'original_title','sort_title','country','language','writers','trailer','releasedate','media_streams','media_source','date_created','primary_image_aspect_ratio','stills','parts','parts_media'];
   const base = [libId, v.title, v.type, v.strmPath, v.strmUrl || '', v.strmContent || '', v.pickCode || '', v.poster || '', v.fanart || '', v.plot || '', v.year || '', v.genres || '', v.tags || '', v.runtime || 0, v.size || 0, v.mtime || 0, v.seriesId || '', v.seasonNumber || '', v.episodeNumber || '', v.parentId || '', v.mtime || 0,
-    v.logo || '', v.thumb || '', v.banner || '', v.rating || 0, v.mpaa || '', v.directors || '', v.actors || '', v.num || '', v.premiered || '', v.tagline || '', v.studios || '', v.tmdbId || '', v.imdbId || '', v.series || '', v.label || '', v.setName || '',
+    v.logo || '', v.banner || '', v.rating || 0, v.mpaa || '', v.directors || '', v.actors || '', v.num || '', v.premiered || '', v.tagline || '', v.studios || '', v.tmdbId || '', v.imdbId || '', v.series || '', v.label || '', v.setName || '',
     v.originalTitle || '', v.sortTitle || '', v.country || '', v.language || '', v.writers || '', v.trailer || '', v.releasedate || '', v.mediaStreams || '', v.mediaSource || '', v.dateCreated || v.mtime || 0, v.aspectRatio || 0, v.stills || '', v.parts || '', v.partsMedia || ''];
   const colList = v.id ? ['id', ...cols] : cols;
   const vals = v.id ? [v.id, ...base] : base;
   // 只更新"新值非空"的字段，避免二次扫描把已有元数据清空
-  const keep = ['title','type','plot','year','genres','tags','rating','mpaa','directors','actors','num','premiered','tagline','studios','tmdb_id','imdb_id','series','label','set_name','original_title','sort_title','country','language','writers','trailer','releasedate','logo_path','thumb_path','banner_path','media_streams','media_source','stills'];
+  const keep = ['title','type','plot','year','genres','tags','rating','mpaa','directors','actors','num','premiered','tagline','studios','tmdb_id','imdb_id','series','label','set_name','original_title','sort_title','country','language','writers','trailer','releasedate','logo_path','banner_path','media_streams','media_source','stills'];
   const upd = keep.filter((c) => c !== 'plot' && c !== 'rating').map((c) => `${c}=COALESCE(NULLIF(excluded.${c},''),items.${c})`)
     // 评分只在本次确实有值时覆盖，避免 nfo 读不到时把已有评分清零
     .concat(["rating=CASE WHEN excluded.rating > 0 THEN excluded.rating ELSE items.rating END"])

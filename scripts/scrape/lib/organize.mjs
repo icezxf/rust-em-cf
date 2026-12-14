@@ -356,17 +356,11 @@ export async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf,
       const baseName = isAvKind ? `${names.fileBase}${names.nameSuffix || ''}` : names.fileBase;
       await putIfMissing(finalId, `${baseName}.nfo`, nfoXml ? Buffer.from(nfoXml, 'utf8') : null, '', isAvKind ? { overwrite: true } : undefined);
       // AV/欧美按 QMS 用固定图片名；影视保留 <片名>-poster.jpg
-      // AV 的 poster/fanart/thumb 覆盖写（QMS 同款），避免旧图残留
+      // poster/fanart 覆盖写（QMS 同款），避免旧图残留。
+      // thumb.jpg 不再生成/上传：用户决定不要媒体条目的 thumb（演员头像 persons.thumb 不受影响）。
       const artOpt = isAvKind ? { overwrite: true } : undefined;
       await putIfMissing(finalId, isAvKind ? 'poster.jpg' : `${names.fileBase}-poster.jpg`, art.poster, '', artOpt);
       await putIfMissing(finalId, isAvKind ? 'fanart.jpg' : `${names.fileBase}-fanart.jpg`, art.fanart, '', artOpt);
-      // thumb 与 fanart 是同一份字节（classifyImages / QMS 都是 thumbData=fanartData），
-      // 上传两次等于同样的内容走两遍 OSS。内容相同时只传 fanart，thumb 交给客户端从 fanart 兜底 —— 省一次上传。
-      if (isAvKind && art.thumb) {
-        const same = art.fanart && bufSha1(art.thumb) === bufSha1(art.fanart);
-        if (same) console.log('     · thumb 与 fanart 内容相同，跳过上传（省一次）');
-        else await putIfMissing(finalId, 'thumb.jpg', art.thumb, '', artOpt);
-      }
       await putIfMissing(finalId, 'clearlogo.png', art.logo);
       // 多分片：Emby 把 cd1/cd2 当作同一个 Item 的多个 MediaSource，
       // 每个分片都要有**自己那份** <分片名>-mediainfo.json。
@@ -454,7 +448,6 @@ export async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf,
           ...(kind === 'tv' ? {} : (kind === 'av' || kind === 'west' ? {
             '=poster.jpg': artBuf.poster || null,
             '=fanart.jpg': artBuf.fanart || null,
-            '=thumb.jpg': artBuf.thumb || null,
           } : {
             '-poster.jpg': artBuf.poster || null,
             '-fanart.jpg': artBuf.fanart || null,
