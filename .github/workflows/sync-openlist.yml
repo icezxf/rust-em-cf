@@ -155,6 +155,7 @@ jobs:
           if [ "$REBUILD_MAP" = "true" ]; then export SYNC_115_REBUILD_MAP=1; fi
           node scripts/sync-115.mjs $EXTRA || echo "115 同步出错，继续"
       - name: Commit 115 files
+        if: always()
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
@@ -229,6 +230,9 @@ jobs:
           if [ "${{ github.event.inputs.full }}" = "true" ]; then EXTRA="$EXTRA --full"; fi
           node scripts/sync-139.mjs $EXTRA
       - name: Commit 139 files
+        # 即使 Sync 139 有单个文件失败（exit 3）也要提交已生成的 strm，
+        # 否则一轮 117 个 strm 全丢（2026-12-14 实录）。
+        if: always()
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"

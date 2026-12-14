@@ -348,11 +348,23 @@ async function getDownloadUrl(fileId) {
 
 /** 下载文件内容（NFO/图片/字幕/原本就是 strm 的文件，原样复制） */
 async function downloadFile(fileId) {
-  const url = await getDownloadUrl(fileId);
-  if (!url) return null;
-  const r = await fetch(url, { signal: AbortSignal.timeout(20000) });   // 旁挂文件都很小，20s 足够
-  if (!r.ok) return null;
-  return Buffer.from(await r.arrayBuffer());
+  // 旁挂文件（nfo/图/字幕）下载：网络抖动会让整轮同步标失败（2026-12-14 实录：
+  // 一个 -thumb.jpg 的 fetch failed 把 117 个 strm 全卡掉）。这里重试 3 次。
+  let lastErr = null;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const url = await getDownloadUrl(fileId);
+      if (!url) return null;
+      const r = await fetch(url, { signal: AbortSignal.timeout(20000) });   // 旁挂文件都很小，20s 足够
+      if (!r.ok) { lastErr = new Error(`HTTP ${r.status}`); }
+      else return Buffer.from(await r.arrayBuffer());
+    } catch (e) {
+      const cause = e && e.cause ? ` (${e.cause.code || e.cause.message || ''})` : '';
+      lastErr = new Error(`${e.message}${cause}`);
+    }
+    if (attempt < 3) await sleep(1000 * attempt);
+  }
+  throw lastErr || new Error('下载失败');
 }
 
 // ---- 增量状态：fileId -> 相对路径 ----
