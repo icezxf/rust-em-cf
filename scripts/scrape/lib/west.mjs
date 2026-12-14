@@ -5,6 +5,33 @@ import { SOURCE_VIDEO_EXT } from '../../lib/media-ext.mjs';
 import { collectCandidates } from './av.mjs';
 import { configureStashDB, stashDbReady, findByOshash } from './stashdb.mjs';
 
+/**
+ * 在目录型候选里找主视频（最多钻 3 层，按分片号排序取第一片）。
+ * 导出是为了单测——之前 west 只对 `!c.isDir` 探测，目录候选永远拿不到分辨率，
+ * 导致命名模板 {resolution} 层和 -6K 后缀全丢（2026-12-14 实测）。
+ * @returns {{id: string, name: string, pickcode: string}|null}
+ */
+export async function findMainVideo(drive, dirId) {
+  if (!dirId || typeof drive.listDir !== 'function') return null;
+  let cur = await drive.listDir(dirId).catch(() => []);
+  for (let d = 0; d < 3; d += 1) {
+    const vids = (cur || []).filter((x) => !x.isDir && SOURCE_VIDEO_EXT.has(path.extname(x.name).toLowerCase()));
+    if (vids.length) {
+      const sorted = vids.slice().sort((a, b) => {
+        const na = Number((String(a.name).match(/(?:cd|part|disc|disk)[-_. ]?(\d+)/i) || [])[1] || 0);
+        const nb = Number((String(b.name).match(/(?:cd|part|disc|disk)[-_. ]?(\d+)/i) || [])[1] || 0);
+        return na - nb;
+      });
+      const v0 = sorted[0];
+      return { id: String(v0.id || v0.fid || ''), name: String(v0.name || ''), pickcode: String(v0.pickcode || '') };
+    }
+    const sub = (cur || []).find((x) => x.isDir && (x.handle || x.id));
+    if (!sub) break;
+    cur = await drive.listDir(sub.handle || sub.id).catch(() => []);
+  }
+  return null;
+}
+
 export async function scrapeWest(ctx, drive, _dirs, _direct, limit, pathCfg = {}, preCands = null) {
   let cfgAll = {};
   try { cfgAll = await ctx.loadConfig() || {}; } catch { /* ignore */ }
@@ -34,14 +61,26 @@ export async function scrapeWest(ctx, drive, _dirs, _direct, limit, pathCfg = {}
   for (const c of cands) {
     const row = { kind: 'west', name: c.name, fid: c.fid, isDir: c.isDir, code: c.code || '', matched: false };
     try {
-      // 直链只取一次：ffprobe 与 oshash 并行
+      // 直链只取一次：ffprobe 与 oshash 并行。
+      // ⚠️ 候选可能是**目录**（欧美源常见：每部片一个子目录，里面放视频）。
+      // 以前只有 !c.isDir 才探测 → 目录候选 probeWidth/Height 恒为 0 →
+      // classifyResolution 返回空 → 命名模板的 {resolution} 层和 -6K 后缀全丢
+      // （实测 2026-12-14：VR Bangers-20180704-6K.mp4 被改成 .mp4、目标变 /Devon.../番号）。
+      // 与 av.mjs 一致：目录里逐层找主视频再探测。
+      let probeId = c.isDir ? '' : (c.id || c.fid);
+      let probeName = c.name;
+      let probePick = c.isDir ? '' : (c.pickcode || '');
+      if (c.isDir) {
+        const v = await findMainVideo(drive, c.handle || c.id).catch(() => null);
+        if (v && v.id) { probeId = v.id; probeName = v.name; probePick = v.pickcode; }
+      }
       let directUrl = '';
-      if (!c.isDir && typeof drive.directUrl === 'function') {
-        try { directUrl = await drive.directUrl(c.id || c.fid); } catch { directUrl = ''; }
+      if (probeId && typeof drive.directUrl === 'function') {
+        try { directUrl = await drive.directUrl(probeId); } catch { directUrl = ''; }
       }
       let probePromise = null;
       if (directUrl && typeof ctx.probeAndBuild === 'function') {
-        probePromise = ctx.probeAndBuild(drive, c.id || c.fid, c.name, directUrl).catch(() => null);
+        probePromise = ctx.probeAndBuild(drive, probeId, probeName, directUrl, probePick).catch(() => null);
       }
       let oshash = '';
       let dirInside = null;
