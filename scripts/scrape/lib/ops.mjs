@@ -165,27 +165,30 @@ export async function probeAndBuild(drive, fileId, fileName, urlHint = '', pickC
 
 export async function downloadArtwork(meta, { stillsMax = 0, maxStills = 20 } = {}) {
   const out = { poster: null, fanart: null, logo: null, stills: [] };
-  const backs = (meta.backdrops && meta.backdrops.length
+  const rawBacks = (meta.backdrops && meta.backdrops.length
     ? meta.backdrops
-    : (meta.images && meta.images.length ? meta.images.slice(1) : (meta.fanart ? [meta.fanart] : [])))
+    : (meta.images && meta.images.length ? meta.images.slice(1) : []))
     .filter(Boolean);
-  // poster 与 fanart 并行取（原来是串行，白白多等一次往返）
+  // fanart 候选：meta.fanart（正式横版场影图，QMS r.Fanart）优先于剧照。
+  // 以前直接拿 backdrops[0] 当 fanart——把剧照/竖版 jp-1 当成了 fanart（实测 DLDSS-289：
+  // backdrops[0]=jp-1(800x602) 被当 fanart，真正的 javstash fanart(2184x1470) 被忽略）。
+  // 没有 meta.fanart 时才退回旧行为（backs[0]），保持 movie/tv 与其它 provider 兼容。
+  const fanartCandidates = [...(meta.fanart ? [meta.fanart] : []), ...rawBacks];
   const [posterBuf, fanartBuf] = await Promise.all([
     meta.poster ? fetchImage(sized(meta.poster, 780)) : null,
-    backs.length ? fetchImage(sized(backs[0], 1280)) : null,
+    fanartCandidates.length ? fetchImage(sized(fanartCandidates[0], 1280)) : null,
   ]);
   out.poster = posterBuf;
   out.fanart = fanartBuf;
-  if (backs.length && !out.fanart) {
-    // javbus/部分站点缩略图有防盗链（403），换下一个候选再试；都不行就退回海报，
-    // 否则成品目录会缺 fanart.jpg（客户端详情页背景空白）
-    for (const alt of backs.slice(1, 4)) {
+  if (fanartCandidates.length && !out.fanart) {
+    // 候选依次重试；都不行就退回海报，否则成品目录会缺 fanart.jpg
+    for (const alt of fanartCandidates.slice(1, 4)) {
       out.fanart = await fetchImage(sized(alt, 1280));
       if (out.fanart) break;
     }
     if (!out.fanart) {
       out.fanart = out.poster;
-      console.log('     · fanart 取不到，退回海报（' + backs[0].slice(0, 50) + '）');
+      console.log('     · fanart 取不到，退回海报（' + fanartCandidates[0].slice(0, 50) + '）');
     }
   }
   const logoUrl = (meta.logos && meta.logos[0]) || "";
@@ -199,7 +202,7 @@ export async function downloadArtwork(meta, { stillsMax = 0, maxStills = 20 } = 
   }
   const n = Math.max(0, Math.min(Number(stillsMax) || 0, maxStills));
   if (n > 0) {
-    const pool = backs.slice(1).slice(0, n);
+    const pool = rawBacks.slice(0, n);   // QMS PreviewImages 全集做剧照
     const bufs = await mapLimit(pool, 3, (u) => fetchImage(sized(u, 780)));
     for (const b of bufs) if (b) out.stills.push(b);
   }
