@@ -108,15 +108,41 @@ export async function deleteMedia(
   const warnings: string[] = [];
 
   // ---- ① 网盘源文件删除（一期只 139；115 二期）----
+  // scope=dir 时要删整个目录的所有视频：从受影响的 items 里收集全部 139 fileId。
+  let fileIdsToDelete: string[] = [];
+  let deleteAcct = remote.acct || "default";
   if (remote.driver === "139" && remote.fileId) {
+    fileIdsToDelete = [remote.fileId];
+  } else if (type === "Series" || type === "Season" || scope === "dir") {
+    // 剧/季 或 独占电影目录：查相关 items 的 strm_content，提取所有 139 fileId + acct
+    let related: { strm_content: string }[] = [];
+    if (type === "Series") {
+      related = (await env.DB.prepare("SELECT strm_content FROM items WHERE series_id=?1 AND type='Episode'").bind(id).all<{ strm_content: string }>()).results || [];
+    } else if (type === "Season") {
+      related = (await env.DB.prepare("SELECT strm_content FROM items WHERE parent_id=?1 AND type='Episode'").bind(id).all<{ strm_content: string }>()).results || [];
+    } else if (deleteDir) {
+      const esc = (s: string) => s.replace(/[\\%_]/g, "\\$&");
+      related = (await env.DB.prepare("SELECT strm_content FROM items WHERE strm_path LIKE ?1 ESCAPE '\\'").bind("%/" + esc(deleteDir + "/") + "%").all<{ strm_content: string }>()).results || [];
+    }
+    for (const r of related) {
+      const p = parseRemote(r.strm_content || "");
+      if (p.driver === "139" && p.fileId) {
+        fileIdsToDelete.push(p.fileId);
+        if (p.acct) deleteAcct = p.acct;
+      }
+    }
+  }
+  fileIdsToDelete = [...new Set(fileIdsToDelete)].filter(Boolean);
+
+  if (fileIdsToDelete.length) {
     try {
       const { proxyApi } = await import("../drives/drive139");
-      const r = await proxyApi(env, "/recyclebin/batchTrash", { fileIds: [remote.fileId] }, remote.acct || "default");
+      const r = await proxyApi(env, "/recyclebin/batchTrash", { fileIds: fileIdsToDelete }, deleteAcct);
       if (!r.ok) errors.push(`139 删除失败: ${r.error || "unknown"}`);
     } catch (e) { errors.push(`139 删除异常: ${e instanceof Error ? e.message : String(e)}`); }
-  } else if (remote.driver === "115") {
-    // 一期不做 115 网盘直删（不可逆 + QPS 约束），仅镜像+D1；明确告警给用户
-    warnings.push("115 网盘源文件未删除（二期开放），仅清除了镜像和索引");
+  } else {
+    // 115 或未识别驱动：一期不做网盘直删（不可逆 + QPS 约束），仅镜像+D1；明确告警
+    warnings.push("网盘源文件未删除（115/未识别驱动，二期开放），仅清除了镜像和索引");
   }
 
   // ---- ② 媒体根镜像删除（OneDrive Graph）----
