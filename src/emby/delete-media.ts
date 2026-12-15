@@ -108,14 +108,27 @@ async function deleteMediaInner(
   const errors: string[] = [];
   const warnings: string[] = [];
 
-  // ---- ① 网盘源文件删除（一期只 139；115 二期）----
-  // scope=dir 时要删整个目录的所有视频：从受影响的 items 里收集全部 139 fileId。
+  // ---- ① 网盘源文件删除 ----
+  // 139：收集 fileId 一次 batchTrash；115：收集 path 逐个经 DO 串行删除（QPS=1）。
   let fileIdsToDelete: string[] = [];
+  let paths115: { path: string; acct: string }[] = [];
   let deleteAcct = remote.acct || "default";
-  if (remote.driver === "139" && remote.fileId) {
-    fileIdsToDelete = [remote.fileId];
-  } else if (type === "Series" || type === "Season" || scope === "dir") {
-    // 剧/季 或 独占电影目录：查相关 items 的 strm_content，提取所有 139 fileId + acct
+
+  const collectRemote = (content: string) => {
+    const p = parseRemote(content || "");
+    if (p.driver === "139" && p.fileId) {
+      fileIdsToDelete.push(p.fileId);
+      if (p.acct) deleteAcct = p.acct;
+    } else if (p.driver === "115" && p.path) {
+      paths115.push({ path: p.path, acct: p.acct || "default" });
+    }
+  };
+
+  if (remote.driver) {
+    collectRemote(row.strm_content || "");
+  }
+  if (type === "Series" || type === "Season" || scope === "dir") {
+    // 剧/季 或 独占目录：查相关 items 的 strm_content，收集全部网盘文件
     let related: { strm_content: string }[] = [];
     if (type === "Series") {
       related = (await env.DB.prepare("SELECT strm_content FROM items WHERE series_id=?1 AND type='Episode'").bind(id).all<{ strm_content: string }>()).results || [];
@@ -124,15 +137,12 @@ async function deleteMediaInner(
     } else if (deleteDir) {
       related = (await env.DB.prepare("SELECT strm_content FROM items WHERE substr(strm_path,1,length(?1))=?1").bind(d1DirPrefix).all<{ strm_content: string }>()).results || [];
     }
-    for (const r of related) {
-      const p = parseRemote(r.strm_content || "");
-      if (p.driver === "139" && p.fileId) {
-        fileIdsToDelete.push(p.fileId);
-        if (p.acct) deleteAcct = p.acct;
-      }
-    }
+    for (const r of related) collectRemote(r.strm_content || "");
   }
   fileIdsToDelete = [...new Set(fileIdsToDelete)].filter(Boolean);
+  // 115 同路径去重
+  const seen115 = new Set<string>();
+  paths115 = paths115.filter((x) => { const k = `${x.acct}|${x.path}`; if (seen115.has(k)) return false; seen115.add(k); return true; });
 
   if (fileIdsToDelete.length) {
     try {
@@ -140,9 +150,31 @@ async function deleteMediaInner(
       const r = await proxyApi(env, "/recyclebin/batchTrash", { fileIds: fileIdsToDelete }, deleteAcct);
       if (!r.ok) errors.push(`139 删除失败: ${r.error || "unknown"}`);
     } catch (e) { errors.push(`139 删除异常: ${e instanceof Error ? e.message : String(e)}`); }
-  } else {
-    // 115 或未识别驱动：一期不做网盘直删（不可逆 + QPS 约束），仅镜像+D1；明确告警
-    warnings.push("网盘源文件未删除（115/未识别驱动，二期开放），仅清除了镜像和索引");
+  }
+
+  // 115：逐个经 FETCHER DO（1 QPS 令牌桶串行）删除网盘源文件
+  if (paths115.length) {
+    try {
+      const { loadToken } = await import("../drives/v115");
+      for (const item of paths115) {
+        const token = await loadToken(env, item.acct === "default" ? "default" : item.acct);
+        if (!token) { errors.push(`115 未授权（账号 ${item.acct}）`); continue; }
+        const id = env.FETCHER.idFromName("apac-fetch");
+        const stub = env.FETCHER.get(id, { locationHint: "apac" });
+        const resp = await stub.fetch("https://do.local/fetch", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-CI-Token": String((env as unknown as Record<string, unknown>).CI_REFRESH_TOKEN || "") },
+          body: JSON.stringify({ op: "v115-delete", token: token.access_token, path: item.path, account: item.acct }),
+        });
+        let out: { ok?: boolean; error?: string } = {};
+        try { out = await resp.json() as typeof out; } catch { /* ignore */ }
+        if (!out.ok) errors.push(`115 删除失败 ${item.path.slice(-40)}: ${out.error || `HTTP ${resp.status}`}`);
+      }
+    } catch (e) { errors.push(`115 删除异常: ${e instanceof Error ? e.message : String(e)}`); }
+  }
+
+  if (!fileIdsToDelete.length && !paths115.length) {
+    warnings.push("网盘源文件未删除（未识别驱动），仅清除了镜像和索引");
   }
 
   // ---- ② 媒体根镜像删除（OneDrive Graph）----

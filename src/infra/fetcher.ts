@@ -12,6 +12,16 @@ export class Fetcher {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   constructor(_state: unknown, _env: unknown) {}
 
+  // 115 API 全局 1 QPS 令牌桶：DO 单实例天然串行（input gates），
+  // 这里只控制相邻两次 115 请求的间隔。模块级变量在 DO 实例内持久（回收后重建无妨）。
+  private next115At = 0;
+  private async throttle115(): Promise<void> {
+    const now = Date.now();
+    const wait = Math.max(0, this.next115At - now);
+    if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+    this.next115At = Date.now() + 1000;
+  }
+
   async fetch(request: Request, env: { CI_REFRESH_TOKEN?: string }): Promise<Response> {
     // 安全：DO 是「亚太出口代理」，若无鉴权 + 不限域名，任何能拿到 stub 的调用方
     // 都能让它请求内网/元数据地址（169.254.169.254、localhost、CF 内部端点）并回显响应。
@@ -21,8 +31,56 @@ export class Fetcher {
       return new Response(JSON.stringify({ error: 'unauthorized' }), { status: 401 });
     }
     const req = (await request.json().catch(() => null)) as
-      | { url?: string; headers?: Record<string, string>; method?: string; body?: string }
+      | { url?: string; headers?: Record<string, string>; method?: string; body?: string;
+          op?: string; token?: string; path?: string; account?: string; fileId?: string }
       | null;
+
+    // ===== 115 删除（按路径解析 fileId → parent_id → /open/ufile/delete）=====
+    // 全部 115 API 经本 DO 的 1 QPS 令牌桶串行，与脚本侧 throttle115 语义一致。
+    if (req?.op === "v115-delete") {
+      const token = String(req.token || "");
+      const pathStr = String(req.path || "");
+      if (!token || !pathStr) return new Response(JSON.stringify({ ok: false, error: "missing token/path" }), { status: 400 });
+      try {
+        const API = "https://proapi.115.com";
+        const call115 = async (p: string, params: Record<string, string>, method: "GET" | "POST" = "GET") => {
+          await this.throttle115();
+          const q = new URLSearchParams(params);
+          const url = method === "GET" ? `${API}${p}?${q}` : `${API}${p}`;
+          const r = await fetch(url, {
+            method,
+            headers: { Authorization: `Bearer ${token}`, "User-Agent": "Mozilla/5.0", ...(method === "POST" ? { "Content-Type": "application/x-www-form-urlencoded" } : {}) },
+            body: method === "POST" ? q.toString() : undefined,
+            signal: AbortSignal.timeout(30000),
+          });
+          return await r.json() as { state?: boolean; code?: number; data?: unknown };
+        };
+        // 逐级列目录解析：path 是网盘相对路径（不含账号/根），最后一段是文件名。
+        const segs = pathStr.split("/").map((s) => s.trim()).filter(Boolean);
+        const fileName = segs.pop() || "";
+        let cid = "0";
+        for (const seg of segs) {
+          const j = await call115("/open/ufile/files", { cid, show_dir: "1", limit: "1000", offset: "0" });
+          const arr = Array.isArray(j.data) ? j.data as { fn?: string; fid?: string; fc?: string }[] : [];
+          const hit = arr.find((e) => (e.fn || "") === seg && String(e.fc) === "0");
+          if (!hit?.fid) return new Response(JSON.stringify({ ok: false, error: `目录不存在: ${seg}`, path: pathStr }), { status: 200 });
+          cid = String(hit.fid);
+        }
+        // 列当前目录找文件 fid（按名字；pickcode 映射不可靠）
+        const jList = await call115("/open/ufile/files", { cid, show_dir: "0", limit: "1000", offset: "0" });
+        const files = Array.isArray(jList.data) ? jList.data as { fn?: string; fid?: string }[] : [];
+        const fileHit = files.find((e) => (e.fn || "") === fileName);
+        if (!fileHit?.fid) return new Response(JSON.stringify({ ok: false, error: `文件不存在: ${fileName}`, path: pathStr }), { status: 200 });
+        const jDel = await call115("/open/ufile/delete", { parent_id: cid, file_ids: String(fileHit.fid) }, "POST");
+        const ok = jDel.state === true || jDel.code === 200;
+        return new Response(JSON.stringify({ ok, code: jDel.code, error: ok ? "" : `115 delete code=${jDel.code}`, path: pathStr }), {
+          headers: { "Content-Type": "application/json; charset=utf-8" },
+        });
+      } catch (e) {
+        return new Response(JSON.stringify({ ok: false, error: String((e as Error)?.message || e).slice(0, 200) }), { status: 200 });
+      }
+    }
+
     const url = req && req.url;
     if (!url) return new Response(JSON.stringify({ error: 'missing url' }), { status: 400 });
     // 域名白名单：这个 DO 只服务于 javdb/jav50/115 等固定外部站点，绝不能代理任意 URL
