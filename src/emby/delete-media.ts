@@ -73,6 +73,7 @@ async function deleteMediaInner(
 
   // ---- Scope 与删除目录推导（Series/Season 的 strm_path 是虚拟路径，要从子 Episode 取真实目录）----
   let deleteDir = "";   // 要整删的目录（Graph 相对 root），scope=dir 时有效
+  let d1DirPrefix = ""; // 当前 item 在 D1 的 strm_path 目录前缀（到 /），函数级供后面 D1 级联用
   let scope: DeleteScope = "file";
   let relNoRoot = "";   // 当前 item 自身文件（scope=file 时有效）
 
@@ -91,14 +92,14 @@ async function deleteMediaInner(
   } else {
     relNoRoot = toGraphRel(row.strm_path, odRoot);
     const dirRel = relNoRoot.replace(/\/[^/]+$/, "");
+    // D1 里当前 item 所在目录的 strm_path 前缀（到最后一个 /），用于 substr 精确匹配同目录条目。
+    d1DirPrefix = String(row.strm_path || "").replace(/\/[^/]+$/, "") + "/";
     if (type === "Movie" || type === "Video") {
       // 电影/AV：同目录只有 1 个 item → 整目录删（含所有侧车）。
       // D1 里同目录的 items 数<=1 即视为独占目录，避免打网盘 API（QPS 敏感）。
-      const esc = (s: string) => s.replace(/[\\%_]/g, "\\$&");
-      const prefix = esc(dirRel + "/");
       const cnt = await env.DB.prepare(
-        "SELECT COUNT(*) n FROM items WHERE strm_path LIKE ?1 ESCAPE '\\'",
-      ).bind("%/" + prefix + "%").first<{ n: number }>();
+        "SELECT COUNT(*) n FROM items WHERE substr(strm_path,1,length(?1))=?1",
+      ).bind(d1DirPrefix).first<{ n: number }>();
       if (Number(cnt?.n ?? 0) <= 1) { scope = "dir"; deleteDir = dirRel; }
     }
     // Episode 保持 file（只删该集）
@@ -121,8 +122,7 @@ async function deleteMediaInner(
     } else if (type === "Season") {
       related = (await env.DB.prepare("SELECT strm_content FROM items WHERE parent_id=?1 AND type='Episode'").bind(id).all<{ strm_content: string }>()).results || [];
     } else if (deleteDir) {
-      const esc = (s: string) => s.replace(/[\\%_]/g, "\\$&");
-      related = (await env.DB.prepare("SELECT strm_content FROM items WHERE strm_path LIKE ?1 ESCAPE '\\'").bind("%/" + esc(deleteDir + "/") + "%").all<{ strm_content: string }>()).results || [];
+      related = (await env.DB.prepare("SELECT strm_content FROM items WHERE substr(strm_path,1,length(?1))=?1").bind(d1DirPrefix).all<{ strm_content: string }>()).results || [];
     }
     for (const r of related) {
       const p = parseRemote(r.strm_content || "");
@@ -188,9 +188,7 @@ async function deleteMediaInner(
     affectedIds.push(id);
   } else if (scope === "dir" && deleteDir) {
     // 电影独占目录：把同目录的所有 item 一起删（多分片 cd1/cd2 等）
-    const esc = (s: string) => s.replace(/[\\%_]/g, "\\$&");
-    const prefix = esc(deleteDir + "/");
-    const same = await env.DB.prepare("SELECT id FROM items WHERE strm_path LIKE ?1 ESCAPE '\\'").bind("%/" + prefix + "%").all<{ id: number }>();
+    const same = await env.DB.prepare("SELECT id FROM items WHERE substr(strm_path,1,length(?1))=?1").bind(d1DirPrefix).all<{ id: number }>();
     for (const s of same.results || []) affectedIds.push(s.id);
     if (!affectedIds.includes(id)) affectedIds.push(id);
   } else {
