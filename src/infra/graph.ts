@@ -95,6 +95,26 @@ export async function graphList(env: Env, rootRel: string, rel = ''): Promise<{ 
     .map((e) => ({ name: e.name, dir: true, rel: trim([trim(rel), e.name].filter(Boolean).join('/')) }));
 }
 
+/** 目录是否为空（含文件一起算）。用于删除后安全地上溯清理空目录：
+ *  只有 `$top=1` 返回 0 项才判空，避免误删非空目录。404（目录不存在）视为空。 */
+export async function graphIsEmpty(env: Env, rootRel: string, rel: string): Promise<boolean> {
+  const creds = await getOdCreds(env);
+  if (!creds) return false;
+  const { token } = await graphToken(env);
+  if (!token) return false;
+  const base = driveBase(creds.user);
+  const target = [trim(rootRel), trim(rel)].filter(Boolean).join('/');
+  if (!target) return false;
+  const url = target ? `${itemUrl(base, target)}:/children?$select=name&$top=1` : `${base}/root/children?$select=name&$top=1`;
+  try {
+    const r = await fetch(url, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(20000) });
+    if (r.status === 404) return true;   // 目录不存在 = 可认为已清掉
+    if (!r.ok) return false;             // 列失败一律当作非空（保守，不删）
+    const j = await r.json() as { value?: unknown[] };
+    return (j.value || []).length === 0;
+  } catch { return false; }
+}
+
 /** 在 rootRel/<rel> 下建一个文件夹 */
 export async function graphMkdir(env: Env, rootRel: string, rel: string, name: string): Promise<{ ok: boolean; error?: string }> {
   const creds = await getOdCreds(env);

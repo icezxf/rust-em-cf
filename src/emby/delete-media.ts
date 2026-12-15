@@ -170,6 +170,11 @@ async function deleteMediaInner(
       const r = await graphDelete(env, odRoot, t);
       if (!r.ok) errors.push(`镜像删除失败 ${t.slice(-40)}: ${r.error || ""}`);
     }
+    // 删除成功后向上清空目录（best-effort，失败不影响主流程）
+    const cleanupFrom = scope === "dir" && deleteDir
+      ? deleteDir.replace(/\/[^/]+$/, "")     // 整目录删了，从其父目录开始清
+      : relNoRoot.replace(/\/[^/]+$/, "");    // 单文件删了，从文件所在目录开始清
+    if (cleanupFrom) await cleanupEmptyParents(env, odRoot, cleanupFrom);
   } catch (e) { errors.push(`镜像删除异常: ${e instanceof Error ? e.message : String(e)}`); }
 
   // 有失败 → 不删 D1，返回错误（保留条目可重试）
@@ -253,4 +258,22 @@ export async function deleteMediaBatch(
   }
   if (errs.length) return json({ error: "部分删除失败", errors: errs }, 500);
   return new Response(null, { status: 204 });
+}
+
+/** 删除后向上清理空目录（方案 A）：逐层校验「真空」才删，最多 5 层，绝不越过单段目录。
+ *  纯 best-effort：任何失败都静默跳过，不影响主删除。
+ *  @param baseDir 被删文件所在的目录（Graph 相对 root），从它开始向上清。 */
+async function cleanupEmptyParents(env: Env, odRoot: string, baseDir: string): Promise<void> {
+  let cur = String(baseDir || "").replace(/^\/+|\/+$/g, "");
+  for (let i = 0; i < 5 && cur && cur.includes("/"); i += 1) {
+    // 边界：单段目录（如 139 / 动作）不删，防止误删大目录
+    try {
+      const { graphIsEmpty, graphDelete } = await import("../infra/graph");
+      if (!await graphIsEmpty(env, odRoot, cur)) break; // 非空（或列失败）→ 停止，安全
+      const r = await graphDelete(env, odRoot, cur);
+      if (!r.ok) break; // 删失败也停止（避免继续往上删）
+    } catch { break; }
+    const idx = cur.lastIndexOf("/");
+    cur = idx > 0 ? cur.slice(0, idx) : "";
+  }
 }
