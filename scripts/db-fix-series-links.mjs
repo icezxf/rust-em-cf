@@ -26,14 +26,26 @@ const stableId = (key) => -Math.abs(hashStr(key)) || -1;
 
 console.log(`=== 剧集层级 id 自愈 ${APPLY ? '[APPLY 写入]' : '[dry-run 只读]'} ===\n`);
 
-const series = await d1Query("SELECT id, library_id, strm_path, title FROM items WHERE type='Series'");
+// 同时处理 Series 和 Season（两者都受 f1a1b63 的 id 算法变更影响）
+const series = await d1Query("SELECT id, library_id, strm_path, title FROM items WHERE type IN ('Series','Season')");
 const statements = [];
 let fixed = 0;
 
 for (const s of series) {
-  const key = String(s.strm_path || '').replace(/^series:/, '');
+  const isSeason = String(s.strm_path || '').startsWith('season:');
+  // season:<key>:<季号> —— 季号在最后一段，key 含冒号路径（这里路径本身不含冒号）
+  let key, want;
+  if (isSeason) {
+    const raw = String(s.strm_path || '').replace(/^season:/, '');
+    const idx = raw.lastIndexOf(':');
+    key = raw.slice(0, idx);
+    const seasonNum = raw.slice(idx + 1);
+    want = stableId(`season:${s.library_id}:${key}:${seasonNum}`);
+  } else {
+    key = String(s.strm_path || '').replace(/^series:/, '');
+    want = stableId(`series:${s.library_id}:${key}`);
+  }
   if (!key) continue;
-  const want = stableId(`series:${s.library_id}:${key}`);
   if (want === Number(s.id)) continue;   // 已是新算法，跳过
 
   // 安全检查：新 id 不能被占用
