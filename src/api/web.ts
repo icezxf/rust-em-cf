@@ -408,7 +408,14 @@ export async function webNotify139(request: Request, env: Env): Promise<Response
     if (!sameToken(got, want)) return json({ error: "unauthorized" }, 401);
   }
   const body = (await request.json().catch(() => ({}))) as { event?: string; title?: string };
-  const event = String(body.event || "unknown");
+  const event = String(body.event || "");
+  // 一次 bili 扫描会发两条通知：scan_completion（扫描汇总）和 cloud_changes（云盘变化）。
+  // 只认 cloud_changes，否则一次扫描触发两次 139 同步（重复且浪费 115/139 额度）。
+  // 面板管理员手动调用（body 无 event）仍放行，方便手动测试。
+  const isAdmin = await requireAdmin(request, env);
+  if (event && event !== "cloud_changes" && !isAdmin) {
+    return json({ status: "ignored", event }, 200);
+  }
   const repo = env.MEDIA_REPO || "icezxf/rust-em-cf";
   const r = await dispatchWorkflow(env, {
     wf: "sync-openlist.yml",
@@ -416,7 +423,7 @@ export async function webNotify139(request: Request, env: Env): Promise<Response
     repo,
   });
   if (!r.ok) return json({ error: r.error || "触发 139 同步失败" }, 502);
-  return json({ status: "ok", driver: "139", event }, 202);
+  return json({ status: "ok", driver: "139", event: event || "manual" }, 202);
 }
 
 export async function webDeleteLibrary(request: Request, env: Env, id: number): Promise<Response> {
