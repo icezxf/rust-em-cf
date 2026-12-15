@@ -249,7 +249,7 @@ export async function deleteMediaBatch(
     const r = await deleteMedia(env, user, String(id));
     if (r.status !== 204) {
       let msg = `id=${id} HTTP ${r.status}`;
-      try { const j = await r.clone().json() as { error?: string }; if (j.error) msg += `: ${j.error}`; } catch { /* ignore */ }
+      try { const j = await r.clone().json() as { error?: string; detail?: string }; if (j.error) msg += `: ${j.error}`; if (j.detail) msg += ` [${j.detail}]`; } catch { /* ignore */ }
       errs.push(msg);
     }
   }
