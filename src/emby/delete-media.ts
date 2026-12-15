@@ -64,29 +64,45 @@ export async function deleteMedia(
   ).bind(id).first<ItemRow>();
   if (!row) return json({ error: "not found" }, 404);
 
-  const remote = parseRemote(row.strm_content);
-  const type = String(row.type || "");
-
-  // ---- scope 判断：网盘与镜像共用 ----
   const rootRow = await env.DB.prepare("SELECT value FROM settings WHERE key='library_root'").first<{ value: string }>();
   let odRoot = "strmcf";
   try { const o = JSON.parse(rootRow?.value || "{}"); if (o.root) odRoot = String(o.root); } catch { /* ignore */ }
-  const relNoRoot = toGraphRel(row.strm_path, odRoot);
-  const dirRel = relNoRoot.replace(/\/[^/]+$/, ""); // 文件所在目录（Graph 相对 root）
+
+  const remote = parseRemote(row.strm_content || "");
+  const type = String(row.type || "");
+
+  // ---- Scope 与删除目录推导（Series/Season 的 strm_path 是虚拟路径，要从子 Episode 取真实目录）----
+  let deleteDir = "";   // 要整删的目录（Graph 相对 root），scope=dir 时有效
   let scope: DeleteScope = "file";
-  if (type === "Movie" || type === "Video") {
-    // 电影/AV：目录内只有 1 个视频 → 整目录删。用 D1 同目录 items 数近似判断
-    // （避免额外打网盘 API）。LIKE 前缀 + 转义 _ % \，防止通配符误匹配。
-    const esc = (s: string) => s.replace(/[\\%_]/g, "\\$&");
-    const prefix = esc(dirRel + "/");
-    const cnt = await env.DB.prepare(
-      "SELECT COUNT(*) n FROM items WHERE strm_path LIKE ?1 ESCAPE '\\'",
-    ).bind("%/" + prefix + "%").first<{ n: number }>();
-    scope = (Number(cnt?.n ?? 0) <= 1) ? "dir" : "file";
-  } else if (type === "Season" || type === "Series") {
+  let relNoRoot = "";   // 当前 item 自身文件（scope=file 时有效）
+
+  if (type === "Series" || type === "Season") {
+    // 虚拟路径：series:strmcf/... 或 season:strmcf/...:3 —— 不能直接当文件路径删。
+    // 从该系列/季下的任一 Episode 的真实 strm_path 反推目录。
+    const child = type === "Series"
+      ? await env.DB.prepare("SELECT strm_path FROM items WHERE series_id=?1 AND type='Episode' LIMIT 1").bind(id).first<{ strm_path: string }>()
+      : await env.DB.prepare("SELECT strm_path FROM items WHERE parent_id=?1 AND type='Episode' LIMIT 1").bind(id).first<{ strm_path: string }>();
+    if (child?.strm_path) {
+      const rel = toGraphRel(child.strm_path, odRoot);
+      // Series: 剧根目录 = 去掉 /Season N/xxx；Season: 季目录 = 去掉 /xxx
+      deleteDir = type === "Series" ? rel.replace(/\/Season\s*\d+\/[^/]+$/i, "") : rel.replace(/\/[^/]+$/, "");
+    }
     scope = "dir";
+  } else {
+    relNoRoot = toGraphRel(row.strm_path, odRoot);
+    const dirRel = relNoRoot.replace(/\/[^/]+$/, "");
+    if (type === "Movie" || type === "Video") {
+      // 电影/AV：同目录只有 1 个 item → 整目录删（含所有侧车）。
+      // D1 里同目录的 items 数<=1 即视为独占目录，避免打网盘 API（QPS 敏感）。
+      const esc = (s: string) => s.replace(/[\\%_]/g, "\\$&");
+      const prefix = esc(dirRel + "/");
+      const cnt = await env.DB.prepare(
+        "SELECT COUNT(*) n FROM items WHERE strm_path LIKE ?1 ESCAPE '\\'",
+      ).bind("%/" + prefix + "%").first<{ n: number }>();
+      if (Number(cnt?.n ?? 0) <= 1) { scope = "dir"; deleteDir = dirRel; }
+    }
+    // Episode 保持 file（只删该集）
   }
-  // Episode 保持 file（只删该集）
 
   const errors: string[] = [];
   const warnings: string[] = [];
@@ -108,7 +124,12 @@ export async function deleteMedia(
     const { graphDelete } = await import("../infra/graph");
     const targets: string[] = [];
     if (scope === "dir") {
-      targets.push(dirRel); // 整个视频目录（Graph 相对 root）
+      if (!deleteDir) {
+        // 想整目录删却推不出目录（如 Season/Series 下无 Episode）→ 保守：不删镜像，报失败让 D1 保留
+        errors.push("无法确定要删除的目录（无子集），已跳过镜像删除");
+      } else {
+        targets.push(deleteDir); // 整个视频目录（Graph 相对 root）
+      }
     } else {
       // 只删该 strm + 其侧车（poster/fanart + stills）
       targets.push(relNoRoot);
@@ -130,18 +151,36 @@ export async function deleteMedia(
 
   // ---- ③ D1 删除 + 级联 ----
   const statements: { sql: string; args: (number | string)[] }[] = [];
+  const affectedIds: number[] = [];
   if (type === "Series") {
-    statements.push({ sql: "DELETE FROM items WHERE series_id=?1", args: [id] }); // 季+集
-    statements.push({ sql: "DELETE FROM items WHERE id=?1", args: [id] });
+    const kids = await env.DB.prepare("SELECT id FROM items WHERE series_id=?1").bind(id).all<{ id: number }>();
+    for (const k of kids.results || []) affectedIds.push(k.id);
+    affectedIds.push(id);
   } else if (type === "Season") {
-    statements.push({ sql: "DELETE FROM items WHERE parent_id=?1 AND type='Episode'", args: [id] });
-    statements.push({ sql: "DELETE FROM items WHERE id=?1", args: [id] });
+    const kids = await env.DB.prepare("SELECT id FROM items WHERE parent_id=?1 AND type='Episode'").bind(id).all<{ id: number }>();
+    for (const k of kids.results || []) affectedIds.push(k.id);
+    affectedIds.push(id);
+  } else if (scope === "dir" && deleteDir) {
+    // 电影独占目录：把同目录的所有 item 一起删（多分片 cd1/cd2 等）
+    const esc = (s: string) => s.replace(/[\\%_]/g, "\\$&");
+    const prefix = esc(deleteDir + "/");
+    const same = await env.DB.prepare("SELECT id FROM items WHERE strm_path LIKE ?1 ESCAPE '\\'").bind("%/" + prefix + "%").all<{ id: number }>();
+    for (const s of same.results || []) affectedIds.push(s.id);
+    if (!affectedIds.includes(id)) affectedIds.push(id);
   } else {
-    statements.push({ sql: "DELETE FROM items WHERE id=?1", args: [id] });
+    affectedIds.push(id);
   }
-  const idStr = String(id);
-  statements.push({ sql: "DELETE FROM user_data WHERE item_id=?1", args: [idStr] });
-  statements.push({ sql: "DELETE FROM play_history WHERE item_id=?1", args: [idStr] });
+  const uniq = [...new Set(affectedIds)];
+  if (uniq.length) {
+    const ph = uniq.map(() => "?").join(",");
+    statements.push({ sql: `DELETE FROM items WHERE id IN (${ph})`, args: uniq });
+  }
+  // 用户数据：按受影响的 item id 精确清（避免误删他人）
+  for (const aid of uniq) {
+    const sid = String(aid);
+    statements.push({ sql: "DELETE FROM user_data WHERE item_id=?1", args: [sid] });
+    statements.push({ sql: "DELETE FROM play_history WHERE item_id=?1", args: [sid] });
+  }
   // 逐条执行（数量少，无需 batch；用 try 包住避免单条失败中断其余清理）
   for (const { sql, args } of statements) {
     try { await env.DB.prepare(sql).bind(...args).run(); }
