@@ -346,6 +346,27 @@ export async function webTrigger(request: Request, env: Env): Promise<Response> 
   return json(failed.length ? { error: JSON.stringify(results) } : { status: "ok", results });
 }
 
+/**
+ * 接收 bili-sync-up 的通知 → 只触发 139（移动云盘）的增量同步（115 不动）。
+ * 鉴权：X-CI-Token（ciAuthorized，与 /api/115/refresh 同一把 CI 密钥）。
+ * 只认 event=cloud_changes：bili-sync-up 的其它通知（scan_completion / error / …）
+ * 也走同一个 webhook URL，不拦会让每轮扫描都白跑一次同步。
+ */
+export async function webNotify139(request: Request, env: Env): Promise<Response> {
+  if (!await ciAuthorized(request, env)) return json({ error: "unauthorized" }, 401);
+  const body = (await request.json().catch(() => ({}))) as { event?: string };
+  const event = String(body.event || "");
+  if (event && event !== "cloud_changes") return json({ status: "ignored", event }, 200);
+  const repo = env.MEDIA_REPO || "icezxf/rust-em-cf";
+  const r = await dispatchWorkflow(env, {
+    wf: "sync-openlist.yml",
+    inputs: { full: "false", driver: "139" },
+    repo,
+  });
+  if (!r.ok) return json({ error: r.error || "触发 139 同步失败" }, 502);
+  return json({ status: "ok", driver: "139" }, 202);
+}
+
 export async function webDeleteLibrary(request: Request, env: Env, id: number): Promise<Response> {
   const user = await requireAdmin(request, env);
   if (!user) return json({ error: "forbidden" }, 403);

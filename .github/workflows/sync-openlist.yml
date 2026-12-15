@@ -20,6 +20,11 @@ on:
         description: '只跑某个分片（如 移动/整理完成/电影），留空=按清单并行跑全部'
         type: string
         default: ''
+      driver:
+        description: '只跑某个驱动（all / 115 / 139 / openlist）；通知触发只跑 139'
+        type: choice
+        options: [all, 115, 139, openlist]
+        default: all
 
 # 并发控制改成「按账号一把锁」（见各 job 的 concurrency）：
 # 同一个网盘账号必须串行（一次性 refresh_token、单账号频控），
@@ -49,6 +54,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CF_D1_DATABASE_ID: ${{ secrets.CF_D1_DATABASE_ID }}
           INPUT_SHARD: ${{ github.event.inputs.shard }}
+          INPUT_DRIVER: ${{ github.event.inputs.driver }}
         run: |
           D=$(npx wrangler d1 execute "$CF_D1_DATABASE_ID" --remote --json \
                 --command "SELECT value FROM settings WHERE key='sync_config'" 2>/dev/null || echo "[]")
@@ -71,6 +77,12 @@ jobs:
               jopenlist=[{name:"default",dirs:[shard]}];
               console.log("手动分片模式:",shard);
             }
+            // 只跑某个驱动：清空其它 matrix（下游 job 因 matrix 为空而跳过）
+            // 通知触发（bili-sync-up → /api/notify/mobile139）用 driver=139，只同步移动云盘
+            const driver=(process.env.INPUT_DRIVER||"all").trim();
+            if(driver==="139"){ j115=[]; jopenlist=[]; console.log("仅同步驱动: 139（移动云盘）"); }
+            else if(driver==="115"){ j139=[]; jopenlist=[]; console.log("仅同步驱动: 115"); }
+            else if(driver==="openlist"){ j115=[]; j139=[]; console.log("仅同步驱动: openlist"); }
             fs.appendFileSync(process.env.GITHUB_OUTPUT,
               `j115=${JSON.stringify(j115)}\n`+
               `j139=${JSON.stringify(j139)}\n`+
