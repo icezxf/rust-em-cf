@@ -109,8 +109,10 @@ async function deleteMediaInner(
   const warnings: string[] = [];
 
   // ---- ① 网盘源文件删除 ----
-  // 139：收集 fileId 一次 batchTrash；115：收集 path 逐个经 DO 串行删除（QPS=1）。
+  // 139：收集 fileId + path，列目录补齐同名 sidecar 后一次 batchTrash；
+  // 115：收集 path 逐个经 DO 串行删除（QPS=1）。
   let fileIdsToDelete: string[] = [];
+  let files139: { fileId: string; path: string }[] = [];
   let paths115: { path: string; acct: string }[] = [];
   let deleteAcct = remote.acct || "default";
 
@@ -118,6 +120,7 @@ async function deleteMediaInner(
     const p = parseRemote(content || "");
     if (p.driver === "139" && p.fileId) {
       fileIdsToDelete.push(p.fileId);
+      files139.push({ fileId: p.fileId, path: p.path });
       if (p.acct) deleteAcct = p.acct;
     } else if (p.driver === "115" && p.path) {
       paths115.push({ path: p.path, acct: p.acct || "default" });
@@ -146,7 +149,25 @@ async function deleteMediaInner(
 
   if (fileIdsToDelete.length) {
     try {
-      const { proxyApi } = await import("../drives/drive139");
+      const { proxyApi, listDir } = await import("../drives/drive139");
+      // 139 网盘：视频删了但 sidecar（nfo/图/mediainfo）会残留。
+      // 对每个视频列其父目录，把「basename 开头」的文件 fileId 一起加入删除（对齐 QMS）。
+      for (const f of files139) {
+        if (!f.path) continue;
+        const slash = f.path.lastIndexOf("/");
+        if (slash < 0) continue;
+        const parentPath = "/" + f.path.slice(0, slash);
+        const fileName = f.path.slice(slash + 1);
+        const baseName = fileName.replace(/\.[^.]+$/, "");
+        const entries = await listDir(env, parentPath).catch(() => []);
+        for (const e of entries) {
+          if (e.isDir) continue;
+          if (e.name === fileName || e.name.startsWith(baseName + ".") || e.name.startsWith(baseName + "-")) {
+            if (e.id) fileIdsToDelete.push(e.id);
+          }
+        }
+      }
+      fileIdsToDelete = [...new Set(fileIdsToDelete)].filter(Boolean);
       const r = await proxyApi(env, "/recyclebin/batchTrash", { fileIds: fileIdsToDelete }, deleteAcct);
       if (!r.ok) errors.push(`139 删除失败: ${r.error || "unknown"}`);
     } catch (e) { errors.push(`139 删除异常: ${e instanceof Error ? e.message : String(e)}`); }
