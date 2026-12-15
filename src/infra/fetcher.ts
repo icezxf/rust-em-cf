@@ -23,17 +23,24 @@ export class Fetcher {
   }
 
   async fetch(request: Request, env: { CI_REFRESH_TOKEN?: string }): Promise<Response> {
-    // 安全：DO 是「亚太出口代理」，若无鉴权 + 不限域名，任何能拿到 stub 的调用方
-    // 都能让它请求内网/元数据地址（169.254.169.254、localhost、CF 内部端点）并回显响应。
-    const want = String(env?.CI_REFRESH_TOKEN || "");
-    const got = request.headers.get("X-CI-Token") || "";
-    if (!want || !got || got.length !== want.length || got !== want) {
-      return new Response(JSON.stringify({ error: 'unauthorized' }), { status: 401 });
-    }
     const req = (await request.json().catch(() => null)) as
       | { url?: string; headers?: Record<string, string>; method?: string; body?: string;
           op?: string; token?: string; path?: string; account?: string; fileId?: string }
       | null;
+
+    // v115-delete 是 Worker 内部通过 binding 调用（外部拿不到 DO stub）：
+    // 凭据就是 115 access_token 本身（只有 Worker 能从 D1 读到），独立于 CI_REFRESH_TOKEN。
+    // 放在通用代理鉴权之前——通用代理是「任意 URL 透传」，必须 CI token；删 115 固定域名无需。
+    if (req?.op === "v115-delete") {
+      // 下面 v115 分支会校验 token 非空并直连 proapi.115.com（域名写死，无 SSRF 风险）
+    } else {
+      // 安全：通用代理若无鉴权 + 不限域名，任何能拿到 stub 的调用方都能请求内网/元数据地址。
+      const want = String(env?.CI_REFRESH_TOKEN || "");
+      const got = request.headers.get("X-CI-Token") || "";
+      if (!want || !got || got.length !== want.length || got !== want) {
+        return new Response(JSON.stringify({ error: 'unauthorized' }), { status: 401 });
+      }
+    }
 
     // ===== 115 删除（按路径解析 fileId → parent_id → /open/ufile/delete）=====
     // 全部 115 API 经本 DO 的 1 QPS 令牌桶串行，与脚本侧 throttle115 语义一致。
