@@ -147,6 +147,28 @@ export async function graphBytes(env: Env, rootRel: string, rel: string): Promis
   } catch { return null; }
 }
 
+/** 删除 OneDrive 镜像里的一个文件或整个目录（Graph DELETE，进回收站可恢复）。
+ *  target = rootRel + rel，与 graphBytes 同一套映射。返回是否成功。 */
+export async function graphDelete(env: Env, rootRel: string, rel: string): Promise<{ ok: boolean; error?: string }> {
+  const creds = await getOdCreds(env);
+  if (!creds) return { ok: false, error: 'OneDrive 未配置凭据' };
+  const { token, error } = await graphToken(env);
+  if (!token) return { ok: false, error: error || 'token 失败' };
+  const base = driveBase(creds.user);
+  const target = [trim(rootRel), trim(rel)].filter(Boolean).join('/');
+  if (!target) return { ok: false, error: '空路径，拒绝删除' };
+  try {
+    const r = await fetch(`${itemUrl(base, target)}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(30000),
+    });
+    // Graph DELETE 成功是 204 No Content；404 视为「已不存在」也成功（幂等）
+    if (r.ok || r.status === 404) return { ok: true };
+    return { ok: false, error: `Graph DELETE HTTP ${r.status}` };
+  } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
+}
+
 /** 测试连接 */
 export async function graphDriveInfo(env: Env): Promise<{ ok: boolean; error?: string; driveType?: string; totalGb?: number; freeGb?: number }> {
   const creds = await getOdCreds(env);

@@ -6,7 +6,7 @@ import { handleJav50Sub, handleJav50Work, handleJavzimuSub, handleSubtitleCatSub
 import { loadToken, refreshDue115 } from "./drives/v115";
 import { scrapeGetConfig, scrapeSaveConfig, scrapeTrigger, scrapeRuns, scrapeRecords, scrapeBrowse, scrapeUpdateRecord, scrapeAccounts } from "./api/scrape";
 import {
-  embyAuthenticate, embyBoxSetDetail, embyBoxSetItems, embyBoxSets, embyEpisodes, embyFilters, embyImage, embyItemDetail, embyItems, embyVideo139, embyTrailerStream, embyTrailerItem, embyTrailerPlaybackInfo, embyExternalUrls, embyRemoteImages, embyLocalTrailers, embyLatest, embyLogout, embyPlaybackInfo, embyPlaying, embyPublicUsers, embySeasons, embyAncestors, embySimilar, embyNextUp, embyAncestorsFull, embyCounts, embyUserRoot, embyPerson, embyPersonItems, embyPersonImage, embySubtitle, embyResume, embyFavorite, embyPlayed, embyHideFromResume, embySessions, embyStream, embyDownload, embyV115Video, embyUser, embyViews, edgeJson, filterFacet, searchHints, emptyResult, requireUser, } from "./emby/index";
+  embyAuthenticate, embyBoxSetDetail, embyBoxSetItems, embyBoxSets, embyDeleteItem, embyEpisodes, embyFilters, embyImage, embyItemDetail, embyItems, embyVideo139, embyTrailerStream, embyTrailerItem, embyTrailerPlaybackInfo, embyExternalUrls, embyRemoteImages, embyLocalTrailers, embyLatest, embyLogout, embyPlaybackInfo, embyPlaying, embyPublicUsers, embySeasons, embyAncestors, embySimilar, embyNextUp, embyAncestorsFull, embyCounts, embyUserRoot, embyPerson, embyPersonItems, embyPersonImage, embySubtitle, embyResume, embyFavorite, embyPlayed, embyHideFromResume, embySessions, embyStream, embyDownload, embyV115Video, embyUser, embyViews, edgeJson, filterFacet, searchHints, emptyResult, requireUser, } from "./emby/index";
 import { libraryRootGet, libraryRootSave, libraryRootBrowse, libraryRootMkdir, onedriveCredentials, onedriveTest } from "./infra/syncroot";
 import type { Env, UserRow } from "./infra/types";
 import { intParam, json, normalizeEmbyRequest, redactQuery, redactSecret, tokenFromRequest, SERVER_ID } from "./infra/util";
@@ -594,6 +594,12 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
   }
   if (segments[0] === "BoxSets" && segments.length >= 2) {
     return embyBoxSetDetail(env, decodeURIComponent(segments[1]), user);
+  }
+  // 删除条目（admin）：标准 DELETE /Items/{id} + Yamby DELETE /Items/{id}/Delete。
+  // 必须在 embyItemDetail（同为 length===2）之前按 method 拦截，否则被详情路由吃掉。
+  if (method === "DELETE" && segments[0] === "Items" &&
+      (segments.length === 2 || (segments.length === 3 && segments[2] === "Delete"))) {
+    return embyDeleteItem(request, env, segments[1], user);
   }
   if (segments[0] === "Items" && segments.length === 2) return embyItemDetail(env, segments[1], tokenFromRequest(request) || "", new URL(request.url).origin, user.id, user.is_admin === 1, request.headers.get("user-agent") || "");
   // 客户端探测型子接口：返回空，避免 404 卡住客户端（Ancestors/Similar 单独实现）

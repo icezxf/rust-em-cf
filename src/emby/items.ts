@@ -20,6 +20,7 @@ import { getDirectUrl, loadToken as loadV115Token } from "../drives/v115";
 import { accountFromPath } from "../drives/driveaccounts";
 import { fromHex, parseDictParent, productionYearOf, toHex } from "./shared";
 import { fullMediaSource, embyTrailerItem } from "./playback";
+import { deleteMedia } from "./delete-media";
 
 import { embyViews } from "./users";
 import { boxsetId, embyBoxSetDetail, embyBoxSetItems, embyBoxSets, embyPerson } from "./people";
@@ -1311,3 +1312,11 @@ export async function embyViewsAsItems(env: Env, user: UserRow, _kind: string): 
 
 
 /** 解析 115 签名 URL 的有效期（秒），用于缓存 TTL */
+
+/** 删除条目（admin）—— 联动网盘 + 镜像 + D1，逻辑在 delete-media.ts。
+ *  Emby 标准 DELETE /Items/{id} 与 Yamby 的 DELETE /Items/{id}/Delete 都走这里。 */
+export async function embyDeleteItem(
+  request: Request, env: Env, itemId: string, user: { id: number; is_admin: number },
+): Promise<Response> {
+  return deleteMedia(env, user, itemId);
+}

@@ -23,6 +23,7 @@
  * ── items.ts    条目 / 列表 / 筛选 / 搜索 ────────────────────────────────
  *   GET  /Items                        → embyItems          列表、筛选、分页
  *   GET  /Items/{id}                   → embyItemDetail     详情
+ *   DELETE /Items/{id}[/Delete]        → embyDeleteItem     删除条目（admin，联动网盘+镜像+D1）
  *   GET  /Items/Latest                 → embyLatest         最近添加
  *   GET  /Items/Counts                 → embyCounts         计数
  *   GET  /Items/Filters[,/Filters2]    → embyFilters        筛选项
