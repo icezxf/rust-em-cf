@@ -179,33 +179,43 @@ async function deleteMediaInner(
 
   // ---- ② 媒体根镜像删除（OneDrive Graph）----
   try {
-    const { graphDelete } = await import("../infra/graph");
-    const targets: string[] = [];
+    const { graphDelete, graphListAll } = await import("../infra/graph");
     if (scope === "dir") {
       if (!deleteDir) {
-        // 想整目录删却推不出目录（如 Season/Series 下无 Episode）→ 保守：不删镜像，报失败让 D1 保留
         errors.push("无法确定要删除的目录（无子集），已跳过镜像删除");
       } else {
-        targets.push(deleteDir); // 整个视频目录（Graph 相对 root）
+        // 整目录删：先确认存在，再删（避免 404 被当成功掩盖路径错误）
+        const parent = deleteDir.replace(/\/[^/]+$/, "");
+        const name = deleteDir.split("/").pop() || "";
+        const exists = (await graphListAll(env, odRoot, parent)).some((e) => e.dir && e.name === name);
+        if (!exists) {
+          // 目录不存在也算删成功（幂等），但记录 warning 便于发现路径问题
+          warnings.push(`镜像目录不存在（可能已删）: ${deleteDir.slice(-50)}`);
+        } else {
+          const r = await graphDelete(env, odRoot, deleteDir);
+          if (!r.ok) errors.push(`镜像目录删除失败 ${deleteDir.slice(-40)}: ${r.error || ""}`);
+        }
       }
     } else {
-      // 只删该 strm + 其侧车（poster/fanart + stills）
-      targets.push(relNoRoot);
-      for (const p of [row.poster, row.fanart]) if (p) targets.push(toGraphRel(p, odRoot));
-      try {
-        const stills = JSON.parse(row.stills || "[]") as string[];
-        for (const s of stills) if (s) targets.push(toGraphRel(s, odRoot));
-      } catch { /* ignore */ }
+      // 单文件删：不依赖 D1 的 poster/fanart/stills 字段（它们可能是远程 URL），
+      // 改为列镜像目录，按 strm basename 前缀删所有 sidecar（nfo/图/字幕/mediainfo/oshash）。
+      const fileName = relNoRoot.split("/").pop() || "";
+      const baseName = fileName.replace(/\.strm$/i, "");
+      const parentRel = relNoRoot.replace(/\/[^\/]+$/, "");
+      const entries = await graphListAll(env, odRoot, parentRel);
+      const toRemove = entries.filter((e) => !e.dir && (e.name === fileName || e.name.startsWith(baseName + ".") || e.name.startsWith(baseName + "-")));
+      if (!toRemove.length) {
+        warnings.push(`镜像目录未找到待删文件（可能已删）: ${fileName.slice(-40)}`);
+      }
+      for (const e of toRemove) {
+        const r = await graphDelete(env, odRoot, e.rel);
+        if (!r.ok) errors.push(`镜像文件删除失败 ${e.name.slice(-40)}: ${r.error || ""}`);
+      }
     }
-    // 去重后逐个删（rootRel=odRoot, rel=相对路径）
-    for (const t of [...new Set(targets.filter(Boolean))]) {
-      const r = await graphDelete(env, odRoot, t);
-      if (!r.ok) errors.push(`镜像删除失败 ${t.slice(-40)}: ${r.error || ""}`);
-    }
-    // 删除成功后向上清空目录（best-effort，失败不影响主流程）
+    // 删除成功后向上清空目录（best-effort）
     const cleanupFrom = scope === "dir" && deleteDir
-      ? deleteDir.replace(/\/[^/]+$/, "")     // 整目录删了，从其父目录开始清
-      : relNoRoot.replace(/\/[^/]+$/, "");    // 单文件删了，从文件所在目录开始清
+      ? deleteDir.replace(/\/[^/]+$/, "")
+      : relNoRoot.replace(/\/[^/]+$/, "");
     if (cleanupFrom) await cleanupEmptyParents(env, odRoot, cleanupFrom);
   } catch (e) { errors.push(`镜像删除异常: ${e instanceof Error ? e.message : String(e)}`); }
 

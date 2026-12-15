@@ -115,6 +115,24 @@ export async function graphIsEmpty(env: Env, rootRel: string, rel: string): Prom
   } catch { return false; }
 }
 
+/** 列出目录下所有子项（含文件），用于删除时按 basename 前缀精确清理 sidecar。 */
+export async function graphListAll(env: Env, rootRel: string, rel = ''): Promise<{ name: string; rel: string; dir: boolean }[]> {
+  const creds = await getOdCreds(env);
+  if (!creds) throw new Error('OneDrive 未配置凭据');
+  const { token } = await graphToken(env);
+  if (!token) throw new Error('OneDrive token 失败');
+  const base = driveBase(creds.user);
+  const target = [trim(rootRel), trim(rel)].filter(Boolean).join('/');
+  const url = target ? `${itemUrl(base, target)}:/children?$select=name,folder&$top=1000` : `${base}/root/children?$select=name,folder&$top=1000`;
+  const r = await fetch(url, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(20000) });
+  if (r.status === 404) return [];
+  if (!r.ok) throw new Error(`OneDrive 列目录失败 HTTP ${r.status}`);
+  const j = (await r.json()) as { value?: { name: string; folder?: unknown }[] };
+  return (j.value || [])
+    .filter((e) => !String(e.name).startsWith('.'))
+    .map((e) => ({ name: e.name, dir: Boolean(e.folder), rel: trim([trim(rel), e.name].filter(Boolean).join('/')) }));
+}
+
 /** 在 rootRel/<rel> 下建一个文件夹 */
 export async function graphMkdir(env: Env, rootRel: string, rel: string, name: string): Promise<{ ok: boolean; error?: string }> {
   const creds = await getOdCreds(env);
