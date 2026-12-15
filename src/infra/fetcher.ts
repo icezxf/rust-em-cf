@@ -73,12 +73,17 @@ export class Fetcher {
           if (!hit?.fid) return new Response(JSON.stringify({ ok: false, error: `目录不存在: ${seg}`, path: pathStr }), { status: 200 });
           cid = String(hit.fid);
         }
-        // 列当前目录找文件 fid（按名字；pickcode 映射不可靠）
+        // 列当前目录：按视频 basename 前缀匹配删所有 sidecar（nfo/图/mediainfo/字幕），
+        // 对齐 QMS——只删视频会留下 sidecar。
         const jList = await call115("/open/ufile/files", { cid, show_dir: "0", limit: "1000", offset: "0" });
         const files = Array.isArray(jList.data) ? jList.data as { fn?: string; fid?: string }[] : [];
-        const fileHit = files.find((e) => (e.fn || "") === fileName);
-        if (!fileHit?.fid) return new Response(JSON.stringify({ ok: false, error: `文件不存在: ${fileName}`, path: pathStr }), { status: 200 });
-        const jDel = await call115("/open/ufile/delete", { parent_id: cid, file_ids: String(fileHit.fid) }, "POST");
+        const baseName = fileName.replace(/\.[^.]+$/, "");
+        const toDelete = files.filter((e) => {
+          const n = String(e.fn || "");
+          return !!e.fid && (n === fileName || n.startsWith(baseName + ".") || n.startsWith(baseName + "-"));
+        }).map((e) => String(e.fid));
+        if (!toDelete.length) return new Response(JSON.stringify({ ok: false, error: `文件不存在: ${fileName}`, path: pathStr }), { status: 200 });
+        const jDel = await call115("/open/ufile/delete", { parent_id: cid, file_ids: toDelete.join(",") }, "POST");
         const ok = jDel.state === true || jDel.code === 200;
         return new Response(JSON.stringify({ ok, code: jDel.code, error: ok ? "" : `115 delete code=${jDel.code}`, path: pathStr }), {
           headers: { "Content-Type": "application/json; charset=utf-8" },
