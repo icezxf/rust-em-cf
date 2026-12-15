@@ -490,7 +490,9 @@ export function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolea
     EndDate: null,
     PrimaryImageAspectRatio: aspectRatio,
     Container: containerFromUrl(row.strm_url),
-    CanDelete: false,
+    // CanDelete 表示「该条目支持删除操作」；真正的 admin 权限由 DELETE /Items/{id}
+    // 服务端校验（deleteMedia 内 requireAdmin）。这里给 true，客户端才会显示删除按钮。
+    CanDelete: true,
     CanDownload: false,
     CanDeleteFromFolders: [],
     LocationType: "FileSystem",
