@@ -209,5 +209,23 @@ function mkAdapter({ tree, mirror, onWrite = [], onRemove = [], onRemoveDir = []
   ok(!gotRefs.includes('/'), 'verify 不应收到根 ref（根目录没有待删项）');
 }
 
+// ⑮ 同名不同扩展的视频（a.mp4 + a.mkv）都映射到 a.strm —— 只能处理一个
+//    （不然两个文件交替写同一个 strm，签名永远命中不了，每轮重写）
+{
+  const tree = { '/': [
+    { name: 'a.mp4', isDir: false, size: 100, ref: 'mp4' },
+    { name: 'a.mkv', isDir: false, size: 50, ref: 'mkv' },
+  ] };
+  const mirror = { '': { files: [], dirs: [] } };
+  const writes = [];
+  const ad = mkAdapter({ tree, mirror });
+  ad.isVideo = (_e, ext) => ext === '.mp4' || ext === '.mkv';   // mkAdapter 默认只认 .mkv
+  ad.write = async (rel, content) => { writes.push([rel, content]); };
+  await runSync(ad, { rootRef: '/', outRoot: '/x' });
+  const strm = writes.filter(([r]) => r === 'a.strm');
+  ok(strm.length === 1, '同名多扩展只应写一个 a.strm');
+  ok(strm.length === 1 && String(strm[0][1]).includes('a.mp4'), '应保留体积较大的 a.mp4（丢弃 a.mkv）');
+}
+
 console.log(`sync-engine 自检：${pass} 通过 / ${fail} 失败`);
 process.exit(fail ? 1 : 0);

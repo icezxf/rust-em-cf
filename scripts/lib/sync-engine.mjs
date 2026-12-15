@@ -95,13 +95,41 @@ export async function runSync(adapter, opts = {}) {
       console.log(`  [进度] ${stats.dirs} 个目录 | 写 strm ${stats.downloaded} | 旁挂 ${stats.copied} | 跳过 ${stats.skipped} | 删 ${stats.pruned}/${stats.dirsPruned}`);
     }
 
-    const srcFiles = (entries || []).filter((x) => !x.isDir);
+    let srcFiles = (entries || []).filter((x) => !x.isDir);
     const srcDirs = (entries || []).filter((x) => x.isDir);
 
     // 镜像现状（真实列目录）
     const mirror = await readMirror(relDir);
     const mirrorFiles = mirror ? new Set(mirror.files) : null;
     const mirrorDirs = mirror ? new Set(mirror.dirs) : null;
+
+    // 同名不同扩展的视频（X.mp4 + X.mkv）→ strmNameFor 都得到 X.strm：
+    // 两个都处理会让同一个 strm 反复被覆盖（签名交替命中不了 → 每轮都重写）。
+    // 只留一个：体积大的优先，其次 mtime 新的，再按名称排序（保证稳定）。
+    {
+      const best = new Map();
+      for (const e of srcFiles) {
+        const ext = path.extname(e.name).toLowerCase();
+        if (!adapter.isVideo(e, ext)) continue;
+        const name = strmNameFor(e.name);
+        const cur = best.get(name);
+        if (!cur) { best.set(name, e); continue; }
+        const ds = (Number(e.size) || 0) - (Number(cur.size) || 0);
+        const dm = (Number(e.mtime) || 0) - (Number(cur.mtime) || 0);
+        if (ds > 0 || (ds === 0 && (dm > 0 || (dm === 0 && String(e.name) < String(cur.name))))) best.set(name, e);
+      }
+      const dropped = [];
+      srcFiles = srcFiles.filter((e) => {
+        const ext = path.extname(e.name).toLowerCase();
+        if (!adapter.isVideo(e, ext)) return true;
+        const keep = best.get(strmNameFor(e.name)) === e;
+        if (!keep) dropped.push(e.name);
+        return keep;
+      });
+      if (dropped.length) {
+        console.warn(`  同名视频多扩展，只处理一个（丢弃 ${dropped.join(', ')}）`);
+      }
+    }
 
     // 本轮应该存在的镜像文件名：源视频 → .strm，其它同名
     const expect = new Set();
