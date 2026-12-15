@@ -177,7 +177,10 @@ export async function runSync(adapter, opts = {}) {
     if (pruneAllowed && (filesToDelete.length || dirsToDelete.length)
         && typeof verifyDirBeforePrune === "function") {
       try {
-        const okToPrune = await verifyDirBeforePrune(relDir, rootRef);
+        // 必须传「当前目录」的 ref（walk 的 dirRef），不是 rootRef：
+        // 传 rootRef 时复核永远在比较根目录（必然一致）→ 子目录的清单漏项保护失效
+        // → 子目录里被清单漏掉的文件会被当成「多余」真删掉（删了下一轮又写回，循环）。
+        const okToPrune = await verifyDirBeforePrune(relDir, dirRef);
         if (!okToPrune) { pruneAllowed = false; console.warn(`  跳过删除 ${relDir || "/"}：复核判定源清单不完整`); }
       } catch (e) {
         pruneAllowed = false;

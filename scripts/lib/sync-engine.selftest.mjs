@@ -189,5 +189,25 @@ function mkAdapter({ tree, mirror, onWrite = [], onRemove = [], onRemoveDir = []
     '签名未命中时仍读内容比对（内容一致则不写）');
 }
 
+// ⑭ verifyDirBeforePrune 必须收到「当前目录」的 ref（不是 rootRef）
+//    以前传的是 rootRef：复核永远在比较根目录（必然一致）→ 子目录的清单漏项保护失效，
+//    子目录里被清单漏掉的文件会被当多余真删掉 → 下一轮又写回 → 删了又写循环。
+{
+  const tree = {
+    '/': [{ name: 'sub', isDir: true, ref: 'subRef' }],
+    subRef: [{ name: 'a.mkv', isDir: false, size: 1, ref: 'a' }],
+  };
+  const mirror = { '': { files: [], dirs: ['sub'] }, sub: { files: ['a.strm', 'ghost.strm'], dirs: [] } };
+  const gotRefs = [];
+  const onRemove = [];
+  const ad = mkAdapter({ tree, mirror, onRemove });
+  await runSync(ad, {
+    rootRef: '/', outRoot: '/x', prune: true,
+    verifyDirBeforePrune: async (relDir, ref) => { gotRefs.push(ref); return true; },
+  });
+  ok(gotRefs.includes('subRef'), 'verify 应收到子目录自身的 ref（不是 rootRef）');
+  ok(!gotRefs.includes('/'), 'verify 不应收到根 ref（根目录没有待删项）');
+}
+
 console.log(`sync-engine 自检：${pass} 通过 / ${fail} 失败`);
 process.exit(fail ? 1 : 0);
