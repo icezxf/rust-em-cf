@@ -606,6 +606,11 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
   if (method === "POST" && segments[0] === "Items" && segments.length === 2 && segments[1] === "Delete") {
     return embyDeleteItems(env, user, new URL(request.url).searchParams.get("Ids") || "");
   }
+  // 演员条目：客户端点演员作品走 /Items/person_<name>（不是 /Persons/<id>/Items），
+  // 之前落到 embyItemDetail 里 Number()=NaN → 404。转发到 embyPersonItems。
+  if (segments[0] === "Items" && segments.length === 2 && segments[1].startsWith("person_")) {
+    return embyPersonItems(env, segments[1], new URL(request.url), user.id, user.is_admin === 1);
+  }
   if (segments[0] === "Items" && segments.length === 2) return embyItemDetail(env, segments[1], tokenFromRequest(request) || "", new URL(request.url).origin, user.id, user.is_admin === 1, request.headers.get("user-agent") || "");
   // 客户端探测型子接口：返回空，避免 404 卡住客户端（Ancestors/Similar 单独实现）
   if (segments[0] === "Items" && segments.length >= 3) {
