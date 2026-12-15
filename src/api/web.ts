@@ -353,10 +353,12 @@ export async function webTrigger(request: Request, env: Env): Promise<Response> 
  * 也走同一个 webhook URL，不拦会让每轮扫描都白跑一次同步。
  */
 export async function webNotify139(request: Request, env: Env): Promise<Response> {
-  if (!await ciAuthorized(request, env)) return json({ error: "unauthorized" }, 401);
-  const body = (await request.json().catch(() => ({}))) as { event?: string };
-  const event = String(body.event || "");
-  if (event && event !== "cloud_changes") return json({ status: "ignored", event }, 200);
+  // CI 密钥（bili-sync-up 的 X-CI-Token）或面板管理员会话（方便面板/手动测试）
+  if (!await ciAuthorized(request, env) && !await requireAdmin(request, env)) {
+    return json({ error: "unauthorized" }, 401);
+  }
+  const body = (await request.json().catch(() => ({}))) as { event?: string; title?: string };
+  const event = String(body.event || "unknown");
   const repo = env.MEDIA_REPO || "icezxf/rust-em-cf";
   const r = await dispatchWorkflow(env, {
     wf: "sync-openlist.yml",
@@ -364,7 +366,9 @@ export async function webNotify139(request: Request, env: Env): Promise<Response
     repo,
   });
   if (!r.ok) return json({ error: r.error || "触发 139 同步失败" }, 502);
-  return json({ status: "ok", driver: "139" }, 202);
+  // bili-sync-up 的任意通知（cloud_changes / scan_completion / test_notification …）都触发；
+  // 同步本身是幂等的（全树清单对比），多触发一次没有副作用。
+  return json({ status: "ok", driver: "139", event }, 202);
 }
 
 export async function webDeleteLibrary(request: Request, env: Env, id: number): Promise<Response> {
