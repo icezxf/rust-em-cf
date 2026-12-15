@@ -50,7 +50,7 @@ function toGraphRel(strmPath: string, root: string): string {
   return s;
 }
 
-export async function deleteMedia(
+async function deleteMediaInner(
   env: Env,
   user: { id: number; is_admin: number },
   itemId: string,
@@ -218,6 +218,18 @@ export async function deleteMedia(
     status: 204,
     headers: warnings.length ? { "X-Delete-Warning": warnings.join(" | ").slice(0, 300) } : {},
   });
+}
+
+/** 对外入口：包一层异常捕获，避免任何内部异常变成 Worker 1101（空 body 500）。 */
+export async function deleteMedia(
+  env: Env, user: { id: number; is_admin: number }, itemId: string,
+): Promise<Response> {
+  try { return await deleteMediaInner(env, user, itemId); }
+  catch (e) {
+    const msg = e instanceof Error ? `${e.message}` : String(e);
+    console.error("删除条目异常:", itemId, msg);
+    return json({ error: "删除执行异常", detail: msg.slice(0, 300) }, 500);
+  }
 }
 
 /**
