@@ -541,6 +541,10 @@ if (!FULL && process.env.SYNC_115_FASTPATH !== '0') {
   if (!ok) console.log(`  不走快速路径：${reason} → 逐目录 walk（本轮会补全目录映射）`);
 }
 
+// 上一轮的 fileId → 镜像路径状态：块外也要用（末尾写回），所以声明在这里。
+// 之前在块内 `let prevState`，而写回在块外 → ReferenceError: prevState is not defined
+// （日志「状态写入失败：prevState is not defined」，每轮都写不上状态）。
+let prevState = {};
 {
   const adapter = {
     list: async (ref) => {
@@ -600,7 +604,7 @@ if (!FULL && process.env.SYNC_115_FASTPATH !== '0') {
   // 每轮都新鲜地逐目录列源 + 用本轮清单全局 prune，简单且正确。
 
   // fileId → 镜像路径：跨轮从树里读（重命名/移动后能删掉旧 strm）
-  let prevState = {};
+  prevState = {};
   try {
     const raw = TREE115.kind === 'repo'
       ? (fs.existsSync(STATE_FILE) ? fs.readFileSync(STATE_FILE, 'utf8') : '')
