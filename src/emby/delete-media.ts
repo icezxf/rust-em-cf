@@ -212,9 +212,11 @@ async function deleteMediaInner(
         if (!r.ok) errors.push(`镜像文件删除失败 ${e.name.slice(-40)}: ${r.error || ""}`);
       }
     }
-    // 删除成功后向上清空目录（best-effort）
+    // 删除成功后向上清空目录（best-effort）。
+    // scope=dir：graphDelete 删了目录内容但 OneDrive 会留空壳，必须从 deleteDir 自身开始清；
+    // scope=file：从被删文件所在目录开始清。
     const cleanupFrom = scope === "dir" && deleteDir
-      ? deleteDir.replace(/\/[^/]+$/, "")
+      ? deleteDir
       : relNoRoot.replace(/\/[^/]+$/, "");
     if (cleanupFrom) await cleanupEmptyParents(env, odRoot, cleanupFrom);
   } catch (e) { errors.push(`镜像删除异常: ${e instanceof Error ? e.message : String(e)}`); }
@@ -307,8 +309,8 @@ export async function deleteMediaBatch(
  *  @param baseDir 被删文件所在的目录（Graph 相对 root），从它开始向上清。 */
 async function cleanupEmptyParents(env: Env, odRoot: string, baseDir: string): Promise<void> {
   let cur = String(baseDir || "").replace(/^\/+|\/+$/g, "");
-  for (let i = 0; i < 5 && cur && cur.includes("/"); i += 1) {
-    // 边界：单段目录（如 139 / 动作）不删，防止误删大目录
+  const minDepth = 4; // 至少 4 段（如 139/1616/测试/整理后）才允许删，保护账号根/媒体大类目录
+  for (let i = 0; i < 3 && cur.split("/").length >= minDepth; i += 1) {
     try {
       const { graphIsEmpty, graphDelete } = await import("../infra/graph");
       if (!await graphIsEmpty(env, odRoot, cur)) break; // 非空（或列失败）→ 停止，安全
