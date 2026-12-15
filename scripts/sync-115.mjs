@@ -63,15 +63,21 @@ const INDEX_REL = `115/${ACCOUNT}/.sync-index.json`;
 let SYNC_INDEX = {};
 // 签名 = pickcode（139 用 fileId）：网盘换文件/重传会变，重命名不变。
 // 刮削侧写树时也用同一个口径写进清单，sync 下一轮就能直接跳过（不再重复写远端）。
-const sigOf = (e) => `${e.pickcode || e.ref || ''}|${e.size ?? ''}|${e.mtime ?? ''}`;
+// strm 内容由 playUrl 拼出：origin / pickcode / rel / account。
+// 前三者里 rel 是 SYNC_INDEX 的 key、pickcode 在签名里，只有 origin 会因改域名而变，
+// 所以把 origin 也纳入签名（第 4 段）——改 PLAY_ORIGIN 后签名不匹配 → 自动重写。
+const PLAY_ORIGIN = process.env.PLAY_ORIGIN || 'https://re.icefire000.eu.org';
+const sigOf = (e) => `${e.pickcode || e.ref || ''}|${e.size ?? ''}|${e.mtime ?? ''}|${PLAY_ORIGIN}`;
 // 刮削写树时只能登记 pickcode（它拿不到 mtime），所以要允许「只比 pickcode」
 const sigMatch = (stored, e) => {
   if (!stored) return false;
   const pc = String(e.pickcode || e.ref || '');
   if (stored === pc) return true;                 // 刮削侧只登记 pickcode
-  const [spc, ssize, smtime] = String(stored).split('|');
+  const [spc, ssize, smtime, sorigin] = String(stored).split('|');
   if (spc !== pc) return false;
   if (String(e.size ?? '') !== String(ssize ?? '')) return false;   // 大小必须一致
+  // 第 4 段 origin：只在新索引（带 origin）时比较；旧 3 段索引放行（避免升级后全量重写）
+  if (sorigin && sorigin !== PLAY_ORIGIN) return false;
   const a = Number(smtime) || 0;
   const b = Number(e.mtime) || 0;
   if (!a || !b) return true;                      // 任一侧没时间就不比时间
@@ -410,7 +416,9 @@ if (TREE115.kind !== 'repo' && !FULL) {
 }
 const isFreshRemote = (rel, e) => {
   if (TREE115.kind === 'repo') return false;          // repo 树走原来的本地判断
-  return SYNC_INDEX[rel] === sigOf(e);
+  // 用 sigMatch（2 秒 mtime 容差 + 兼容刮削侧只登记 pickcode + origin 比较）：
+  // 签名没变 → 上一轮已写且内容（URL）相同 → 跳过「读 OneDrive 比对」和写入。
+  return sigMatch(SYNC_INDEX[rel], e);
 };
 /**
  * 目标目录里「有哪些文件」。
@@ -573,8 +581,10 @@ let prevState = {};
     },
     isVideo: (_e, ext) => VIDEO_EXT.has(ext),
     download: async (e) => downloadFile(e.pickcode),
+    // 签名命中 → engine 直接跳过（不读不写 OneDrive）。见 isFreshRemote 注释。
+    isFreshRemote: (rel, e) => isFreshRemote(rel, e),
     playUrl: async (e, rel) => {
-      const origin = process.env.PLAY_ORIGIN || 'https://re.icefire000.eu.org';
+      const origin = PLAY_ORIGIN;
       return `${origin}/115/url/video?pickcode=${encodeURIComponent(e.pickcode || '')}&path=${encodeURIComponent(rel)}&acct=${encodeURIComponent(ACCOUNT)}`;
     },
     // 读镜像里的文本（用于 strm 内容比对，避免每轮白写 424 个文件）

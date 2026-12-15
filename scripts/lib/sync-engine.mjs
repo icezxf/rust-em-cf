@@ -131,6 +131,13 @@ export async function runSync(adapter, opts = {}) {
           if (!url) { stats.failed++; return; }
           // 已存在且内容一致 → 跳过写入（读一个小文本比写便宜；不依赖任何持久化状态）
           const exists = mirrorFiles && mirrorFiles.has(strmName);
+          // 签名命中（adapter 提供 isFreshRemote：pickcode|size|mtime|origin 没变）
+          // → 连「读 OneDrive 比对」都省掉。实测 3937 个文件/轮，占 2 分钟里的大部分。
+          if (!full && exists && typeof adapter.isFreshRemote === "function"
+              && adapter.isFreshRemote(strmRel, e)) {
+            stats.skipped++;
+            return;
+          }
           if (!full && exists && adapter.readText) {
             const cur = await adapter.readText(strmRel).catch(() => null);
             if (cur != null && String(cur).trim() === String(url).trim()) { stats.skipped++; return; }

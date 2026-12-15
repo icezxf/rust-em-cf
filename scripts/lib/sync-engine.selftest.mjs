@@ -161,5 +161,33 @@ function mkAdapter({ tree, mirror, onWrite = [], onRemove = [], onRemoveDir = []
   ok(onRemove.includes('ghost.strm'), '复核通过后正常删除');
 }
 
+// ⑫ isFreshRemote 命中（签名没变）→ 不调 readText、不写（省 3937 次 OneDrive 读）
+{
+  const tree = { '/': [{ name: 'a.mkv', isDir: false, size: 10, ref: 'a' }] };
+  const mirror = { '': { files: ['a.strm'], dirs: [] } };
+  const onWrite = [];
+  let readCalls = 0;
+  const ad = mkAdapter({ tree, mirror, onWrite });
+  ad.isFreshRemote = () => true;
+  ad.readText = async () => { readCalls++; return 'http://play/a.mkv'; };
+  const r = await runSync(ad, { rootRef: '/', outRoot: '/x' });
+  ok(r.stats.skipped === 1 && readCalls === 0 && onWrite.length === 0,
+    '签名命中时不应读/写 OneDrive（旧行为是每轮 readText 比对）');
+}
+
+// ⑬ isFreshRemote 未命中 → 仍走 readText 比对（原有行为不变）
+{
+  const tree = { '/': [{ name: 'a.mkv', isDir: false, size: 10, ref: 'a' }] };
+  const mirror = { '': { files: ['a.strm'], dirs: [] } };
+  const onWrite = [];
+  let readCalls = 0;
+  const ad = mkAdapter({ tree, mirror, onWrite });
+  ad.isFreshRemote = () => false;
+  ad.readText = async () => { readCalls++; return 'http://play/a.mkv'; };
+  const r = await runSync(ad, { rootRef: '/', outRoot: '/x' });
+  ok(readCalls === 1 && r.stats.skipped === 1 && onWrite.length === 0,
+    '签名未命中时仍读内容比对（内容一致则不写）');
+}
+
 console.log(`sync-engine 自检：${pass} 通过 / ${fail} 失败`);
 process.exit(fail ? 1 : 0);
