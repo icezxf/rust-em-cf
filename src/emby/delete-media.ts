@@ -219,3 +219,28 @@ export async function deleteMedia(
     headers: warnings.length ? { "X-Delete-Warning": warnings.join(" | ").slice(0, 300) } : {},
   });
 }
+
+/**
+ * Emby 官方客户端（Hills 等）用批量接口：POST /Items/Delete?Ids=1,2,3
+ * 逐个走 deleteMedia（共享同一套联动删除逻辑），返回 204。
+ */
+export async function deleteMediaBatch(
+  env: Env,
+  user: { id: number; is_admin: number },
+  idsRaw: string,
+): Promise<Response> {
+  if (user.is_admin !== 1) return json({ error: "Forbidden" }, 403);
+  const ids = String(idsRaw || "").split(",").map((s) => Number(s.trim())).filter((n) => Number.isFinite(n) && n > 0);
+  if (!ids.length) return json({ error: "missing Ids" }, 400);
+  const errs: string[] = [];
+  for (const id of ids) {
+    const r = await deleteMedia(env, user, String(id));
+    if (r.status !== 204) {
+      let msg = `id=${id} HTTP ${r.status}`;
+      try { const j = await r.clone().json() as { error?: string }; if (j.error) msg += `: ${j.error}`; } catch { /* ignore */ }
+      errs.push(msg);
+    }
+  }
+  if (errs.length) return json({ error: "部分删除失败", errors: errs }, 500);
+  return new Response(null, { status: 204 });
+}

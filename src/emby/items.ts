@@ -20,7 +20,7 @@ import { getDirectUrl, loadToken as loadV115Token } from "../drives/v115";
 import { accountFromPath } from "../drives/driveaccounts";
 import { fromHex, parseDictParent, productionYearOf, toHex } from "./shared";
 import { fullMediaSource, embyTrailerItem } from "./playback";
-import { deleteMedia } from "./delete-media";
+import { deleteMedia, deleteMediaBatch } from "./delete-media";
 
 import { embyViews } from "./users";
 import { boxsetId, embyBoxSetDetail, embyBoxSetItems, embyBoxSets, embyPerson } from "./people";
@@ -1319,4 +1319,9 @@ export async function embyDeleteItem(
   request: Request, env: Env, itemId: string, user: { id: number; is_admin: number },
 ): Promise<Response> {
   return deleteMedia(env, user, itemId);
+}
+
+/** 批量删除（Emby 官方客户端 POST /Items/Delete?Ids=...） */
+export async function embyDeleteItems(env: Env, user: { id: number; is_admin: number }, ids: string): Promise<Response> {
+  return deleteMediaBatch(env, user, ids);
 }
