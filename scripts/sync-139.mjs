@@ -285,6 +285,15 @@ async function discoverHost() {
 }
 
 /** 列目录：pageCursor 分页，返回 { name, id, isDir }[] */
+/** 139 的 updatedAt 是 ISO 字符串（'2026-07-17T13:22:11.675+08:00'）——原来 Number() 得 NaN → 0，
+ *  mtime 恒为 0（签名/增量判断失真）。解析成毫秒。 */
+function toMs(v) {
+  if (v == null || v === '') return 0;
+  if (typeof v === 'number') return Number.isFinite(v) ? v : 0;
+  const t = Date.parse(String(v));
+  return Number.isFinite(t) ? t : (Number(v) || 0);
+}
+
 async function listDirRemote(parentId) {
   const all = [];
   const cursors = new Set();
@@ -309,7 +318,7 @@ async function listDirRemote(parentId) {
         id,
         isDir: String(it.type || '').toLowerCase() === 'folder',
         size: Number(it?.size) || 0,
-        mtime: Number(it?.updatedAt ?? it?.updateTime ?? it?.utime ?? 0) || 0,
+        mtime: toMs(it?.updatedAt ?? it?.updateTime ?? it?.utime ?? 0),
       });
     }
     cursor = String(data.nextPageCursor || '');
@@ -401,6 +410,22 @@ async function main() {
     // 避免像 115 那样逐目录列 OneDrive；同时修正 prune 在本地无镜像时的误判）
     let SYNC_INDEX = {};
     try { SYNC_INDEX = JSON.parse(await readMeta139(INDEX_FILE) || '{}'); } catch { SYNC_INDEX = {}; }
+    // 签名：fileId|size|mtime|origin —— 与 115 的 isFreshRemote 同款。
+    // 签名命中 → 上一轮已写且内容（URL）相同 → 跳过读写镜像（139 之前每轮重写全部 strm）。
+    const sigOf139 = (e) => `${e.pickcode || e.ref || ''}|${e.size ?? ''}|${e.mtime ?? ''}|${PLAY_ORIGIN}`;
+    const sigMatch139 = (stored, e) => {
+      if (!stored) return false;
+      const id = String(e.pickcode || e.ref || '');
+      if (stored === id) return true;
+      const [sid, ssize, smtime, sorigin] = String(stored).split('|');
+      if (sid !== id) return false;
+      if (String(e.size ?? '') !== String(ssize ?? '')) return false;
+      if (sorigin && sorigin !== PLAY_ORIGIN) return false;
+      const a = Number(smtime) || 0;
+      const b = Number(e.mtime) || 0;
+      if (!a || !b) return true;
+      return Math.abs(a - b) <= 2;
+    };
     const listLocalRemote = async (relDir) => {
       if (TREE139.kind === 'repo') return null;
       try {
@@ -425,6 +450,8 @@ async function main() {
         } catch { return []; }
       },
       isVideo: (_e, ext) => VIDEO_EXT.has(ext),
+      // 签名命中 → engine 直接跳过（不读不写 OneDrive）
+      isFreshRemote: (rel, e) => TREE139.kind !== 'repo' && sigMatch139(SYNC_INDEX[rel], e),
       download: async (e) => downloadFile(e.id),
       playUrl: async (e, rel) => {
         if (CHECK_URL) {
@@ -433,7 +460,10 @@ async function main() {
         }
         return `${PLAY_ORIGIN}/139/url/video?fileId=${encodeURIComponent(e.id)}&path=${encodeURIComponent(rel)}&acct=${encodeURIComponent(ACCOUNT)}`;
       },
-      write: async (rel, content) => writeMedia139(path.join(OUT_ROOT, rel), content),
+      write: async (rel, content, entry) => {
+        await writeMedia139(path.join(OUT_ROOT, rel), content);
+        if (entry) SYNC_INDEX[rel] = sigOf139(entry);   // 记签名，下一轮同签名直接跳过
+      },
       // 删除必须走媒体树（OneDrive），不能只删本地 fs —— 否则网盘已删的 strm
       // 在镜像里永远残留。repo 树才走本地。
       remove: async (rel) => {
@@ -481,6 +511,11 @@ async function main() {
     skipped += res.stats.skipped;
     failed += res.stats.failed;
     Object.assign(stateNext, res.stateNext);
+    // 写回同步清单（之前只读不写 → 签名永远为空，isFreshRemote 无从命中）
+    if (TREE139.kind !== 'repo' || Object.keys(SYNC_INDEX).length) {
+      try { await writeMeta139(INDEX_FILE, JSON.stringify(SYNC_INDEX)); }
+      catch (e) { console.warn(`同步清单写入失败：${e.message}`); }
+    }
   }
 
   // 清理指向已不存在 strm 的状态项，避免状态文件无限膨胀
