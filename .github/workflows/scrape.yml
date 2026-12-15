@@ -303,6 +303,8 @@ jobs:
       - name: Trigger scan workflow
         # 只在刮削真正成功后才触发：以前是 always()，刮削失败也会把半成品仓库写进 D1
         # 并推进 delta 游标，故障被掩盖成「数据好像更新了」。
+        # full=true：刮削产出的 poster/NFO/侧车等变化，delta 有时会漏判（DLDSS-289
+        # 的 poster 一直 null 就是这么来的），强制全量保证刮削结果完整入库。
         if: needs.scrape.result == 'success'
         env:
           GH_TOKEN: ${{ secrets.GH_TOKEN }}
@@ -313,5 +315,5 @@ jobs:
             -H "Accept: application/vnd.github+json" \
             -H "Content-Type: application/json" \
             "https://api.github.com/repos/$REPO/actions/workflows/scan.yml/dispatches" \
-            -d '{"ref":"main","inputs":{"full":"false"}}' \
-            && echo "scan workflow 已触发" || { echo "::error::触发 scan 失败（GH_TOKEN 可能过期），请手动运行 Scan Media and Deploy"; exit 1; }
+            -d '{"ref":"main","inputs":{"full":"true"}}' \
+            && echo "scan workflow 已触发（全量）" || { echo "::error::触发 scan 失败（GH_TOKEN 可能过期），请手动运行 Scan Media and Deploy"; exit 1; }
