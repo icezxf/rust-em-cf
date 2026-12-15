@@ -462,7 +462,8 @@ export async function fillSeriesCounts(env: Env, items: Record<string, unknown>[
       // 标准 Emby 把 UnplayedItemCount / Played 放在 UserData 里，客户端据此显示角标和"继续观看"
       const uds = (it.UserData || {}) as Record<string, unknown>;
       uds.UnplayedItemCount = un;
-      uds.Played = un === 0;
+      // 有子集才从子集推导；空剧（无季无集）时 un=0 会误判为已看且点不掉
+      if ((Number(r?.seasons) || 0) > 0 || (Number(r?.eps) || 0) > 0) uds.Played = un === 0;
       it.UserData = uds;
     }
   }
@@ -487,7 +488,8 @@ export async function fillSeriesCounts(env: Env, items: Record<string, unknown>[
       it.UnplayedItemCount = un;
       const uds = (it.UserData || {}) as Record<string, unknown>;
       uds.UnplayedItemCount = un;
-      uds.Played = un === 0;
+      // 同 Series：空季（无集）不能因 un=0 判已看
+      if ((Number(it.ChildCount) || 0) > 0) uds.Played = un === 0;
       it.UserData = uds;
     }
   }
@@ -627,10 +629,15 @@ export async function embyItemDetail(env: Env, id: string, token: string, origin
         WHERE e.type='Episode' AND e.series_id = ?1 AND IFNULL(ud.play_count,0) = 0`,
     ).bind(row.id, userId).first<{ n: number }>();
     const u = (dto.UserData || {}) as Record<string, unknown>;
-    u.UnplayedItemCount = Number(un?.n) || 0;
-    u.Played = (Number(un?.n) || 0) === 0;
+    const unplayedCount = Number(un?.n) || 0;
+    u.UnplayedItemCount = unplayedCount;
+    // 只有「确实有子集」时才从子集推导 Played；无子集（空剧/断链/未刮到集）时
+    // unplayed=0 会让 Played 恒为 true，且客户端「标记未观看」级联到 0 个子集无效 →
+    // 表现为「莫名已观看、点都点不掉」。这种情况保留 itemDto 基于自身 play_count 的判定。
+    const hasChildren = (Number(c?.seasons) || 0) > 0 || (Number(c?.eps) || 0) > 0;
+    if (hasChildren) u.Played = unplayedCount === 0;
     dto.UserData = u;
-    dto.UnplayedItemCount = Number(un?.n) || 0;
+    dto.UnplayedItemCount = unplayedCount;
   } else if (t === "Season") {
     const c = await env.DB.prepare("SELECT COUNT(*) AS eps FROM items WHERE parent_id = ?1 AND type='Episode'")
       .bind(row.id).first<{ eps: number }>();
@@ -642,10 +649,12 @@ export async function embyItemDetail(env: Env, id: string, token: string, origin
         WHERE e.type='Episode' AND e.parent_id = ?1 AND IFNULL(ud.play_count,0) = 0`,
     ).bind(row.id, userId).first<{ n: number }>();
     const u = (dto.UserData || {}) as Record<string, unknown>;
-    u.UnplayedItemCount = Number(un?.n) || 0;
-    u.Played = (Number(un?.n) || 0) === 0;
+    const unplayedCount = Number(un?.n) || 0;
+    u.UnplayedItemCount = unplayedCount;
+    // 同 Series：空季（无集）时不能因 unplayed=0 就判已看，否则「点不掉」。
+    if ((Number(c?.eps) || 0) > 0) u.Played = unplayedCount === 0;
     dto.UserData = u;
-    dto.UnplayedItemCount = Number(un?.n) || 0;
+    dto.UnplayedItemCount = unplayedCount;
   }
   // 季/集没有自己的背景时继承所属剧集的 fanart。
   // 标准 Emby 里子项靠 ParentBackdropItemId + ParentBackdropImageTags 让客户端去取剧集背景，
