@@ -352,10 +352,60 @@ export async function webTrigger(request: Request, env: Env): Promise<Response> 
  * 只认 event=cloud_changes：bili-sync-up 的其它通知（scan_completion / error / …）
  * 也走同一个 webhook URL，不拦会让每轮扫描都白跑一次同步。
  */
+const NOTIFY139_TOKEN_KEY = "notify139_token";
+function randomHex(bytes: number): string {
+  const a = new Uint8Array(bytes);
+  crypto.getRandomValues(a);
+  return Array.from(a).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+/** 通知同步 token：首次访问时生成随机值存 D1 settings，面板可查看/重新生成。 */
+async function notify139Token(env: Env, rotate = false): Promise<string> {
+  if (!rotate) {
+    const row = await env.DB.prepare("SELECT value FROM settings WHERE key = ?1")
+      .bind(NOTIFY139_TOKEN_KEY)
+      .first<{ value: string }>();
+    if (row?.value) return row.value;
+  }
+  const next = randomHex(16);
+  await env.DB.prepare(
+    "INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+  )
+    .bind(NOTIFY139_TOKEN_KEY, next)
+    .run();
+  return next;
+}
+/** 定长比较，避免时序侧信道（与 ciAuthorized 同款） */
+function sameToken(a: string, b: string): boolean {
+  if (!a || !b || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i += 1) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+/** 面板：查看 / 重新生成通知同步 token（管理员）。POST = 重新生成（旧的立刻失效）。 */
+export async function webNotify139Token(request: Request, env: Env): Promise<Response> {
+  const admin = await requireAdmin(request, env);
+  if (!admin) return json({ error: "forbidden" }, 403);
+  const rotate = request.method === "POST";
+  const token = await notify139Token(env, rotate);
+  return json({
+    token,
+    url: new URL(request.url).origin + "/api/notify/mobile139",
+    rotated: rotate,
+  });
+}
+
+/**
+ * 接收 bili-sync-up 的通知 → 只触发 139（移动云盘）的增量同步（115 不动）。
+ * 鉴权：面板显示的那个 token（X-CI-Token）；面板管理员会话也可直接调用（方便测试）。
+ * 任意通知都触发（cloud_changes / scan_completion / test_notification …）：
+ * 同步本身是幂等全树对比，多触发一次无害。
+ */
 export async function webNotify139(request: Request, env: Env): Promise<Response> {
-  // CI 密钥（bili-sync-up 的 X-CI-Token）或面板管理员会话（方便面板/手动测试）
-  if (!await ciAuthorized(request, env) && !await requireAdmin(request, env)) {
-    return json({ error: "unauthorized" }, 401);
+  if (!await requireAdmin(request, env)) {
+    const want = await notify139Token(env).catch(() => "");
+    const got = request.headers.get("X-CI-Token") || "";
+    if (!sameToken(got, want)) return json({ error: "unauthorized" }, 401);
   }
   const body = (await request.json().catch(() => ({}))) as { event?: string; title?: string };
   const event = String(body.event || "unknown");
@@ -366,8 +416,6 @@ export async function webNotify139(request: Request, env: Env): Promise<Response
     repo,
   });
   if (!r.ok) return json({ error: r.error || "触发 139 同步失败" }, 502);
-  // bili-sync-up 的任意通知（cloud_changes / scan_completion / test_notification …）都触发；
-  // 同步本身是幂等的（全树清单对比），多触发一次没有副作用。
   return json({ status: "ok", driver: "139", event }, 202);
 }
 

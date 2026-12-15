@@ -12,7 +12,7 @@ import type { Env, UserRow } from "./infra/types";
 import { intParam, json, normalizeEmbyRequest, redactQuery, redactSecret, tokenFromRequest, SERVER_ID } from "./infra/util";
 import { allowedLibs, canAccessLib, itemLibraryId } from "./infra/perms";
 import {
-  webMedia, webRepoList, webConfig, webItems, webItemSource, webLibraries, webHistory, webCreateLibrary, webUpdateLibrary, webDeleteLibrary, webTrigger, webLogin, webChangePassword, webListUsers, webCreateUser, webDeleteUser, webSetUserLibraries, webDebug, webPlayLog, webPlayCheck, webSyncDirs, webSyncDirsSave, webEditUser, webHome, webAuthLog, webGhBlob, webReqLog, ciAuthorized, webNotify139,
+  webMedia, webRepoList, webConfig, webItems, webItemSource, webLibraries, webHistory, webCreateLibrary, webUpdateLibrary, webDeleteLibrary, webTrigger, webLogin, webChangePassword, webListUsers, webCreateUser, webDeleteUser, webSetUserLibraries, webDebug, webPlayLog, webPlayCheck, webSyncDirs, webSyncDirsSave, webEditUser, webHome, webAuthLog, webGhBlob, webReqLog, ciAuthorized, webNotify139, webNotify139Token,
 } from "./api/web";
 import { webV115AuthStart, webV115AuthPoll, webV115Apps, webV115Status, webV115Refresh, webV115Clear, webV115Browse, webV115Raw } from "./api/web/v115";
 import { webDriveAccounts, webDrive139Auth, webDrive139Debug, webDrive139Browse, webDrive139QrStart, webDrive139QrPoll, webDrive139Refresh, webCi139Proxy, webOpenListAccounts, webOpenListBrowse } from "./api/web/drives";
@@ -652,8 +652,10 @@ async function handleWeb(request: Request, env: Env, segments: string[]): Promis
   if (path === "/api/115/auth/poll") return webV115AuthPoll(request, env);
   if (path === "/api/115/auth/clear" && method === "POST") return webV115Clear(request, env);
   if (path === "/api/115/refresh" && method === "POST") return webV115Refresh(request, env);
-  // bili-sync-up 通知接收：收到「云盘变化」→ 只触发 139 增量同步（不跑 115）
+  // bili-sync-up 通知接收：收到通知 → 只触发 139 增量同步（不跑 115）
   if (path === "/api/notify/mobile139" && method === "POST") return webNotify139(request, env);
+  // 通知 token：面板显示 / 重新生成（管理员）
+  if (path === "/api/notify/token" && (method === "GET" || method === "POST")) return webNotify139Token(request, env);
   if (path === "/api/115/raw") return webV115Raw(request, env);
   if (path === "/api/playlog") return webPlayLog(request, env);
   if (path === "/api/playcheck") return webPlayCheck(request, env);

@@ -507,6 +507,17 @@ async function loadSettings() {
   guard(loadD139(), "139 账号");
   guard(loadOL(), "OpenList 账号");
   guard(loadHistory(), "播放历史");
+  guard(loadNotifyToken(), "通知 token");
+}
+
+/** 通知同步 token：从 /api/notify/token 取（没有会自动生成），rotate=true 重新生成 */
+async function loadNotifyToken(rotate) {
+  const el = $("notify-token");
+  if (!el) return;
+  const d = await japi("/api/notify/token", rotate ? { method: "POST" } : {});
+  el.textContent = d.token || "";
+  const u = $("notify-url");
+  if (u) u.textContent = d.url || "";
 }
 
 // ===== 首页（电影 / 剧集） =====
@@ -2500,6 +2511,19 @@ function bindEvents() {
   bindLibraryRoot();
   const syncSave = $("sync-dirs-save");
   if (syncSave) syncSave.onclick = saveSyncDirs;
+  const ntc = $("notify-token-copy");
+  if (ntc) ntc.onclick = async () => {
+    const v = $("notify-token") ? $("notify-token").textContent || "" : "";
+    if (!v) return;
+    try { await navigator.clipboard.writeText(v); toast("已复制", "ok"); }
+    catch { showSecretModal("通知同步 Token", v); }
+  };
+  const ntr = $("notify-token-regen");
+  if (ntr) ntr.onclick = async () => {
+    if (!await askConfirm("重新生成", "旧 token 立刻失效，bili-sync-up 的 Headers 要改成新的。继续？")) return;
+    try { await loadNotifyToken(true); toast("已生成新 token", "ok"); }
+    catch (e) { toast("生成失败：" + (e.message || e), "err"); }
+  };
   const syncMore = $("sync-more");
   if (syncMore) syncMore.onclick = () => {
     // 修复类动作收进弹窗：两个都少见，其中「强制重下」会覆盖已有镜像，不能一键误触

@@ -238,6 +238,24 @@
             <p id="sync-dirs-state" class="hint"></p>
           </details>
           <p id="sync-state" class="hint"></p>
+
+          <details class="sub-panel" id="notify-139-panel">
+            <summary>通知同步（bili-sync-up → 139）
+              <span class="summary-acts">
+                <button id="notify-token-regen" class="btn-ghost small" type="button">重新生成</button>
+              </span>
+            </summary>
+            <p class="hint">bili-sync-up 的「推送通知」选 Webhook：URL 填下方地址，自定义 Headers 填 <span class="mono">{"X-CI-Token":"&lt;Token&gt;"}</span>。任意通知都会触发一次 139 增量同步（115 不动）。</p>
+            <div class="sub-panel plain-row">
+              <span class="pr-title">地址</span>
+              <span id="notify-url" class="hint mono" style="word-break:break-all"></span>
+            </div>
+            <div class="sub-panel plain-row">
+              <span class="pr-title">Token</span>
+              <span id="notify-token" class="hint mono" style="word-break:break-all"></span>
+              <button id="notify-token-copy" class="btn-ghost small" type="button">复制</button>
+            </div>
+          </details>
         </details>
 
         <details class="card admin-panel">
@@ -292,8 +310,8 @@
 
   <script src="/qrcode.min.js"></script>
   <!-- 唯一版本源：三个数字必须一致；改前端代码时升这里，浏览器才会重新下载 -->
-  <script>window.APP_VERSION = "20261213q";</script>
-  <script src="/app.js?v=20261213q"></script>
+  <script>window.APP_VERSION = "20261215j";</script>
+  <script src="/app.js?v=20261215j"></script>
   <script src="/scrape.js?v=20261213q"></script>
 </body>
 </html>
