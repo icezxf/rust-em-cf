@@ -474,8 +474,10 @@ async function cleanup139EmptyParents(env: Env, account: string, folderPath: str
   // folderPath 是刚被删掉的文件夹；必须从它的【父目录】开始往上清。
   // 旧代码从 folderPath 本身开始，第一次就去 listDir 找那个已删的目录，找不到直接 break → 一层都没清。
   let cur = slash >= 0 ? cleaned.slice(0, slash) : "";
-  const minDepth = 3; // 至少 3 段才允许删，保护账号根/媒体大类目录
-  for (let i = 0; i < 3; i += 1) {
+  // 保留最顶层大类目录（如 B站/测试），从第 2 层起清。
+  // 旧值 3 太高：B站结构「B站/作者/电影名/视频」删掉电影名后父目录只有 2 层，被门槛直接拦掉 → 一层没清。
+  const minDepth = 2;
+  for (let i = 0; i < 5; i += 1) {
     const segs = cur.split("/").filter(Boolean);
     if (segs.length < minDepth) break;
     const name = segs[segs.length - 1];
@@ -486,7 +488,10 @@ async function cleanup139EmptyParents(env: Env, account: string, folderPath: str
     const kids = await listDir(env, "/" + cur, account).catch(() => null);
     if (kids === null || kids.length > 0) break; // 列失败或非空 → 停止，安全
     const r = await proxyApi(env, "/recyclebin/batchTrash", { fileIds: [self.id] }, account);
-    if (!r.ok) break;
+    const rd = r.data as { code?: string } | undefined;
+    const code = rd ? String(rd.code ?? "") : "";
+    // proxyApi 的 ok 只看 HTTP；业务失败藏在 code（成功必须 0000），旧代码漏检导致假成功。
+    if (!r.ok || (code && code !== "0000" && code !== "0")) break;
     cur = segs.slice(0, -1).join("/"); // 继续上一级
   }
 }
