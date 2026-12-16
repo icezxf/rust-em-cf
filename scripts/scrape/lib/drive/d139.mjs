@@ -16,11 +16,6 @@
 import crypto from 'node:crypto';
 
 const BASE = 'https://personal-kd-njs.yun.139.com/hcy';
-// EdgeOne 国内边缘透传：Actions(Azure) 直连 139 常 fetch failed（实测一轮 18 次重试、
-// 单条刮削从 70s 拖到 23min）。sync-139 一直用它且实测 0.5s，改走同一 relay。
-// 签名逻辑不变——relay 只是把脚本算好的 headers+body 原样转发到 139。
-const EDGEONE_139_RELAY = process.env.EDGEONE_139_RELAY || 'https://15.icefire000.qzz.io/139';
-const USE_139_RELAY = process.env.SCRAPE_139_DIRECT !== '1';   // 默认走 relay；显式直连才关
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36';
 
 const md5 = (s) => crypto.createHash('md5').update(s, 'utf8').digest('hex');
@@ -95,23 +90,14 @@ export async function make139Driver({ authorization, logger = console } = {}) {
       'x-yun-module-type': '100',
       'x-yun-svc-type': '1',
     };
-    // 网络抖动重试：139 偶发 fetch failed，不能让整批任务因此跳过。
-    // 默认经 EdgeOne relay 透传（Actions→139 直连常失败），保留直连开关 SCRAPE_139_DIRECT=1。
-    const targetUrl = `${BASE}${path}`;
-    const requestInit = USE_139_RELAY
-      ? {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ url: targetUrl, method: 'POST', headers, body: JSON.stringify(body) }),
-          signal: AbortSignal.timeout(30000),
-        }
-      : { method: 'POST', headers, body: JSON.stringify(body), signal: AbortSignal.timeout(30000) };
-    const fetchUrl = USE_139_RELAY ? EDGEONE_139_RELAY : targetUrl;
+    // 网络抖动重试：139 偶发 fetch failed，不能让整批任务因此跳过
     let r;
     let lastErr = '';
     for (let attempt = 0; attempt < 8; attempt++) {
       try {
-        r = await fetch(fetchUrl, requestInit);
+        r = await fetch(`${BASE}${path}`, {
+          method: 'POST', headers, body: JSON.stringify(body), signal: AbortSignal.timeout(30000),
+        });
         break;
       } catch (e) {
         lastErr = e instanceof Error ? e.message : String(e);
