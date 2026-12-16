@@ -351,11 +351,11 @@ async function deleteMediaInner(
         if (!r.ok) errors.push(`镜像文件删除失败 ${e.name.slice(-40)}: ${r.error || ""}`);
       }
     }
-    // 删除成功后向上清空目录（best-effort）。
-    // scope=dir：graphDelete 删了目录内容但 OneDrive 会留空壳，必须从 deleteDir 自身开始清；
+    // 删除成功后向上清空目录（按内容判断，遇到非空就停）。
+    // scope=dir：整个 deleteDir 已被删，从它【父目录】开始清；
     // scope=file：从被删文件所在目录开始清。
     const cleanupFrom = scope === "dir" && deleteDir
-      ? deleteDir
+      ? deleteDir.replace(/\/[^/]+$/, "")
       : relNoRoot.replace(/\/[^/]+$/, "");
     if (cleanupFrom) await cleanupEmptyParents(env, odRoot, cleanupFrom);
   } catch (e) { errors.push(`镜像删除异常: ${e instanceof Error ? e.message : String(e)}`); }
@@ -471,45 +471,44 @@ async function cleanup139EmptyParents(env: Env, account: string, folderPath: str
   const { listDir, proxyApi } = await import("../drives/drive139");
   const cleaned = String(folderPath || "").replace(/^\/+|\/+$/g, "");
   const slash = cleaned.lastIndexOf("/");
-  // folderPath 是刚被删掉的文件夹；必须从它的【父目录】开始往上清。
-  // 旧代码从 folderPath 本身开始，第一次就去 listDir 找那个已删的目录，找不到直接 break → 一层都没清。
+  // folderPath 是刚被删掉的文件夹；从它的【父目录】开始往上清。
   let cur = slash >= 0 ? cleaned.slice(0, slash) : "";
-  // 保留最顶层大类目录（如 B站/测试），从第 2 层起清。
-  // 旧值 3 太高：B站结构「B站/作者/电影名/视频」删掉电影名后父目录只有 2 层，被门槛直接拦掉 → 一层没清。
-  const minDepth = 2;
-  for (let i = 0; i < 5; i += 1) {
+  for (let i = 0; i < 30; i += 1) { // 防御上限，正常远达不到
     const segs = cur.split("/").filter(Boolean);
-    if (segs.length < minDepth) break;
+    if (segs.length <= 1) break; // 只剩第一段（顶层大类）→ 保留不删
     const name = segs[segs.length - 1];
     const parentPath = "/" + segs.slice(0, -1).join("/");
-    const entries = await listDir(env, parentPath, account).catch(() => [] as { name: string; isDir: boolean; id: string }[]);
+    const entries = await listDir(env, parentPath, account).catch(() => null);
+    if (entries === null) break; // 列失败 → 停
     const self = entries.find((e) => e.isDir && e.name === name);
-    if (!self?.id) break; // 目录已不在 → 停止
+    if (!self?.id) break; // 目录已不在 → 停
     const kids = await listDir(env, "/" + cur, account).catch(() => null);
-    if (kids === null || kids.length > 0) break; // 列失败或非空 → 停止，安全
+    if (kids === null || kids.length > 0) break; // 列失败或非空 → 停
     const r = await proxyApi(env, "/recyclebin/batchTrash", { fileIds: [self.id] }, account);
     const rd = r.data as { code?: string } | undefined;
     const code = rd ? String(rd.code ?? "") : "";
-    // proxyApi 的 ok 只看 HTTP；业务失败藏在 code（成功必须 0000），旧代码漏检导致假成功。
-    if (!r.ok || (code && code !== "0000" && code !== "0")) break;
+    if (!r.ok || (code && code !== "0000" && code !== "0")) break; // 业务失败 → 停
     cur = segs.slice(0, -1).join("/"); // 继续上一级
   }
 }
 
-/** 删除后向上清理空目录（方案 A）：逐层校验「真空」才删，最多 5 层，绝不越过单段目录。
- *  纯 best-effort：任何失败都静默跳过，不影响主删除。
- *  @param baseDir 被删文件所在的目录（Graph 相对 root），从它开始向上清。 */
+/** 删除后向上清空目录（按内容判断，不用写死深度/层数）：
+ *  从 baseDir 开始逐级向上，只要「空」就删，遇到「有内容」立刻停；
+ *  保留路径第一段（最顶层大类，如 139/115/B站/片片）不删，作为安全底线。
+ *  对齐 QMS 精神——靠内容判断停止，而非深度门槛。
+ *  纯 best-effort：任何失败都静默跳过，不影响主删除。 */
 async function cleanupEmptyParents(env: Env, odRoot: string, baseDir: string): Promise<void> {
   let cur = String(baseDir || "").replace(/^\/+|\/+$/g, "");
-  const minDepth = 4; // 至少 4 段（如 139/1616/测试/整理后）才允许删，保护账号根/媒体大类目录
-  for (let i = 0; i < 3 && cur.split("/").length >= minDepth; i += 1) {
+  const guard = 30; // 防御性上限，正常远达不到；防止意外死循环
+  for (let i = 0; i < guard; i += 1) {
+    const segs = cur.split("/").filter(Boolean);
+    if (segs.length <= 1) break; // 只剩第一段（大类根）→ 保留不删
     try {
       const { graphIsEmpty, graphDelete } = await import("../infra/graph");
-      if (!await graphIsEmpty(env, odRoot, cur)) break; // 非空（或列失败）→ 停止，安全
+      if (!await graphIsEmpty(env, odRoot, cur)) break; // 非空（或列失败）→ 停止
       const r = await graphDelete(env, odRoot, cur);
-      if (!r.ok) break; // 删失败也停止（避免继续往上删）
+      if (!r.ok) break; // 删失败也停止
     } catch { break; }
-    const idx = cur.lastIndexOf("/");
-    cur = idx > 0 ? cur.slice(0, idx) : "";
+    cur = segs.slice(0, -1).join("/"); // 继续上一级
   }
 }

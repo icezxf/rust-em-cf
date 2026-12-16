@@ -103,19 +103,18 @@ export class Fetcher {
           if (!(jDel.state === true || jDel.state === 1 || jDel.code === 200)) return new Response(JSON.stringify({ ok: false, error: `115 delete code=${jDel.code}`, path: pathStr }), { status: 200 });
           deletedName = targetName;
         }
-        // 向上清空气目录：从 chain 末尾（目标/文件的父目录）开始，逐层校验「真空」才删。
-        // 全部复用本 DO 的 1 QPS 令牌桶，不破坏 115 QPS=1 红线。
-        // 安全边界：只清深度 >=3 的目录、最多 3 层，绝不碰根/账号/媒体大类目录。
+        // 向上清空气目录（按内容判断，遇到非空就停，不用写死深度/层数）：
+        // chain[i] 是路径第 i+1 段的目录 fid；从最深的父目录往上清，
+        // 保留第一段（顶层大类，如"片片"）不删。对齐 QMS：靠内容判断，不靠深度门槛。
+        // 全部复用本 DO 的 1 QPS 令牌桶，QPS 不变。
         let cleaned = 0;
-        const maxLevels = 3;
-        const minDepth = 3;
-        for (let i = chain.length - 1; i >= 0 && cleaned < maxLevels; i--) {
-          if (i + 1 < minDepth) break;
+        for (let i = chain.length - 1; i >= 0; i -= 1) {
+          if (i === 0) break; // chain[0] 是第一段（顶层大类）→ 保留不删
           const node = chain[i];
           const jCheck = await call115("/open/ufile/files", { cid: node.fid, show_dir: "1", limit: "1", offset: "0" });
           const kids = Array.isArray(jCheck.data) ? jCheck.data : [];
           const listOk = jCheck.state === true || jCheck.state === 1 || jCheck.code === 200;
-          if (!listOk || kids.length > 0) break; // 列失败或非空 → 停止，安全
+          if (!listOk || kids.length > 0) break; // 列失败或非空 → 停
           const jDel2 = await call115("/open/ufile/delete", { parent_id: node.parentCid, file_ids: node.fid }, "POST");
           if (!(jDel2.state === true || jDel2.state === 1 || jDel2.code === 200)) break;
           cleaned += 1;
