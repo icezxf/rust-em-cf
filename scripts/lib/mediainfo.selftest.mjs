@@ -54,6 +54,18 @@ eq('DV10 subtype', v(10, 0).ExtendedVideoSubtype, 'DoviProfile100');
 // 位深从 pix_fmt 兜底
 eq('DV 位深', v(8, 1).BitDepth, 10);
 
+// 视频流 BitRate 缺失时用容器码率兜底（Range 探测的4K片视频流无 bit_rate，否则客户端显示0）
+const noStreamBr = toEmbyMediaInfo({
+  format: { size: '1000', duration: '10', bit_rate: '15000000' },
+  streams: [{ index: 0, codec_type: 'video', codec_name: 'hevc', width: 3840, height: 2160, pix_fmt: 'yuv420p10le' }],
+});
+eq('视频流无bit_rate用容器码率', noStreamBr[0].MediaSourceInfo.MediaStreams[0].BitRate, 15000000);
+const withStreamBr = toEmbyMediaInfo({
+  format: { size: '1000', duration: '10', bit_rate: '15000000' },
+  streams: [{ index: 0, codec_type: 'video', codec_name: 'h264', width: 1920, height: 1080, bit_rate: '5000000' }],
+});
+eq('视频流有bit_rate优先', withStreamBr[0].MediaSourceInfo.MediaStreams[0].BitRate, 5000000);
+
 if (fails.length) {
   console.log(`✗ ${fails.length} 个用例失败 / 共 ${pass + fails.length}\n`);
   for (const f of fails) console.log('  ✗ ' + f + '\n');

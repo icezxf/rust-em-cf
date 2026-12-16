@@ -296,7 +296,11 @@ export function toEmbyMediaInfo(raw, { name = '' } = {}) {
     if (type === 'Video') {
       o.Width = num(st.width);
       o.Height = num(st.height);
-      if (num(st.bit_rate) > 0) o.BitRate = num(st.bit_rate);
+      // QMS 用流码率写视频流 BitRate；但 Range 兜底探测(头2MB+尾64KB)时 ffprobe
+      // 拿不到 st.bit_rate，只有容器 format.bit_rate——此时用容器码率兜底，
+      // 否则客户端媒体详情「码率」显示 0bps（角标 DV/HDR 却是对的，就是这症状）。
+      const videoBr = num(st.bit_rate);
+      o.BitRate = videoBr > 0 ? videoBr : num(bitrate);
       o.Profile = String(st.profile || '');
       o.PixelFormat = String(st.pix_fmt || '');
       // ffprobe 对 HEVC 10bit 常把 bits_per_raw_sample 给 0，需从 pix_fmt 兜底，
