@@ -261,10 +261,12 @@ export async function writeStrmFile(pathCfg, driver, account, relPath, url, side
   //   否则和旁挂同一个目录、同一次写入，不再单独再开一棵树。
   for (const [name, buf] of Object.entries(extraFiles)) {
     if (!buf || !buf.length || !name) continue;
+    // "/" 开头 = 已经含 driver/account 的完整相对路径，不能再套 mediaPath 前缀
+    // （否则 139/1616 重复两次，剧/季 NFO 写错位置 → scan 读不到 → 元数据空）
     const relFile = name.startsWith('/')
       ? String(name).replace(/^\/+/, '')
-      : baseDir + name;
-    treeWrites.push([mediaPath(safeDriver, reqAccount(driver, account), relFile), buf, name]);
+      : mediaPath(safeDriver, reqAccount(driver, account), baseDir + name);
+    treeWrites.push([relFile, buf, name]);
   }
   await mapLimit(treeWrites, 8, async ([relFile, content, label]) => {
     try { await tree.write(relFile, content); }
@@ -280,7 +282,12 @@ export async function writeStrmFile(pathCfg, driver, account, relPath, url, side
       const name = suffix.startsWith("=") ? baseDir + suffix.slice(1) : base + suffix;
       touched.push([mediaPath(safeDriver, safeAcct, name), sig]);
     }
-    for (const name of Object.keys(extraFiles)) touched.push([mediaPath(safeDriver, safeAcct, baseDir + name), sig]);
+    for (const name of Object.keys(extraFiles)) {
+      const relFile = name.startsWith('/')
+        ? String(name).replace(/^\/+/, '')
+        : mediaPath(safeDriver, safeAcct, baseDir + name);
+      touched.push([relFile, sig]);
+    }
     await recordSyncIndex(tree, safeDriver, safeAcct, touched);
   } catch { /* ignore */ }
   return `${tree.kind === 'onedrive' ? 'onedrive:' : ''}${tree.root}/${rel}`;
