@@ -153,9 +153,16 @@ export async function make139Driver({ authorization, logger = console } = {}) {
     return id;
   }
 
-  /** 等异步任务完成（移动/复制/删除都可能异步） */
+  /** 等异步任务完成（移动/复制/删除都可能异步）。
+   *  返回 true 才算真正落定；明确失败或超时一律抛错，调用方必须据此中止后续步骤
+   *  （否则 move 没成功却继续上传 sidecar、删源目录 → 视频丢失，2026-12-16 实测）。 */
   async function waitTask(taskId, { tries = 20, interval = 1500 } = {}) {
-    if (!taskId) return true;
+    if (!taskId) {
+      // 没有 taskId：139 有时会同步完成而不给任务号。保守起见不抛错，但打日志留痕，
+      // 由调用方 move/copy 自己用「目标目录二次列目录」校验是否真到位。
+      logger.log('[139] 异步任务无 taskId（按同步处理，调用方需校验结果）');
+      return false;
+    }
     for (let i = 0; i < tries; i++) {
       await new Promise((r) => setTimeout(r, interval));
       const d = await call('/task/get', { taskId }, '/').catch(() => null);
@@ -163,8 +170,7 @@ export async function make139Driver({ authorization, logger = console } = {}) {
       if (/^succeed$/i.test(st)) return true;
       if (/^(fail|failed|error)$/i.test(st)) throw new Error(`139 异步任务失败: ${st}`);
     }
-    logger.log(`[139] 任务 ${taskId} 轮询超时（继续，稍后可自行校验）`);
-    return false;
+    throw new Error(`139 异步任务轮询超时（未确认成功）: ${taskId}`);
   }
 
   return {
@@ -179,12 +185,30 @@ export async function make139Driver({ authorization, logger = console } = {}) {
       return String(d?.fileId || d?.id || '');
     },
 
-    /** 移动：目标必须传目录 fileId；返回后等异步任务落定 */
+    /** 移动：目标必须传目录 fileId；返回后等异步任务落定，并校验文件确已到达目标。
+     *  139 网络抖动时 batchMove 可能返回 taskId 但任务没真执行；不校验会导致
+     *  上层继续上传 sidecar + 删源目录 → 视频丢失（2026-12-16 实测）。 */
     async move(items, destDirId) {
       const ids = items.map((x) => (typeof x === 'string' ? x : x.id)).filter(Boolean);
       if (!ids.length) return 0;
+      // 移动前先记目标目录文件数，移动后比对（含无 taskId 的同步完成场景）
+      let before = -1;
+      try { before = (await listDir(destDirId)).filter((x) => !x.isDir).length; } catch { /* 列不到就跳过数量校验 */ }
       const d = await call('/file/batchMove', { fileIds: ids, toParentFileId: destDirId }, '/');
-      await waitTask(d?.taskId || d?.taskInfo?.taskId);
+      const confirmed = await waitTask(d?.taskId || d?.taskInfo?.taskId);
+      if (confirmed === false || before >= 0) {
+        // 无论有无 taskId，都二次列目标确认文件数增加（多文件移动至少 +1）
+        try {
+          const after = (await listDir(destDirId)).filter((x) => !x.isDir).length;
+          if (before >= 0 && after <= before) {
+            throw new Error(`139 移动未生效：目标目录文件数 ${before}→${after}，中止以避免删除源视频`);
+          }
+        } catch (e) {
+          if (/移动未生效/.test(String(e.message))) throw e;
+          // 二次列目录本身失败：只在「任务确认失败」时才抛，避免误伤同步成功
+          if (confirmed === false) throw new Error(`139 移动后无法校验目标目录，且任务未确认成功，中止`);
+        }
+      }
       return ids.length;
     },
 
