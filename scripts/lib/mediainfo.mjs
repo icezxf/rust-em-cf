@@ -374,8 +374,10 @@ export function toEmbyMediaInfo(raw, { name = '' } = {}) {
           const dv = (st.side_data_list || []).find((x) => /DOVI configuration record/i.test(String(x.side_data_type || ''))) || {};
           const prof = num(dv.dv_profile);
           const bl = num(dv.dv_bl_signal_compatibility_id);
-          const sub = prof === 8 ? (bl === 1 ? 'DoviProfile81' : bl === 4 ? 'DoviProfile84' : bl === 2 ? 'DoviProfile82' : 'DoviProfile80')
-            : prof === 5 ? 'DoviProfile50' : prof === 7 ? 'DoviProfile76' : prof ? `DoviProfile${prof}0` : 'None';
+          // Emby 标准 ExtendedVideoSubtype = DoviProfile{profile}{compat}（profile*10+compat）
+          // 例：profile 8 + compat 1 → DoviProfile81（DV 8.1，最常见）。
+          const sub = prof === 10 ? `DoviProfile10${bl}`
+            : (prof > 0 && prof <= 9) ? `DoviProfile${prof}${bl}` : 'None';
           o.DvVersionMajor = num(dv.dv_version_major);
           o.DvVersionMinor = num(dv.dv_version_minor);
           o.DvProfile = prof;
@@ -383,6 +385,13 @@ export function toEmbyMediaInfo(raw, { name = '' } = {}) {
           o.RpuPresentFlag = num(dv.rpu_present_flag);
           o.BlPresentFlag = num(dv.bl_present_flag);
           o.ElPresentFlag = num(dv.el_present_flag);
+          // QMS/Emby 标准：这些字段让客户端显示「DolbyVision: Profile 8.1」角标
+          o.DvBlSignalCompatibilityId = bl;
+          o.ExtendedVideoSubtype = sub;
+          o.ExtendedVideoSubTypeDescription = sub === 'DoviProfile50' ? 'Profile 5.0'
+            : /^DoviProfile7/.test(sub) ? 'Profile 7.6'
+            : /^DoviProfile8/.test(sub) ? 'Profile 8.1'
+            : /^DoviProfile10/.test(sub) ? 'Profile 10.0' : '';
         }
       }
     }

@@ -1034,7 +1034,7 @@ export function normalizeStreams(raw: string | null | undefined, estBitrate: num
     if (type === "Video") {
       for (const k of ["Width", "Height", "BitDepth", "Level", "RefFrames"]) if (typeof o[k] !== "number") o[k] = 0;
       for (const k of ["AverageFrameRate", "RealFrameRate", "ReferenceFrameRate"]) if (typeof o[k] !== "number") o[k] = 0;
-      for (const k of ["PixelFormat", "Profile", "ColorSpace", "ColorTransfer", "ColorPrimaries", "ColorRange", "AspectRatio", "CodecTag", "NalLengthSize", "VideoDoViTitle"]) {
+      for (const k of ["PixelFormat", "Profile", "ColorSpace", "ColorTransfer", "ColorPrimaries", "ColorRange", "AspectRatio", "CodecTag", "NalLengthSize", "VideoDoViTitle", "ExtendedVideoSubtype", "ExtendedVideoSubTypeDescription"]) {
         if (typeof o[k] !== "string") o[k] = String(o[k] || "");
       }
       if (typeof o.IsInterlaced !== "boolean") o.IsInterlaced = false;
