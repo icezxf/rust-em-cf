@@ -469,7 +469,11 @@ async function wait139Task(env: Env, account: string, taskId: string): Promise<v
  *                    从它的父目录开始向上逐级校验真空才删。 */
 async function cleanup139EmptyParents(env: Env, account: string, folderPath: string): Promise<void> {
   const { listDir, proxyApi } = await import("../drives/drive139");
-  let cur = String(folderPath || "").replace(/^\/+|\/+$/g, "");
+  const cleaned = String(folderPath || "").replace(/^\/+|\/+$/g, "");
+  const slash = cleaned.lastIndexOf("/");
+  // folderPath 是刚被删掉的文件夹；必须从它的【父目录】开始往上清。
+  // 旧代码从 folderPath 本身开始，第一次就去 listDir 找那个已删的目录，找不到直接 break → 一层都没清。
+  let cur = slash >= 0 ? cleaned.slice(0, slash) : "";
   const minDepth = 3; // 至少 3 段才允许删，保护账号根/媒体大类目录
   for (let i = 0; i < 3; i += 1) {
     const segs = cur.split("/").filter(Boolean);
