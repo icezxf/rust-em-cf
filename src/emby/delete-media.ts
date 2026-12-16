@@ -88,17 +88,29 @@ async function deleteMediaInner(
   let d1DirPrefix = ""; // 当前 item 在 D1 的 strm_path 目录前缀（到 /），函数级供后面 D1 级联用
   let scope: DeleteScope = "file";
   let relNoRoot = "";   // 当前 item 自身文件（scope=file 时有效）
+  let virtualEpisodePaths: string[] = []; // 虚拟项(Series/Season)的子集 strm_path，逐集删镜像时用
 
   if (type === "Series" || type === "Season") {
     // 虚拟路径：series:strmcf/... 或 season:strmcf/...:3 —— 不能直接当文件路径删。
-    // 优先从该系列/季下的任一 Episode 的真实 strm_path 反推目录。
-    const child = type === "Series"
-      ? await env.DB.prepare("SELECT strm_path FROM items WHERE series_id=?1 AND type='Episode' LIMIT 1").bind(id).first<{ strm_path: string }>()
-      : await env.DB.prepare("SELECT strm_path FROM items WHERE parent_id=?1 AND type='Episode' LIMIT 1").bind(id).first<{ strm_path: string }>();
+    // 优先从该系列/季下的 Episode 的真实 strm_path 反推目录。
+    const childRows = type === "Series"
+      ? (await env.DB.prepare("SELECT strm_path FROM items WHERE series_id=?1 AND type='Episode'").bind(id).all<{ strm_path: string }>()).results || []
+      : (await env.DB.prepare("SELECT strm_path FROM items WHERE parent_id=?1 AND type='Episode'").bind(id).all<{ strm_path: string }>()).results || [];
+    virtualEpisodePaths = childRows.map((c) => c.strm_path).filter(Boolean);
+    const child = childRows[0];
     if (child?.strm_path) {
       const rel = toGraphRel(child.strm_path, odRoot);
       // Series: 剧根目录 = 去掉 /Season N/xxx；Season: 季目录 = 去掉 /xxx
       deleteDir = type === "Series" ? rel.replace(/\/Season\s*\d+\/[^/]+$/i, "") : rel.replace(/\/[^/]+$/, "");
+      if (type === "Season") {
+        // 对齐 QMS ExtractSeasonsFromSeasonPath：只有「独立季目录」才整目录删；
+        // 非独立（集文件混在剧根下）则逐集删，避免误删其它季。
+        // 判定：目录名首字符是 s/S，且含 "season N" 或以 s\d+ 结尾（如 Season 3 / S03）。
+        const dirName = deleteDir.split("/").pop() || "";
+        const isStandaloneSeason = /^\s*s/i.test(dirName)
+          && (/season\s+0*\d+/i.test(dirName) || /s\d+\s*$/i.test(dirName));
+        if (!isStandaloneSeason) scope = "file"; // 逐集删
+      }
     } else {
       // 子 Episode 已被删空（如先删了季、再删整剧）→ 从自身虚拟路径推导，
       // 否则 deleteDir 为空 → 镜像删除报「无法确定目录」→ 客户端 500。
@@ -352,17 +364,23 @@ async function deleteMediaInner(
     } else {
       // 单文件删：不依赖 D1 的 poster/fanart/stills 字段（它们可能是远程 URL），
       // 改为列镜像目录，按 strm basename 前缀删所有 sidecar（nfo/图/字幕/mediainfo/oshash）。
-      const fileName = relNoRoot.split("/").pop() || "";
-      const baseName = fileName.replace(/\.strm$/i, "");
-      const parentRel = relNoRoot.replace(/\/[^\/]+$/, "");
-      const entries = await graphListAll(env, odRoot, parentRel);
-      const toRemove = entries.filter((e) => !e.dir && (e.name === fileName || e.name.startsWith(baseName + ".") || e.name.startsWith(baseName + "-")));
-      if (!toRemove.length) {
-        warnings.push(`镜像目录未找到待删文件（可能已删）: ${fileName.slice(-40)}`);
+      // 虚拟项(Series/Season)非独立目录逐集删时 relNoRoot 为空，改从子集 strm_path 逐个删。
+      const targets = relNoRoot
+        ? [relNoRoot]
+        : virtualEpisodePaths.map((p) => toGraphRel(p, odRoot));
+      if (!targets.length) {
+        errors.push("虚拟项无子集 strm_path，镜像删除无法确定目标");
       }
-      for (const e of toRemove) {
-        const r = await graphDelete(env, odRoot, e.rel);
-        if (!r.ok) errors.push(`镜像文件删除失败 ${e.name.slice(-40)}: ${r.error || ""}`);
+      for (const target of targets) {
+        const fileName = target.split("/").pop() || "";
+        const baseName = fileName.replace(/\.strm$/i, "");
+        const parentRel = target.replace(/\/[^\/]+$/, "");
+        const entries = await graphListAll(env, odRoot, parentRel);
+        const toRemove = entries.filter((e) => !e.dir && (e.name === fileName || e.name.startsWith(baseName + ".") || e.name.startsWith(baseName + "-")));
+        for (const e of toRemove) {
+          const r = await graphDelete(env, odRoot, e.rel);
+          if (!r.ok) errors.push(`镜像文件删除失败 ${e.name.slice(-40)}: ${r.error || ""}`);
+        }
       }
     }
     // 删除成功后向上清空目录（按内容判断，遇到非空就停）。
