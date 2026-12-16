@@ -15,7 +15,8 @@ const eq = (label, got, want) => {
 // 构造一段带 DOVI configuration record 的 ffprobe 输出
 const dvStream = (profile, compat, extra = {}) => ({
   index: 0, codec_type: 'video', codec_name: 'hevc', width: 3840, height: 2160,
-  pix_fmt: 'yuv420p10le', color_transfer: 'smpte2084', color_space: 'bt2020nc',
+  pix_fmt: 'yuv420p10le', color_transfer: compat === 4 ? 'arib-std-b67' : 'smpte2084',
+  color_space: 'bt2020nc', color_primaries: 'bt2020',
   side_data_list: [{
     side_data_type: 'DOVI configuration record',
     dv_profile: profile, dv_bl_signal_compatibility_id: compat,
@@ -34,6 +35,15 @@ eq('DV8.1 描述', v(8, 1).ExtendedVideoSubTypeDescription, 'Profile 8.1');
 eq('DV8.1 compat id', v(8, 1).DvBlSignalCompatibilityId, 1);
 eq('DV8.1 range type', v(8, 1).VideoRangeType, 'DOVIWithHDR10');
 eq('DV8.1 ext type', v(8, 1).ExtendedVideoType, 'DolbyVision');
+// 核心回归：VideoRange 必须是 DolbyVision（旧代码写 HDR，客户端就只显示 HDR）
+eq('DV8.1 VideoRange=DolbyVision', v(8, 1).VideoRange, 'DolbyVision');
+eq('DV8.1 DisplayTitle 带 DV', v(8, 1).DisplayTitle.includes('DV'), true);
+// flag 不全（rpu=0）→ 不当 DV，回落到普通 HDR10（不写 DV subtype，VideoRange=HDR）
+const invRaw = toEmbyMediaInfo({ format: { size: '1000', duration: '10' }, streams: [dvStream(8, 1, { rpu_present_flag: 0 })] });
+const invV = invRaw[0].MediaSourceInfo.MediaStreams.find((s) => s.Type === 'Video');
+eq('flag不全 不写 subtype', invV.ExtendedVideoSubtype, undefined);
+eq('flag不全 extType=Hdr10', invV.ExtendedVideoType, 'Hdr10');
+eq('flag不全 VideoRange=HDR', invV.VideoRange, 'HDR');
 // DV 8.4 (HLG 基流)
 eq('DV8.4 subtype', v(8, 4).ExtendedVideoSubtype, 'DoviProfile84');
 eq('DV5.0 subtype', v(5, 0).ExtendedVideoSubtype, 'DoviProfile50');

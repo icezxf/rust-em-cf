@@ -332,67 +332,101 @@ export function toEmbyMediaInfo(raw, { name = '' } = {}) {
       // HDR / 杜比视界判定（对齐 QMS 的 ExtendedVideoType / VideoRangeType 口径）
       const ct = String(st.color_transfer || '').toLowerCase();
       const sideRaw = JSON.stringify(st.side_data_list || []);
-      const doviSide = (st.side_data_list || []).some((x) => /^DOVI configuration record$/i.test(String(x.side_data_type || '')) && Number(x.dv_profile) > 0);
       const tag = String(st.codec_tag_string || '').toLowerCase();
-      // 只有真正拿到 DOVI 配置记录(profile>0)或 codec tag 是 dvh1/dvhe 才算杜比视界，
-      // 否则会把普通 HDR10 误判成 DOVI（戏台那种 DvProfile=0 的情况）
-      const dovi = doviSide || /^(dvh1|dvhe)$/.test(tag);
       const hdr10plus = /smpte2094-40/i.test(sideRaw) || /hdr10\+/i.test(sideRaw);
       const hdr10 = ct === 'smpte2084';
       const hlg = ct === 'arib-std-b67';
-      let extType = 'None';
-      if (dovi) extType = 'DolbyVision';
-      else if (hdr10plus) extType = 'Hdr10Plus';
-      else if (hdr10) extType = 'Hdr10';
-      else if (hlg) extType = 'HyperLogGamma';
       // QMS 对 SDR 也写这三个字段（SDR / None），不是省略
       // 按标准 Emby/Jellyfin 的 VideoRange / VideoRangeType 枚举输出
       // （不再用 QMS 那种笼统的 "DolbyVision"，而是 DOVIWithHDR10 这类精确值）
       const dvCfg = (st.side_data_list || []).find((x) => /DOVI configuration record/i.test(String(x.side_data_type || ''))) || {};
       const dvProf = num(dvCfg.dv_profile);
       const dvEl = num(dvCfg.el_present_flag) === 1;
+      const dvCompat = num(dvCfg.dv_bl_signal_compatibility_id);
+      const dvRpu = num(dvCfg.rpu_present_flag) === 1;
+      const dvBl = num(dvCfg.bl_present_flag) === 1;
+      const baseRange = (hdr10 || hlg) ? 'HDR' : 'SDR';
+      // 严格对齐 QMS videoRangeOf：
+      //   profile 合法(5/7/8/10) 且 flag 合法(rpu=1,bl=1,compat∈{0,1,2,4,6})，或 tag 是 DV → 走 DV 判定；
+      //   DV8/10 的兼容类型由 dv_bl_signal_compatibility_id 决定，不是看 color_transfer。
+      const profileOK = [5, 7, 8, 10].includes(dvProf);
+      const flagOK = dvRpu && dvBl && [0, 1, 2, 4, 6].includes(dvCompat);
+      const tagDV = /^(dovi|dvh1|dvhe|dav1)$/.test(tag);
       let vrt;
-      if (dovi && dvProf > 0) {
-        // Profile 5 = 无 HDR 兼容层；8.x 按基础层区分 HDR10/HLG/SDR；7 = 双层带 EL
-        if (dvProf === 5) vrt = 'DOVI';
-        else if (dvProf === 7) vrt = dvEl ? 'DOVIWithEL' : 'DOVIWithHDR10';
-        else if (hdr10plus) vrt = 'DOVIWithELHDR10Plus';
-        else if (hlg) vrt = 'DOVIWithHLG';
-        else if (hdr10) vrt = 'DOVIWithHDR10';
-        else vrt = 'DOVIWithSDR';
+      if ((profileOK && flagOK) || tagDV) {
+        switch (dvProf) {
+          case 5: vrt = 'DOVI'; break;
+          case 7: vrt = 'DOVIWithEL'; break;
+          case 8:
+            vrt = dvCompat === 1 ? 'DOVIWithHDR10'
+              : dvCompat === 4 ? 'DOVIWithHLG'
+              : dvCompat === 2 ? 'DOVIWithSDR' : 'DOVIInvalid';
+            break;
+          case 10:
+            vrt = dvCompat === 0 ? 'DOVI'
+              : dvCompat === 1 ? 'DOVIWithHDR10'
+              : dvCompat === 2 ? 'DOVIWithSDR'
+              : dvCompat === 4 ? 'DOVIWithHLG' : 'DOVIInvalid';
+            break;
+          default: vrt = baseRange === 'HDR' ? 'DOVIWithHDR10' : 'DOVIWithSDR';
+        }
+        // 色彩空间校验：DOVIWithHDR10/EL 要求 bt2020nc+bt2020+smpte2084，
+        // DOVIWithHLG 要求 arib-std-b67，不满足判 DOVIInvalid（QMS 同款）
+        const expect = vrt === 'DOVIWithHLG' ? 'arib-std-b67'
+          : (vrt === 'DOVIWithHDR10' || vrt === 'DOVIWithEL') ? 'smpte2084' : '';
+        if (expect && vrt !== 'DOVIInvalid') {
+          const cs = String(st.color_space || '').toLowerCase();
+          const cp = String(st.color_primaries || '').toLowerCase();
+          if (cs !== 'bt2020nc' || cp !== 'bt2020' || ct !== expect) vrt = 'DOVIInvalid';
+        }
+        // HDR10+ 叠加：DOVIWithHDR10 → DOVIWithHDR10Plus；DOVIWithEL → DOVIWithELHDR10Plus
+        if (hdr10plus) {
+          if (vrt === 'DOVIWithHDR10') vrt = 'DOVIWithHDR10Plus';
+          else if (vrt === 'DOVIWithEL') vrt = 'DOVIWithELHDR10Plus';
+        }
       } else if (hdr10plus) vrt = 'HDR10Plus';
       else if (hdr10) vrt = 'HDR10';
       else if (hlg) vrt = 'HLG';
       else vrt = 'SDR';
-      // VideoRange：DV 且无 HDR 兼容层(Profile5) 时按 SDR 记，其余 DV/HDR 记 HDR
-      o.VideoRange = vrt === 'SDR' || vrt === 'DOVIWithSDR' || vrt === 'DOVI' ? 'SDR' : 'HDR';
+      // QMS/Emby 标准：VideoRange 是部分客户端（如中文 App）实际读「动态范围」的字段。
+      // 杜比视界必须设 "DolbyVision"（不是 "HDR"），否则客户端仍显示 HDR——这正是
+      // 「动态范围只显示 HDR」的根因。VideoRangeType 保留 DOVI* 供 Jellyfin 点亮角标。
+      o.VideoRange = vrt.startsWith('DOVI') && vrt !== 'DOVIInvalid'
+        ? 'DolbyVision'
+        : (vrt === 'SDR' ? 'SDR' : 'HDR');
       o.VideoRangeType = vrt;
-      if (o.VideoRange === 'HDR') o.IsHDR = true;
+      if (o.VideoRange === 'HDR' || o.VideoRange === 'DolbyVision') o.IsHDR = true;
+      // QMS applyEmbyVideoFields：以 VideoRangeType(vrt) 为准派生所有 DV/HDR 字段。
+      const isDoviValid = vrt.startsWith('DOVI') && vrt !== 'DOVIInvalid';
+      let extType;
+      if (isDoviValid) extType = 'DolbyVision';
+      else if (vrt === 'HDR10Plus') extType = 'Hdr10Plus';
+      else if (vrt === 'HDR10') extType = 'Hdr10';
+      else if (vrt === 'HLG') extType = 'HyperLogGamma';
+      else extType = 'None';
       o.ExtendedVideoType = extType;
-      if (extType !== 'None') {
-        if (dovi) {
-          const dv = (st.side_data_list || []).find((x) => /DOVI configuration record/i.test(String(x.side_data_type || ''))) || {};
-          const prof = num(dv.dv_profile);
-          const bl = num(dv.dv_bl_signal_compatibility_id);
-          // Emby 标准 ExtendedVideoSubtype = DoviProfile{profile}{compat}（profile*10+compat）
-          // 例：profile 8 + compat 1 → DoviProfile81（DV 8.1，最常见）。
-          const sub = prof === 10 ? `DoviProfile10${bl}`
-            : (prof > 0 && prof <= 9) ? `DoviProfile${prof}${bl}` : 'None';
-          o.DvVersionMajor = num(dv.dv_version_major);
-          o.DvVersionMinor = num(dv.dv_version_minor);
-          o.DvProfile = prof;
-          o.DvLevel = num(dv.dv_level);
-          o.RpuPresentFlag = num(dv.rpu_present_flag);
-          o.BlPresentFlag = num(dv.bl_present_flag);
-          o.ElPresentFlag = num(dv.el_present_flag);
-          // QMS/Emby 标准：这些字段让客户端显示「DolbyVision: Profile 8.1」角标
-          o.DvBlSignalCompatibilityId = bl;
-          o.ExtendedVideoSubtype = sub;
-          o.ExtendedVideoSubTypeDescription = sub === 'DoviProfile50' ? 'Profile 5.0'
-            : /^DoviProfile7/.test(sub) ? 'Profile 7.6'
-            : /^DoviProfile8/.test(sub) ? 'Profile 8.1'
-            : /^DoviProfile10/.test(sub) ? 'Profile 10.0' : '';
-        }
+      if (isDoviValid) {
+        const dv = (st.side_data_list || []).find((x) => /DOVI configuration record/i.test(String(x.side_data_type || ''))) || {};
+        const prof = num(dv.dv_profile);
+        const bl = num(dv.dv_bl_signal_compatibility_id);
+        // Emby 标准 ExtendedVideoSubtype = DoviProfile{profile}{compat}（profile*10+compat）
+        // 例：profile 8 + compat 1 → DoviProfile81（DV 8.1，最常见）。
+        const sub = prof === 10 ? `DoviProfile10${bl}`
+          : (prof > 0 && prof <= 9) ? `DoviProfile${prof}${bl}` : 'None';
+        o.DvVersionMajor = num(dv.dv_version_major);
+        o.DvVersionMinor = num(dv.dv_version_minor);
+        o.DvProfile = prof;
+        o.DvLevel = num(dv.dv_level);
+        o.RpuPresentFlag = num(dv.rpu_present_flag);
+        o.BlPresentFlag = num(dv.bl_present_flag);
+        o.ElPresentFlag = num(dv.el_present_flag);
+        // QMS/Emby 标准：这些字段让客户端显示「DolbyVision: Profile 8.1」角标
+        o.DvBlSignalCompatibilityId = bl;
+        o.ExtendedVideoSubtype = sub;
+        o.ExtendedVideoSubTypeDescription = sub === 'DoviProfile50' ? 'Profile 5.0'
+          : /^DoviProfile7/.test(sub) ? 'Profile 7.6'
+          : /^DoviProfile8/.test(sub) ? 'Profile 8.1'
+          : /^DoviProfile10/.test(sub) ? 'Profile 10.0' : '';
       }
     }
     if (type === 'Video') {
@@ -402,18 +436,12 @@ export function toEmbyMediaInfo(raw, { name = '' } = {}) {
       // 按宽度分档（VR 的 8192 宽会落到 8K；单眼 4096 的 VR 片仍是 4K 语义，靠是否 8K 由宽度决定）
       const res = w >= 7680 ? '8K' : w >= 7168 ? '7K' : w >= 5760 ? '6K' : w >= 4800 ? '5K'
         : w >= 3800 ? '4K' : w >= 2560 ? '2K' : w >= 1900 ? '1080p' : w >= 1200 ? '720p' : 'SD';
-      // 显示规则以 Emby 标准为准，不跟 QMS：杜比视界标 DV，HDR10+ 标 HDR10+
-      // 自包含判定（不能引用后面作用域的 vrt，否则 TDZ 报错导致整个 mediainfo 生成失败）
-      const sdJ = JSON.stringify(st.side_data_list || []);
-      // 与 VideoRangeType 判定保持一致：只有真正拿到 DV 配置(profile>0)才标 DV，
-      // 否则戏台那种「SDR + codec tag dvhe」会被标成 DV，和 VideoRangeType 矛盾
-      const dvT = (st.side_data_list || []).some((x) => /DOVI configuration record/i.test(String(x.side_data_type || '')) && Number(x.dv_profile) > 0);
-      const hdrPlusT = /smpte2094-40/i.test(sdJ);
-      const ctT = String(st.color_transfer || '').toLowerCase();
-      const marker = dvT ? 'DV'
-        : hdrPlusT ? 'HDR10+'
-        : ctT === 'arib-std-b67' ? 'HLG'
-        : ctT === 'smpte2084' ? 'HDR'
+      // DisplayTitle 角标：直接用上面已算好的 o.ExtendedVideoType，保证与
+      // VideoRangeType / subtype 判定完全一致（DOVIInvalid 不会误标 DV）。
+      const marker = o.ExtendedVideoType === 'DolbyVision' ? 'DV'
+        : o.ExtendedVideoType === 'Hdr10Plus' ? 'HDR10+'
+        : o.ExtendedVideoType === 'HyperLogGamma' ? 'HLG'
+        : o.ExtendedVideoType === 'Hdr10' ? 'HDR'
         : '';
       o.DisplayTitle = [res, marker, marker && o.BitDepth ? String(o.BitDepth) : '',
         String(st.codec_name || '').toUpperCase()].filter(Boolean).join(' ');
