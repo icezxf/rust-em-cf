@@ -215,16 +215,27 @@ async function deleteMediaInner(
       }
       fileIdsToDelete = [...new Set(fileIdsToDelete)].filter(Boolean);
       const r = await proxyApi(env, "/recyclebin/batchTrash", { fileIds: fileIdsToDelete }, deleteAcct);
-      if (!r.ok) errors.push(`139 删除失败: ${r.error || "unknown"}`);
-      else if (scope === "dir") {
+      const rd = r.data as { code?: string; desc?: string; message?: string; taskId?: string; taskInfo?: { taskId?: string; status?: string } } | undefined;
+      // 关键：proxyApi 的 ok 只表示 HTTP 通，139 业务失败藏在 body.code 里（成功是 "0000"）。
+      // 旧代码只看 ok → 业务失败也当成功 → 返回 204 但网盘没删、D1 已删（孤儿）。
+      const bizCode = rd ? String(rd.code ?? "") : "";
+      const bizFail = bizCode && bizCode !== "0000" && bizCode !== "0";
+      if (!r.ok || bizFail) {
+        errors.push(`139 删除失败: ${r.error || `${bizCode} ${rd?.desc || rd?.message || "unknown"}`}`);
+      } else {
+        // 139 batchTrash 是异步任务：不等待可能任务未落定就被判成功。
+        const taskId = String(rd?.taskId || rd?.taskInfo?.taskId || "");
+        if (taskId) await wait139Task(env, deleteAcct, taskId);
         // 网盘侧父空目录清理：电影/剧/季整目录删后，其父目录链上可能留下空壳。
         // best-effort，逐层校验「真空」才删，最多 3 层，只清深度>=3 的目录。
-        try {
-          const firstPath = files139.find((f) => f.path)?.path || "";
-          const fileSlash = firstPath.lastIndexOf("/");
-          const folderPath = fileSlash >= 0 ? firstPath.slice(0, fileSlash) : "";
-          await cleanup139EmptyParents(env, deleteAcct, folderPath);
-        } catch { /* best-effort */ }
+        if (scope === "dir") {
+          try {
+            const firstPath = files139.find((f) => f.path)?.path || "";
+            const fileSlash = firstPath.lastIndexOf("/");
+            const folderPath = fileSlash >= 0 ? firstPath.slice(0, fileSlash) : "";
+            await cleanup139EmptyParents(env, deleteAcct, folderPath);
+          } catch { /* best-effort */ }
+        }
       }
     } catch (e) { errors.push(`139 删除异常: ${e instanceof Error ? e.message : String(e)}`); }
   }
@@ -383,6 +394,23 @@ export async function deleteMediaBatch(
   }
   if (errs.length) return json({ error: "部分删除失败", errors: errs }, 500);
   return new Response(null, { status: 204 });
+}
+
+/** 等待 139 异步任务落定（batchTrash/batchMove 都返回 taskId，不等待会被判成功但没真删）。 */
+async function wait139Task(env: Env, account: string, taskId: string): Promise<void> {
+  const { proxyApi } = await import("../drives/drive139");
+  for (let i = 0; i < 12; i += 1) {
+    await new Promise((r) => setTimeout(r, 800));
+    const r = await proxyApi(env, "/task/get", { taskId }, account).catch(() => null);
+    const d = r?.data as { taskInfo?: { status?: string }; status?: string } | undefined;
+    const st = String(d?.taskInfo?.status || d?.status || "");
+    if (/^succeed$/i.test(st)) return;
+    if (/^(fail|failed|error)$/i.test(st)) {
+      console.error("139 删除任务失败:", taskId, st);
+      return;
+    }
+  }
+  console.warn("139 删除任务轮询超时（稍后可能自行落定）:", taskId);
 }
 
 /** 139 网盘侧：删除后向上清理空目录（best-effort）。
