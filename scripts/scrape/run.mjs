@@ -22,7 +22,7 @@ import { parseName, seasonFromName, hasExplicitSeason } from './lib/title.mjs';
 import crypto from 'node:crypto';
 import { scrapeAbs } from '../lib/paths.mjs';
 import { d1Query as d1QueryShared, q2 } from '../lib/d1.mjs';
-import { ROOT, SOURCE_OVERRIDE, DRIVER_OVERRIDE, LIMIT, USEPLAN, KIND, DRY_RUN, FORCE, CACHE_DAYS, MAX_ATTEMPTS, CONCURRENCY, PATH_IDS, KIND_LABEL, argEq, flag } from './lib/cli.mjs';
+import { ROOT, SOURCE_OVERRIDE, DRIVER_OVERRIDE, LIMIT, USEPLAN, KIND, setKind, DRY_RUN, FORCE, CACHE_DAYS, MAX_ATTEMPTS, CONCURRENCY, PATH_IDS, KIND_LABEL, argEq, flag } from './lib/cli.mjs';
 import { organizeOne } from './lib/organize.mjs';
 import { SOURCE_VIDEO_EXT } from '../lib/media-ext.mjs';
 import { buildSeasonNfo, buildNfo } from './lib/nfo.mjs';
@@ -281,6 +281,9 @@ async function collectForPlan(drive, rootHandle, kind, cap = 300) {
 const SYNC_INDEX_CACHE = new Map();   // idxRel -> { tree, idx }
 async function cmdKind(kind = KIND) {
   if (!kind || !KIND_LABEL[kind]) throw new Error(`--kind 必须是 movie/tv/av/west 之一，收到: ${kind || '(空)'}`);
+  // all 模式循环时同步更新全局 KIND（各子模块 import 的是活绑定）：
+  // 否则子模块里的 KIND 一直是 "all"，buildNames/findTitle 会把影视剧当 AV 命名成演员名。
+  setKind(kind);
   const cfg = await loadConfig();
   // 同一类可以有多条路径（例如「日本」和「日本vr」都是 av）：
   // 以前用 find() 只跑第一条，另一条永远刮不到（2026-12-09 实录：VR 路径里 4 个文件被整批漏掉）
