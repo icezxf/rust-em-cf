@@ -602,7 +602,8 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
       (segments.length === 2 || (segments.length === 3 && segments[2] === "Delete"))) {
     return embyDeleteItem(request, env, segments[1], user);
   }
-  // Emby 官方客户端批量删除：POST /Items/Delete?Ids=1,2,3（id 在 query，不在路径）
+  // Emby 官方客户端批量删除：POST /Items/Delete?Ids=1,2,3（id 在 query，不在路径）。
+  // 这是 Emby Swagger 的 DeleteItems 端点，Hills 等官方客户端实际使用的就是它。
   if (method === "POST" && segments[0] === "Items" && segments.length === 2 && segments[1] === "Delete") {
     return embyDeleteItems(env, user, new URL(request.url).searchParams.get("Ids") || "");
   }

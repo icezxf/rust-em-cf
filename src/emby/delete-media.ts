@@ -366,7 +366,11 @@ export async function deleteMediaBatch(
   idsRaw: string,
 ): Promise<Response> {
   if (user.is_admin !== 1) return json({ error: "Forbidden" }, 403);
-  const ids = String(idsRaw || "").split(",").map((s) => Number(s.trim())).filter((n) => Number.isFinite(n) && n > 0);
+  // Emby item id 标准是正整数，但本项目的 Series/Season 用负数 stableId（见 stableId()）。
+  // 客户端会把负数 id 原样回传给批量删除，不能按 n>0 过滤，否则整剧/季删除报 400。
+  const ids = String(idsRaw || "").split(",")
+    .map((s) => s.trim()).filter((s) => s !== "")
+    .map((s) => Number(s)).filter((n) => Number.isFinite(n));
   if (!ids.length) return json({ error: "missing Ids" }, 400);
   const errs: string[] = [];
   for (const id of ids) {
