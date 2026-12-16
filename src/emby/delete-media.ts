@@ -9,8 +9,9 @@
  *     镜像侧 Graph DELETE 整个目录，D1 清同目录全部条目。不逐个文件匹配。
  *   - 剧集 Episode：只删该集文件；Season/Series：独立目录整删
  *
- * 一期实现：网盘 139（回收站，可恢复）+ 媒体根镜像（OneDrive Graph DELETE，进回收站）。
- * 二期预留：115 网盘删除（直删不可逆，需 FETCHER DO 串行保证 QPS=1）。
+ * 一期实现：网盘 139（回收站）+ 115（DO 串行 1 QPS）+ openlist/AList（/api/fs/remove）
+ *          + 媒体根镜像（OneDrive Graph DELETE，进回收站）。
+ * 三个驱动的删除编排统一（scope 判定→收集映射→删网盘→删镜像→清 D1），仅网盘 API 实现不同。
  *
  * 本文件是独立模块，只被 src/emby/items.ts 的薄 handler 调用。
  */
@@ -25,17 +26,25 @@ type ItemRow = {
   stills: string; series_id: number | null; season_number: number | null; parent_id: number | null;
 };
 
-/** 从 strm_content 的 URL 解析网盘映射；解析不出返回 null（该项无法联动删网盘，但镜像/D1 仍处理） */
-function parseRemote(content: string): { driver: "139" | "115" | ""; fileId: string; pickcode: string; acct: string; path: string } {
-  const empty = { driver: "" as const, fileId: "", pickcode: "", acct: "", path: "" };
+/** 从 strm_content 的 URL 解析网盘映射；解析不出返回 null（该项无法联动删网盘，但镜像/D1 仍处理）。
+ *  openlist 的 strm_content 是本项目域名的 /d/<编码路径>，driver="openlist"，path 为网盘绝对路径。 */
+function parseRemote(content: string): {
+  driver: "139" | "115" | "openlist" | "";
+  fileId: string; pickcode: string; acct: string; path: string; url: string;
+} {
+  const empty = { driver: "" as const, fileId: "", pickcode: "", acct: "", path: "", url: "" };
   try {
     const u = new URL(content);
     const fileId = u.searchParams.get("fileId") || "";
     const pickcode = u.searchParams.get("pickcode") || "";
     const acct = u.searchParams.get("acct") || "";
     const path = decodeURIComponent(u.searchParams.get("path") || "");
-    if (fileId) return { driver: "139", fileId, pickcode: "", acct, path };
-    if (pickcode) return { driver: "115", fileId: "", pickcode, acct, path };
+    if (fileId) return { driver: "139", fileId, pickcode: "", acct, path, url: content };
+    if (pickcode) return { driver: "115", fileId: "", pickcode, acct, path, url: content };
+    if (/^\/d\//.test(u.pathname)) {
+      const realPath = decodeURIComponent(u.pathname.replace(/^\/d\/?/, ""));
+      if (realPath) return { driver: "openlist", fileId: "", pickcode: "", acct, path: "/" + realPath, url: content };
+    }
   } catch { /* ignore */ }
   return empty;
 }
@@ -112,11 +121,14 @@ async function deleteMediaInner(
   // ---- ① 网盘源文件删除 ----
   // 139：收集 fileId + path，列目录补齐同名 sidecar 后一次 batchTrash；
   // 115：收集 path 逐个经 DO 串行删除（QPS=1）。
+  // openlist：收集 /d/ 播放 URL，交给 driveopenlist.removeByUrl 删文件/目录。
   let fileIdsToDelete: string[] = [];
   let files139: { fileId: string; path: string }[] = [];
   // 115：file 级删单文件（Episode），dir 级删整目录（电影/剧/季）。
   // path 用网盘相对路径（来自 strm_content，不含 115/1616 前缀）；dir=true 时 path 是文件夹路径。
   let paths115: { path: string; acct: string; dir: boolean }[] = [];
+  // openlist：{url, isDir}；dir=电影/剧/季删整文件夹，file=Episode 删单文件。
+  let urlsOpenList: { url: string; isDir: boolean }[] = [];
   let deleteAcct = remote.acct || "default";
 
   const collectRemote = (content: string) => {
@@ -135,6 +147,9 @@ async function deleteMediaInner(
       if (scope === "dir" && type === "Series") folderPath = folderPath.replace(/\/[^/]+$/, "");
       if (!folderPath) folderPath = "/"; // 极端：文件在根，不能删「/」，DO 会拒绝空路径
       paths115.push({ path: folderPath, acct: p.acct || "default", dir: scope === "dir" });
+    } else if (p.driver === "openlist" && p.url) {
+      // removeByUrl 内部从 /d/<path> 解析真实路径；dir 级删文件夹，file 级删单文件。
+      urlsOpenList.push({ url: p.url, isDir: scope === "dir" });
     }
   };
 
@@ -160,6 +175,14 @@ async function deleteMediaInner(
     const k = `${x.acct}|${x.dir ? "d" : "f"}|${x.path}`;
     if (seen115.has(k)) return false;
     seen115.add(k);
+    return true;
+  });
+  // openlist 去重（同一 URL 可能来自主 item 和 related 子集）
+  const seenOL = new Set<string>();
+  urlsOpenList = urlsOpenList.filter((x) => {
+    const k = `${x.isDir ? "d" : "f"}|${x.url}`;
+    if (seenOL.has(k)) return false;
+    seenOL.add(k);
     return true;
   });
 
@@ -261,7 +284,35 @@ async function deleteMediaInner(
     } catch (e) { errors.push(`115 删除异常: ${e instanceof Error ? e.message : String(e)}`); }
   }
 
-  if (!fileIdsToDelete.length && !paths115.length) {
+  // openlist：逐个调 driveopenlist.removeByUrl（AList /api/fs/remove），dir 删整目录、file 删单文件。
+  if (urlsOpenList.length) {
+    try {
+      const { removeByUrl, listDir: olListDir, firstAccount } = await import("../drives/driveopenlist");
+      const acc = await firstAccount(env);
+      for (const item of urlsOpenList) {
+        let extraNames: string[] = [];
+        if (!item.isDir) {
+          // 单文件删：列父目录补齐同名侧车（nfo/图/字幕/mediainfo），对齐 139/115 的做法。
+          try {
+            const u = new URL(item.url);
+            const realPath = decodeURIComponent(u.pathname.replace(/^\/d\/?/, ""));
+            const slash = realPath.lastIndexOf("/");
+            const parent = "/" + realPath.slice(0, slash);
+            const fileName = realPath.slice(slash + 1);
+            const baseName = fileName.replace(/\.[^.]+$/, "");
+            const entries = acc ? await olListDir(env, acc.id, parent) : [];
+            extraNames = entries
+              .filter((e) => !e.isDir && (e.name === fileName || e.name.startsWith(baseName + ".") || e.name.startsWith(baseName + "-")))
+              .map((e) => e.name);
+          } catch { /* 列失败则只删主文件 */ }
+        }
+        const r = await removeByUrl(env, item.url, item.isDir, extraNames);
+        if (!r.ok) errors.push(`openlist 删除失败 ${item.url.slice(-40)}: ${r.error || "unknown"}`);
+      }
+    } catch (e) { errors.push(`openlist 删除异常: ${e instanceof Error ? e.message : String(e)}`); }
+  }
+
+  if (!fileIdsToDelete.length && !paths115.length && !urlsOpenList.length) {
     warnings.push("网盘源文件未删除（未识别驱动），仅清除了镜像和索引");
   }
 

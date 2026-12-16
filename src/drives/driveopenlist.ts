@@ -259,3 +259,53 @@ export async function firstAccount(env: Env): Promise<OpenListAccount | null> {
   const all = await listAccounts(env);
   return all[0] || null;
 }
+
+/**
+ * 按 strm_content 里的 OpenList /d/ 直链删除网盘文件或整个文件夹（联动删除用）。
+ * @param strmUrl 形如 https://<实例host>/d<URL编码的真实路径>
+ * @param isDir   true=删整个文件夹；false=删该文件（可带同名 sidecar names）
+ * @param extraNames 单文件删时，同目录要一起删的侧车文件名（nfo/图/字幕等）
+ */
+export async function removeByUrl(
+  env: Env, strmUrl: string, isDir = false, extraNames: string[] = [],
+): Promise<{ ok: boolean; error?: string }> {
+  const u = safeHttpUrl(strmUrl);
+  if (!u) return { ok: false, error: "无效 URL" };
+  const realPath = decodeURIComponent(u.pathname.replace(/^\/d\/?/, ""));
+  if (!realPath || realPath === "/") return { ok: false, error: "空路径（拒绝删根）" };
+
+  // host 命中已配置实例则用该实例；否则（本项目 /d/ 播放链接，host 是本站域名）
+  // fallback 到第一个实例（当前部署只有一个 openlist 账号）。
+  const accounts = await listAccounts(env);
+  const acc = accounts.find((a) => {
+    try { return sameHost(u.host, new URL(a.address).host); } catch { return false; }
+  }) || accounts[0];
+  if (!acc) return { ok: false, error: "无 OpenList 实例" };
+  const token = await tokenFor(env, acc);
+  if (!token) return { ok: false, error: "OpenList 未授权" };
+  const base = safeHttpUrl(acc.address);
+  if (!base) return { ok: false, error: "实例地址无效" };
+  const root = base.toString().replace(/\/+$/, "");
+
+  const parts = realPath.replace(/^\/+|\/+$/g, "").split("/").filter(Boolean);
+  const name = parts.pop() || "";
+  const dir = "/" + parts.join("/");
+  if (!name) return { ok: false, error: "无法解析文件名" };
+
+  try {
+    // 目录：AList /api/fs/remove 的 dir+names 传「父目录 + 目录名」即递归删整棵。
+    // 文件：names 传文件名 + 调用方补的同名侧车。
+    const names = isDir ? [name] : [...new Set([name, ...extraNames])].filter(Boolean);
+    const res = await fetch(`${root}/api/fs/remove`, {
+      method: "POST",
+      headers: { Authorization: token, "Content-Type": "application/json", "User-Agent": PLAY_UA },
+      body: JSON.stringify({ dir, names }),
+      signal: AbortSignal.timeout(25000),
+    });
+    const j = await res.json() as { code: number; message?: string };
+    if (j.code !== 200) return { ok: false, error: `${j.code} ${j.message || ""}`.trim() };
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: String((e as Error)?.message || e).slice(0, 160) };
+  }
+}
