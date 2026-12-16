@@ -39,17 +39,37 @@ export async function findTitleById({ apiKey, kind, id }) {
   } catch { return null; }
 }
 
+/**
+ * 生成 TMDB 搜索词候选：中文剧名常带全角副标题（「权力的游戏前传：龙族」），
+ * 直接拿去 zh-CN 搜索会 0 结果。依次尝试：原文 → 冒号转空格 → 只取副标题。
+ */
+export function titleSearchVariants(title) {
+  const raw = String(title || "").trim();
+  return [...new Set([
+    raw,
+    raw.replace(/[：:]\s*/g, " ").trim(),                     // 全角/半角冒号转空格
+    raw.replace(/^[^：:]+[：:]\s*/, "").trim(),               // 只取冒号后的副标题（龙族）
+  ])].filter(Boolean);
+}
+
 export async function findTitle({ apiKey, kind, title, year }) {
   const type = kind === "tv" ? "tv" : "movie";
   // QMS SearchMovie 传 includeAdult=true；TMDB 默认 false 会漏掉部分条目
-  const params = { query: title, include_adult: "true", language: "zh-CN" };
-  if (year) params[type === "tv" ? "first_air_date_year" : "year"] = String(year);
-  let data = await get(`/search/${type}`, params, apiKey);
-  let results = data?.results || [];
-  if (!results.length && year) {
-    // 年份可能不准，去掉年份再搜一次
-    data = await get(`/search/${type}`, { query: title, include_adult: "true", language: "zh-CN" }, apiKey);
-    results = data?.results || [];
+  const variants = titleSearchVariants(title);
+  let results = [];
+  let usedQuery = variants[0] || "";
+  const search = async (q, lang, withYear = true) => {
+    const params = { query: q, include_adult: "true", language: lang };
+    if (year && withYear) params[type === "tv" ? "first_air_date_year" : "year"] = String(year);
+    const data = await get(`/search/${type}`, params, apiKey);
+    return data?.results || [];
+  };
+  for (const q of variants) {
+    results = await search(q, "zh-CN");
+    if (!results.length && year) results = await search(q, "zh-CN", false); // 年份不准 → 去掉再搜
+    if (!results.length) results = await search(q, "en-US");                // 中文搜不到 → 英文官方名
+    if (!results.length && year) results = await search(q, "en-US", false);
+    if (results.length) { usedQuery = q; break; }
   }
   if (!results.length) return null;
 
@@ -57,8 +77,9 @@ export async function findTitle({ apiKey, kind, title, year }) {
     const name = r.title || r.name || "";
     const rYear = String(r.release_date || r.first_air_date || "").slice(0, 4);
     let s = 0;
-    if (name === title) s += 100;
-    else if (name.includes(title) || title.includes(name)) s += 60;
+    const qi = String(usedQuery || variants[0] || "");
+    if (name === qi) s += 100;
+    else if (qi && (name.includes(qi) || qi.includes(name))) s += 60;
     if (year && rYear === String(year)) s += 40;
     else if (year && Math.abs(Number(rYear) - Number(year)) <= 1) s += 15;
     s += Math.min(20, Number(r.popularity || 0) / 10);

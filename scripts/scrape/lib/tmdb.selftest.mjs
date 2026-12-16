@@ -1,0 +1,30 @@
+/**
+ * TMDB 搜索词变体自检（无网络）。
+ * 中文剧名带全角副标题（「权力的游戏前传：龙族」）直接 zh-CN 搜索会 0 结果，
+ * titleSearchVariants 必须产出「原文 / 冒号转空格 / 副标题」三个候选。
+ */
+import { titleSearchVariants } from './tmdb.mjs';
+
+let pass = 0;
+const fails = [];
+const eq = (label, got, want) => {
+  const g = JSON.stringify(got), w = JSON.stringify(want);
+  if (g === w) { pass++; return; }
+  fails.push(`${label}\n  期望 ${w}\n  实际 ${g}`);
+};
+
+eq('全角冒号剧名', titleSearchVariants('权力的游戏前传：龙族'),
+  ['权力的游戏前传：龙族', '权力的游戏前传 龙族', '龙族']);
+eq('半角冒号', titleSearchVariants('House: The Dragon'),
+  ['House: The Dragon', 'House The Dragon', 'The Dragon']);
+eq('无冒号', titleSearchVariants('沙丘2'), ['沙丘2']);
+eq('空标题', titleSearchVariants(''), []);
+eq('冒号在后不含副标题', titleSearchVariants('龙族：'),
+  ['龙族：', '龙族']);
+
+if (fails.length) {
+  console.log(`✗ ${fails.length} 个用例失败 / 共 ${pass + fails.length}\n`);
+  for (const f of fails) console.log('  ✗ ' + f + '\n');
+  process.exit(1);
+}
+console.log(`✓ 全部通过：${pass} 个用例`);
