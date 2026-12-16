@@ -80,6 +80,8 @@ async function deleteMediaInner(
 
   const remote = parseRemote(row.strm_content || "");
   const type = String(row.type || "");
+  const errors: string[] = [];
+  const warnings: string[] = [];
 
   // ---- Scope 与删除目录推导（Series/Season 的 strm_path 是虚拟路径，要从子 Episode 取真实目录）----
   let deleteDir = "";   // 要整删的目录（Graph 相对 root），scope=dir 时有效
@@ -89,7 +91,7 @@ async function deleteMediaInner(
 
   if (type === "Series" || type === "Season") {
     // 虚拟路径：series:strmcf/... 或 season:strmcf/...:3 —— 不能直接当文件路径删。
-    // 从该系列/季下的任一 Episode 的真实 strm_path 反推目录。
+    // 优先从该系列/季下的任一 Episode 的真实 strm_path 反推目录。
     const child = type === "Series"
       ? await env.DB.prepare("SELECT strm_path FROM items WHERE series_id=?1 AND type='Episode' LIMIT 1").bind(id).first<{ strm_path: string }>()
       : await env.DB.prepare("SELECT strm_path FROM items WHERE parent_id=?1 AND type='Episode' LIMIT 1").bind(id).first<{ strm_path: string }>();
@@ -97,6 +99,21 @@ async function deleteMediaInner(
       const rel = toGraphRel(child.strm_path, odRoot);
       // Series: 剧根目录 = 去掉 /Season N/xxx；Season: 季目录 = 去掉 /xxx
       deleteDir = type === "Series" ? rel.replace(/\/Season\s*\d+\/[^/]+$/i, "") : rel.replace(/\/[^/]+$/, "");
+    } else {
+      // 子 Episode 已被删空（如先删了季、再删整剧）→ 从自身虚拟路径推导，
+      // 否则 deleteDir 为空 → 镜像删除报「无法确定目录」→ 客户端 500。
+      // series:strmcf/<drive>/.../<剧名>  → strmcf/<drive>/.../<剧名>
+      // season:strmcf/<drive>/.../<剧名>:3 → strmcf/<drive>/.../<剧名>/Season 3
+      let v = String(row.strm_path || "").replace(/^(series|season):/, "");
+      if (type === "Season") {
+        const m = v.match(/^(.*):(\d+)$/);
+        if (m) v = `${m[1]}/Season ${m[2]}`;
+      }
+      // 去掉 library_root 前缀（虚拟路径是 strmcf/...，不是 strm/onedrive/strmcf/...）
+      const r = String(odRoot || "").replace(/^\/+|\/+$/g, "");
+      if (r && v.startsWith(r + "/")) v = v.slice(r.length + 1);
+      deleteDir = v;
+      warnings.push(`剧/季无子项，按自身虚拟路径删: ${deleteDir.slice(-50)}`);
     }
     scope = "dir";
   } else {
@@ -114,9 +131,6 @@ async function deleteMediaInner(
     }
     // Episode 保持 file（只删该集）
   }
-
-  const errors: string[] = [];
-  const warnings: string[] = [];
 
   // ---- ① 网盘源文件删除 ----
   // 139：收集 fileId + path，列目录补齐同名 sidecar 后一次 batchTrash；
