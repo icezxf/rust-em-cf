@@ -188,7 +188,7 @@ async function deleteMediaInner(
           const parentSlash = folderPath.lastIndexOf("/");
           const folderName = parentSlash >= 0 ? folderPath.slice(parentSlash + 1) : folderPath;
           const parentPath = "/" + (parentSlash >= 0 ? folderPath.slice(0, parentSlash) : "");
-          const entries = await listDir(env, parentPath).catch(() => [] as { name: string; isDir: boolean; id: string }[]);
+          const entries = await listDir(env, parentPath, deleteAcct).catch(() => [] as { name: string; isDir: boolean; id: string }[]);
           const folder = entries.find((e) => e.isDir && e.name === folderName);
           if (folder?.id) folderIds.push(folder.id); // 目录 id 一把删，含里面所有文件/侧车/分片
           else { fallbackIds.push(...ids); missing.push(folderName); } // 目录找不到→回退按文件删（幂等）
@@ -204,7 +204,7 @@ async function deleteMediaInner(
           const parentPath = "/" + f.path.slice(0, slash);
           const fileName = f.path.slice(slash + 1);
           const baseName = fileName.replace(/\.[^.]+$/, "");
-          const entries = await listDir(env, parentPath).catch(() => []);
+          const entries = await listDir(env, parentPath, deleteAcct).catch(() => []);
           for (const e of entries) {
             if (e.isDir) continue;
             if (e.name === fileName || e.name.startsWith(baseName + ".") || e.name.startsWith(baseName + "-")) {
@@ -216,6 +216,16 @@ async function deleteMediaInner(
       fileIdsToDelete = [...new Set(fileIdsToDelete)].filter(Boolean);
       const r = await proxyApi(env, "/recyclebin/batchTrash", { fileIds: fileIdsToDelete }, deleteAcct);
       if (!r.ok) errors.push(`139 删除失败: ${r.error || "unknown"}`);
+      else if (scope === "dir") {
+        // 网盘侧父空目录清理：电影/剧/季整目录删后，其父目录链上可能留下空壳。
+        // best-effort，逐层校验「真空」才删，最多 3 层，只清深度>=3 的目录。
+        try {
+          const firstPath = files139.find((f) => f.path)?.path || "";
+          const fileSlash = firstPath.lastIndexOf("/");
+          const folderPath = fileSlash >= 0 ? firstPath.slice(0, fileSlash) : "";
+          await cleanup139EmptyParents(env, deleteAcct, folderPath);
+        } catch { /* best-effort */ }
+      }
     } catch (e) { errors.push(`139 删除异常: ${e instanceof Error ? e.message : String(e)}`); }
   }
 
@@ -369,6 +379,29 @@ export async function deleteMediaBatch(
   }
   if (errs.length) return json({ error: "部分删除失败", errors: errs }, 500);
   return new Response(null, { status: 204 });
+}
+
+/** 139 网盘侧：删除后向上清理空目录（best-effort）。
+ *  @param folderPath 刚被删掉的文件夹的原生网盘路径（如 /测试/整理后/电影/剧情/戏台 (2025)），
+ *                    从它的父目录开始向上逐级校验真空才删。 */
+async function cleanup139EmptyParents(env: Env, account: string, folderPath: string): Promise<void> {
+  const { listDir, proxyApi } = await import("../drives/drive139");
+  let cur = String(folderPath || "").replace(/^\/+|\/+$/g, "");
+  const minDepth = 3; // 至少 3 段才允许删，保护账号根/媒体大类目录
+  for (let i = 0; i < 3; i += 1) {
+    const segs = cur.split("/").filter(Boolean);
+    if (segs.length < minDepth) break;
+    const name = segs[segs.length - 1];
+    const parentPath = "/" + segs.slice(0, -1).join("/");
+    const entries = await listDir(env, parentPath, account).catch(() => [] as { name: string; isDir: boolean; id: string }[]);
+    const self = entries.find((e) => e.isDir && e.name === name);
+    if (!self?.id) break; // 目录已不在 → 停止
+    const kids = await listDir(env, "/" + cur, account).catch(() => null);
+    if (kids === null || kids.length > 0) break; // 列失败或非空 → 停止，安全
+    const r = await proxyApi(env, "/recyclebin/batchTrash", { fileIds: [self.id] }, account);
+    if (!r.ok) break;
+    cur = segs.slice(0, -1).join("/"); // 继续上一级
+  }
 }
 
 /** 删除后向上清理空目录（方案 A）：逐层校验「真空」才删，最多 5 层，绝不越过单段目录。

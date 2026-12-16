@@ -643,8 +643,8 @@ export async function proxyApi(
   return { ok: true, data: j };
 }
 
-export async function listDir(env: Env, path: string): Promise<{ name: string; isDir: boolean; id: string }[]> {
-  const ctx = await makeCtx(env);
+export async function listDir(env: Env, path: string, account = ""): Promise<{ name: string; isDir: boolean; id: string }[]> {
+  const ctx = await makeCtx(env, account);
   if (!ctx) return [];
   const host = await personalHost(ctx);
   if (!host) return [];

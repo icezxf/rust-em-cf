@@ -61,46 +61,66 @@ export class Fetcher {
             body: method === "POST" ? q.toString() : undefined,
             signal: AbortSignal.timeout(30000),
           });
-          return await r.json() as { state?: boolean; code?: number; data?: unknown };
+          return await r.json() as { state?: boolean | number; code?: number; data?: unknown };
         };
         const segs = pathStr.split("/").map((s) => s.trim()).filter(Boolean);
-        let cid = "0";
         // dirMode=true ：最后一段是「要删的文件夹」，前面的段逐级解析到它的父 cid。
         // dirMode=false：最后一段是文件名，前面的段逐级解析到文件所在目录 cid。
         const targetName = segs.pop() || "";
+        if (!targetName) return new Response(JSON.stringify({ ok: false, error: "空路径", path: pathStr }), { status: 200 });
+        // 记录路径上每一级的 {fid, parentCid}，删完目标后用于向上清空气目录。
+        const chain: { name: string; fid: string; parentCid: string }[] = [];
+        let cid = "0";
         for (const seg of segs) {
           const j = await call115("/open/ufile/files", { cid, show_dir: "1", limit: "1000", offset: "0" });
           const arr = Array.isArray(j.data) ? j.data as { fn?: string; fid?: string; fc?: string }[] : [];
           const hit = arr.find((e) => (e.fn || "") === seg && String(e.fc) === "0");
           if (!hit?.fid) return new Response(JSON.stringify({ ok: false, error: `目录不存在: ${seg}`, path: pathStr }), { status: 200 });
+          chain.push({ name: seg, fid: String(hit.fid), parentCid: cid });
           cid = String(hit.fid);
         }
-        if (!targetName) return new Response(JSON.stringify({ ok: false, error: "空路径", path: pathStr }), { status: 200 });
         const jList = await call115("/open/ufile/files", { cid, show_dir: dirMode ? "1" : "0", limit: "1000", offset: "0" });
         const entries = Array.isArray(jList.data) ? jList.data as { fn?: string; fid?: string; fc?: string }[] : [];
+        let deletedName = "";
         if (dirMode) {
           // 整目录删：115 /open/ufile/delete 传目录 fid + 父 cid 即递归删整棵，
           // 侧车/分片全带走（对齐 QMS delete115Folders）。
           const folder = entries.find((e) => (e.fn || "") === targetName && String(e.fc) === "0");
           if (!folder?.fid) return new Response(JSON.stringify({ ok: false, error: `文件夹不存在: ${targetName}`, path: pathStr }), { status: 200 });
           const jDel = await call115("/open/ufile/delete", { parent_id: cid, file_ids: String(folder.fid) }, "POST");
-          const ok = jDel.state === true || jDel.code === 200;
-          return new Response(JSON.stringify({ ok, code: jDel.code, error: ok ? "" : `115 删除目录 code=${jDel.code}`, path: pathStr, dir: targetName }), {
-            headers: { "Content-Type": "application/json; charset=utf-8" },
-          });
+          if (!(jDel.state === true || jDel.state === 1 || jDel.code === 200)) return new Response(JSON.stringify({ ok: false, error: `115 删除目录 code=${jDel.code}`, path: pathStr }), { status: 200 });
+          deletedName = targetName;
+        } else {
+          // 单文件删（Episode）：列当前目录，按视频 basename 前缀匹配删所有 sidecar（nfo/图/mediainfo/字幕）。
+          const files = entries as { fn?: string; fid?: string }[];
+          const baseName = targetName.replace(/\.[^.]+$/, "");
+          const toDelete = files.filter((e) => {
+            const n = String(e.fn || "");
+            return !!e.fid && (n === targetName || n.startsWith(baseName + ".") || n.startsWith(baseName + "-"));
+          }).map((e) => String(e.fid));
+          if (!toDelete.length) return new Response(JSON.stringify({ ok: false, error: `文件不存在: ${targetName}`, path: pathStr }), { status: 200 });
+          const jDel = await call115("/open/ufile/delete", { parent_id: cid, file_ids: toDelete.join(",") }, "POST");
+          if (!(jDel.state === true || jDel.state === 1 || jDel.code === 200)) return new Response(JSON.stringify({ ok: false, error: `115 delete code=${jDel.code}`, path: pathStr }), { status: 200 });
+          deletedName = targetName;
         }
-        // 单文件删（Episode）：列当前目录，按视频 basename 前缀匹配删所有 sidecar（nfo/图/mediainfo/字幕）。
-        const fileName = targetName;
-        const files = entries as { fn?: string; fid?: string }[];
-        const baseName = fileName.replace(/\.[^.]+$/, "");
-        const toDelete = files.filter((e) => {
-          const n = String(e.fn || "");
-          return !!e.fid && (n === fileName || n.startsWith(baseName + ".") || n.startsWith(baseName + "-"));
-        }).map((e) => String(e.fid));
-        if (!toDelete.length) return new Response(JSON.stringify({ ok: false, error: `文件不存在: ${fileName}`, path: pathStr }), { status: 200 });
-        const jDel = await call115("/open/ufile/delete", { parent_id: cid, file_ids: toDelete.join(",") }, "POST");
-        const ok = jDel.state === true || jDel.code === 200;
-        return new Response(JSON.stringify({ ok, code: jDel.code, error: ok ? "" : `115 delete code=${jDel.code}`, path: pathStr }), {
+        // 向上清空气目录：从 chain 末尾（目标/文件的父目录）开始，逐层校验「真空」才删。
+        // 全部复用本 DO 的 1 QPS 令牌桶，不破坏 115 QPS=1 红线。
+        // 安全边界：只清深度 >=3 的目录、最多 3 层，绝不碰根/账号/媒体大类目录。
+        let cleaned = 0;
+        const maxLevels = 3;
+        const minDepth = 3;
+        for (let i = chain.length - 1; i >= 0 && cleaned < maxLevels; i--) {
+          if (i + 1 < minDepth) break;
+          const node = chain[i];
+          const jCheck = await call115("/open/ufile/files", { cid: node.fid, show_dir: "1", limit: "1", offset: "0" });
+          const kids = Array.isArray(jCheck.data) ? jCheck.data : [];
+          const listOk = jCheck.state === true || jCheck.state === 1 || jCheck.code === 200;
+          if (!listOk || kids.length > 0) break; // 列失败或非空 → 停止，安全
+          const jDel2 = await call115("/open/ufile/delete", { parent_id: node.parentCid, file_ids: node.fid }, "POST");
+          if (!(jDel2.state === true || jDel2.state === 1 || jDel2.code === 200)) break;
+          cleaned += 1;
+        }
+        return new Response(JSON.stringify({ ok: true, deleted: deletedName, cleaned, path: pathStr }), {
           headers: { "Content-Type": "application/json; charset=utf-8" },
         });
       } catch (e) {
