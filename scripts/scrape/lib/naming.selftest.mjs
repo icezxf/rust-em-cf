@@ -5,7 +5,7 @@
  * 改了 title.mjs 或 naming.mjs 必须跑，退出码非 0 表示有用例失败。
  */
 import { parseName, seasonFromName, hasExplicitSeason, extractTmdbId } from './title.mjs';
-import { buildNames, episodeCompanions, classifyResolution } from './naming.mjs';
+import { buildNames, episodeCompanions, classifyResolution, parseCategoryRules, pickCategory } from './naming.mjs';
 import { mediainfoJson, parseMediainfo } from '../../lib/mediainfo.mjs';
 
 let pass = 0;
@@ -151,6 +151,20 @@ eq('naming av 默认模板（无演员）', names('av', { code: 'ABC-123' }, {},
   { folderName: '未知演员/ABC-123', fileBase: 'ABC-123' });
 eq('naming av 多层模板分层', names('av', { code: 'ABC-123', actors: ['某演员'] }, { folderTemplate: '{actor}/{code}' }, 'ABC-123.mp4'),
   { folderName: '某演员/ABC-123', fileBase: 'ABC-123' });
+
+/* ---------- 2b. 二级分类规则（影视）---------- */
+{
+  const rules = parseCategoryRules('动画: 16\n日本动画: 16 | ja\n国产剧: | zh\n其他: *');
+  eq('分类规则解析条数', rules.length, 4);
+  eq('分类规则 流派ID', rules[0].genres, [16]);
+  eq('分类规则 流派+语言', rules[1].langs, ['ja']);
+  eq('分类规则 默认兜底', rules[3].default, true);
+  eq('pickCategory 流派命中', pickCategory(rules, { genreIds: [16] }, 'movie'), '动画');
+  eq('pickCategory 流派+语言同时命中', pickCategory(rules, { genreIds: [16], language: 'ja' }, 'movie'), '日本动画');
+  eq('pickCategory 仅语言命中', pickCategory(rules, { countries: ['zh'] }, 'tv'), '国产剧');
+  eq('pickCategory 都不中走默认', pickCategory(rules, { genreIds: [99] }, 'movie'), '其他');
+  eq('pickCategory 无规则返回空', pickCategory([], { genreIds: [16] }, 'movie'), '');
+}
 
 /* ---------- 结果 ---------- */
 if (fails.length) {

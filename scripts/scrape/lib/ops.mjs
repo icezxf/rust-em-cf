@@ -9,7 +9,7 @@ import path from 'node:path';   // countVideo / passFilters 用；之前漏导�
 import { mediaPath, scrapeAbs } from '../../lib/paths.mjs';
 import { SOURCE_VIDEO_EXT } from '../../lib/media-ext.mjs';
 import { openTreeAsync } from '../../lib/tree.mjs';
-import { buildNames, episodeCompanions } from './naming.mjs';
+import { buildNames, episodeCompanions, parseCategoryRules, pickCategory } from './naming.mjs';
 import { showAssetEntries } from '../../lib/show-art.mjs';
 
 // 媒体库树（仓库 / OneDrive）：整次运行只打开一次，写入侧全部走它
@@ -334,12 +334,19 @@ export function passFilters(name, size, pathCfg) {
 
 /** 季 NFO（QMS：有独立季目录时文件名是 season.nfo） */
 
-/** 二级分类：规则已移除，影视取第一个类型，AV/欧美取第一个演员。 */
+/**
+ * 二级分类：配了分类规则就按「流派 ID + 语言/国家」匹配（QMS category_*.go 口径）；
+ * 没配规则时退回旧行为（影视取第一个类型，AV/欧美取第一个演员）。
+ */
 export function secondaryDir(cfg, meta, kind) {
   if (!cfg || !(cfg.secondary || cfg.secondaryCategory)) return '';   // 界面写的是 secondary
   const clean = (v) => String(v || '').replace(/[\\/:*?"<>|]/g, '_').trim();
-  // 二级分类规则已移除：影视固定取第一个类型，AV/欧美取第一个演员
-  if (kind === 'movie' || kind === 'tv') return clean((meta.genres || meta.tags || [])[0] || '未分类');
+  // 影视：优先用配置的分类规则（流派ID+语言），没配规则退回第一个 genre
+  if (kind === 'movie' || kind === 'tv') {
+    const rules = parseCategoryRules(cfg.categoryRules);
+    if (rules.length) return clean(pickCategory(rules, meta, kind));
+    return clean((meta.genres || meta.tags || [])[0] || '未分类');
+  }
   return clean((meta.actors || [])[0] || '未知演员');
 }
 
