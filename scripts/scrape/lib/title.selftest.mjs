@@ -23,6 +23,18 @@ t(parseName('权力的游戏 S01E02', { kind: 'tv' }).episode, 2, 'S01E02 集号
   t(r.year, '2023', 'Season2.Episode5 年份');
 }
 t(seasonFromName('第3季'), 3, '中文季号');
+// 中文数字季集（QMS 只认阿拉伯数字，「第三季第三集」原本漏集号）
+{
+  const r = parseName('龙之家族第三季第三集', { kind: 'tv' });
+  t(r.title, '龙之家族', '中文季集 标题');
+  t(r.season, 3, '中文季集 季号');
+  t(r.episode, 3, '中文季集 集号');
+  const r2 = parseName('龙之家族 第三季 第三集', { kind: 'tv' });
+  t(r2.season, 3, '中文季集(带空格) 季号');
+  t(r2.episode, 3, '中文季集(带空格) 集号');
+  const r3 = parseName('龙之家族第十三集', { kind: 'tv' });
+  t(r3.episode, 13, '中文数字十三 集号');
+}
 t(hasExplicitSeason('Show S02E01.mp4'), true, '显式季集');
 
 // ===== 3. SplitTitle 回退分段（QMS extract.go:228-241）=====

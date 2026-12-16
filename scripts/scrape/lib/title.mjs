@@ -93,10 +93,29 @@ export function parseName(input, opts = {}) {
       break;
     }
   }
-  // 中文季号补充（QMS 的中文规则只处理「第N集」，季单独出现时也认）
-  const cn = /第\s*([0-9一二三四五六七八九十]+)\s*季/.exec(s);
-  if (cn && out.season === null) out.season = cnNum(cn[1]);
-  if (cn) s = s.replace(cn[0], " ");
+  // 中文季号/集号补充（QMS 的中文规则只认阿拉伯 \d+，「第三季第三集」会漏掉集号）：
+  // 先整体匹配「第X季…第X集」，再单独补季或集；中文数字走 cnNum。
+  const cnSeason = /第\s*([0-9一二三四五六七八九十]{1,4})\s*季/;
+  const cnEpisode = /第\s*([0-9一二三四五六七八九十]{1,4})\s*集/;
+  const both = cnSeason.exec(s);
+  const ep = cnEpisode.exec(s);
+  if (both && ep && both.index !== ep.index) {
+    const sv = cnNum(both[1]); const ev = cnNum(ep[1]);
+    if (sv != null && out.season === null) out.season = sv;
+    if (ev != null && out.episode === null) out.episode = ev;
+    s = s.replace(both[0], " ").replace(cnEpisode, " ");
+  } else {
+    if (both) {
+      const sv = cnNum(both[1]);
+      if (sv != null && out.season === null) out.season = sv;
+      s = s.replace(both[0], " ");
+    }
+    if (ep) {
+      const ev = cnNum(ep[1]);
+      if (ev != null && out.episode === null) out.episode = ev;
+      s = s.replace(ep[0], " ");
+    }
+  }
   }
 
   // QMS excludeKeyword 整表（helpers/extract.go:12），用于清洗片名噪声
