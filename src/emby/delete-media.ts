@@ -126,8 +126,14 @@ async function deleteMediaInner(
       files139.push({ fileId: p.fileId, path: p.path });
       if (p.acct) deleteAcct = p.acct;
     } else if (p.driver === "115" && p.path) {
-      // dir 级：取视频所在文件夹（去掉最后一段文件名）；多个视频同目录会去重。
-      const folderPath = scope === "dir" ? p.path.replace(/\/[^/]+$/, "") : p.path;
+      // dir 级：取视频所在文件夹（去掉最后一段文件名）。
+      // Series：再往上一级到「剧根目录」（对齐 QMS DeleteNetdiskTvshowByItemId，
+      //         它删 tvshow 根而不是单个季目录；季目录在 Season 删除时才单独删）。
+      // Movie/Season：删视频所在文件夹本身。
+      // Episode(file 级)：保留完整文件路径。
+      let folderPath = scope === "dir" ? p.path.replace(/\/[^/]+$/, "") : p.path;
+      if (scope === "dir" && type === "Series") folderPath = folderPath.replace(/\/[^/]+$/, "");
+      if (!folderPath) folderPath = "/"; // 极端：文件在根，不能删「/」，DO 会拒绝空路径
       paths115.push({ path: folderPath, acct: p.acct || "default", dir: scope === "dir" });
     }
   };
@@ -164,22 +170,31 @@ async function deleteMediaInner(
       //（139 的批量回收站接受目录 id，整棵删，侧车/分片不漏）。
       // 只有单文件删（Episode）才按 basename 前缀补齐 sidecar。
       if (scope === "dir" && files139.length) {
-        // 用第一个视频的原生网盘路径反推文件夹（strm_content.path 不含 Graph 的 139/1616 前缀）。
-        // 对电影/剧/季都适用：剧/季的父 item 是虚拟 path，但子 Episode 的 path 是真实的。
-        const firstPath = files139.find((f) => f.path)?.path || ""; // .../电影名/视频.mp4
-        const fileSlash = firstPath.lastIndexOf("/");
-        const folderPath = fileSlash >= 0 ? firstPath.slice(0, fileSlash) : ""; // .../电影名
-        const parentSlash = folderPath.lastIndexOf("/");
-        const folderName = parentSlash >= 0 ? folderPath.slice(parentSlash + 1) : folderPath;
-        const parentPath = "/" + (parentSlash >= 0 ? folderPath.slice(0, parentSlash) : "");
-        const entries = await listDir(env, parentPath).catch(() => [] as { name: string; isDir: boolean; id: string }[]);
-        const folder = entries.find((e) => e.isDir && e.name === folderName);
-        if (folder?.id) {
-          fileIdsToDelete = [folder.id]; // 目录 id 一把删，含里面所有文件/子目录
-        } else {
-          // 找不到目录：保留原文件 id 列表并警告（幂等：目录可能已被删）
-          warnings.push(`139 目录未找到，回退按文件删: ${folderName.slice(-40)}`);
+        // 用子视频的原生网盘路径反推要删的文件夹（strm_content.path 不含 Graph 的 139/1616 前缀）。
+        // 电影→一个文件夹；Season→季目录；Series→可能跨多个季目录，逐个都删。
+        const byFolder = new Map<string, string[]>(); // folderPath -> 该目录下的视频 fileId（找不到目录时回退）
+        for (const f of files139) {
+          if (!f.path) continue;
+          const fileSlash = f.path.lastIndexOf("/");
+          const folderPath = fileSlash >= 0 ? f.path.slice(0, fileSlash) : "";
+          const ids = byFolder.get(folderPath) || [];
+          if (f.fileId) ids.push(f.fileId);
+          byFolder.set(folderPath, ids);
         }
+        const folderIds: string[] = [];
+        const fallbackIds: string[] = [];
+        const missing: string[] = [];
+        for (const [folderPath, ids] of byFolder) {
+          const parentSlash = folderPath.lastIndexOf("/");
+          const folderName = parentSlash >= 0 ? folderPath.slice(parentSlash + 1) : folderPath;
+          const parentPath = "/" + (parentSlash >= 0 ? folderPath.slice(0, parentSlash) : "");
+          const entries = await listDir(env, parentPath).catch(() => [] as { name: string; isDir: boolean; id: string }[]);
+          const folder = entries.find((e) => e.isDir && e.name === folderName);
+          if (folder?.id) folderIds.push(folder.id); // 目录 id 一把删，含里面所有文件/侧车/分片
+          else { fallbackIds.push(...ids); missing.push(folderName); } // 目录找不到→回退按文件删（幂等）
+        }
+        fileIdsToDelete = [...new Set([...folderIds, ...fallbackIds])].filter(Boolean);
+        if (missing.length) warnings.push(`139 目录未找到，回退按文件删: ${missing.map((s) => s.slice(-30)).join(",").slice(0, 60)}`);
       } else if (scope === "file") {
         // 单文件：列父目录补齐同名 sidecar（nfo/图/mediainfo）一起删。
         for (const f of files139) {
