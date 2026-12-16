@@ -975,6 +975,15 @@ export function normalizeStreams(raw: string | null | undefined, estBitrate: num
     if (!c) return "";
     return LANG[c] || (c === "und" ? "" : c);
   };
+  // 标准 Emby 的 DisplayLanguage 是「语言名本身」(German/English)，由客户端按 UI 本地化。
+  // mediainfo 生成时已写英文 DisplayLanguage，这里若再用 LANG_ZH 覆盖就会变成「德语」，
+  // 导致同一媒体在不同库显示不一致。只在缺失时才补，且补英文(LANG_EN)而非中文。
+  const displayLang = (code: string, existing: unknown) => {
+    if (typeof existing === "string" && existing.trim()) return existing;
+    const c = String(code || "").toLowerCase();
+    if (!c || c === "und") return "";
+    return LANG_EN[c] || langName(c);
+  };
 
   return arr.map((s, i) => {
     const o: Record<string, unknown> = { ...s };
@@ -1018,9 +1027,9 @@ export function normalizeStreams(raw: string | null | undefined, estBitrate: num
     if (typeof o.BitRate !== "number") o.BitRate = Number(o.BitRate) || 0;
     if (typeof o.Comment !== "string") o.Comment = "";
 
-    // 语言与显示语言（Emby 客户端「显示语言」字段）
+    // 语言与显示语言（Emby 标准：DisplayLanguage 是语言名本身，客户端自行本地化）
     const langCode = String(o.Language || "");
-    if (langCode) o.DisplayLanguage = langName(langCode);
+    if (langCode) o.DisplayLanguage = displayLang(langCode, o.DisplayLanguage);
 
     if (type === "Video") {
       for (const k of ["Width", "Height", "BitDepth", "Level", "RefFrames"]) if (typeof o[k] !== "number") o[k] = 0;
