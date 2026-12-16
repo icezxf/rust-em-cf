@@ -5,7 +5,8 @@
  *   - 只 admin 可删
  *   - 一次判断删除范围（scope），网盘和镜像用同一个 scope，两边天然一致
  *   - 先删网盘、再删镜像、最后删 D1；任一步失败则保留 D1（可重试，不产生孤儿）
- *   - 电影/AV：目录内只有 1 个视频 → 整目录删；否则只删该文件 + 同名侧车
+ *   - 电影/AV：整目录删——网盘侧直接删「视频所在文件夹」（含所有侧车/分片），
+ *     镜像侧 Graph DELETE 整个目录，D1 清同目录全部条目。不逐个文件匹配。
  *   - 剧集 Episode：只删该集文件；Season/Series：独立目录整删
  *
  * 一期实现：网盘 139（回收站，可恢复）+ 媒体根镜像（OneDrive Graph DELETE，进回收站）。
@@ -95,12 +96,12 @@ async function deleteMediaInner(
     // D1 里当前 item 所在目录的 strm_path 前缀（到最后一个 /），用于 substr 精确匹配同目录条目。
     d1DirPrefix = String(row.strm_path || "").replace(/\/[^/]+$/, "") + "/";
     if (type === "Movie" || type === "Video") {
-      // 电影/AV：同目录只有 1 个 item → 整目录删（含所有侧车）。
-      // D1 里同目录的 items 数<=1 即视为独占目录，避免打网盘 API（QPS 敏感）。
-      const cnt = await env.DB.prepare(
-        "SELECT COUNT(*) n FROM items WHERE substr(strm_path,1,length(?1))=?1",
-      ).bind(d1DirPrefix).first<{ n: number }>();
-      if (Number(cnt?.n ?? 0) <= 1) { scope = "dir"; deleteDir = dirRel; }
+      // 电影/AV：一律整目录删（对齐 QMS 电影只删父文件夹的做法）。
+      // 不再按 D1 同目录 item 数判断——那会把一个目录下的多个视频拆成
+      // 「逐个文件 + basename 侧车」的脆弱匹配，侧车命名不规整就漏删。
+      // 这里直接把「视频所在文件夹」作为删除范围，网盘/镜像/D1 三处统一。
+      scope = "dir";
+      deleteDir = dirRel;
     }
     // Episode 保持 file（只删该集）
   }
@@ -113,7 +114,9 @@ async function deleteMediaInner(
   // 115：收集 path 逐个经 DO 串行删除（QPS=1）。
   let fileIdsToDelete: string[] = [];
   let files139: { fileId: string; path: string }[] = [];
-  let paths115: { path: string; acct: string }[] = [];
+  // 115：file 级删单文件（Episode），dir 级删整目录（电影/剧/季）。
+  // path 用网盘相对路径（来自 strm_content，不含 115/1616 前缀）；dir=true 时 path 是文件夹路径。
+  let paths115: { path: string; acct: string; dir: boolean }[] = [];
   let deleteAcct = remote.acct || "default";
 
   const collectRemote = (content: string) => {
@@ -123,7 +126,9 @@ async function deleteMediaInner(
       files139.push({ fileId: p.fileId, path: p.path });
       if (p.acct) deleteAcct = p.acct;
     } else if (p.driver === "115" && p.path) {
-      paths115.push({ path: p.path, acct: p.acct || "default" });
+      // dir 级：取视频所在文件夹（去掉最后一段文件名）；多个视频同目录会去重。
+      const folderPath = scope === "dir" ? p.path.replace(/\/[^/]+$/, "") : p.path;
+      paths115.push({ path: folderPath, acct: p.acct || "default", dir: scope === "dir" });
     }
   };
 
@@ -143,27 +148,53 @@ async function deleteMediaInner(
     for (const r of related) collectRemote(r.strm_content || "");
   }
   fileIdsToDelete = [...new Set(fileIdsToDelete)].filter(Boolean);
-  // 115 同路径去重
+  // 115 同路径去重（dir 与 file 同路径也不能合并：删法不同）
   const seen115 = new Set<string>();
-  paths115 = paths115.filter((x) => { const k = `${x.acct}|${x.path}`; if (seen115.has(k)) return false; seen115.add(k); return true; });
+  paths115 = paths115.filter((x) => {
+    const k = `${x.acct}|${x.dir ? "d" : "f"}|${x.path}`;
+    if (seen115.has(k)) return false;
+    seen115.add(k);
+    return true;
+  });
 
   if (fileIdsToDelete.length) {
     try {
       const { proxyApi, listDir } = await import("../drives/drive139");
-      // 139 网盘：视频删了但 sidecar（nfo/图/mediainfo）会残留。
-      // 对每个视频列其父目录，把「basename 开头」的文件 fileId 一起加入删除（对齐 QMS）。
-      for (const f of files139) {
-        if (!f.path) continue;
-        const slash = f.path.lastIndexOf("/");
-        if (slash < 0) continue;
-        const parentPath = "/" + f.path.slice(0, slash);
-        const fileName = f.path.slice(slash + 1);
-        const baseName = fileName.replace(/\.[^.]+$/, "");
-        const entries = await listDir(env, parentPath).catch(() => []);
-        for (const e of entries) {
-          if (e.isDir) continue;
-          if (e.name === fileName || e.name.startsWith(baseName + ".") || e.name.startsWith(baseName + "-")) {
-            if (e.id) fileIdsToDelete.push(e.id);
+      // 139 网盘：电影/剧/季整目录删时，直接把「目录 fileId」交给 batchTrash
+      //（139 的批量回收站接受目录 id，整棵删，侧车/分片不漏）。
+      // 只有单文件删（Episode）才按 basename 前缀补齐 sidecar。
+      if (scope === "dir" && files139.length) {
+        // 用第一个视频的原生网盘路径反推文件夹（strm_content.path 不含 Graph 的 139/1616 前缀）。
+        // 对电影/剧/季都适用：剧/季的父 item 是虚拟 path，但子 Episode 的 path 是真实的。
+        const firstPath = files139.find((f) => f.path)?.path || ""; // .../电影名/视频.mp4
+        const fileSlash = firstPath.lastIndexOf("/");
+        const folderPath = fileSlash >= 0 ? firstPath.slice(0, fileSlash) : ""; // .../电影名
+        const parentSlash = folderPath.lastIndexOf("/");
+        const folderName = parentSlash >= 0 ? folderPath.slice(parentSlash + 1) : folderPath;
+        const parentPath = "/" + (parentSlash >= 0 ? folderPath.slice(0, parentSlash) : "");
+        const entries = await listDir(env, parentPath).catch(() => [] as { name: string; isDir: boolean; id: string }[]);
+        const folder = entries.find((e) => e.isDir && e.name === folderName);
+        if (folder?.id) {
+          fileIdsToDelete = [folder.id]; // 目录 id 一把删，含里面所有文件/子目录
+        } else {
+          // 找不到目录：保留原文件 id 列表并警告（幂等：目录可能已被删）
+          warnings.push(`139 目录未找到，回退按文件删: ${folderName.slice(-40)}`);
+        }
+      } else if (scope === "file") {
+        // 单文件：列父目录补齐同名 sidecar（nfo/图/mediainfo）一起删。
+        for (const f of files139) {
+          if (!f.path) continue;
+          const slash = f.path.lastIndexOf("/");
+          if (slash < 0) continue;
+          const parentPath = "/" + f.path.slice(0, slash);
+          const fileName = f.path.slice(slash + 1);
+          const baseName = fileName.replace(/\.[^.]+$/, "");
+          const entries = await listDir(env, parentPath).catch(() => []);
+          for (const e of entries) {
+            if (e.isDir) continue;
+            if (e.name === fileName || e.name.startsWith(baseName + ".") || e.name.startsWith(baseName + "-")) {
+              if (e.id) fileIdsToDelete.push(e.id);
+            }
           }
         }
       }
@@ -185,7 +216,7 @@ async function deleteMediaInner(
         const resp = await stub.fetch("https://do.local/fetch", {
           method: "POST",
           headers: { "Content-Type": "application/json", "X-CI-Token": String((env as unknown as Record<string, unknown>).CI_REFRESH_TOKEN || "") },
-          body: JSON.stringify({ op: "v115-delete", token: token.access_token, path: item.path, account: item.acct }),
+          body: JSON.stringify({ op: "v115-delete", token: token.access_token, path: item.path, dir: item.dir, account: item.acct }),
         });
         let out: { ok?: boolean; error?: string } = {};
         try { out = await resp.json() as typeof out; } catch { /* ignore */ }

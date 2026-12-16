@@ -25,7 +25,7 @@ export class Fetcher {
   async fetch(request: Request, env: { CI_REFRESH_TOKEN?: string }): Promise<Response> {
     const req = (await request.json().catch(() => null)) as
       | { url?: string; headers?: Record<string, string>; method?: string; body?: string;
-          op?: string; token?: string; path?: string; account?: string; fileId?: string }
+          op?: string; token?: string; path?: string; account?: string; fileId?: string; dir?: boolean }
       | null;
 
     // v115-delete 是 Worker 内部通过 binding 调用（外部拿不到 DO stub）：
@@ -47,6 +47,7 @@ export class Fetcher {
     if (req?.op === "v115-delete") {
       const token = String(req.token || "");
       const pathStr = String(req.path || "");
+      const dirMode = req.dir === true; // 电影/剧/季：删整个文件夹（含所有侧车/分片）
       if (!token || !pathStr) return new Response(JSON.stringify({ ok: false, error: "missing token/path" }), { status: 400 });
       try {
         const API = "https://proapi.115.com";
@@ -62,10 +63,11 @@ export class Fetcher {
           });
           return await r.json() as { state?: boolean; code?: number; data?: unknown };
         };
-        // 逐级列目录解析：path 是网盘相对路径（不含账号/根），最后一段是文件名。
         const segs = pathStr.split("/").map((s) => s.trim()).filter(Boolean);
-        const fileName = segs.pop() || "";
         let cid = "0";
+        // dirMode=true ：最后一段是「要删的文件夹」，前面的段逐级解析到它的父 cid。
+        // dirMode=false：最后一段是文件名，前面的段逐级解析到文件所在目录 cid。
+        const targetName = segs.pop() || "";
         for (const seg of segs) {
           const j = await call115("/open/ufile/files", { cid, show_dir: "1", limit: "1000", offset: "0" });
           const arr = Array.isArray(j.data) ? j.data as { fn?: string; fid?: string; fc?: string }[] : [];
@@ -73,10 +75,23 @@ export class Fetcher {
           if (!hit?.fid) return new Response(JSON.stringify({ ok: false, error: `目录不存在: ${seg}`, path: pathStr }), { status: 200 });
           cid = String(hit.fid);
         }
-        // 列当前目录：按视频 basename 前缀匹配删所有 sidecar（nfo/图/mediainfo/字幕），
-        // 对齐 QMS——只删视频会留下 sidecar。
-        const jList = await call115("/open/ufile/files", { cid, show_dir: "0", limit: "1000", offset: "0" });
-        const files = Array.isArray(jList.data) ? jList.data as { fn?: string; fid?: string }[] : [];
+        if (!targetName) return new Response(JSON.stringify({ ok: false, error: "空路径", path: pathStr }), { status: 200 });
+        const jList = await call115("/open/ufile/files", { cid, show_dir: dirMode ? "1" : "0", limit: "1000", offset: "0" });
+        const entries = Array.isArray(jList.data) ? jList.data as { fn?: string; fid?: string; fc?: string }[] : [];
+        if (dirMode) {
+          // 整目录删：115 /open/ufile/delete 传目录 fid + 父 cid 即递归删整棵，
+          // 侧车/分片全带走（对齐 QMS delete115Folders）。
+          const folder = entries.find((e) => (e.fn || "") === targetName && String(e.fc) === "0");
+          if (!folder?.fid) return new Response(JSON.stringify({ ok: false, error: `文件夹不存在: ${targetName}`, path: pathStr }), { status: 200 });
+          const jDel = await call115("/open/ufile/delete", { parent_id: cid, file_ids: String(folder.fid) }, "POST");
+          const ok = jDel.state === true || jDel.code === 200;
+          return new Response(JSON.stringify({ ok, code: jDel.code, error: ok ? "" : `115 删除目录 code=${jDel.code}`, path: pathStr, dir: targetName }), {
+            headers: { "Content-Type": "application/json; charset=utf-8" },
+          });
+        }
+        // 单文件删（Episode）：列当前目录，按视频 basename 前缀匹配删所有 sidecar（nfo/图/mediainfo/字幕）。
+        const fileName = targetName;
+        const files = entries as { fn?: string; fid?: string }[];
         const baseName = fileName.replace(/\.[^.]+$/, "");
         const toDelete = files.filter((e) => {
           const n = String(e.fn || "");
