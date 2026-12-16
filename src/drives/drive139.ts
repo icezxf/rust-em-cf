@@ -187,7 +187,26 @@ function escapeXml(s: string): string {
 
 type Ctx = { auth: string; account: string; host: string };
 
-async function signedRequest(ctx: Ctx, url: string, body: unknown): Promise<{ data?: any; code?: string; success?: boolean; message?: string } | null> {
+/** 139 EdgeOne 透传：把已签名好的 headers+body 原样发给国内边缘节点，
+ *  由它转发到 yun.139.com（白名单仅放行该域名）。首次播放解析走它比 Worker 直连快。
+ *  relay 不可用时返回 null，调用方自动回退直连。 */
+async function signedViaRelay(relay: string, url: string, headers: Record<string, string>, raw: string) {
+  if (!relay) return null;
+  try {
+    const r = await fetch(`${relay.replace(/\/+$/, "")}/139`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url, method: "POST", headers, body: raw }),
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!r.ok) return null;
+    return await r.text();
+  } catch { return null; }
+}
+
+async function signedRequest(
+  ctx: Ctx, url: string, body: unknown, opts?: { relay?: string },
+): Promise<{ data?: any; code?: string; success?: boolean; message?: string } | null> {
   // Go json.Marshal(map) 会按 key 字母序排序（含嵌套）。
   // 必须用【同一个排序后的字符串】既签名又发送，否则服务端重算签名对不上。
   const raw = JSON.stringify(goSorted(body));
@@ -224,7 +243,11 @@ async function signedRequest(ctx: Ctx, url: string, body: unknown): Promise<{ da
     "x-yun-svc-type": "1",
   };
   try {
-      const r = await fetch(url, { method: "POST", headers, body: raw, signal: AbortSignal.timeout(25000) });
+    // 首次播放取直链：优先走 EdgeOne 国内节点（比 CF 出口快），失败自动回退直连。
+    const relayTxt = opts?.relay ? await signedViaRelay(opts.relay, url, headers, raw) : null;
+    const r = relayTxt !== null
+      ? new Response(relayTxt, { status: 200 })
+      : await fetch(url, { method: "POST", headers, body: raw, signal: AbortSignal.timeout(25000) });
     if (r.status === 401) return { code: "AUTH_EXPIRED" };
     const txt = await r.text();
     if (!r.ok) { await dbg(undefined, `signedRequest HTTP=${r.status} body=${txt.slice(0,150)}`); return null; }
@@ -344,7 +367,9 @@ export async function resolve139(env: Env, path: string, ua = "", account = ""):
   if (!fileId) return null;
   const host = await personalHost(ctx);
   if (!host) return null;
-  const j = await signedRequest(ctx, `${host}/file/getDownloadUrl`, { fileId });
+  // 首次播放取直链：走 EdgeOne 国内节点加快解析（relay 失败时 signedRequest 自动回退直连）
+  const relay = String((env as unknown as Record<string, unknown>).EDGEONE_RELAY || "");
+  const j = await signedRequest(ctx, `${host}/file/getDownloadUrl`, { fileId }, { relay });
   if (j?.code === "AUTH_EXPIRED") {
     await refreshAuth(env);
     return null;
@@ -710,7 +735,8 @@ export async function directById(env: Env, fileId: string, ua = ""): Promise<str
   if (!ctx) return null;
   const host = await personalHost(ctx);
   if (!host) return null;
-  const j = await signedRequest(ctx, `${host}/file/getDownloadUrl`, { fileId });
+  const relay = String((env as unknown as Record<string, unknown>).EDGEONE_RELAY || "");
+  const j = await signedRequest(ctx, `${host}/file/getDownloadUrl`, { fileId }, { relay });
   if (j?.code === "AUTH_EXPIRED") { await refreshAuth(env); return null; }
   return inlineDisposition(String(j?.data?.cdnUrl || j?.data?.url || "")) || null;
 }
