@@ -27,6 +27,7 @@ export async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf,
   const partMediainfo = {};
   const partRuntime = {};    // 每个分片的时长（秒），多分片字幕切分要用
   const subBuffers = {};
+  let mediaTreeFiles = {};   // 剧/季级元数据：写到 OneDrive 媒体树供 scan 读取（tvshow.nfo/season.nfo/剧根图）
   const caps = drive.capabilities || {};
   const kind = item.kind;
   // 单条目内的目录列表缓存：同一目录只列一次；移动/改名/上传后失效（避免看到旧列表）
@@ -337,12 +338,24 @@ export async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf,
     const sn = names.seasonNumber;
     if (kind === 'tv' && showRootId) {
       // 剧根：清单统一由 showAssetEntries 给出（同一部剧永远不该被覆盖）
+      // 同时存进 mediaTreeFiles 写进 OneDrive 媒体树：否则 scan 只读到集级 sidecar，
+      // Series/Season 层 year/genres/plot/poster 全空（2026-12-16 实测「元数据看不到」）
+      mediaTreeFiles = {};
+      // 用函数顶部已定义的 destRootPath（不要在 strm 块才定义的 destRoot，会 TDZ 报错）
+      const dr = String(destRootPath || '').replace(/^\/+/, '').replace(/\/+$/, '');
+      // extraFiles 以 "/" 开头是相对媒体树根的完整路径，必须和 strm 一样带 <driver>/<account> 前缀
+      const treePrefix = `/${drive.kind}/${pathCfg.account || ''}`.replace(/\/+$/, '');
+      const showRelBase = [dr, ...destParts.slice(0, -1)].filter(Boolean).join('/').replace(/^\/+/, '');
       for (const [name, buf] of showAssetEntries({ ...art, seasonNumber: sn }, nfoXml)) {
         if (name === 'season.nfo') continue; // 季 NFO 属于季目录，单独写
         await putIfMissing(showRootId, name, buf);
+        if (buf && buf.length) mediaTreeFiles[`${treePrefix}/${showRelBase}/${name}`] = buf;
       }
       if (finalId) {
-        await putIfMissing(finalId, 'season.nfo', Buffer.from(buildSeasonNfo(meta, sn, (extraArt && extraArt.seasonInfo) || {}), 'utf8'));
+        const seasonBuf = Buffer.from(buildSeasonNfo(meta, sn, (extraArt && extraArt.seasonInfo) || {}), 'utf8');
+        await putIfMissing(finalId, 'season.nfo', seasonBuf);
+        const seasonRelBase = [dr, ...destParts].filter(Boolean).join('/').replace(/^\/+/, '');
+        mediaTreeFiles[`${treePrefix}/${seasonRelBase}/season.nfo`] = seasonBuf;
       }
       // 集级：新集才写；同名集已存在就跳过（旧集不动）
       if (finalId) {
@@ -537,7 +550,7 @@ export async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf,
               // 也不重新拼名字（扩展名/基名可能与切分时不一致）。直接匹配已生成的 key 最稳。
               const prefix = `${realBase}-cd${k + 1}.zh.`;
               const ownSubName = Object.keys(subBuffers).find((n) => n.startsWith(prefix));
-              const extras = { ...(ownSubName ? { [ownSubName]: subBuffers[ownSubName] } : {}), ...(k === 0 ? partMediainfo : {}) };
+              const extras = { ...(ownSubName ? { [ownSubName]: subBuffers[ownSubName] } : {}), ...(k === 0 ? partMediainfo : {}), ...(k === 0 ? mediaTreeFiles : {}) };
               return await writeStrmFile(pathCfg, drive.kind, pathCfg.account || '', r, u, k === 0 ? sidecars : {}, itemBase, extras);
             } catch (e) {
               console.log(`     ! strm 写入失败 cd${k + 1}：${(e.message || '').slice(0, 120)}`);
@@ -546,7 +559,7 @@ export async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf,
           });
           for (const r of wrote) if (r) strmRels.push(r);
         } else {
-          strmRels.push(await writeStrmFile(pathCfg, drive.kind, pathCfg.account || '', rel, url, sidecars, itemBase, { ...subBuffers, ...partMediainfo }));
+          strmRels.push(await writeStrmFile(pathCfg, drive.kind, pathCfg.account || '', rel, url, sidecars, itemBase, { ...subBuffers, ...partMediainfo, ...mediaTreeFiles }));
         }
         strmNote = ' + strm(' + strmRels.filter(Boolean).join(', ') + ')';
         if (subNote) strmNote += subNote;

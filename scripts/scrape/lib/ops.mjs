@@ -256,10 +256,15 @@ export async function writeStrmFile(pathCfg, driver, account, relPath, url, side
     const relFile = suffix.startsWith('=') ? baseDir + suffix.slice(1) : base + suffix;
     treeWrites.push([mediaPath(safeDriver, reqAccount(driver, account), relFile), content, suffix]);
   }
-  // 额外文件（外挂字幕等）：和旁挂同一个目录、同一次写入，不再单独再开一棵树
+  // 额外文件（外挂字幕、剧根 tvshow.nfo/season.nfo/图 等）：
+  //   name 以 "/" 开头 = 相对媒体树根的完整路径（不走 baseDir，用于把剧/季元数据写到剧根目录）；
+  //   否则和旁挂同一个目录、同一次写入，不再单独再开一棵树。
   for (const [name, buf] of Object.entries(extraFiles)) {
     if (!buf || !buf.length || !name) continue;
-    treeWrites.push([mediaPath(safeDriver, reqAccount(driver, account), baseDir + name), buf, name]);
+    const relFile = name.startsWith('/')
+      ? String(name).replace(/^\/+/, '')
+      : baseDir + name;
+    treeWrites.push([mediaPath(safeDriver, reqAccount(driver, account), relFile), buf, name]);
   }
   await mapLimit(treeWrites, 8, async ([relFile, content, label]) => {
     try { await tree.write(relFile, content); }
