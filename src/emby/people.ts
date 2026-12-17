@@ -14,9 +14,20 @@ import { externalUrls, itemDto, loadUserData, shortHash, wantsMediaStreams } fro
 
 /* ---------- 演员（Persons） ---------- */
 
+// 演员 id（person_{name}）里的名字可能被客户端多编码一次（People.Id 含 % → 再被 URL 编码成 %25）；
+// 逐层解码到稳定为止，避免 /Persons/{id} 或 /Persons/{id}/Items 404。
+export function personNameOf(rawId: string): string {
+  let s = String(rawId || "").replace(/^person_/i, "");
+  for (let i = 0; i < 3; i++) {
+    if (!/%[0-9A-Fa-f]{2}/.test(s)) break;
+    try { const d = decodeURIComponent(s); if (d === s) break; s = d; } catch { break; }
+  }
+  return s;
+}
+
 /** /Persons/{id} 或 /Persons/person_{name} */
 export async function embyPerson(env: Env, rawId: string): Promise<Response> {
-  const name = decodeURIComponent(rawId.replace(/^person_/, ""));
+  const name = personNameOf(rawId);
   const row = await env.DB.prepare(
     "SELECT * FROM persons WHERE id = ?1 OR name = ?2 LIMIT 1",
   ).bind(Number(rawId) || -1, name).first<Record<string, any>>();
@@ -97,7 +108,7 @@ export async function embyPerson(env: Env, rawId: string): Promise<Response> {
 
 /** /Persons/{id}/Items：该演员参演的作品 */
 export async function embyPersonItems(env: Env, rawId: string, url: URL, userId = 1, isAdmin = true): Promise<Response> {
-  const name = decodeURIComponent(rawId.replace(/^person_/, ""));
+  const name = personNameOf(rawId);
   const person = await env.DB.prepare("SELECT name FROM persons WHERE id = ?1 OR name = ?2 LIMIT 1")
     .bind(Number(rawId) || -1, name).first<{ name: string }>();
   const realName = person?.name || name;

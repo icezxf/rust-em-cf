@@ -9,7 +9,7 @@ import { resolve139, directById as d139Direct } from "../drives/drive139";
 import { resolveOpenList } from "../drives/driveopenlist";
 import { getDirectUrl, loadToken as loadV115Token } from "../drives/v115";
 import { accountFromPath } from "../drives/driveaccounts";
-import { boxsetId } from "./people";
+import { boxsetId, personNameOf } from "./people";
 
 import { PNG, githubRaw, sniffImageMime } from "./shared";
 
@@ -241,7 +241,7 @@ export async function embyImage(env: Env, rawId: string, type: string, index?: n
 
 /** /Persons/{id}/Images/{type}：演员头像（远程 URL 直接代理） */
 export async function embyPersonImage(env: Env, rawId: string, ctx?: ExecutionContext, userId = 1, isAdmin = false): Promise<Response> {
-  const name = decodeURIComponent(rawId.replace(/^person_/, ""));
+  const name = personNameOf(rawId);
   const PNG_H = { "Content-Type": "image/png" };
 
   // 非管理员：只允许看"出现在其授权库作品里"的演员（与 rust-em 一致）
