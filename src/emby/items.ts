@@ -345,6 +345,11 @@ const splitIds = (v: string | null) => (v || "").split(/[|,]/).map((x) => x.trim
                   `%"name":"${name}"%`, `%"name": "${name}"%`, `%${name}%`, `%${name}%`, `%${name}%`);
     }
     if (ors.length) where += ` AND (${ors.join(" OR ")})`;
+    // 标准 Emby 的演员参演作品页只列 Movie / Series，不列单集和季
+    // （单集继承父剧演员，列出来会重复：演员页出现一堆 S01E01…）。
+    // 客户端走的是 /Users/{uid}/Items?PersonIds=... 而非 /Persons/{id}/Items，
+    // 后者已限制类型，这里必须同样限制（2026-12-17 实测马特·史密斯返回 2 Episode + 1 Series）。
+    if (!types.length) where += " AND type IN ('Movie','movies','Series')";
   }
   const years = splitIds(url.searchParams.get("Years"));
   if (years.length) {
