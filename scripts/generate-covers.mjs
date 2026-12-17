@@ -127,25 +127,37 @@ function textLayerSvg(title, subtitle, o) {
   svg += '</svg>';
   return svg;
 }
-/** Lux 版式：3 列 × 3 张倾斜（16°）海报 + 标题（≥9 张时用） */
+/** 通用 Lux 版式：按海报数决定 行/列，卡片放大铺满画布（行数=ceil(n/3)） */
 async function renderLuxCover(sharp, bufs, title, subtitle) {
-  const cardW = sd(410), cardH = sd(610), radius = sd(46), gap = sd(-30), marginY = sd(22);
-  const colH = cardH * 3 + marginY * 3;
+  const n = bufs.length;
+  const rows = Math.max(1, Math.ceil(n / 3));
+  const cols = Math.ceil(n / rows);
+  const gap = -20;
+  let cardH = (1266 - (rows - 1) * 15) / rows;   // 列高参照 Lux（约 1266）；卡片随之放大
+  let cardW = cardH * (410 / 610);
+  const avail = COVER_W - 233;                    // 左右留白（Lux 同款）
+  if (cols * cardW > avail) { cardW = avail / cols; cardH = cardW * (610 / 410); }
+  const radius = Math.max(10, Math.round(cardW * 0.113));
   const bg = await gradientBg(sharp, bufs[0]);
-  const cards = bufs.slice(0, 9).slice();
+  const cards = bufs.slice(0, n).slice();
   for (let i = cards.length - 1; i > 0; i--) {   // Lux shuffle
     const j = Math.floor(Math.random() * (i + 1));
     [cards[i], cards[j]] = [cards[j], cards[i]];
   }
+  const x0 = Math.round((COVER_W - cols * cardW) / 2);
   const layers = [];
-  for (let col = 0; col < 3; col++) {
-    const colPngs = await Promise.all([0, 1, 2].map((row) => cardPng(sharp, cards[col * 3 + row], cardW, cardH, radius)));
-    const stacked = await sharp({ create: { width: cardW, height: colH, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
-      .composite(colPngs.map((png, row) => ({ input: png, left: 0, top: row * (cardH + gap) })))
+  for (let col = 0; col < cols; col++) {
+    const group = cards.slice(col * rows, col * rows + rows);
+    if (!group.length) continue;
+    const pngs = await Promise.all(group.map((buf) => cardPng(sharp, buf, Math.round(cardW), Math.round(cardH), radius)));
+    const stackH = Math.round(pngs.length * cardH + (pngs.length - 1) * gap);
+    const stacked = await sharp({ create: { width: Math.round(cardW), height: stackH, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
+      .composite(pngs.map((png, row) => ({ input: png, left: 0, top: Math.round(row * (cardH + gap)) })))
       .png().toBuffer();
     let rotated = await sharp(stacked).rotate(16, { background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer();
-    let x = sd(350 + col * 410), y = sd(-200 - col * 80);
-    // sharp composite 的图层不能超出画布：把旋转后的列裁到画布可见范围
+    let x = Math.round(x0 + col * cardW);
+    let y = Math.round(-0.33 * cardH - col * 0.13 * cardH);
+    // sharp composite 图层不能超出画布：裁到画布可见范围
     const rm = await sharp(rotated).metadata();
     const rw = rm.width || 0, rh = rm.height || 0;
     const cx0 = Math.max(0, -x), cy0 = Math.max(0, -y);
@@ -164,48 +176,9 @@ async function renderLuxCover(sharp, bufs, title, subtitle) {
   if (text) layers.push({ input: Buffer.from(text), left: 0, top: 0 });
   return await sharp(bg).composite(layers).jpeg({ quality: QUALITY }).toBuffer();
 }
-/** 小库自适应版式：2×2 / 3×1 / 2×1 / 1×1 */
-async function renderGridCover(sharp, bufs, layout, title) {
-  const bg = await gradientBg(sharp, bufs[0]);
-  const layers = [];
-  for (const cell of layout.open) {
-    const png = await cardPng(sharp, bufs[cell.i], cell.w, cell.h, Math.round(cell.w * 0.1));
-    layers.push({ input: png, left: cell.x, top: cell.y });
-  }
-  const text = textLayerSvg(title, '', {
-    titleX: 70, titleY: layout.titleY, titleSize: 62, maxW: 1140,
-    subtitleX: 0, subtitleY: 0, subtitleSize: 0, barX: 0, barY: 0, barW: 0, barH: 0,
-  });
-  if (text) layers.push({ input: Buffer.from(text), left: 0, top: 0 });
-  return await sharp(bg).composite(layers).jpeg({ quality: QUALITY }).toBuffer();
-}
-/** 按数量选版式 */
-function coverLayout(n) {
-  if (n >= 9) return { kind: 'lux' };
-  if (n >= 4) {   // 2×2
-    const w = 170, h = 255, gap = 14, x0 = Math.round((COVER_W - (w * 2 + gap)) / 2);
-    return { kind: 'grid', titleY: 655, open: [
-      { i: 0, w, h, x: x0, y: 30 }, { i: 1, w, h, x: x0 + w + gap, y: 30 },
-      { i: 2, w, h, x: x0, y: 30 + h + gap }, { i: 3, w, h, x: x0 + w + gap, y: 30 + h + gap },
-    ] };
-  }
-  if (n === 3) {
-    const w = 190, h = 285, gap = 16, x0 = Math.round((COVER_W - (w * 3 + gap * 2)) / 2);
-    return { kind: 'grid', titleY: 640, open: [0, 1, 2].map((i) => ({ i, w, h, x: x0 + i * (w + gap), y: 90 })) };
-  }
-  if (n === 2) {
-    const w = 250, h = 375, gap = 20, x0 = Math.round((COVER_W - (w * 2 + gap)) / 2);
-    return { kind: 'grid', titleY: 640, open: [0, 1].map((i) => ({ i, w, h, x: x0 + i * (w + gap), y: 70 })) };
-  }
-  return { kind: 'grid', titleY: 650, open: [{ i: 0, w: 290, h: 435, x: Math.round((COVER_W - 290) / 2), y: 60 }] };
-}
 export async function renderCover(sharp, bufs, { title, subtitle }) {
-  const layout = coverLayout(bufs.length);
-  if (layout.kind === 'lux') return await renderLuxCover(sharp, bufs, title, subtitle);
-  return await renderGridCover(sharp, bufs, layout, title);
+  return await renderLuxCover(sharp, bufs, title, subtitle);
 }
-
-/** 生成所有封面到媒体树 covers/，返回统计 */
 function titleOfJob(key, job, ctx) {
   if (!ctx) return { title: '', subtitle: '' };
   if (key.startsWith("lib_")) {
@@ -260,7 +233,7 @@ export async function generateCovers(items, { tree, dir = COVERS_DIR, titleCtx =
   const processJob = async (key, job) => {
     const relJpg = `${dir}/${key}.jpg`;
     const relHash = `${dir}/${key}.hash`;
-    const hash = `lux1|${job.paths.join('|')}`;   // 版式版本要进 hash：改样式/改选样都要重画
+    const hash = `lux2|${job.paths.join('|')}`;   // 版式版本要进 hash：改样式/改选样都要重画
     try {
       const prev = await tree.read(relHash);
       if (prev && prev.toString('utf8') === hash) { skipped++; written.push(key); return; }
