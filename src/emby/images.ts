@@ -11,7 +11,7 @@ import { getDirectUrl, loadToken as loadV115Token } from "../drives/v115";
 import { accountFromPath } from "../drives/driveaccounts";
 import { boxsetId } from "./people";
 
-import { PNG, githubRaw } from "./shared";
+import { PNG, githubRaw, sniffImageMime } from "./shared";
 
 /** /Items/{id}/RemoteImages：刮削客户端请求远程图片 */
 export async function embyRemoteImages(_env: Env, _id: string): Promise<Response> {
@@ -196,13 +196,33 @@ export async function embyImage(env: Env, rawId: string, type: string, index?: n
     try {
       const hit = await cache.match(key);
       if (hit) {
+        // 旧缓存里的 Content-Type 可能是按 .jpg 写的 image/jpeg（实际字节是 WebP）：
+        // 命中时也按魔数修正一次，避免历史缓存让客户端解不出封面。
+        let body: ArrayBuffer | null = null;
+        try { body = await hit.arrayBuffer(); } catch { /* ignore */ }
         const h = new Headers(hit.headers);
+        if (body) {
+          const m = sniffImageMime(body);
+          if (m) h.set("Content-Type", m);
+        }
         h.set("x-img-cache", "hit");
-        return new Response(hit.body, { status: 200, headers: h });
+        return new Response(body || hit.body, { status: 200, headers: h });
       }
     } catch { /* 缓存不可用时忽略 */ }
   }
-  const res = await embyImageUncached(env, rawId, type, index, ctx, size, userId, isAdmin);
+  const res0 = await embyImageUncached(env, rawId, type, index, ctx, size, userId, isAdmin);
+  // 统一按真实字节修正图片 Content-Type（刮削抓图带 image/webp Accept，TMDB 回 WebP，
+  // 但文件名是 .jpg、网盘 content-type 也是 image/jpeg → 安卓客户端解不了 WebP 显示空白）。
+  let res = res0;
+  if (res0.ok && res0.status === 200 && (res0.headers.get("Content-Type") || "").startsWith("image/")) {
+    try {
+      const buf = await res0.arrayBuffer();
+      const h = new Headers(res0.headers);
+      const sniffed = sniffImageMime(buf);
+      if (sniffed) h.set("Content-Type", sniffed);
+      res = new Response(buf, { status: 200, headers: h });
+    } catch { res = res0; }
+  }
   if (cache && res.ok && res.status === 200 && res.headers.get("Content-Type")?.startsWith("image/")
     && res.headers.get("X-Img-Placeholder") !== "1") {
     try {

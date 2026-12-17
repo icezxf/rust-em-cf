@@ -26,6 +26,25 @@ export const PNG = Uint8Array.from([
   0x42, 0x60, 0x82,
 ]);
 
+/** 按文件魔数判断真实图片格式：刮削抓图带 Accept: image/webp，TMDB 等会回 WebP 字节
+ *  但保存名仍是 .jpg；若按文件名/网盘 content-type 标成 image/jpeg，安卓客户端解不出来 → 显示空白
+ *  （2026-12-17 实测：Series poster.jpg 内容是 RIFF..WEBP，电影海报是 JPEG 正常）。 */
+export function sniffImageMime(buf: ArrayBuffer | Uint8Array): string {
+  const b = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
+  if (b.length >= 12 && b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46
+    && b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50) return "image/webp";
+  if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
+  if (b.length >= 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return "image/png";
+  if (b.length >= 6 && b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46) return "image/gif";
+  if (b.length >= 12 && b[4] === 0x66 && b[5] === 0x74 && b[6] === 0x79 && b[7] === 0x70) {
+    // ISO-BMFF：avif / heic
+    const brand = String.fromCharCode(b[8], b[9], b[10], b[11]).toLowerCase();
+    if (brand === "avif" || brand === "avis") return "image/avif";
+    if (brand === "heic" || brand === "heix" || brand === "mif1") return "image/heic";
+  }
+  return "";
+}
+
 /** 从 GitHub raw 读取仓库媒体文件（私有仓库需带 GH_TOKEN）。repoPath 形如 strm/电影/xxx.jpg */
 /**
  * 从 GitHub raw 取仓库文件。
@@ -64,7 +83,8 @@ async function libraryBytes(
     const { graphBytes } = await import("../infra/graph");
     const r = await graphBytes(env, lib.root, rel);
     if (!r) return null;
-    return { body: await r.arrayBuffer(), type: r.headers.get("content-type") || "image/jpeg" };
+    const body = await r.arrayBuffer();
+    return { body, type: sniffImageMime(body) || r.headers.get("content-type") || "image/jpeg" };
   }
   if (lib.driver === "openlist") {
     const { fileBytes } = await import("../drives/driveopenlist");
@@ -112,6 +132,7 @@ export async function githubRaw(repoPath: string, env: Env, ctx?: ExecutionConte
           if (!od) return null;                   // 后端是网盘：取不到就是没有，不回落到 GitHub
           const buf = await od.arrayBuffer();
           const h = new Headers(od.headers);
+          h.set("Content-Type", sniffImageMime(buf) || h.get("Content-Type") || "image/jpeg");
           h.set("Cache-Control", "public, max-age=86400");
           return new Response(buf, { status: 200, headers: h });
         }
@@ -141,9 +162,12 @@ export async function githubRaw(repoPath: string, env: Env, ctx?: ExecutionConte
     try {
       const hit = await cache.match(cacheKey);
       if (hit) {
-        const h = new Response(hit.body, hit);
-        h.headers.set("X-Img-Cache", "hit");
-        return h;
+        const buf = await hit.arrayBuffer();
+        const h = new Headers(hit.headers);
+        const m = sniffImageMime(buf);
+        if (m) h.set("Content-Type", m);
+        h.set("X-Img-Cache", "hit");
+        return new Response(buf, { status: 200, headers: h });
       }
     } catch { /* ignore */ }
   }
@@ -158,7 +182,7 @@ export async function githubRaw(repoPath: string, env: Env, ctx?: ExecutionConte
     if (!res.ok) return null;
 
     const body = await res.arrayBuffer();
-    const type = res.headers.get("Content-Type") || "application/octet-stream";
+    const type = sniffImageMime(body) || res.headers.get("Content-Type") || "application/octet-stream";
     const out = new Response(body, {
       headers: {
         "X-Img-Cache": "miss",
