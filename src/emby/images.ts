@@ -57,8 +57,9 @@ async function embyImageUncached(env: Env, rawId: string, type: string, index?: 
   }
   // 拼接封面（genre_/tag_/boxset_/lib_）已移除：扫描不再生成 covers，
   // 这类 id 会走到下面的普通条目查询，查不到就返回默认图。
-  const row = await env.DB.prepare("SELECT poster, fanart, logo_path, thumb_path, banner_path, stills FROM items WHERE id = ?1")
+  const row = await env.DB.prepare("SELECT type, poster, fanart, logo_path, thumb_path, banner_path, stills FROM items WHERE id = ?1")
     .bind(Number(id)).first<{
+      type?: string | null;
       poster: string | null; fanart: string | null; logo_path: string | null;
       thumb_path: string | null; banner_path: string | null; stills: string | null;
     }>();
@@ -72,7 +73,9 @@ async function embyImageUncached(env: Env, rawId: string, type: string, index?: 
     : t === "banner" ? row?.banner_path
     : t === "screenshot" || t === "scene"
       ? (typeof index === "number" && stills[index] ? stills[index] : stills[0] || null)
-    : row?.poster;
+    // itemDto 对 Episode 声明 Primary 时用 poster || thumb_path（单集缺 poster 时会显示集截图），
+    // 这里原来只认 poster → 客户端按 ImageTags 来取 Primary 却拿到占位图（同系列字段不一致）。
+    : (row?.type === "Episode" ? (row?.poster || row?.thumb_path || null) : row?.poster);
   // Season 没有自己的背景/logo 时，继承所属剧集的（标准 Emby 行为）
   if (!path && (t === "backdrop" || t === "fanart" || t === "logo" || t === "thumb") && row) {
     // 该条目的 series_id 需要单独查（上面只取了图片列）
@@ -128,7 +131,13 @@ async function embyImageUncached(env: Env, rawId: string, type: string, index?: 
       // fall through to placeholder
     }
   }
-  return new Response(PNG, { headers: { "Content-Type": "image/png", "Cache-Control": "public, max-age=3600" } });
+  return new Response(PNG, { headers: {
+    "Content-Type": "image/png",
+    // 占位图一律不缓存：原来被 embyImage 写进 Cache API（7 天）+ 边缘缓存，
+    // 一次临时取图失败就把「没图」锁定一周（2026-12-17 Series 海报旧占位图即同类）。
+    "Cache-Control": "no-store",
+    "X-Img-Placeholder": "1",
+  } });
 }
 
 /**
@@ -194,7 +203,8 @@ export async function embyImage(env: Env, rawId: string, type: string, index?: n
     } catch { /* 缓存不可用时忽略 */ }
   }
   const res = await embyImageUncached(env, rawId, type, index, ctx, size, userId, isAdmin);
-  if (cache && res.ok && res.status === 200 && res.headers.get("Content-Type")?.startsWith("image/")) {
+  if (cache && res.ok && res.status === 200 && res.headers.get("Content-Type")?.startsWith("image/")
+    && res.headers.get("X-Img-Placeholder") !== "1") {
     try {
       const body = res.clone().body;
       if (body) {
