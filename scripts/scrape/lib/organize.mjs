@@ -346,7 +346,7 @@ export async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf,
       // extraFiles 以 "/" 开头是相对媒体树根的完整路径，必须和 strm 一样带 <driver>/<account> 前缀
       const treePrefix = `/${drive.kind}/${pathCfg.account || ''}`.replace(/\/+$/, '');
       const showRelBase = [dr, ...destParts.slice(0, -1)].filter(Boolean).join('/').replace(/^\/+/, '');
-      for (const [name, buf] of showAssetEntries({ ...art, seasonNumber: sn }, nfoXml)) {
+      for (const [name, buf] of showAssetEntries({ ...art, seasonNumber: sn, seasonPoster: extraArt && extraArt.seasonPoster }, nfoXml)) {
         if (name === 'season.nfo') continue; // 季 NFO 属于季目录，单独写
         await putIfMissing(showRootId, name, buf);
         if (buf && buf.length) mediaTreeFiles[`${treePrefix}/${showRelBase}/${name}`] = buf;
