@@ -246,7 +246,7 @@ export async function embyImage(env: Env, rawId: string, type: string, index?: n
   }
   // 缓存键不含 maxWidth/maxHeight：Worker 不做缩放（实测 CF Image Resizing 未开通），
   // 带上尺寸只会让同一张图按不同宽度各存一份，白占边缘缓存。
-  const key = `https://img-cache.internal/v5/${encodeURIComponent(`${rawId}|${type}|${index ?? ""}|u${userId}|${thumbVer}|${artVer}`)}`;
+  const key = `https://img-cache.internal/v6/${encodeURIComponent(`${rawId}|${type}|${index ?? ""}|u${userId}|${thumbVer}|${artVer}`)}`;
   const cache = typeof caches !== "undefined" ? (caches as unknown as { default: Cache }).default : null;
   if (cache) {
     try {
