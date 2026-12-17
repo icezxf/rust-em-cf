@@ -1,14 +1,14 @@
-import {
-  authenticate, createSession, createToken, deleteToken, listSessions,
-  removeUserSessions, stopPlaying, updatePlaying, userByToken,
-} from "../infra/db";
-import type { Env, ItemRow, LibraryRow, SessionRow, UserRow } from "../infra/types";
-import { embyDate, intParam, isoDate, json, nowSec, sha256, tokenFromRequest, SERVER_ID } from "../infra/util";
+
+
+
+
+import type { Env, ItemRow, UserRow } from "../infra/types";
+import { embyDate, intParam, isoDate, json, sha256, SERVER_ID } from "../infra/util";
 import { allowedLibs, libFilterClause } from "../infra/perms";
-import { resolve139, directById as d139Direct } from "../drives/drive139";
-import { resolveOpenList } from "../drives/driveopenlist";
-import { getDirectUrl, loadToken as loadV115Token } from "../drives/v115";
-import { accountFromPath } from "../drives/driveaccounts";
+
+
+
+
 
 import { BASE_ITEM_NULLS, externalUrls, itemDto, loadUserData, personIdOf as pidOf, personNameOf, shortHash, wantsMediaStreams } from "./shared";
 export { personIdOf, personNameOf } from "./shared";
@@ -332,7 +332,6 @@ export async function embyBoxSetDetail(env: Env, boxsetKey: string, user: UserRo
       if (nm && nameToId.get(nm) === target) { matched.push(r); matchedName = matchedName || nm; break; }
     }
   }
-  const ud = await loadUserData(env, matched.map((r) => r.id), user.id);
   return json({
     Name: matchedName || (matched[0]?.set_name || "").split(" / ")[0] || "",
     Id: target,

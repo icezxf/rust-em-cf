@@ -1,18 +1,18 @@
-import {
-  authenticate, createSession, createToken, deleteToken, listSessions,
-  removeUserSessions, stopPlaying, updatePlaying, userByToken,
-} from "../infra/db";
+
+
+
+
 import { ensureSchema } from '../infra/schema';
-import type { Env, ItemRow, LibraryRow, SessionRow, UserRow } from "../infra/types";
-import { intParam, isoDate, json, nowSec, sha256, tokenFromRequest, SERVER_ID } from "../infra/util";
-import { allowedLibs, itemAccessible, libFilterClause } from "../infra/perms";
+import type { Env, ItemRow } from "../infra/types";
+import { json, nowSec, SERVER_ID } from "../infra/util";
+import { allowedLibs, itemAccessible } from "../infra/perms";
 import { resolve139, directById as d139Direct } from "../drives/drive139";
 import { resolveOpenList } from "../drives/driveopenlist";
 import { getDirectUrl, loadToken as loadV115Token } from "../drives/v115";
 import { accountFromPath } from "../drives/driveaccounts";
 
 import { containerFromUrl, githubRaw, normalizeStreams, partStoredSource, pickDefault, shortHash, v115Ttl } from "./shared";
-import { edgeJson } from "./shared";
+
 
 /** 从条目推断驱动（strm_url / strm_path 里带 115 / 139 / d/ 前缀） */
 function driverOf(row: any): string {
@@ -215,7 +215,7 @@ export async function resolveClientDirectLink(env: Env, row: ItemRow, clientUa: 
   return "";
 }
 
-export async function fullMediaSource(row: ItemRow, env: Env, clientUa: string, token: string, origin: string, playSessionId: string, partIdx = 0): Promise<Record<string, unknown>> {
+export async function fullMediaSource(row: ItemRow, env: Env, clientUa: string, token: string, _origin: string, playSessionId: string, partIdx = 0): Promise<Record<string, unknown>> {
   // 每个分片用自己的 mediainfo（扫描器存在 items.parts_media），没有才退回条目级。
   // 不这样处理的话，客户端里 cd1~cd4 的时长/大小/编码会完全一样。
   const per = partStoredSource(row, partIdx);
@@ -460,7 +460,7 @@ export async function resolvePlaybackUrl(url: string, userAgent: string, referer
 }
 
 /** 下载：直接 302 到 strm 里的原始直链（对齐 rust-em emby_download） */
-export async function embyDownload(request: Request, env: Env, id: string, userId = 1, isAdmin = true): Promise<Response> {
+export async function embyDownload(_request: Request, env: Env, id: string, userId = 1, isAdmin = true): Promise<Response> {
   // 下载会 302 到真实 CDN 直链：必须校验库权限，否则普通用户凭自增 id 就能下载未授权库的文件
   if (!await itemAccessible(env, userId, isAdmin, id)) return new Response("forbidden", { status: 403 });
   const row = await env.DB.prepare("SELECT * FROM items WHERE id = ?1").bind(Number(id)).first<ItemRow>();
@@ -758,7 +758,6 @@ export async function embyStream(request: Request, env: Env, id: string, ctx?: E
         );
       }
       // 2) 未命中：现场解析，成功后写回 D1
-      const tRes = Date.now();
       const res139 = await embyVideo139(new Request(url, { method: "GET", headers: request.headers }), env, ctx);
       logPlay(env, ctx, id, "139", res139.status === 302 ? "resolve" : "fail", Date.now() - t0);
       const loc = res139.headers.get("Location");

@@ -7,17 +7,17 @@ function guidOf(kind: string, name: string): string {
   return `${kind}_${name}`;
 }
 
-import {
-  authenticate, createSession, createToken, deleteToken, listSessions,
-  removeUserSessions, stopPlaying, updatePlaying, userByToken,
-} from "../infra/db";
-import type { Env, ItemRow, LibraryRow, SessionRow, UserRow } from "../infra/types";
-import { intParam, isoDate, json, nowSec, sha256, tokenFromRequest, SERVER_ID } from "../infra/util";
+
+
+
+
+import type { Env, ItemRow, LibraryRow, UserRow } from "../infra/types";
+import { intParam, json, SERVER_ID } from "../infra/util";
 import { allowedLibs, itemAccessible, libFilterClause } from "../infra/perms";
-import { resolve139, directById as d139Direct } from "../drives/drive139";
-import { resolveOpenList } from "../drives/driveopenlist";
-import { getDirectUrl, loadToken as loadV115Token } from "../drives/v115";
-import { accountFromPath } from "../drives/driveaccounts";
+
+
+
+
 import { fromHex, parseDictParent, productionYearOf, toHex } from "./shared";
 import { fullMediaSource, embyTrailerItem } from "./playback";
 import { deleteMedia, deleteMediaBatch } from "./delete-media";
@@ -1294,7 +1294,7 @@ export async function embyAncestorsFull(env: Env, id: string): Promise<Response>
 }
 
 /** Items/Counts：客户端统计角标 */
-export async function embyCounts(env: Env, url: URL, user: UserRow): Promise<Response> {
+export async function embyCounts(env: Env, _url: URL, user: UserRow): Promise<Response> {
   const libs = await allowedLibs(env, user.id, user.is_admin);
   const f = libFilterClause(libs);
   const rows = await env.DB.prepare(
@@ -1355,7 +1355,7 @@ export async function embyViewsAsItems(env: Env, user: UserRow, _kind: string): 
 /** 删除条目（admin）—— 联动网盘 + 镜像 + D1，逻辑在 delete-media.ts。
  *  Emby 标准 DELETE /Items/{id} 与 Yamby 的 DELETE /Items/{id}/Delete 都走这里。 */
 export async function embyDeleteItem(
-  request: Request, env: Env, itemId: string, user: { id: number; is_admin: number },
+  _request: Request, env: Env, itemId: string, user: { id: number; is_admin: number },
 ): Promise<Response> {
   return deleteMedia(env, user, itemId);
 }

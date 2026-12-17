@@ -3,7 +3,7 @@
  */
 import { getSetting, setSetting } from "../../infra/db";
 import type { Env } from "../../infra/types";
-import { json, nowSec } from "../../infra/util";
+import { json } from "../../infra/util";
 import { loadToken as loadV115Token, forceRefreshToken } from "../../drives/v115";
 import { DEFAULT_115_APPID, qrStatus, getQrCode, pollTokenDirect, saveToken, V115_APPS, loadToken, clearToken as clearV115Token, listDir } from "../../drives/v115";
 import { listAccounts as listDriveAccounts } from "../../drives/driveaccounts";

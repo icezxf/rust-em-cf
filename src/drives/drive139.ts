@@ -337,7 +337,7 @@ async function pathToFileId(ctx: Ctx, path: string): Promise<string | null> {
 }
 
 /** 解析移动云盘路径为直链。path 形如 "移动/整理完成/电影/xxx.mkv" */
-export async function resolve139(env: Env, path: string, ua = "", account = ""): Promise<string | null> {
+export async function resolve139(env: Env, path: string, _ua = "", account = ""): Promise<string | null> {
   const ctx = await makeCtx(env, account);
   if (!ctx) return null;
   const fileId = await pathToFileId(ctx, path);
@@ -701,11 +701,7 @@ function pick139Url(d: { cdnUrl?: string; url?: string } | undefined | null): st
   return good || list[0];
 }
 
-function isRangeUnfriendly139(url: string): boolean {
-  return /yun\.mcloud\.139\.com/i.test(url);
-}
-
-export async function directById(env: Env, fileId: string, ua = ""): Promise<string | null> {
+export async function directById(env: Env, fileId: string, _ua = ""): Promise<string | null> {
   const ctx = await makeCtx(env);
   if (!ctx) return null;
   const host = await personalHost(ctx);

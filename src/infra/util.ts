@@ -1,4 +1,4 @@
-import type { Env } from "./types";
+
 
 /**
  * 全局兜底：Yamby 等客户端用 Gson 严格模式解析 Emby DTO，
@@ -30,10 +30,6 @@ function ensureGuidPairs(node: unknown, seen = new WeakSet<object>()): void {
     }
   }
   for (const v of Object.values(o)) if (v && typeof v === "object") ensureGuidPairs(v, seen);
-}
-
-function stableGuid(name: string): string {
-  return name;  // 兜底场景保持裸名；带前缀的由各 DTO 自身生成
 }
 
 export function json(data: unknown, status = 200, headers: Record<string, string> = {}): Response {

@@ -1,19 +1,15 @@
-import {
-  handleJavdb } from "./javdb";
+import { handleJavdb } from "./javdb";
 import { Fetcher } from "./infra/fetcher";
 export { Fetcher };
 import { handleJav50Sub, handleJav50Work, handleJavzimuSub, handleSubtitleCatSub } from "./infra/subtitles";
 import { loadToken, refreshDue115 } from "./drives/v115";
 import { scrapeGetConfig, scrapeSaveConfig, scrapeTrigger, scrapeRuns, scrapeRecords, scrapeBrowse, scrapeUpdateRecord, scrapeAccounts } from "./api/scrape";
-import {
-  embyAuthenticate, embyBoxSetDetail, embyBoxSetItems, embyBoxSets, embyDeleteItem, embyDeleteItems, embyEpisodes, embyFilters, embyImage, embyItemDetail, embyItems, embyVideo139, embyTrailerStream, embyTrailerItem, embyTrailerPlaybackInfo, embyExternalUrls, embyRemoteImages, embyLocalTrailers, embyLatest, embyLogout, embyPlaybackInfo, embyPlaying, embyPublicUsers, embySeasons, embyAncestors, embySimilar, embyNextUp, embyAncestorsFull, embyCounts, embyUserRoot, embyPerson, embyPersonItems, embyPersonImage, embySubtitle, embyResume, embyFavorite, embyPlayed, embyHideFromResume, embySessions, embyStream, embyDownload, embyV115Video, embyUser, embyViews, edgeJson, filterFacet, searchHints, emptyResult, requireUser, } from "./emby/index";
+import { embyAuthenticate, embyBoxSetDetail, embyDeleteItem, embyDeleteItems, embyEpisodes, embyFilters, embyImage, embyItemDetail, embyItems, embyVideo139, embyTrailerStream, embyTrailerItem, embyTrailerPlaybackInfo, embyExternalUrls, embyRemoteImages, embyLocalTrailers, embyLatest, embyLogout, embyPlaybackInfo, embyPlaying, embyPublicUsers, embySeasons, embySimilar, embyNextUp, embyAncestorsFull, embyCounts, embyUserRoot, embyPerson, embyPersonItems, embySubtitle, embyResume, embyFavorite, embyPlayed, embyHideFromResume, embySessions, embyStream, embyDownload, embyV115Video, embyUser, embyViews, edgeJson, filterFacet, searchHints, emptyResult, requireUser } from "./emby/index";
 import { libraryRootGet, libraryRootSave, libraryRootBrowse, libraryRootMkdir, onedriveCredentials, onedriveTest } from "./infra/syncroot";
 import type { Env, UserRow } from "./infra/types";
 import { intParam, json, normalizeEmbyRequest, redactQuery, redactSecret, tokenFromRequest, SERVER_ID } from "./infra/util";
 import { allowedLibs, canAccessLib, itemLibraryId } from "./infra/perms";
-import {
-  webMedia, webRepoList, webConfig, webItems, webItemSource, webLibraries, webHistory, webCreateLibrary, webUpdateLibrary, webDeleteLibrary, webTrigger, webLogin, webChangePassword, webListUsers, webCreateUser, webDeleteUser, webSetUserLibraries, webDebug, webPlayLog, webPlayCheck, webSyncDirs, webSyncDirsSave, webEditUser, webHome, webAuthLog, webGhBlob, webReqLog, ciAuthorized, webNotify139, webNotify139Token,
-} from "./api/web";
+import { webMedia, webRepoList, webConfig, webItems, webItemSource, webLibraries, webHistory, webCreateLibrary, webUpdateLibrary, webDeleteLibrary, webTrigger, webLogin, webChangePassword, webListUsers, webCreateUser, webDeleteUser, webSetUserLibraries, webDebug, webPlayLog, webPlayCheck, webSyncDirs, webSyncDirsSave, webEditUser, webHome, webAuthLog, webGhBlob, webReqLog, ciAuthorized, webNotify139, webNotify139Token } from "./api/web";
 import { webV115AuthStart, webV115AuthPoll, webV115Apps, webV115Status, webV115Refresh, webV115Clear, webV115Browse, webV115Raw } from "./api/web/v115";
 import { webDriveAccounts, webDrive139Auth, webDrive139Debug, webDrive139Browse, webDrive139QrStart, webDrive139QrPoll, webDrive139Refresh, webCi139Proxy, webOpenListAccounts, webOpenListBrowse } from "./api/web/drives";
 import { webActors, webActorDetail, webActorAvatars, webActorSetAvatar, webActorsRefresh } from "./api/web/actors";
@@ -380,7 +376,10 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
     return embyPlaying(request, env, user, false, segments[1]);
   if (path === "/Sessions/Playing/Stopped" && method === "POST") return embyPlaying(request, env, user, true);
 
-  if (path === "/Items/Filters" || path === "/Items/Filters2") return embyFilters(env, new URL(request.url), user);
+  // /Items/Filters 与 /Genres 同源（筛选维度），同样缓存 300s；
+  // 之前没缓存，客户端每次进筛选页都要全表 DISTINCT 扫描（实测 1.3s+）
+  if (path === "/Items/Filters" || path === "/Items/Filters2")
+    return edgeJson(request, ctx, user.id, 300, () => embyFilters(env, new URL(request.url), user));
   // 筛选维度：从 D1 真实数据生成（对齐 rust-em）
   const facetCache = (fn: () => Promise<Response>) => edgeJson(request, ctx, user.id, 300, fn);
   if (path === "/Genres") return facetCache(() => filterFacet(env, "genres", "genre", new URL(request.url)));

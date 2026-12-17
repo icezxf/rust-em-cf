@@ -1,7 +1,7 @@
 import { authenticate, createSession, createToken, hashUserPassword, updatePassword, userByToken } from "../infra/db";
 import { strmPath } from '../infra/layout';
 import type { Env, ItemRow, LibraryRow, UserRow } from "../infra/types";
-import { json, nowSec, sha256, tokenFromRequest } from "../infra/util";
+import { json, nowSec, tokenFromRequest } from "../infra/util";
 import { dispatchWorkflow } from "../infra/github";
 import { allowedLibs } from "../infra/perms";
 import { getDirectUrl, loadToken as loadV115Token } from "../drives/v115";
@@ -510,7 +510,7 @@ export async function webReqLog(request: Request, env: Env): Promise<Response> {
 /* ---------- 网盘驱动管理（139 / OpenList） ---------- */
 import { getAuth as d139Auth } from "../drives/drive139";
 import { listDir as olListDir, firstAccount as olFirst } from "../drives/driveopenlist";
-import { listAccounts as listDriveAccounts, upsertAccount as upsertDriveAccount, renameAccount } from "../drives/driveaccounts";
+import { listAccounts as listDriveAccounts, upsertAccount as upsertDriveAccount } from "../drives/driveaccounts";
 
 
 
@@ -840,11 +840,7 @@ export async function webRepoList(request: Request, env: Env): Promise<Response>
 }
 
 /* ============ 115 开放平台授权管理 ============ */
-import {
-  DEFAULT_115_APPID, clearToken as clearV115Token, exchangeToken,
-  getQrCode, loadToken, qrStatus, pollTokenDirect, saveToken, V115_APPS,
-  listDir,
-} from "../drives/v115";
+import { loadToken } from "../drives/v115";
 
 /** 发起授权：生成二维码，verifier 暂存在 settings 表（等轮询/换token用） */
 export async function sync115Account(env: Env, tok: unknown, account = "default"): Promise<void> {
@@ -1167,7 +1163,7 @@ export function shortTag(s: string): string {
 }
 
 /** 与 actor-em 的 BuildKey 一致：javstash → stashdb → tpdb */
-export function actorKey(pids: Record<string, unknown>, name: string): string {
+export function actorKey(pids: Record<string, unknown>, _name: string): string {
   for (const [k, prefix] of [["JavStash", "javstash"], ["StashDB", "stashdb"], ["TPDB", "tpdb"]] as const) {
     const v = String(pids[k] ?? "").trim().toLowerCase();
     if (v) return `${prefix}:${v}`;

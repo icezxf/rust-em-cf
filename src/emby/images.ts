@@ -1,14 +1,14 @@
-import {
-  authenticate, createSession, createToken, deleteToken, listSessions,
-  removeUserSessions, stopPlaying, updatePlaying, userByToken,
-} from "../infra/db";
-import type { Env, ItemRow, LibraryRow, SessionRow, UserRow } from "../infra/types";
-import { intParam, isoDate, json, nowSec, sha256, tokenFromRequest } from "../infra/util";
-import { allowedLibs, libFilterClause } from "../infra/perms";
-import { resolve139, directById as d139Direct } from "../drives/drive139";
-import { resolveOpenList } from "../drives/driveopenlist";
-import { getDirectUrl, loadToken as loadV115Token } from "../drives/v115";
-import { accountFromPath } from "../drives/driveaccounts";
+
+
+
+
+import type { Env } from "../infra/types";
+import { json } from "../infra/util";
+import { allowedLibs } from "../infra/perms";
+
+
+
+
 import { boxsetId, personNameOf } from "./people";
 
 import { PNG, coverBytes, githubRaw, sniffImageMime } from "./shared";
@@ -46,7 +46,7 @@ async function fetchRemoteImage(url: string): Promise<Response | null> {
   } catch { return null; }
 }
 
-async function embyImageUncached(env: Env, rawId: string, type: string, index?: number, ctx?: ExecutionContext, size?: { w: number; h: number }, userId = 1, isAdmin = false): Promise<Response> {
+async function embyImageUncached(env: Env, rawId: string, type: string, index?: number, ctx?: ExecutionContext, _size?: { w: number; h: number }, userId = 1, isAdmin = false): Promise<Response> {
   // pathname 是 URL 编码的，必须先解码，否则中文名会被二次编码导致 404
   let id = rawId;
   try { id = decodeURIComponent(rawId); } catch { /* 保留原值 */ }

@@ -5,17 +5,17 @@ export function productionYearOf(row: any): number | null {
   return m ? Number(m[1]) : null;   // 没有年份就返回 null（客户端显示空白，而不是 0）
 }
 
-import {
-  authenticate, createSession, createToken, deleteToken, listSessions,
-  removeUserSessions, stopPlaying, updatePlaying, userByToken,
-} from "../infra/db";
-import type { Env, ItemRow, LibraryRow, SessionRow, UserRow } from "../infra/types";
-import { intParam, isoDate, json, nowSec, sha256, tokenFromRequest, SERVER_ID, embyDate } from "../infra/util";
-import { allowedLibs, libFilterClause } from "../infra/perms";
-import { resolve139, directById as d139Direct } from "../drives/drive139";
-import { resolveOpenList } from "../drives/driveopenlist";
-import { getDirectUrl, loadToken as loadV115Token } from "../drives/v115";
-import { accountFromPath } from "../drives/driveaccounts";
+
+
+
+
+import type { Env, ItemRow, LibraryRow, UserRow } from "../infra/types";
+import { isoDate, nowSec, SERVER_ID, embyDate } from "../infra/util";
+
+
+
+
+
 
 
 export const PNG = Uint8Array.from([
@@ -103,15 +103,19 @@ async function libraryBytes(
   return null;
 }
 
-/** 读取拼接封面：优先面板媒体根（OneDrive）的 covers/，读不到回退 GitHub 仓库。
- *  coverPath 形如 covers/lib_4.jpg。 */
-/** 封面表 key -> mtime；用于给封面图片 tag 带版本（内容变了 tag 变 → 客户端/Worker 缓存刷新） */
+/** 封面表 key -> mtime；用于给封面图片 tag 带版本。
+ *  30s 进程内缓存：Views/Filters/Genres 每次都全表读 1700+ 行 covers（实测慢），
+ *  封面只在用户点「生成封面」时变，30s 陈旧窗口可接受（且 DTO/图片都有边缘缓存）。 */
+let coverMapCache: { at: number; map: Map<string, number> } | null = null;
 export async function loadCoverMap(env: Env): Promise<Map<string, number>> {
+  const now = Date.now();
+  if (coverMapCache && now - coverMapCache.at < 30_000) return coverMapCache.map;
   const m = new Map<string, number>();
   try {
     const cv = await env.DB.prepare("SELECT key, mtime FROM covers").all<{ key: string; mtime: number }>();
     for (const r of cv.results) m.set(String(r.key), Number(r.mtime) || 0);
   } catch { /* 表不存在时忽略 */ }
+  coverMapCache = { at: now, map: m };
   return m;
 }
 /** 封面图片 tag：<key>_cover_<mtime>。客户端用它做 URL 缓存键；mtime 变了 URL 就变。 */
@@ -119,6 +123,8 @@ export function coverTag(key: string, mtime: number): string {
   return `${key}_cover_${mtime}`;
 }
 
+/** 读取拼接封面：优先面板媒体根（OneDrive）的 covers/，读不到回退 GitHub 仓库。
+ *  coverPath 形如 covers/lib_4.jpg。 */
 export async function coverBytes(coverPath: string, env: Env, ctx?: ExecutionContext): Promise<Response | null> {
   const rel = String(coverPath || "").replace(/^meta\/covers\//, "").replace(/^covers\//, "").replace(/^\/+/, "");
   if (!rel) return null;
@@ -549,7 +555,6 @@ export function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolea
   const type = itemType(rawType);
   const isEpisode = type === "Episode";
   const isSeason = type === "Season";
-  const isSeries = type === "Series";
   const libraryId = row.library_id;
   const parentId = row.parent_id;
   const seriesId = row.series_id;
@@ -872,7 +877,7 @@ export function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolea
 
 /** 与 rust-em build_external_urls 一致：TMDB/IMDb/JavStash/StashDB/TPDB/Wikidata/Wikipedia 链接 */
 export function externalUrls(
-  itemType: string, tmdbId: string, imdbId: string, name = "",
+  itemType: string, tmdbId: string, imdbId: string, _name = "",
   providerIds: Record<string, string> = {}, season?: number | null, episode?: number | null,
 ): Record<string, string>[] {
   const urls: Record<string, string>[] = [];
@@ -1160,7 +1165,7 @@ export function finalizeDtoStreams(dto: Record<string, unknown>, estBitrate = 0,
   return dto;
 }
 
-export function normalizeStreams(raw: string | null | undefined, estBitrate: number, runTimeTicks = 0): Record<string, unknown>[] {
+export function normalizeStreams(raw: string | null | undefined, _estBitrate: number, _runTimeTicks = 0): Record<string, unknown>[] {
   let arr: any[] = [];
   try { const p = raw ? JSON.parse(raw) : []; if (Array.isArray(p)) arr = p; } catch { /* ignore */ }
   // 没有 mediainfo 就返回空数组，不伪造编码/分辨率

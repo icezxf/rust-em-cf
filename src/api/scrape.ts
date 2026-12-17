@@ -280,7 +280,6 @@ export async function scrapeBrowse(request: Request, env: Env): Promise<Response
   const url = new URL(request.url);
   const driver = String(url.searchParams.get("driver") || "openlist").toLowerCase();
   const path = String(url.searchParams.get("path") || "/");
-  const cid = String(url.searchParams.get("cid") || "0");
   const account = String(url.searchParams.get("account") || "");
 
   try {
