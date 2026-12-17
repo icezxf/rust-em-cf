@@ -88,7 +88,7 @@ export async function embyItems(env: Env, url: URL, user: UserRow): Promise<Resp
         "SELECT 1 AS x FROM items WHERE actors LIKE ?1 OR directors LIKE ?1 LIMIT 1",
       ).bind(`%"name":"${name}"%`).first<{ x: number }>();
       if (!hit) continue;
-      const tag = `tag_person_${encodeURIComponent(name)}_${shortHash(name)}`;
+      const tag = shortHash(name);
       items.push({
         Name: name, Id: r.item_id, ServerId: SERVER_ID, Type: "Person",
         IsFolder: false, MediaType: "Video",

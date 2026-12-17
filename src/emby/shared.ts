@@ -445,10 +445,10 @@ export function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolea
   // 导演：rust-em 把 directors 拆进 People(Type=Director)，且演员里同名的不再重复列。
   const directorNames = split(row.directors as string | null);
   const directorSet = new Set(directorNames);
-  const personTag = (name: string) => `tag_person_${encodeURIComponent(name)}_${shortHash(name)}`;
+  const personTag = (name: string) => shortHash(name);
   const directorPeople: Record<string, unknown>[] = directorNames.map((d) => ({
     Name: d,
-    Id: `person_${encodeURIComponent(d)}`,
+    Id: `person_${d}`,
     Role: "",
     Type: "Director",
     PrimaryImageTag: personTag(d),
@@ -463,7 +463,7 @@ export function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolea
         const tag = personTag(a.name);
         people.push({
           Name: a.name,
-          Id: `person_${encodeURIComponent(a.name)}`,
+          Id: `person_${a.name}`,
           Role: a.role || "",
           Type: "Actor",
           PrimaryImageTag: a.thumb || a.tmdbid ? tag : undefined,

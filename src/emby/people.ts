@@ -32,12 +32,12 @@ export async function embyPerson(env: Env, rawId: string): Promise<Response> {
     "SELECT * FROM persons WHERE id = ?1 OR name = ?2 LIMIT 1",
   ).bind(Number(rawId) || -1, name).first<Record<string, any>>();
   if (!row) return new Response(JSON.stringify({ error: "not found" }), { status: 404, headers: { "Content-Type": "application/json" } });
-  const pid = `person_${encodeURIComponent(row.name)}`;
+  const pid = `person_${row.name}`;
   const thumb = row.thumb || "";
   const hasThumb = Boolean(thumb);
   // tag 必须和列表 itemDto 里的 personTag(name) 一致：同一个演员列表/详情若给不同 tag，
   // 客户端两套缓存键并存，表现为「详情页头像不出来 / 换图后只更新一处」（实测 CapyPlayer 拿到两个 tag）。
-  const thumbTag = hasThumb ? `tag_person_${pid.slice(7)}_${shortHash(row.name)}` : null;
+  const thumbTag = hasThumb ? shortHash(row.name) : null;
   // 身体资料拼进 Overview（与 rust-em 一致）
   const phys: string[] = [];
   if (row.height_cm) phys.push(`身高: ${row.height_cm}cm`);
