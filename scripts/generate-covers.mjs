@@ -58,11 +58,16 @@ export function collectCoverJobs(items) {
   return jobs;
 }
 
-/** items.poster（strm/...）→ 媒体根内相对路径 */
-export function posterTreeRel(p) {
+/** items.poster（strm/... 或 strm/<backend>/<root>/...）→ 媒体根内相对路径。
+ *  后端/根从面板配置传入（不写死 onedrive/strmcf），换库根也能正确定位源图。 */
+export function posterTreeRel(p, backend = '', root = '') {
   let rel = String(p || '').replace(/^strm\//, '').replace(/^\/+/, '');
-  // strm/onedrive/strmcf/... 这种：面板根就是 strmcf，去掉 onedrive/strmcf 前缀
-  if (rel.startsWith('onedrive/strmcf/')) rel = rel.slice('onedrive/strmcf/'.length);
+  // 面板根是 OneDrive 时，镜像路径可能带 onedrive/<root>/ 前缀（历史写入口径）
+  const b = String(backend || '').trim();
+  const r = String(root || '').trim();
+  if (b === 'onedrive' && r && rel.startsWith(`${b}/${r}/`)) {
+    rel = rel.slice(`${b}/${r}/`.length);
+  }
   return rel;
 }
 
@@ -226,7 +231,7 @@ function titleOfJob(key, job, ctx) {
   return { title: "", subtitle: "" };
 }
 
-export async function generateCovers(items, { tree, dir = COVERS_DIR, titleCtx = null } = {}) {
+export async function generateCovers(items, { tree, dir = COVERS_DIR, titleCtx = null, media = {} } = {}) {
   if (!tree || typeof tree.write !== 'function') {
     console.log('[covers] 没有可写的媒体树，跳过');
     return { generated: 0, skipped: 0, failed: 0, keys: [] };
@@ -253,7 +258,7 @@ export async function generateCovers(items, { tree, dir = COVERS_DIR, titleCtx =
         });
         if (r.ok) buf = Buffer.from(await r.arrayBuffer());
       } else {
-        buf = await tree.read(posterTreeRel(p));
+        buf = await tree.read(posterTreeRel(p, media.backend, media.root));
       }
     } catch { buf = null; }
     if (!buf) readFails.push(p);
@@ -349,7 +354,7 @@ export async function main() {
     }
   }
 
-  const result = await generateCovers(items, { tree, dir: COVERS_DIR, titleCtx });
+  const result = await generateCovers(items, { tree, dir: COVERS_DIR, titleCtx, media });
 
   // 写回 D1 covers 表：重建 keys + 清理媒体树里失效的封面
   const keep = new Set(result.keys.map((k) => String(k)));
