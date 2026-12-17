@@ -37,7 +37,7 @@ async function fetchRemoteImage(url: string): Promise<Response | null> {
     const res = await fetch(fixed, {
       headers: {
         "User-Agent": "Mozilla/5.0 (Linux; Android 13; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36",
-        "Accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
+        "Accept": "image/jpeg,image/png;q=0.9,image/*;q=0.5",
         "Referer": (() => { try { return new URL(fixed).origin + "/"; } catch { return ""; } })(),
       },
       signal: AbortSignal.timeout(20000),
@@ -190,7 +190,7 @@ export async function embyImage(env: Env, rawId: string, type: string, index?: n
   }
   // 缓存键不含 maxWidth/maxHeight：Worker 不做缩放（实测 CF Image Resizing 未开通），
   // 带上尺寸只会让同一张图按不同宽度各存一份，白占边缘缓存。
-  const key = `https://img-cache.internal/v3/${encodeURIComponent(`${rawId}|${type}|${index ?? ""}|u${userId}|${thumbVer}|${artVer}`)}`;
+  const key = `https://img-cache.internal/v4/${encodeURIComponent(`${rawId}|${type}|${index ?? ""}|u${userId}|${thumbVer}|${artVer}`)}`;
   const cache = typeof caches !== "undefined" ? (caches as unknown as { default: Cache }).default : null;
   if (cache) {
     try {

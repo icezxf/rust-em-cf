@@ -58,7 +58,7 @@ export async function fetchImage(url, { maxBytes = 12 * 1024 * 1024 } = {}) {
     const r = await fetch(url, {
       headers: {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-        "Accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
+        "Accept": "image/jpeg,image/png;q=0.9,image/*;q=0.5",
         "Referer": (() => { try { return new URL(url).origin + "/"; } catch { return ""; } })(),
       },
       signal: AbortSignal.timeout(25000),
