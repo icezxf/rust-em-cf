@@ -62,9 +62,14 @@ async function embyImageUncached(env: Env, rawId: string, type: string, index?: 
     const coverId = id.replace(/_cover$/i, "");
     let raw = await coverBytes(`covers/${coverId}.jpg`, env, ctx);
     if (raw) {
+      // 不能 clone().arrayBuffer() 来嗅探格式：在 Workers 里读 clone 的两端会把原
+      // ReadableStream 标成 disturbed，随后 new Response(raw.body) 就抛
+      // "This ReadableStream is disturbed"（实测 500）。封面是 sharp 生成的 JPEG，
+      // 直接用响应头即可。
+      const ct = raw.headers.get("Content-Type") || "";
       return new Response(raw.body, {
         headers: {
-          "Content-Type": sniffImageMime(await raw.clone().arrayBuffer().catch(() => new ArrayBuffer(0))) || raw.headers.get("Content-Type") || "image/jpeg",
+          "Content-Type": /^image\//i.test(ct) ? ct : "image/jpeg",
           "Cache-Control": "public, max-age=86400",
           "X-Img-Cache": raw.headers.get("X-Img-Cache") || "unknown",
         },
@@ -102,9 +107,11 @@ async function embyImageUncached(env: Env, rawId: string, type: string, index?: 
       }
     }
     return new Response(PNG, { headers: { "Content-Type": "image/png", "Cache-Control": "no-store" } });
-   } catch (e) {
-    return new Response("cover error: " + String(e instanceof Error ? (e.stack || e.message) : e), { status: 500 });
-   }
+    } catch (e) {
+      // 封面分支失败时给出占位图而不是 500（客户端能继续渲染列表）
+      console.error("cover branch failed", e);
+      return new Response(PNG, { headers: { "Content-Type": "image/png", "Cache-Control": "no-store" } });
+    }
   }
   const row = await env.DB.prepare("SELECT type, poster, fanart, logo_path, thumb_path, banner_path, stills FROM items WHERE id = ?1")
     .bind(Number(id)).first<{
