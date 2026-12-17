@@ -35,7 +35,9 @@ export async function embyPerson(env: Env, rawId: string): Promise<Response> {
   const pid = `person_${encodeURIComponent(row.name)}`;
   const thumb = row.thumb || "";
   const hasThumb = Boolean(thumb);
-  const thumbTag = hasThumb ? `tag_${pid}_${shortHash(thumb)}` : null;
+  // tag 必须和列表 itemDto 里的 personTag(name) 一致：同一个演员列表/详情若给不同 tag，
+  // 客户端两套缓存键并存，表现为「详情页头像不出来 / 换图后只更新一处」（实测 CapyPlayer 拿到两个 tag）。
+  const thumbTag = hasThumb ? `tag_person_${pid.slice(7)}_${shortHash(row.name)}` : null;
   // 身体资料拼进 Overview（与 rust-em 一致）
   const phys: string[] = [];
   if (row.height_cm) phys.push(`身高: ${row.height_cm}cm`);
@@ -81,6 +83,10 @@ export async function embyPerson(env: Env, rawId: string): Promise<Response> {
     ProductionLocations: row.birthplace ? [row.birthplace] : [],
     ImageTags: hasThumb ? { Primary: thumbTag } : {},
     PrimaryImageTag: thumbTag,
+    // 部分客户端（LuxPlayer）要求图片带宽高比才渲染头像；缺这个字段时它只拉详情 DTO、
+    // 根本不发 /Images/Primary 请求（实测进演员页 0 次图片请求 → 头像空白）。
+    // 演员头像统一按 1:1 裁剪，给 1。
+    PrimaryImageAspectRatio: hasThumb ? 1 : null,
     ProviderIds: providerIds,
     ExternalUrls: externalUrls("Person", String(row.tmdb_id || ""), String(row.imdb_id || ""), "", providerIds),
     BackdropImageTags: [],
