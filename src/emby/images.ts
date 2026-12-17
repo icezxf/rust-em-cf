@@ -153,9 +153,35 @@ export async function embyImage(env: Env, rawId: string, type: string, index?: n
       }
     } catch { /* 查不到就不加版本，仍按旧键 */ }
   }
+  // 普通条目：缓存键加「图片路径版本」——D1 里 poster/fanart/logo/thumbs/stills 变了就换键。
+  // 否则刮削补上海报前先缓存了 1×1 占位图（Cache-Control 七天），之后文件明明有了，
+  // 客户端仍一直拿旧占位图（2026-12-17 实测：Series poster.jpg 存在，Primary 仍 67 字节 PNG，
+  // 同一路径走 Thumb 能取到 147KB 真图 → 确定是旧缓存）。
+  let artVer = "";
+  if (!rawId.startsWith("person_")) {
+    try {
+      let iid = rawId;
+      try { iid = decodeURIComponent(iid); } catch { /* 保留原值 */ }
+      const num = Number(iid);
+      if (Number.isFinite(num)) {
+        const r = await env.DB.prepare(
+          "SELECT poster, fanart, logo_path, thumb_path, banner_path, stills FROM items WHERE id = ?1",
+        ).bind(num).first<{
+          poster: string | null; fanart: string | null; logo_path: string | null;
+          thumb_path: string | null; banner_path: string | null; stills: string | null;
+        }>();
+        if (r) {
+          const s = `${r.poster || ""}|${r.fanart || ""}|${r.logo_path || ""}|${r.thumb_path || ""}|${r.banner_path || ""}|${r.stills || ""}`;
+          let h = 0;
+          for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
+          artVer = Math.abs(h).toString(36);
+        }
+      }
+    } catch { /* 查询失败就用旧键（不影响出图） */ }
+  }
   // 缓存键不含 maxWidth/maxHeight：Worker 不做缩放（实测 CF Image Resizing 未开通），
   // 带上尺寸只会让同一张图按不同宽度各存一份，白占边缘缓存。
-  const key = `https://img-cache.internal/v3/${encodeURIComponent(`${rawId}|${type}|${index ?? ""}|u${userId}|${thumbVer}`)}`;
+  const key = `https://img-cache.internal/v3/${encodeURIComponent(`${rawId}|${type}|${index ?? ""}|u${userId}|${thumbVer}|${artVer}`)}`;
   const cache = typeof caches !== "undefined" ? (caches as unknown as { default: Cache }).default : null;
   if (cache) {
     try {
