@@ -1379,7 +1379,8 @@ async function refreshActors(mode) {
 async function triggerAction(action) {
   try {
     await japi("/api/trigger", { method: "POST", body: JSON.stringify({ action }) });
-    const box = action.indexOf("scan") === 0 || action === "all" ? ($("library-scan-state") || $("sync-state")) : $("sync-state");
+    const box = (action.indexOf("scan") === 0 || action === "all" || action === "covers")
+      ? ($("library-scan-state") || $("sync-state")) : $("sync-state");
     if (box) box.textContent = "成功：已触发，可在 GitHub Actions 查看进度。";
     toast("已触发：" + action, "ok");
   } catch (e) {

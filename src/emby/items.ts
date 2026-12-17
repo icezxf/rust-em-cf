@@ -607,7 +607,8 @@ export async function embyItemDetail(env: Env, id: string, token: string, origin
     if (libs !== null && !libs.includes(libId)) return json({ error: "not found" }, 404);
     const cnt = await env.DB.prepare("SELECT COUNT(*) AS c FROM items WHERE library_id = ?1")
       .bind(libId).first<{ c: number }>();
-    return json(viewDto(lib, Number(cnt?.c || 0), true));
+    const hasCover = await env.DB.prepare("SELECT 1 FROM covers WHERE key=?1").bind(`lib_${libId}`).first<{ 1: number }>().catch(() => null);
+    return json(viewDto(lib, Number(cnt?.c || 0), Boolean(hasCover)));
   }
   const row = await env.DB.prepare("SELECT * FROM items WHERE id = ?1").bind(Number(id)).first<ItemRow>();
   if (!row) return json({ error: "not found" }, 404);
@@ -957,10 +958,21 @@ export async function embyFilters(env: Env, url: URL, user: UserRow): Promise<Re
   const ys = new Set<number>();
   yearRows.results.forEach((r) => { const n = Number(r.year); if (Number.isFinite(n)) ys.add(n); });
 
-  const Genres = [...gs].sort().map((g) => ({
-    Name: g,
-    Id: `genre_${libScope ? `l${libScope}_${g}` : g}`,
-  }));
+  // 拼接封面：读 covers 表判断哪些 genre 有封面
+  let coverKeys = new Set<string>();
+  try {
+    const cv = await env.DB.prepare("SELECT key FROM covers").all<{ key: string }>();
+    coverKeys = new Set(cv.results.map((r) => r.key));
+  } catch { /* 表不存在时忽略 */ }
+
+  const Genres = [...gs].sort().map((g) => {
+    const id = `genre_${libScope ? `l${libScope}_${g}` : g}`;
+    return {
+      Name: g,
+      Id: id,
+      ImageTags: coverKeys.has(id) ? { Primary: `${id}_cover` } : {},
+    };
+  });
   const Tags = [...ts].sort();
   const OfficialRatings = [...rs].sort();
   const Years = [...ys].sort((a, b) => b - a);
@@ -1328,8 +1340,13 @@ export async function embyViewsAsItems(env: Env, user: UserRow, _kind: string): 
     "SELECT library_id, COUNT(*) AS n FROM items WHERE type IN ('Movie','movies','Series','tvshows') GROUP BY library_id",
   ).all<{ library_id: number; n: number }>();
   const countMap = new Map(counts.results.map((r) => [r.library_id, r.n]));
-  // 拼接封面已移除：媒体库统一不带封面
-  const items = rows.results.map((lib) => viewDto(lib, countMap.get(lib.id) ?? 0, false));
+  // 拼接封面：读 covers 表判断哪些库有封面
+  let coverKeys = new Set<string>();
+  try {
+    const cv = await env.DB.prepare("SELECT key FROM covers").all<{ key: string }>();
+    coverKeys = new Set(cv.results.map((r) => r.key));
+  } catch { /* 表不存在时忽略 */ }
+  const items = rows.results.map((lib) => viewDto(lib, countMap.get(lib.id) ?? 0, coverKeys.has(`lib_${lib.id}`)));
   return json({ Items: items, TotalRecordCount: items.length });
 }
 

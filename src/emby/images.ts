@@ -11,7 +11,7 @@ import { getDirectUrl, loadToken as loadV115Token } from "../drives/v115";
 import { accountFromPath } from "../drives/driveaccounts";
 import { boxsetId, personNameOf } from "./people";
 
-import { PNG, githubRaw, sniffImageMime } from "./shared";
+import { PNG, coverBytes, githubRaw, sniffImageMime } from "./shared";
 
 /** /Items/{id}/RemoteImages：刮削客户端请求远程图片 */
 export async function embyRemoteImages(_env: Env, _id: string): Promise<Response> {
@@ -55,8 +55,53 @@ async function embyImageUncached(env: Env, rawId: string, type: string, index?: 
   if (id.startsWith("person_")) {
     return embyPersonImage(env, id, ctx, userId, isAdmin);
   }
-  // 拼接封面（genre_/tag_/boxset_/lib_）已移除：扫描不再生成 covers，
-  // 这类 id 会走到下面的普通条目查询，查不到就返回默认图。
+  // 拼接封面：genre_xxx / tag_xxx / boxset_xxx / lib_N -> 媒体根 covers/{id}.jpg
+  // 客户端 tag 格式为 <id>_cover；同时兼容旧格式。图片由独立 workflow 离线生成。
+  if (/^(genre|tag|boxset|lib)_/.test(id)) {
+    const coverId = id.replace(/_cover$/i, "");
+    let raw = await coverBytes(`covers/${coverId}.jpg`, env, ctx);
+    if (raw) {
+      return new Response(raw.body, {
+        headers: {
+          "Content-Type": sniffImageMime(await raw.clone().arrayBuffer().catch(() => new ArrayBuffer(0))) || raw.headers.get("Content-Type") || "image/jpeg",
+          "Cache-Control": "public, max-age=86400",
+          "X-Img-Cache": raw.headers.get("X-Img-Cache") || "unknown",
+        },
+      });
+    }
+    // 合集没有生成封面时，退回合集里第一部影片的海报（标准 Emby 合集封面就是这样）
+    if (id.startsWith("boxset_")) {
+      const names = await env.DB.prepare(
+        "SELECT DISTINCT set_name FROM items WHERE set_name IS NOT NULL AND set_name != ''",
+      ).all<{ set_name: string }>();
+      let want = "";
+      for (const r of names.results) {
+        for (const n of (r.set_name || "").split(" / ")) {
+          const t = n.trim();
+          if (t && (await boxsetId(t)) === id) want = t;
+        }
+      }
+      if (want) {
+        const first = await env.DB.prepare(
+          "SELECT poster, fanart FROM items WHERE set_name LIKE ?1 AND IFNULL(poster,'') != '' ORDER BY year LIMIT 1",
+        ).bind(`%${want}%`).first<{ poster: string; fanart: string }>();
+        const p2 = first?.poster || first?.fanart;
+        if (p2) {
+          const r2 = await githubRaw(p2, env, ctx);
+          if (r2) {
+            return new Response(r2.body, {
+              headers: {
+                "Content-Type": r2.headers.get("Content-Type") || "image/jpeg",
+                "Cache-Control": "public, max-age=86400",
+                "X-Img-Cache": r2.headers.get("X-Img-Cache") || "unknown",
+              },
+            });
+          }
+        }
+      }
+    }
+    return new Response(PNG, { headers: { "Content-Type": "image/png", "Cache-Control": "no-store" } });
+  }
   const row = await env.DB.prepare("SELECT type, poster, fanart, logo_path, thumb_path, banner_path, stills FROM items WHERE id = ?1")
     .bind(Number(id)).first<{
       type?: string | null;
