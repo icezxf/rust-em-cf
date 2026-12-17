@@ -146,7 +146,10 @@ function toMeta(type, d, hit) {
 /** 季海报：/tv/{id}/season/{n}/images → 第一张 poster */
 export async function seasonPoster({ apiKey, tvId, season }) {
   try {
-    const d = await get(`/tv/${tvId}/season/${Number(season) || 1}/images`, {}, apiKey, { retries: 1 });
+    // 必须指定 include_image_language：通用 get() 默认带 language=zh-CN，
+    // TMDB 的 /season/{n}/images 会按语言过滤海报，冷门剧中文海报为 0 → 季海报永远拿不到
+    // （实测黑暗之心 S1/S2：不带 language 有 3/2 张，带 zh-CN 则 0 张）。
+    const d = await get(`/tv/${tvId}/season/${Number(season) || 1}/images`, { include_image_language: "null,en,zh,ja" }, apiKey, { retries: 1 });
     const list = (d && d.posters) || [];
     return list.length ? IMG + list[0].file_path : "";
   } catch { return ""; }
