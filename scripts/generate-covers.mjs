@@ -172,26 +172,24 @@ async function renderLuxCover(sharp, bufs, title, subtitle) {
     const rm = await sharp(rotated).metadata();
     colLayers.push({ png: rotated, rw: rm.width || 0, rh: rm.height || 0, col });
   }
-  if (rows <= 2) {
-    // 按旋转后的包围盒居中；2 行卡片比画布高 → 裁到可见范围（上下各裁一点）
+  if (rows === 1) {
+    // 单行：完整显示，按旋转后的包围盒居中
     const totalW = colLayers.reduce((a, c) => a + c.rw, 0);
     let cursor = Math.round((COVER_W - totalW) / 2);
     for (const c of colLayers) {
       const x = cursor, y = Math.round((COVER_H - c.rh) / 2);
       cursor += c.rw;
-      const rw = c.rw, rh = c.rh;
-      const cx0 = Math.max(0, -x), cy0 = Math.max(0, -y);
-      const cx1 = Math.min(rw, COVER_W - x), cy1 = Math.min(rh, COVER_H - y);
-      if (cx1 <= cx0 || cy1 <= cy0) continue;
-      let input = c.png;
-      if (cx0 > 0 || cy0 > 0 || cx1 < rw || cy1 < rh) {
-        input = await sharp(c.png).extract({ left: cx0, top: cy0, width: cx1 - cx0, height: cy1 - cy0 }).png().toBuffer();
-      }
-      layers.push({ input, left: x + cx0, top: y + cy0 });
+      layers.push({ input: c.png, left: x, top: y });
     }
   } else {
+    // 2/3 行：照 Lux —— 列按卡片宽度紧贴（左右连起来）、整体靠右（左边留给标题）
+    let xx0 = x0;
+    if (rows === 2 && colLayers.length) {
+      // 2 行：右对齐到画布右边（最后一列旋转后包围盒右缘贴 1280，可轻微溢出）
+      xx0 = COVER_W - ((cols - 1) * cardW + colLayers[colLayers.length - 1].rw);
+    }
     for (const c of colLayers) {
-      const x = Math.round(x0 + c.col * cardW);
+      const x = Math.round(xx0 + c.col * cardW);
       const y = Math.round(-0.33 * cardH - c.col * 0.13 * cardH);
       const rw = c.rw, rh = c.rh;
       const cx0 = Math.max(0, -x), cy0 = Math.max(0, -y);
@@ -269,7 +267,7 @@ export async function generateCovers(items, { tree, dir = COVERS_DIR, titleCtx =
   const processJob = async (key, job) => {
     const relJpg = `${dir}/${key}.jpg`;
     const relHash = `${dir}/${key}.hash`;
-    const hash = `lux5|${job.paths.join('|')}`;   // 版式版本要进 hash：改样式/改选样都要重画
+    const hash = `lux7|${job.paths.join('|')}`;   // 版式版本要进 hash：改样式/改选样都要重画
     try {
       const prev = await tree.read(relHash);
       if (prev && prev.toString('utf8') === hash) { skipped++; written.push(key); return; }
