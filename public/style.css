@@ -892,7 +892,10 @@ select {
   .modal-content.form-grid > .field:has(textarea),
   .modal-content.form-grid > .field.chk-row,
   .modal-content.form-grid > .btn-row,
-  .modal-content.form-grid > .modal-actions {
+  .modal-content.form-grid > .modal-actions,
+  .modal-content.form-grid > .error,
+  .modal-content.form-grid > .hint,
+  .modal-content.form-grid > p {
     grid-column: 1 / -1;
   }
 }

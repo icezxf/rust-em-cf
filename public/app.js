@@ -173,6 +173,27 @@ function openModal(title, bodyHtml, footHtml = "", onClose = null) {
     '<button class="btn-ghost small" data-modal-x type="button">关闭</button></div>' +
     '<div class="modal-content">' + bodyHtml + '</div>' +
     (footHtml ? '<div class="modal-foot">' + footHtml + '</div>' : "");
+  const content = box.querySelector(".modal-content");
+  if (content) {
+    // 老弹窗是裸 <label class="flabel">+<input> 平铺（label 一行、输入一行）。
+    // 自动把紧邻的 label+控件包进 .field，让统一 CSS 把它们排成同行，少滚动。
+    const nodes = [...content.children];
+    for (let i = 0; i < nodes.length - 1; i++) {
+      const el = nodes[i], nx = nodes[i + 1];
+      if (el.classList?.contains("flabel") &&
+          (nx.matches?.("input,select,textarea") || nx.classList?.contains("row-inline"))) {
+        const wrap = document.createElement("div");
+        wrap.className = "field";
+        el.parentNode.insertBefore(wrap, el);
+        wrap.appendChild(el);
+        wrap.appendChild(nx);
+      }
+    }
+    // 全是字段的表单弹窗启用宽屏两列（>2 个字段时）
+    if (content.querySelectorAll(":scope > .field, :scope > .field-row").length >= 2) {
+      content.classList.add("form-grid");
+    }
+  }
   const root = $("modal-root");
   root.setAttribute("role", "dialog");
   root.setAttribute("aria-modal", "true");
