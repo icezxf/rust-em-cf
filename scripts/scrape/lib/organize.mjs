@@ -571,12 +571,14 @@ export async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf,
             await tree.write(`${dirRel}/clearlogo.png`, artBuf.logo);
           } catch { /* ignore */ }
         }
-        // AV/欧美：oshash 旁挂与剧照也要进媒体树（扫描器/客户端直接用）
+        // AV/欧美：oshash 旁挂与剧照也要进媒体树（扫描器/客户端直接用）。
+        // 影视剧（movie/tv）不用 oshash 旁挂：它只是统一 mediainfo 探测（同一份头尾字节）
+        // 的副产物，不额外读文件，也不需要落成 txt。
         if (kind !== 'tv') {
           try {
             const tree = await mediaTree(pathCfg);
             const dirRel = mediaPath(drive.kind, accountSegment(pathCfg, drive), destRoot, ...destParts);
-            if (meta.oshash) {
+            if (meta.oshash && (kind === 'av' || kind === 'west')) {
               await tree.write(`${dirRel}/oshash-${meta.oshash}.txt`, String(meta.oshash));
               // 清掉旧的 oshash 旁挂（来源站修正后哈希会变，旧文件名会一直残留，
               // 目录里出现两个 oshash-*.txt，扫描器会读到过期值）
@@ -585,6 +587,16 @@ export async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf,
                   if (e.dir) continue;
                   const mm = e.name.match(/^oshash-([0-9a-f]+)\.txt$/i);
                   if (mm && mm[1].toLowerCase() !== String(meta.oshash).toLowerCase()) {
+                    await tree.remove(`${dirRel}/${e.name}`);
+                  }
+                }
+              } catch { /* 清理失败不影响主流程 */ }
+            }
+            // 旧版对电影也写过 oshash-*.txt：顺手清掉
+            if (kind === 'movie') {
+              try {
+                for (const e of await tree.list(dirRel)) {
+                  if (!e.dir && /^oshash-[0-9a-f]+\.txt$/i.test(e.name)) {
                     await tree.remove(`${dirRel}/${e.name}`);
                   }
                 }
