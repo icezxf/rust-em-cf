@@ -133,10 +133,23 @@ async function renderLuxCover(sharp, bufs, title, subtitle) {
   const rows = Math.max(1, Math.ceil(n / 3));
   const cols = Math.ceil(n / rows);
   const gap = -20;
-  let cardH = (1266 - (rows - 1) * 15) / rows;   // 列高参照 Lux（约 1266）；卡片随之放大
-  let cardW = cardH * (410 / 610);
-  const avail = COVER_W - 233;                    // 左右留白（Lux 同款）
-  if (cols * cardW > avail) { cardW = avail / cols; cardH = cardW * (610 / 410); }
+  const cos16 = Math.cos(16 * Math.PI / 180), sin16 = Math.sin(16 * Math.PI / 180);
+  const K = 410 / 610;                            // 卡片宽高比
+  let cardH;
+  if (rows <= 2) {
+    // 行数 ≤2 时整列（含 16° 旋转后的包围盒）必须完整放进画布、不裁切：
+    // 包围盒高 = stackH*cos + w*sin，宽 = stackH*sin + w*cos（w=K*h, stackH=rows*h+(rows-1)*gap）
+    const hByHeight = (COVER_H - (rows - 1) * (-gap) * cos16) / (rows * cos16 + K * sin16);
+    const hByWidth = (COVER_W / cols - (rows - 1) * (-gap) * sin16) / (rows * sin16 + K * cos16);
+    cardH = Math.min(hByHeight, hByWidth);
+  } else {
+    cardH = (1266 - (rows - 1) * 15) / rows;   // 3 行照 Lux：列高约 1266，可溢出画布
+  }
+  let cardW = cardH * K;
+  if (rows >= 3) {
+    const avail = COVER_W - 233;
+    if (cols * cardW > avail) { cardW = avail / cols; cardH = cardW / K; }
+  }
   const radius = Math.max(10, Math.round(cardW * 0.113));
   const bg = await gradientBg(sharp, bufs[0]);
   const cards = bufs.slice(0, n).slice();
@@ -146,6 +159,7 @@ async function renderLuxCover(sharp, bufs, title, subtitle) {
   }
   const x0 = Math.round((COVER_W - cols * cardW) / 2);
   const layers = [];
+  const colLayers = [];
   for (let col = 0; col < cols; col++) {
     const group = cards.slice(col * rows, col * rows + rows);
     if (!group.length) continue;
@@ -154,19 +168,33 @@ async function renderLuxCover(sharp, bufs, title, subtitle) {
     const stacked = await sharp({ create: { width: Math.round(cardW), height: stackH, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
       .composite(pngs.map((png, row) => ({ input: png, left: 0, top: Math.round(row * (cardH + gap)) })))
       .png().toBuffer();
-    let rotated = await sharp(stacked).rotate(16, { background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer();
-    let x = Math.round(x0 + col * cardW);
-    let y = Math.round(-0.33 * cardH - col * 0.13 * cardH);
-    // sharp composite 图层不能超出画布：裁到画布可见范围
+    const rotated = await sharp(stacked).rotate(16, { background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer();
     const rm = await sharp(rotated).metadata();
-    const rw = rm.width || 0, rh = rm.height || 0;
-    const cx0 = Math.max(0, -x), cy0 = Math.max(0, -y);
-    const cx1 = Math.min(rw, COVER_W - x), cy1 = Math.min(rh, COVER_H - y);
-    if (cx1 <= cx0 || cy1 <= cy0) continue;
-    if (cx0 > 0 || cy0 > 0 || cx1 < rw || cy1 < rh) {
-      rotated = await sharp(rotated).extract({ left: cx0, top: cy0, width: cx1 - cx0, height: cy1 - cy0 }).png().toBuffer();
+    colLayers.push({ png: rotated, rw: rm.width || 0, rh: rm.height || 0, col });
+  }
+  if (rows <= 2) {
+    // 完整显示：按旋转后的包围盒拼接并整体居中（不裁切）
+    const totalW = colLayers.reduce((a, c) => a + c.rw, 0);
+    let cursor = Math.round((COVER_W - totalW) / 2);
+    for (const c of colLayers) {
+      const x = cursor, y = Math.round((COVER_H - c.rh) / 2);
+      cursor += c.rw;
+      layers.push({ input: c.png, left: x, top: y });
     }
-    layers.push({ input: rotated, left: x + cx0, top: y + cy0 });
+  } else {
+    for (const c of colLayers) {
+      const x = Math.round(x0 + c.col * cardW);
+      const y = Math.round(-0.33 * cardH - c.col * 0.13 * cardH);
+      const rw = c.rw, rh = c.rh;
+      const cx0 = Math.max(0, -x), cy0 = Math.max(0, -y);
+      const cx1 = Math.min(rw, COVER_W - x), cy1 = Math.min(rh, COVER_H - y);
+      if (cx1 <= cx0 || cy1 <= cy0) continue;
+      let input = c.png;
+      if (cx0 > 0 || cy0 > 0 || cx1 < rw || cy1 < rh) {
+        input = await sharp(c.png).extract({ left: cx0, top: cy0, width: cx1 - cx0, height: cy1 - cy0 }).png().toBuffer();
+      }
+      layers.push({ input, left: x + cx0, top: y + cy0 });
+    }
   }
   const text = textLayerSvg(title, subtitle, {
     titleX: sd(96), titleY: sd(416), titleSize: sf(240), maxW: sd(960),
@@ -233,7 +261,7 @@ export async function generateCovers(items, { tree, dir = COVERS_DIR, titleCtx =
   const processJob = async (key, job) => {
     const relJpg = `${dir}/${key}.jpg`;
     const relHash = `${dir}/${key}.hash`;
-    const hash = `lux2|${job.paths.join('|')}`;   // 版式版本要进 hash：改样式/改选样都要重画
+    const hash = `lux4|${job.paths.join('|')}`;   // 版式版本要进 hash：改样式/改选样都要重画
     try {
       const prev = await tree.read(relHash);
       if (prev && prev.toString('utf8') === hash) { skipped++; written.push(key); return; }
