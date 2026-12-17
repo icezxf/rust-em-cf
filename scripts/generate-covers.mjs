@@ -66,16 +66,160 @@ export function posterTreeRel(p) {
   return rel;
 }
 
-async function prepareLayer(sharp, imgBuf, x, y, w, h) {
-  const input = await sharp(imgBuf)
-    .resize(w, h, { fit: 'cover', position: 'centre' })
-    .toFormat('jpeg', { quality: QUALITY })
-    .toBuffer();
-  return { input, left: x, top: y };
+/* ---------- Lux 风封面渲染（复刻 library_covers.rs 的 1280×720 布局） ---------- */
+const COVER_W = 1280, COVER_H = 720;
+const SC = COVER_W / 1920;                 // Lux 设计稿 1920 宽 → 1280
+const sd = (v) => Math.max(1, Math.round(v * SC));
+const sf = (v) => v * SC;
+const CJK_RE = /[\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef]/;
+
+function xmlEsc(s) {
+  return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+function wrapTitle(text, fontSize, maxWidth) {
+  const lines = [];
+  let cur = '', w = 0;
+  for (const ch of String(text || '')) {
+    const cw = CJK_RE.test(ch) ? fontSize : fontSize * 0.56;
+    if (cur && w + cw > maxWidth) { lines.push(cur); cur = ''; w = 0; }
+    cur += ch; w += cw;
+  }
+  if (cur) lines.push(cur);
+  return lines.slice(0, 3);
+}
+/** 圆角卡片（SVG clipPath + 内嵌 base64 图片） */
+async function cardPng(sharp, buf, w, h, radius) {
+  const jpg = await sharp(buf).resize(w, h, { fit: 'cover', position: 'centre' }).jpeg({ quality: 88 }).toBuffer();
+  const b64 = jpg.toString('base64');
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}">` +
+    `<defs><clipPath id="c"><rect width="${w}" height="${h}" rx="${radius}" ry="${radius}"/></clipPath></defs>` +
+    `<image href="data:image/jpeg;base64,${b64}" width="${w}" height="${h}" clip-path="url(#c)"/></svg>`;
+  return await sharp(Buffer.from(svg)).png().toBuffer();
+}
+/** 背景渐变：从第一张海报取主色，左 3/5 暗、右 +1/5 亮（Lux 同款） */
+async function gradientBg(sharp, buf) {
+  let c = { r: 60, g: 60, b: 70 };
+  try { const st = await sharp(buf).stats(); if (st.dominant) c = st.dominant; } catch { /* 默认色 */ }
+  const left = [Math.round(c.r * 0.6), Math.round(c.g * 0.6), Math.round(c.b * 0.6)];
+  const right = [Math.min(255, Math.round(c.r * 1.2)), Math.min(255, Math.round(c.g * 1.2)), Math.min(255, Math.round(c.b * 1.2))];
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${COVER_W}" height="${COVER_H}">` +
+    `<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="0">` +
+    `<stop offset="0" stop-color="rgb(${left.join(',')})"/><stop offset="1" stop-color="rgb(${right.join(',')})"/>` +
+    `</linearGradient></defs><rect width="${COVER_W}" height="${COVER_H}" fill="url(#g)"/></svg>`;
+  return await sharp(Buffer.from(svg)).png().toBuffer();
+}
+/** 文字层：标题（带投影）+ 副标题 + 左侧强调条 */
+function textLayerSvg(title, subtitle, o) {
+  if (!title && !subtitle) return '';
+  const lines = title ? wrapTitle(title, o.titleSize, o.maxW) : [];
+  const lineH = Math.round(o.titleSize * 1.15);
+  const ff = 'Noto Sans CJK SC, Noto Sans SC, Source Han Sans SC, sans-serif';
+  let svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${COVER_W}" height="${COVER_H}">`;
+  if (subtitle) svg += `<rect x="${o.barX}" y="${o.barY}" width="${o.barW}" height="${o.barH}" fill="#ffffff" opacity="0.85"/>`;
+  for (let i = 0; i < lines.length; i++) {
+    const y = o.titleY + i * lineH;
+    svg += `<text x="${o.titleX}" y="${y + 6}" font-family="${ff}" font-weight="700" font-size="${o.titleSize}" fill="#000" fill-opacity="0.45">${xmlEsc(lines[i])}</text>`;
+    svg += `<text x="${o.titleX}" y="${y}" font-family="${ff}" font-weight="700" font-size="${o.titleSize}" fill="#ffffff">${xmlEsc(lines[i])}</text>`;
+  }
+  if (subtitle) {
+    svg += `<text x="${o.subtitleX}" y="${o.subtitleY}" font-family="${ff}" font-size="${o.subtitleSize}" fill="#e8e8e8">${xmlEsc(subtitle)}</text>`;
+  }
+  svg += '</svg>';
+  return svg;
+}
+/** Lux 版式：3 列 × 3 张倾斜（16°）海报 + 标题（≥9 张时用） */
+async function renderLuxCover(sharp, bufs, title, subtitle) {
+  const cardW = sd(410), cardH = sd(610), radius = sd(46), gap = sd(-30), marginY = sd(22);
+  const colH = cardH * 3 + marginY * 3;
+  const bg = await gradientBg(sharp, bufs[0]);
+  const cards = bufs.slice(0, 9).slice();
+  for (let i = cards.length - 1; i > 0; i--) {   // Lux shuffle
+    const j = Math.floor(Math.random() * (i + 1));
+    [cards[i], cards[j]] = [cards[j], cards[i]];
+  }
+  const layers = [];
+  for (let col = 0; col < 3; col++) {
+    const colPngs = await Promise.all([0, 1, 2].map((row) => cardPng(sharp, cards[col * 3 + row], cardW, cardH, radius)));
+    const stacked = await sharp({ create: { width: cardW, height: colH, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
+      .composite(colPngs.map((png, row) => ({ input: png, left: 0, top: row * (cardH + gap) })))
+      .png().toBuffer();
+    let rotated = await sharp(stacked).rotate(16, { background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer();
+    let x = sd(350 + col * 410), y = sd(-200 - col * 80);
+    // sharp composite 的图层不能超出画布：把旋转后的列裁到画布可见范围
+    const rm = await sharp(rotated).metadata();
+    const rw = rm.width || 0, rh = rm.height || 0;
+    const cx0 = Math.max(0, -x), cy0 = Math.max(0, -y);
+    const cx1 = Math.min(rw, COVER_W - x), cy1 = Math.min(rh, COVER_H - y);
+    if (cx1 <= cx0 || cy1 <= cy0) continue;
+    if (cx0 > 0 || cy0 > 0 || cx1 < rw || cy1 < rh) {
+      rotated = await sharp(rotated).extract({ left: cx0, top: cy0, width: cx1 - cx0, height: cy1 - cy0 }).png().toBuffer();
+    }
+    layers.push({ input: rotated, left: x + cx0, top: y + cy0 });
+  }
+  const text = textLayerSvg(title, subtitle, {
+    titleX: sd(96), titleY: sd(416), titleSize: sf(240), maxW: sd(960),
+    subtitleX: sd(140), subtitleY: sd(646), subtitleSize: sf(100),
+    barX: sd(113), barY: sd(646), barW: sd(20), barH: sd(100),
+  });
+  if (text) layers.push({ input: Buffer.from(text), left: 0, top: 0 });
+  return await sharp(bg).composite(layers).jpeg({ quality: QUALITY }).toBuffer();
+}
+/** 小库自适应版式：2×2 / 3×1 / 2×1 / 1×1 */
+async function renderGridCover(sharp, bufs, layout, title) {
+  const bg = await gradientBg(sharp, bufs[0]);
+  const layers = [];
+  for (const cell of layout.open) {
+    const png = await cardPng(sharp, bufs[cell.i], cell.w, cell.h, Math.round(cell.w * 0.1));
+    layers.push({ input: png, left: cell.x, top: cell.y });
+  }
+  const text = textLayerSvg(title, '', {
+    titleX: 70, titleY: layout.titleY, titleSize: 62, maxW: 1140,
+    subtitleX: 0, subtitleY: 0, subtitleSize: 0, barX: 0, barY: 0, barW: 0, barH: 0,
+  });
+  if (text) layers.push({ input: Buffer.from(text), left: 0, top: 0 });
+  return await sharp(bg).composite(layers).jpeg({ quality: QUALITY }).toBuffer();
+}
+/** 按数量选版式 */
+function coverLayout(n) {
+  if (n >= 9) return { kind: 'lux' };
+  if (n >= 4) {   // 2×2
+    const w = 170, h = 255, gap = 14, x0 = Math.round((COVER_W - (w * 2 + gap)) / 2);
+    return { kind: 'grid', titleY: 655, open: [
+      { i: 0, w, h, x: x0, y: 30 }, { i: 1, w, h, x: x0 + w + gap, y: 30 },
+      { i: 2, w, h, x: x0, y: 30 + h + gap }, { i: 3, w, h, x: x0 + w + gap, y: 30 + h + gap },
+    ] };
+  }
+  if (n === 3) {
+    const w = 190, h = 285, gap = 16, x0 = Math.round((COVER_W - (w * 3 + gap * 2)) / 2);
+    return { kind: 'grid', titleY: 640, open: [0, 1, 2].map((i) => ({ i, w, h, x: x0 + i * (w + gap), y: 90 })) };
+  }
+  if (n === 2) {
+    const w = 250, h = 375, gap = 20, x0 = Math.round((COVER_W - (w * 2 + gap)) / 2);
+    return { kind: 'grid', titleY: 640, open: [0, 1].map((i) => ({ i, w, h, x: x0 + i * (w + gap), y: 70 })) };
+  }
+  return { kind: 'grid', titleY: 650, open: [{ i: 0, w: 290, h: 435, x: Math.round((COVER_W - 290) / 2), y: 60 }] };
+}
+export async function renderCover(sharp, bufs, { title, subtitle }) {
+  const layout = coverLayout(bufs.length);
+  if (layout.kind === 'lux') return await renderLuxCover(sharp, bufs, title, subtitle);
+  return await renderGridCover(sharp, bufs, layout, title);
 }
 
 /** 生成所有封面到媒体树 covers/，返回统计 */
-export async function generateCovers(items, { tree, dir = COVERS_DIR } = {}) {
+function titleOfJob(key, job, ctx) {
+  if (!ctx) return { title: '', subtitle: '' };
+  if (key.startsWith("lib_")) {
+    const info = ctx.libs.get(Number(key.slice(4)));
+    const t = info && info.type === "movies" ? "Movies" : info && info.type === "tvshows" ? "Series" : "Media";
+    return { title: info ? info.name : "", subtitle: t };
+  }
+  if (key.startsWith("genre_")) return { title: key.replace(/^genre_(?:l\d+_)?/, ""), subtitle: "Genre" };
+  if (key.startsWith("tag_")) return { title: key.replace(/^tag_(?:l\d+_)?/, ""), subtitle: "Tag" };
+  if (key.startsWith("boxset_")) return { title: ctx.boxNames.get(key.slice(7)) || "", subtitle: "Collection" };
+  return { title: "", subtitle: "" };
+}
+
+export async function generateCovers(items, { tree, dir = COVERS_DIR, titleCtx = null } = {}) {
   if (!tree || typeof tree.write !== 'function') {
     console.log('[covers] 没有可写的媒体树，跳过');
     return { generated: 0, skipped: 0, failed: 0, keys: [] };
@@ -116,7 +260,7 @@ export async function generateCovers(items, { tree, dir = COVERS_DIR } = {}) {
   const processJob = async (key, job) => {
     const relJpg = `${dir}/${key}.jpg`;
     const relHash = `${dir}/${key}.hash`;
-    const hash = job.paths.join('|');
+    const hash = `lux1|${job.paths.join('|')}`;   // 版式版本要进 hash：改样式/改选样都要重画
     try {
       const prev = await tree.read(relHash);
       if (prev && prev.toString('utf8') === hash) { skipped++; written.push(key); return; }
@@ -130,28 +274,8 @@ export async function generateCovers(items, { tree, dir = COVERS_DIR } = {}) {
     if (!pairs.length) return;
 
     try {
-      let canvasW, canvasH, layout;
-      if (job.kind === 'lib') {
-        const n = Math.min(pairs.length, MAX_LIB);
-        canvasW = CELL_W * n; canvasH = CELL_H;
-        layout = pairs.slice(0, n).map((buf, i) => ({ buf, x: i * CELL_W, y: 0 }));
-      } else {
-        const n = Math.min(pairs.length, MAX_FACET);
-        if (n <= 3) {
-          canvasW = CELL_W * n; canvasH = CELL_H;
-          layout = pairs.slice(0, n).map((buf, i) => ({ buf, x: i * CELL_W, y: 0 }));
-        } else {
-          canvasW = CELL_W * 2; canvasH = CELL_H * 2;
-          layout = [
-            { buf: pairs[0], x: 0, y: 0 }, { buf: pairs[1], x: CELL_W, y: 0 },
-            { buf: pairs[2], x: 0, y: CELL_H }, { buf: pairs[3], x: CELL_W, y: CELL_H },
-          ];
-        }
-      }
-      const layers = await Promise.all(layout.map((c) => prepareLayer(sharp, c.buf, c.x, c.y, CELL_W, CELL_H)));
-      const out = await sharp({
-        create: { width: canvasW, height: canvasH, channels: 3, background: { r: 20, g: 20, b: 20 } },
-      }).composite(layers).jpeg({ quality: QUALITY }).toBuffer();
+      const t = titleOfJob(key, job, titleCtx);
+      const out = await renderCover(sharp, pairs, t);
       await tree.write(relJpg, out);
       await tree.write(relHash, Buffer.from(hash, 'utf8'));
       written.push(key);
@@ -205,7 +329,20 @@ export async function main() {
   );
   const items = Array.isArray(rows) ? rows : (rows?.results || []);
   console.log(`[covers] 顶层海报条目 ${items.length}`);
-  const result = await generateCovers(items, { tree, dir: COVERS_DIR });
+
+  // 封面标题信息：库名/类型（副标题）、合集名（boxset hash → name）
+  const titleCtx = { libs: new Map(), boxNames: new Map() };
+  try {
+    const libs = await d1Query("SELECT id, name, type FROM libraries");
+    for (const l of (libs || [])) titleCtx.libs.set(Number(l.id), { name: l.name, type: l.type });
+  } catch { /* 无标题也能生成 */ }
+  for (const it of items) {
+    for (const b of String(it.set_name || "").split(" / ").map((x) => x.trim()).filter(Boolean)) {
+      titleCtx.boxNames.set(crypto.createHash("sha256").update(b).digest("hex"), b);
+    }
+  }
+
+  const result = await generateCovers(items, { tree, dir: COVERS_DIR, titleCtx });
 
   // 写回 D1 covers 表：重建 keys + 清理媒体树里失效的封面
   const keep = new Set(result.keys.map((k) => String(k)));

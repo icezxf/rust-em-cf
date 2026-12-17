@@ -34,6 +34,9 @@ jobs:
           node-version: '22'
       - name: Load layout from D1（面板里配的媒体库根目录）
         run: node scripts/lib/apply-layout-env.mjs >> "$GITHUB_ENV"
+      - name: Install CJK font for cover titles
+        run: |
+          fc-list | grep -qi "Noto Sans CJK" || (sudo apt-get update -qq && sudo apt-get install -y -qq fonts-noto-cjk)
       - name: Cache node_modules
         id: nmcache
         uses: actions/cache@v4
