@@ -891,14 +891,19 @@ export async function filterFacet(env: Env, column: string, kind: string, url: U
   }
   const names = [...set].sort();
   const libScope = parent.startsWith("lib_") ? parent.slice(4) : "";
-  // 拼接封面功能已移除：类型/标签/合集不再挂 ImageTags（客户端显示默认图）
+  // 类型/标签封面：查 covers 表（独立 workflow 离线生成的 covers/<id>.jpg）
+  let coverKeys = new Set<string>();
+  try {
+    const cv = await env.DB.prepare("SELECT key FROM covers").all<{ key: string }>();
+    coverKeys = new Set(cv.results.map((r) => r.key));
+  } catch { /* 表不存在时忽略 */ }
   const typeName = kind.charAt(0).toUpperCase() + kind.slice(1);
   const items = names.map((name) => {
     // Year/OfficialRating 的 Id 就是值本身；Genre/Tag/Studio 需要前缀，且带库作用域
     const scoped = kind === "year" || kind === "officialrating" ? name
       : libScope ? `l${libScope}_${name}` : name;
     const id = kind === "year" || kind === "officialrating" ? name : `${kind}_${scoped}`;
-    const hasCover = false;   // 拼接封面已移除
+    const hasCover = coverKeys.has(id);
     return {
       Name: name, Id: id, ServerId: SERVER_ID,
       Type: kind === "tag" ? "Tag" : typeName, IsFolder: false, MediaType: "Video",
