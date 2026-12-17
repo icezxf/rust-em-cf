@@ -609,13 +609,8 @@ export async function organizeOne(drive, pathCfg, item, meta, nfoXml, posterBuf,
             }
           } catch { /* ignore */ }
         }
-        // 剧集：海报/背景/logo 属于剧根，不能放在集目录里
-        if (kind === 'tv' && destParts.length >= 2) {
-          try {
-            const showRel = [destRoot, destParts[0]].filter(Boolean).join('/');
-            await writeShowArt(pathCfg, drive.kind, pathCfg.account || '', showRel, { ...artBuf, seasonPoster: artBuf.seasonPoster, seasonNumber: meta.season, seasonNfo: artBuf.seasonNfo }, nfoXml);
-          } catch { /* ignore */ }
-        }
+        // 剧集剧根/季元数据由上面的 mediaTreeFiles 精确写入（剧根放 tvshow.nfo/图，季目录放 season.nfo）。
+        // 旧的 writeShowArt 用 destParts[0] 只写到 genre 层，会和剧集文件夹同级散落——已移除该调用。
       }
     } catch (e) { strmNote = ' + strm 失败: ' + e.message; }
   }
