@@ -310,12 +310,21 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
         w: intParam(new URL(request.url), "maxWidth", 0),
         h: intParam(new URL(request.url), "maxHeight", 0),
       };
+      // /Persons/{名字}/Images/Primary：Hills 等客户端按演员姓名取头像（不是 Items/person_<enc>）。
+      // 以前直接把「名字」丢给 embyImage → 当普通 item id 查不到 → 200 返回 1x1 占位图，
+      // 客户端头像是空白。这里补上内部 person_ 前缀（已是 person_ 前缀或数字 id 则不动）。
+      let imgId = segments[1];
+      if (segments[0] === "Persons") {
+        let dec = imgId;
+        try { dec = decodeURIComponent(imgId); } catch { /* keep */ }
+        if (!/^person_/i.test(dec) && !/^\d+$/.test(dec)) imgId = "person_" + imgId;
+      }
       const imgToken = tokenFromRequest(request);
       const viewer = imgToken ? await requireUser(request, env) : null;
       const imgMode = (env.IMG_AUTH || "warn").toLowerCase();
       if (!viewer) {
         if (imgMode === "enforce") return json({ error: "Unauthorized" }, 401);
-        const res = await embyImage(env, segments[1], segments[3], index, ctx, size, 1, true);
+        const res = await embyImage(env, imgId, segments[3], index, ctx, size, 1, true);
         return withHeader(res, "X-Img-Auth", imgToken ? "invalid-token" : "no-token");
       }
       // 只有数字 id 才对应 items 表；person_/genre_/tag_/boxset_/lib_ 前缀由 embyImage 自己处理
@@ -324,7 +333,7 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
         const libId = await itemLibraryId(env, segments[1]);
         if (libId !== null && !canAccessLib(libs, libId)) return json({ error: "Forbidden" }, 403);
       }
-      return embyImage(env, segments[1], segments[3], index, ctx, size, viewer.id, viewer.is_admin === 1);
+      return embyImage(env, imgId, segments[3], index, ctx, size, viewer.id, viewer.is_admin === 1);
     }
   }
 
