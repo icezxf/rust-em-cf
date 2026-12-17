@@ -31,17 +31,35 @@ export async function embyRemoteImages(_env: Env, _id: string): Promise<Response
  * 之前只有演员头像走这套头部，海报/背景/继承图裸 fetch → javstash/stashdb 403、
  * TMDB original 404，最后都落到 1×1 占位图（用户看到空白封面）。
  */
-async function fetchRemoteImage(url: string): Promise<Response | null> {
+/** 把客户端请求的 maxWidth/maxHeight/quality 转成 Cloudflare Image Resizing 选项。
+ *  标准 Emby 会按请求尺寸响应（各客户端要的比例不同）；我们以前一律回原图，
+ *  大图 1440x1945/576KB 每次全量下载 → 客户端刷图慢、反复空白。 */
+function imageCfOptions(size?: { w: number; h: number }, quality?: number): Record<string, unknown> | undefined {
+  const img: Record<string, unknown> = {};
+  if (size && size.w > 0 && size.w <= 4096) img.width = size.w;
+  if (size && size.h > 0 && size.h <= 4096) img.height = size.h;
+  if (img.width || img.height) {
+    img.fit = "scale-down";   // 不放大，只缩小；保持比例
+    if (quality && quality >= 1 && quality <= 100) img.quality = quality;
+    return { image: img, cacheTtl: 86400, cacheEverything: true };
+  }
+  return undefined;
+}
+
+async function fetchRemoteImage(url: string, size?: { w: number; h: number }, quality?: number): Promise<Response | null> {
   const fixed = url.replace(/image\.tmdb\.org\/t\/p\/original\//i, "image.tmdb.org/t/p/w500/");
   try {
-    const res = await fetch(fixed, {
+    const init: RequestInit = {
       headers: {
         "User-Agent": "Mozilla/5.0 (Linux; Android 13; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36",
         "Accept": "image/jpeg,image/png;q=0.9,image/*;q=0.5",
         "Referer": (() => { try { return new URL(fixed).origin + "/"; } catch { return ""; } })(),
       },
       signal: AbortSignal.timeout(20000),
-    });
+    };
+    const cfOpt = imageCfOptions(size, quality);
+    if (cfOpt) (init as Record<string, unknown>).cf = cfOpt;
+    const res = await fetch(fixed, init);
     return res.ok ? res : null;
   } catch { return null; }
 }
@@ -53,7 +71,7 @@ async function embyImageUncached(env: Env, rawId: string, type: string, index?: 
   // 演员头像走的是 /Items/person_xxx/Images/Primary，必须在这里转交给演员处理逻辑，
   // 否则会当成普通条目查 items 表查不到，直接返回 1x1 PNG（之前一直是这个 bug）。
   if (id.startsWith("person_")) {
-    return embyPersonImage(env, id, ctx, userId, isAdmin);
+    return embyPersonImage(env, id, ctx, userId, isAdmin, size);
   }
   // 拼接封面（genre_/tag_/boxset_/lib_）已移除：扫描不再生成 covers，
   // 这类 id 会走到下面的普通条目查询，查不到就返回默认图。
@@ -90,7 +108,7 @@ async function embyImageUncached(env: Env, rawId: string, type: string, index?: 
           : t === "logo" ? se.logo_path
           : se.thumb_path;
         if (inherit) {
-          const raw = /^https?:\/\//i.test(inherit) ? await fetchRemoteImage(inherit) : await githubRaw(inherit, env, ctx);
+          const raw = /^https?:\/\//i.test(inherit) ? await fetchRemoteImage(inherit, size) : await githubRaw(inherit, env, ctx);
           if (raw) {
             return new Response(raw.body, {
               headers: {
@@ -106,7 +124,7 @@ async function embyImageUncached(env: Env, rawId: string, type: string, index?: 
   if (path) {
     try {
       if (/^https?:\/\//i.test(path)) {
-        const response = await fetchRemoteImage(path);
+        const response = await fetchRemoteImage(path, size);
         if (response) {
           return new Response(response.body, {
             headers: { "Content-Type": response.headers.get("Content-Type") || "image/jpeg", "Cache-Control": "public, max-age=3600" },
@@ -115,7 +133,7 @@ async function embyImageUncached(env: Env, rawId: string, type: string, index?: 
       } else {
         // 图片留在 GitHub 仓库，Worker 用 GH_TOKEN 从 raw 代理读取；
         // 要小图时先试预生成的缩略图（省流量）
-        const response = await githubRaw(path, env, ctx);
+        const response = await githubRaw(path, env, ctx, imageCfOptions(size)?.image as Record<string, unknown> | undefined);
         if (response) {
           const type = response.headers.get("Content-Type") || (/\.png$/i.test(path) ? "image/png" : "image/jpeg");
           return new Response(response.body, {
@@ -188,9 +206,10 @@ export async function embyImage(env: Env, rawId: string, type: string, index?: n
       }
     } catch { /* 查询失败就用旧键（不影响出图） */ }
   }
-  // 缓存键不含 maxWidth/maxHeight：Worker 不做缩放（实测 CF Image Resizing 未开通），
-  // 带上尺寸只会让同一张图按不同宽度各存一份，白占边缘缓存。
-  const key = `https://img-cache.internal/v5/${encodeURIComponent(`${rawId}|${type}|${index ?? ""}|u${userId}|${thumbVer}|${artVer}`)}`;
+  // 缓存键必须含 maxWidth/maxHeight：不同客户端要的尺寸不同，缩放后的字节也不同；
+  // 共用键会让第一个客户端的原图/尺寸图被其它客户端命中（2026-12-17 实测三上悠亚头像各客户端比例不一）。
+  const wh = `w${size?.w || 0}h${size?.h || 0}`;
+  const key = `https://img-cache.internal/v6/${encodeURIComponent(`${rawId}|${type}|${index ?? ""}|u${userId}|${thumbVer}|${artVer}|${wh}`)}`;
   const cache = typeof caches !== "undefined" ? (caches as unknown as { default: Cache }).default : null;
   if (cache) {
     try {
@@ -240,7 +259,7 @@ export async function embyImage(env: Env, rawId: string, type: string, index?: n
 }
 
 /** /Persons/{id}/Images/{type}：演员头像（远程 URL 直接代理） */
-export async function embyPersonImage(env: Env, rawId: string, ctx?: ExecutionContext, userId = 1, isAdmin = false): Promise<Response> {
+export async function embyPersonImage(env: Env, rawId: string, ctx?: ExecutionContext, userId = 1, isAdmin = false, size?: { w: number; h: number }): Promise<Response> {
   const name = personNameOf(rawId);
   const PNG_H = { "Content-Type": "image/png" };
 
@@ -283,7 +302,7 @@ export async function embyPersonImage(env: Env, rawId: string, ctx?: ExecutionCo
     // 统一走 fetchRemoteImage：TMDB original→w500 + 浏览器 UA/Referer
     // （javstash/stashdb 拦 CF 默认 UA，裸 fetch 会 403）
     try {
-      const res = await fetchRemoteImage(thumb);
+      const res = await fetchRemoteImage(thumb, size);
       if (res) {
         return new Response(res.body, {
           headers: { "Content-Type": res.headers.get("Content-Type") || "image/jpeg", "Cache-Control": "public, max-age=604800" },
@@ -293,7 +312,7 @@ export async function embyPersonImage(env: Env, rawId: string, ctx?: ExecutionCo
   }
   if (thumb) {
     // 缩略图缓存已移除：直接用原图（封面/海报本身不大，边缘缓存足够）
-    const raw = await githubRaw(thumb, env, ctx);
+    const raw = await githubRaw(thumb, env, ctx, imageCfOptions(size)?.image as Record<string, unknown> | undefined);
     if (raw) {
       return new Response(raw.body, {
         headers: { "Content-Type": raw.headers.get("Content-Type") || "image/jpeg", "Cache-Control": "public, max-age=604800" },

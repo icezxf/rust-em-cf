@@ -167,7 +167,7 @@ export async function getMediaBackend(env: Env): Promise<{ backend: string; root
 }
 
 /** 取文件字节（图片代理 / githubRaw 兜底） */
-export async function graphBytes(env: Env, rootRel: string, rel: string): Promise<Response | null> {
+export async function graphBytes(env: Env, rootRel: string, rel: string, imageOpts?: Record<string, unknown>): Promise<Response | null> {
   const creds = await getOdCreds(env);
   if (!creds) return null;
   const { token } = await graphToken(env);
@@ -176,11 +176,12 @@ export async function graphBytes(env: Env, rootRel: string, rel: string): Promis
   const target = [trim(rootRel), trim(rel)].filter(Boolean).join('/');
   if (!target) return null;
   try {
-    const r = await fetch(`${itemUrl(base, target)}:/content`, {
+    const init: RequestInit = {
       headers: { Authorization: `Bearer ${token}` },
       signal: AbortSignal.timeout(30000),
-      cf: { cacheTtl: 86400, cacheEverything: true } as Record<string, unknown>,
-    } as RequestInit);
+      cf: { cacheTtl: 86400, cacheEverything: true, ...(imageOpts || {}) } as Record<string, unknown>,
+    };
+    const r = await fetch(`${itemUrl(base, target)}:/content`, init);
     return r.ok ? r : null;
   } catch { return null; }
 }

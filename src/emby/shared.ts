@@ -75,13 +75,13 @@ async function libraryRootForPath(
 
 /** 按库绑定的驱动取文件字节（图片/缩略图） */
 async function libraryBytes(
-  env: Env, lib: { base: string; driver: string; account: string; root: string }, clean: string,
+  env: Env, lib: { base: string; driver: string; account: string; root: string }, clean: string, imageOpts?: Record<string, unknown>,
 ): Promise<{ body: ArrayBuffer; type: string } | null> {
   const rel = clean.slice(lib.base.length).replace(/^\/+/, "");
   if (!rel) return null;
   if (lib.driver === "onedrive") {
     const { graphBytes } = await import("../infra/graph");
-    const r = await graphBytes(env, lib.root, rel);
+    const r = await graphBytes(env, lib.root, rel, imageOpts);
     if (!r) return null;
     const body = await r.arrayBuffer();
     return { body, type: sniffImageMime(body) || r.headers.get("content-type") || "image/jpeg" };
@@ -103,7 +103,7 @@ async function libraryBytes(
   return null;
 }
 
-export async function githubRaw(repoPath: string, env: Env, ctx?: ExecutionContext): Promise<Response | null> {
+export async function githubRaw(repoPath: string, env: Env, ctx?: ExecutionContext, imageOpts?: Record<string, unknown>): Promise<Response | null> {
   // 媒体库根在网盘时，媒体文件（strm 前缀）直接走网盘，不再先试 GitHub 再兜底；
   // 封面/缩略图（meta/*）永远在仓库，照旧走 GitHub。
   {
@@ -113,7 +113,7 @@ export async function githubRaw(repoPath: string, env: Env, ctx?: ExecutionConte
       try {
         const lib = await libraryRootForPath(env, clean);
         if (lib) {
-          const b = await libraryBytes(env, lib, clean);
+          const b = await libraryBytes(env, lib, clean, imageOpts);
           if (b) {
             const h = new Headers();
             h.set("Content-Type", b.type);
@@ -128,7 +128,7 @@ export async function githubRaw(repoPath: string, env: Env, ctx?: ExecutionConte
         if (cfg.backend === "onedrive" && cfg.root) {
           const { graphBytes } = await import("../infra/graph");
           const rel = clean.replace(/^strm\//, "");
-          const od = await graphBytes(env, cfg.root, rel);
+          const od = await graphBytes(env, cfg.root, rel, imageOpts);
           if (!od) return null;                   // 后端是网盘：取不到就是没有，不回落到 GitHub
           const buf = await od.arrayBuffer();
           const h = new Headers(od.headers);
