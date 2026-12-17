@@ -829,14 +829,72 @@ select {
 @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
 
 .modal-box {
-  width: min(560px, 100%);
-  max-height: min(86vh, 780px);
+  width: min(720px, 100%);
+  /* 自适应视口：dvh 跟随移动端地址栏收起；上限用 clamp 随高度伸缩，不写死 780px */
+  max-height: clamp(60vh, 90dvh, 94vh);
   overflow: auto;
+  overscroll-behavior: contain;
   background: linear-gradient(180deg, var(--surface-2), var(--surface));
   border: 1px solid var(--line-strong);
   border-radius: var(--r-xl);
   box-shadow: var(--shadow-2);
   animation: popIn 0.22s var(--ease);
+}
+
+/* 弹窗表单：label 与输入同行（Operate 模式高密度），不再一个占一行。
+   只在弹窗里覆盖，页面其它 .field 保持原样。窄屏 label 宽度收一点，宽屏更宽松。 */
+.modal-content .field {
+  display: grid;
+  grid-template-columns: minmax(72px, 30%) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-2);
+}
+.modal-content .field > .flabel {
+  margin: 0;
+  white-space: normal;
+  line-height: 1.35;
+  font-size: var(--fs-sm);
+}
+.modal-content .field > input,
+.modal-content .field > select,
+.modal-content .field > textarea,
+.modal-content .field > .row-inline {
+  min-width: 0;
+  width: 100%;
+}
+/* textarea 本来就该占整行（多行内容），label 放上面 */
+.modal-content .field:has(textarea) {
+  grid-template-columns: 1fr;
+  gap: var(--sp-1);
+}
+/* checkbox 行：label 包含勾选框，直接占整行 */
+.modal-content .field.chk-row {
+  grid-template-columns: 1fr;
+}
+/* 宽屏两列：把相邻字段并排，弹窗更高利用率、少滚动 */
+@media (min-width: 720px) {
+  .modal-content > .field,
+  .modal-content > .field-row {
+    grid-column: auto;
+  }
+  .modal-content.form-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--sp-2) var(--sp-4);
+    align-items: start;
+  }
+  .modal-content.form-grid > .field,
+  .modal-content.form-grid > .field-row {
+    grid-template-columns: minmax(64px, 40%) minmax(0, 1fr);
+    margin-bottom: 0;
+  }
+  .modal-content.form-grid > .field:has(textarea),
+  .modal-content.form-grid > .field.chk-row,
+  .modal-content.form-grid > .btn-row,
+  .modal-content.form-grid > .modal-actions {
+    grid-column: 1 / -1;
+  }
 }
 
 @keyframes popIn {

@@ -517,6 +517,7 @@
     html += '<div class="field chk-row"><label><input id="pf-enabled" type="checkbox"' + (p.enabled === false ? "" : " checked") + '> 启用</label></div>' +
       '<div class="btn-row modal-actions"><button class="btn-primary small" id="pf-save" type="button">保存</button></div>';
     M.body.innerHTML = html;
+    M.body.classList.add("form-grid");   // 宽屏两列、窄屏单列，label/输入同行
     if (!M.body.children.length) {
       const st = $("sc-state");
       if (st) st.textContent = "弹层没渲染出内容（字段模板为空）";
