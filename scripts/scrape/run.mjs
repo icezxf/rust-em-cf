@@ -321,27 +321,35 @@ async function runKindPath(p, cfg, kind = KIND) {
       const direct = list.filter((e) => !e.isDir && SOURCE_VIDEO_EXT.has(path.extname(e.name).toLowerCase()));
       console.log(`[${kind}] 源目录：${dirs.length} 个子目录 / ${direct.length} 个散落视频`);
       if (kind === 'av') {
-        await scrapeAv({
-          kind: kind, dryRun: DRY_RUN, ROOT, sourceOverride: SOURCE_OVERRIDE,
-          loadConfig, scrapeAbs, buildNfo: (m, o) => buildNfo(m, o), downloadArtwork, fetchImage,
-          probeAndBuild, organizeOne, scrapeInPlace, upsertItems, writeRecords,
-          sourceRootId, removeSourceDirOnce,
-        }, drive, LIMIT, p, preCands);
-        // AV 也要跑收尾清理（QMS 每次扫描都跑 cleanupSourceDir；之前 AV 分支直接 return 漏掉了）
-        if (p && p.cleanupSource !== false && !DRY_RUN) {
-          await sweepNoVideoDirs(drive, p.source).catch(() => 0);
+        try {
+          await scrapeAv({
+            kind: kind, dryRun: DRY_RUN, ROOT, sourceOverride: SOURCE_OVERRIDE,
+            loadConfig, scrapeAbs, buildNfo: (m, o) => buildNfo(m, o), downloadArtwork, fetchImage,
+            probeAndBuild, organizeOne, scrapeInPlace, upsertItems, writeRecords,
+            sourceRootId, removeSourceDirOnce,
+          }, drive, LIMIT, p, preCands);
+        } finally {
+          // AV 也要跑收尾清理（QMS 每次扫描都跑 cleanupSourceDir；之前 AV 分支直接 return 漏掉了）。
+          // 放 finally：整理已成功但后面 D1 写失败扔异常时，源里的空目录也必须清掉
+          // （2026-12-17 实测：S SNI-658 整理完，D1 报 SQLITE_TOOBIG → 收尾清理被跳过，空目录残留）。
+          if (p && p.cleanupSource !== false && !DRY_RUN) {
+            await sweepNoVideoDirs(drive, p.source).catch(() => 0);
+          }
         }
         return;
       }
       if (kind === 'west') {
-        await scrapeWest({
-          kind: kind, dryRun: DRY_RUN, ROOT, sourceOverride: SOURCE_OVERRIDE,
-          loadConfig, scrapeAbs, buildNfo: (m, o) => buildNfo(m, o), downloadArtwork, fetchImage,
-          probeAndBuild, organizeOne, scrapeInPlace, upsertItems, writeRecords,
-          sourceRootId, removeSourceDirOnce,
-        }, drive, dirs, direct, LIMIT, p, preCands);
-        if (p && p.cleanupSource !== false && !DRY_RUN) {
-          await sweepNoVideoDirs(drive, p.source).catch(() => 0);
+        try {
+          await scrapeWest({
+            kind: kind, dryRun: DRY_RUN, ROOT, sourceOverride: SOURCE_OVERRIDE,
+            loadConfig, scrapeAbs, buildNfo: (m, o) => buildNfo(m, o), downloadArtwork, fetchImage,
+            probeAndBuild, organizeOne, scrapeInPlace, upsertItems, writeRecords,
+            sourceRootId, removeSourceDirOnce,
+          }, drive, dirs, direct, LIMIT, p, preCands);
+        } finally {
+          if (p && p.cleanupSource !== false && !DRY_RUN) {
+            await sweepNoVideoDirs(drive, p.source).catch(() => 0);
+          }
         }
         return;
       }

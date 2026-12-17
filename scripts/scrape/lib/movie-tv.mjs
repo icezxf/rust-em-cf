@@ -240,14 +240,12 @@ export async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCand
               dbRow.status = row.status;
               if (!org.ok) dbRow.error = org.message;
               console.log(`     → 整理：${org.ok ? '✓ ' + org.destPath + (org.message ? '（' + org.message + '）' : '') : '✗ ' + org.message}`);
-            // AV 也走和影视一致的源目录清理（无视频即删，复用 lib/cleanup.mjs）
-            if (org.ok && pathCfg.cleanupSource && !DRY_RUN) {
-              const rootId = await sourceRootId(drive, pathCfg.source);
-              await removeSourceDirOnce(drive, c.handle || c.id, rootId, org.destPath);
-            }
               if (org.ok && pathCfg.cleanupSource && !DRY_RUN) {
                 const rootId = await sourceRootId(drive, pathCfg.source);
                 // 电影：删影片目录；剧集：删剧目录（整棵树都没视频就一起删）
+                // ⚠ 不要用 c.id 当目录 id：单文件候选（散落的集/电影）的 c.id 是文件 fileId，
+                //   移动后 fileId 仍指向刚移走的那个文件，hasVideoDeep(listDir(fileId))=false
+                //   → drive.remove([fileId]) 会把刚整理好的视频自己删掉（2026-12-17 复核）。
                 const targetId = KIND === 'tv' ? (org.srcTopId || org.srcDirId) : org.srcDirId;
                 await removeSourceDirOnce(drive, targetId, rootId, org.destPath.split('/')[0]);
               } else if (!org.ok && c.isDir && pathCfg.cleanupSource && /没有可用视频|没有视频/.test(org.message || '')) {
@@ -401,13 +399,20 @@ export async function upsertItems(driver, pathId, kind, rows) {
   const q = (v) => String(v == null ? '' : v).replace(/'/g, "''").slice(0, 2000);
   // meta_json 是完整元数据，2000 字会截断成非法 JSON（缓存复用就失效了）
   const qLong = (v) => String(v == null ? '' : v).replace(/'/g, "''").slice(0, 100000);
+  // Buffer（典型是 AV 字幕 meta.subtitle.buf，一次 152KB）经 JSON.stringify 变成几十万个数字，
+  // 单条 SQL 超过 D1 上限 → statement too long: SQLITE_TOOBIG（2026-12-17 实测 SSNI-658），
+  // 整条元数据没入库、异常还跳过了后面的收尾清理。入库只保留体积摘要。
+  const metaJsonOf = (m) => JSON.stringify(m, (k, v) => (
+    v && typeof v === 'object' && v.type === 'Buffer' && Array.isArray(v.data)
+      ? `[buffer ${v.data.length}]` : v
+  ));
   const statements = rows.map((r) => {
     const m = r.meta || {};
     return `INSERT INTO scrape_items (path_id,driver,kind,src_id,src_name,src_path,code,title,original_title,year,plot,date,runtime,rating,studio,label,director,genres,tags,actors,poster,fanart,tmdb_id,source,meta_json,folder_name,status,failed_reason,attempts,created_at,updated_at) VALUES (` +
       `'${q(pathId)}','${q(driver)}','${q(kind)}','${q(r.srcId)}','${q(r.name)}','${q(r.srcPath)}','${q(m.code)}','${q(m.title)}','${q(m.originalTitle)}','${q((m.date || '').slice(0, 4))}',` +
       `'${q(m.plot)}','${q(m.date)}',${Number(m.runtime) || 0},${Number(m.rating) || 0},'${q(m.studio)}','${q(m.label)}','${q(m.director)}',` +
       `'${q((m.genres || []).join('/'))}','${q((m.tags || []).join('/'))}','${q((m.actors || []).join('/'))}','${q(m.poster)}','${q(m.fanart)}','${q(m.tmdbId)}','${q(m.source)}',` +
-      `'${qLong(JSON.stringify(m))}','${q(r.folderName)}','${q(r.status || 'scraped')}','${q(r.error || '')}',1,${now},${now}) ` +
+      `'${qLong(metaJsonOf(m))}','${q(r.folderName)}','${q(r.status || 'scraped')}','${q(r.error || '')}',1,${now},${now}) ` +
       // 失败累计 attempts，成功后清零；状态与原因一起更新（QMS 的 failed_reason / 重入语义）
       // 唯一索引是 (driver,path_id,src_id)（db-migrate 建的 ux_scrape_items_path），
       // 之前写 ON CONFLICT(driver,src_id) 匹配不到索引 → 每次 upsert 都报错，
