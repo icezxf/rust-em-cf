@@ -239,7 +239,26 @@ export function realPathOf(row: ItemRow | Record<string, unknown>): string {
   try { return decodeURIComponent(raw); } catch { return raw; }
 }
 
-/** 解析 ?Fields=MediaSources,MediaStreams 这类参数（Emby 标准） */
+/**
+ * 客户端「源文件路径」：显示网盘真实路径（和云盘一致），不是仓库的 strm 路径。
+ * 139/115 的 strm_content 是 /139/url/video?path=<网盘路径>&...，
+ * openlist 是 /d/<网盘路径>；取出来解码即可。取不到再退回 strm_path（去内部前缀）。
+ */
+export function netdiskPathOf(row: ItemRow | Record<string, unknown>): string {
+  const raw = String((row as Record<string, unknown>).strm_content || (row as Record<string, unknown>).strm_url || "");
+  if (raw) {
+    try {
+      const u = new URL(raw);
+      const p = u.searchParams.get("path");
+      if (p) { try { return decodeURIComponent(p); } catch { return p; } }   // 139/115
+      if (/^\/d\//.test(u.pathname)) return decodeURIComponent(u.pathname.replace(/^\/d\/?/, "")); // openlist
+    } catch { /* 不是完整 URL（老数据可能直接存路径）→ 下面兜底 */ }
+    // strm_content 可能直接就是网盘相对路径（没有 ?path=）
+    if (!/^https?:\/\//i.test(raw)) return raw;
+  }
+  return String((row as Record<string, unknown>).strm_path || "").replace(/^(?:series|season):/i, "");
+}
+
 export function wantsMediaStreams(url: URL | null | undefined): boolean {
   if (!url) return false;
   const raw = (url.searchParams.get("Fields") || "").toLowerCase();
@@ -631,7 +650,7 @@ export function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolea
     // 客户端"源文件路径"应显示网盘真实路径（rust-em 的 file_path），
     // 不是仓库里的 strm 相对路径。优先用 strm_content（若有），否则从 strm_url 解码。
     // 剧/季的 Path 不要带内部前缀（series:/season:），客户端会原样显示
-    Path: String(row.strm_path || "").replace(/^(?:series|season):/i, "") || realPathOf(row),
+    Path: netdiskPathOf(row),
     // 分段视频(cd1/cd2)：与 PlaybackInfo 保持一致地展开成多个 MediaSource，
     // 否则详情页只有 1 个源、PlaybackInfo 有 N 个，客户端会识别错。
     MediaSources: isPlayable ? itemPartSources(row, ticks, opts.streams) : [],
