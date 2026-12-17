@@ -136,14 +136,14 @@ async function renderLuxCover(sharp, bufs, title, subtitle) {
   const cos16 = Math.cos(16 * Math.PI / 180), sin16 = Math.sin(16 * Math.PI / 180);
   const K = 410 / 610;                            // 卡片宽高比
   let cardH;
-  if (rows <= 2) {
-    // 行数 ≤2 时整列（含 16° 旋转后的包围盒）必须完整放进画布、不裁切：
-    // 包围盒高 = stackH*cos + w*sin，宽 = stackH*sin + w*cos（w=K*h, stackH=rows*h+(rows-1)*gap）
-    const hByHeight = (COVER_H - (rows - 1) * (-gap) * cos16) / (rows * cos16 + K * sin16);
-    const hByWidth = (COVER_W / cols - (rows - 1) * (-gap) * sin16) / (rows * sin16 + K * cos16);
+  if (rows === 1) {
+    // 单行：完整显示（整张卡片含旋转包围盒都放进画布）
+    const hByHeight = (COVER_H) / (rows * cos16 + K * sin16);
+    const hByWidth = (COVER_W / cols) / (rows * sin16 + K * cos16);
     cardH = Math.min(hByHeight, hByWidth);
   } else {
-    cardH = (1266 - (rows - 1) * 15) / rows;   // 3 行照 Lux：列高约 1266，可溢出画布
+    // 2/3 行：照 Lux 的卡片尺寸（407 高）——2 行上下各裁约 50px，观感和 3 行一致
+    cardH = Math.round(610 * (COVER_W / 1920));
   }
   let cardW = cardH * K;
   if (rows >= 3) {
@@ -173,13 +173,21 @@ async function renderLuxCover(sharp, bufs, title, subtitle) {
     colLayers.push({ png: rotated, rw: rm.width || 0, rh: rm.height || 0, col });
   }
   if (rows <= 2) {
-    // 完整显示：按旋转后的包围盒拼接并整体居中（不裁切）
+    // 按旋转后的包围盒居中；2 行卡片比画布高 → 裁到可见范围（上下各裁一点）
     const totalW = colLayers.reduce((a, c) => a + c.rw, 0);
     let cursor = Math.round((COVER_W - totalW) / 2);
     for (const c of colLayers) {
       const x = cursor, y = Math.round((COVER_H - c.rh) / 2);
       cursor += c.rw;
-      layers.push({ input: c.png, left: x, top: y });
+      const rw = c.rw, rh = c.rh;
+      const cx0 = Math.max(0, -x), cy0 = Math.max(0, -y);
+      const cx1 = Math.min(rw, COVER_W - x), cy1 = Math.min(rh, COVER_H - y);
+      if (cx1 <= cx0 || cy1 <= cy0) continue;
+      let input = c.png;
+      if (cx0 > 0 || cy0 > 0 || cx1 < rw || cy1 < rh) {
+        input = await sharp(c.png).extract({ left: cx0, top: cy0, width: cx1 - cx0, height: cy1 - cy0 }).png().toBuffer();
+      }
+      layers.push({ input, left: x + cx0, top: y + cy0 });
     }
   } else {
     for (const c of colLayers) {
@@ -261,7 +269,7 @@ export async function generateCovers(items, { tree, dir = COVERS_DIR, titleCtx =
   const processJob = async (key, job) => {
     const relJpg = `${dir}/${key}.jpg`;
     const relHash = `${dir}/${key}.hash`;
-    const hash = `lux4|${job.paths.join('|')}`;   // 版式版本要进 hash：改样式/改选样都要重画
+    const hash = `lux5|${job.paths.join('|')}`;   // 版式版本要进 hash：改样式/改选样都要重画
     try {
       const prev = await tree.read(relHash);
       if (prev && prev.toString('utf8') === hash) { skipped++; written.push(key); return; }
