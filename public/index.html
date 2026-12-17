@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0f1115">
   <meta name="color-scheme" content="dark">
   <title>Rust-Em CF · 管理端</title>
-  <link rel="stylesheet" href="/style.css?v=20261217g">
+  <link rel="stylesheet" href="/style.css?v=20261217h">
 </head>
 <body>
 
@@ -259,15 +259,19 @@
         </details>
 
         <details class="card admin-panel">
-          <summary><svg class="ico"><use href="#i-library"/></svg><span class="sum-title">媒体库管理</span>
+          <summary><svg class="ico"><use href="#i-library"/></svg><span class="sum-title">媒体库</span>
             <span class="summary-acts">
               <button class="btn-ghost small" data-action="scan-incremental" type="button" title="增量扫描：只重扫变化的条目">增量</button>
               <button class="btn-ghost small" data-action="scan-full" type="button" title="全量扫描：强制重扫所有条目（约 200 秒）">全量</button>
-              <button class="btn-ghost small" data-action="covers" type="button" title="一键生成媒体库/类型/标签/合集封面（独立工作流，不影响扫描）">生成封面</button>
               <button id="lib-add" class="btn-ghost small" type="button">+ 添加</button>
             </span>
           </summary>
           <div id="library-list" class="entity-list"></div>
+          <div class="sub-panel plain-row">
+            <span class="pr-title">封面</span>
+            <span id="covers-state" class="hint">媒体库 / 类型 / 标签 / 合集（独立工作流，不影响扫描）</span>
+            <button class="btn-ghost small" data-action="covers" type="button">生成</button>
+          </div>
           <div id="library-state" class="hint"></div>
           <span id="library-scan-state" class="hint"></span>
         </details>
@@ -311,9 +315,9 @@
 
   <script src="/qrcode.min.js"></script>
   <!-- 唯一版本源：三个数字必须一致；改前端代码时升这里，浏览器才会重新下载 -->
-  <script>window.APP_VERSION = "20261217g";</script>
-  <script src="/dirpicker.js?v=20261217g"></script>
-  <script src="/app.js?v=20261217g"></script>
-  <script src="/scrape.js?v=20261217g"></script>
+  <script>window.APP_VERSION = "20261217h";</script>
+  <script src="/dirpicker.js?v=20261217h"></script>
+  <script src="/app.js?v=20261217h"></script>
+  <script src="/scrape.js?v=20261217h"></script>
 </body>
 </html>
