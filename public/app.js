@@ -1976,53 +1976,51 @@ async function saveSyncDirs() {
   } catch (e) { if (st) st.textContent = "失败：" + e.message; toast(e.message, "err"); }
 }
 
-/** 统一目录选择弹窗：kind = v115 | v139 | openlist */
+/** 同步目录选择：统一走 DirPicker（和媒体库/刮削同一套弹层）；每次选一个目录加入，可多次点「选目录」 */
 async function openDirPicker(kind, accountIdx = 0) {
   const drv = syncDriverInfo(kind);
-  const title = "选择 " + (drv.label || kind) + " 目录";
   const acc = (selSync[kind] || [])[accountIdx];
-  const selected = acc ? (acc.dirs || []) : [];
+  if (!acc) return;
+  const selected = acc.dirs || (acc.dirs = []);
+  const label = drv.label || kind;
+  const driver = drv.driver || kind;
   const byCid = drv.browse === "cid";
-  const apiBase = "/api/scrape/browse?driver=" + encodeURIComponent(drv.driver || kind) + (byCid ? "&cid=" : "&path=");
-  let cur = "";
-  const stack = [];
-  const curPath = () => stack.map((x) => x.label).join("/");
-
-  const m = openModal(title, '<p class="hint" id="dp-crumb"></p><div class="dir-list" id="dp-list"></div>',
-    '<button class="btn-primary small" id="dp-pick-current" type="button">+ 选当前目录</button>' +
-    '<button class="btn-ghost small" id="dp-back" type="button">返回上层</button>' +
-    '<button class="btn-ghost small" id="dp-done" type="button">完成</button>');
-
-  const render = async () => {
-    let d = {};
-    try { d = await japi(apiBase + encodeURIComponent(cur)); } catch (e) { d = { error: e.message }; }
-    const crumb = stack.map((x, i) =>
-      '<button class="crumb-link" type="button" data-crumb="' + i + '">' + esc(x.label) + '</button>',
-    ).join(" / ") || "根目录";
-    m.q("#dp-crumb").innerHTML = "位置：" + crumb;
-    const rows = (d.entries || []).filter((e) => e.isDir !== false).map((e) => {
-      const key = byCid ? e.fid : (e.path || e.id);
-      const label = byCid ? e.name : String(e.name || "").split("/").pop();
-      const pathLabel = byCid ? [curPath(), label].filter(Boolean).join("/") : (e.path || [curPath(), label].filter(Boolean).join("/"));
-      const picked = selected.indexOf(pathLabel) >= 0;
-      return '<div class="row"><span><button class="crumb-link" type="button" data-enter="' + esc(key) + '" data-label="' + esc(label) + '">' + esc(label) + '</button></span>' +
-        '<button class="btn-ghost small" data-pick="' + esc(pathLabel) + '" type="button">' + (picked ? "已选" : "+ 选") + '</button></div>';
-    }).join("") || '<span class="hint">（空目录）</span>';
-    m.q("#dp-list").innerHTML = rows + (d.error ? '<p class="error">' + esc(d.error) + '</p>' : "");
-    m.qa("[data-enter]").forEach((el) => {
-      el.onclick = () => { stack.push({ label: el.dataset.label, key: cur }); cur = el.dataset.enter; render().catch((e) => toast(e.message, "err")); };
-    });
-    m.qa("[data-pick]").forEach((el) => {
-      el.onclick = () => { if (selected.indexOf(el.dataset.pick) < 0) selected.push(el.dataset.pick); renderSelectedDirs(); render().catch(() => {}); };
-    });
-    m.qa("[data-crumb]").forEach((el) => {
-      el.onclick = () => { const i = Number(el.dataset.crumb); cur = stack[i].key; stack.length = i; render().catch(() => {}); };
-    });
-  };
-  m.q("#dp-back").onclick = () => { if (stack.length) { cur = stack.pop().key; render().catch(() => {}); } };
-  m.q("#dp-pick-current").onclick = () => { const label = curPath(); if (label && selected.indexOf(label) < 0) selected.push(label); renderSelectedDirs(); render().catch(() => {}); };
-  m.q("#dp-done").onclick = () => m.close();
-  await render();
+  window.DirPicker.open({
+    title: "选择同步目录",
+    driverLabel: label,
+    startPath: "",
+    startCid: "0",
+    pickLabel: "＋ 添加此目录",
+    fetchDir: async (path, cid) => {
+      if (byCid) {
+        const d = await japi("/api/scrape/browse?driver=" + encodeURIComponent(driver) +
+          "&cid=" + encodeURIComponent(cid || "0"));
+        if (d.error) throw new Error(d.error);
+        return {
+          entries: (d.entries || []).filter((e) => e.isDir !== false).map((e) => ({
+            name: e.name, path: e.path, cid: e.cid || e.fid || e.id || "",
+          })),
+        };
+      }
+      const d = await japi("/api/scrape/browse?driver=" + encodeURIComponent(driver) +
+        "&path=" + encodeURIComponent(path || "/"));
+      if (d.error) throw new Error(d.error);
+      return {
+        entries: (d.entries || []).filter((e) => e.isDir !== false).map((e) => ({
+          name: e.name,
+          path: e.path || (((path || "/") === "/" ? "" : String(path).replace(/\/+$/, "")) + "/" + e.name),
+          cid: e.cid || e.id || e.fid || "",
+        })),
+      };
+    },
+    onPick: (picked) => {
+      const p = String(picked || "").replace(/^\/+/, "");
+      if (!p) { toast("请先进入要同步的目录", "err"); return; }
+      if (!selected.includes(p)) selected.push(p);
+      renderSelectedDirs();
+      toast("已添加同步目录：" + p, "ok");
+    },
+  });
 }
 
 // ---------- 115 / 139 / OpenList ----------
