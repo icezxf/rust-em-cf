@@ -86,41 +86,47 @@ export async function generateCovers(items, { tree, dir = COVERS_DIR } = {}) {
 
   const jobs = collectCoverJobs(items);
   const posterCache = new Map();
-  /** 并发读源图（每张 OneDrive 0.5~2s，串行会拖到超时），带缓存 */
-  const readPosters = async (paths, conc = 8) => {
-    const out = new Map();
-    let i = 0;
-    const worker = async () => {
-      while (i < paths.length) {
-        const p = paths[i++];
-        const rel = posterTreeRel(p);
-        if (!posterCache.has(rel)) {
-          let buf = null;
-          try { buf = await tree.read(rel); } catch { /* 跳过 */ }
-          posterCache.set(rel, buf);
-        }
-        const buf = posterCache.get(rel);
-        if (buf) out.set(p, buf);
+  const readFails = [];
+  const UA = 'Mozilla/5.0 (Linux; Android 13; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36';
+  /** 取一张源图：https 外链直接下载（VR/AV 库的海报是 theporndb 等外链），
+   *  其余走媒体根树（items.poster 形如 strm/115/...）。结果进内存缓存。 */
+  const loadPoster = async (p) => {
+    if (posterCache.has(p)) return posterCache.get(p);
+    let buf = null;
+    try {
+      if (/^https?:\/\//i.test(p)) {
+        const u = new URL(p);
+        const r = await fetch(p, {
+          headers: { 'User-Agent': UA, 'Accept': 'image/*', 'Referer': u.origin + '/' },
+          signal: AbortSignal.timeout(20000),
+        });
+        if (r.ok) buf = Buffer.from(await r.arrayBuffer());
+      } else {
+        buf = await tree.read(posterTreeRel(p));
       }
-    };
-    await Promise.all(Array.from({ length: Math.min(conc, paths.length) }, worker));
-    return out;
+    } catch { buf = null; }
+    if (!buf) readFails.push(p);
+    posterCache.set(p, buf);
+    return buf;
   };
 
   let generated = 0, skipped = 0, failed = 0;
   const written = [];
-  for (const [key, job] of jobs) {
+  const processJob = async (key, job) => {
     const relJpg = `${dir}/${key}.jpg`;
     const relHash = `${dir}/${key}.hash`;
     const hash = job.paths.join('|');
     try {
       const prev = await tree.read(relHash);
-      if (prev && prev.toString('utf8') === hash) { skipped++; written.push(key); continue; }
+      if (prev && prev.toString('utf8') === hash) { skipped++; written.push(key); return; }
     } catch { /* 重新生成 */ }
 
-    const bufs = await readPosters(job.paths);
-    const pairs = job.paths.filter((p) => bufs.has(p)).map((p) => bufs.get(p));
-    if (!pairs.length) continue;
+    const pairs = [];
+    for (const p of job.paths) {
+      const buf = await loadPoster(p);   // 已缓存的几乎零成本
+      if (buf) pairs.push(buf);
+    }
+    if (!pairs.length) return;
 
     try {
       let canvasW, canvasH, layout;
@@ -141,8 +147,7 @@ export async function generateCovers(items, { tree, dir = COVERS_DIR } = {}) {
           ];
         }
       }
-      const layers = [];
-      for (const c of layout) layers.push(await prepareLayer(sharp, c.buf, c.x, c.y, CELL_W, CELL_H));
+      const layers = await Promise.all(layout.map((c) => prepareLayer(sharp, c.buf, c.x, c.y, CELL_W, CELL_H)));
       const out = await sharp({
         create: { width: canvasW, height: canvasH, channels: 3, background: { r: 20, g: 20, b: 20 } },
       }).composite(layers).jpeg({ quality: QUALITY }).toBuffer();
@@ -154,9 +159,22 @@ export async function generateCovers(items, { tree, dir = COVERS_DIR } = {}) {
       failed++;
       console.warn(`[covers] 生成失败 ${key}: ${e.message}`);
     }
-  }
+  };
+
+  // 并发处理 job：串行 1781 个封面要 23 分钟（接近 25 分钟超时），并发 6 路写 OneDrive
+  const entries = [...jobs.entries()];
+  let cursor = 0;
+  const worker = async () => {
+    while (cursor < entries.length) {
+      const [key, job] = entries[cursor++];
+      await processJob(key, job);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(6, entries.length) }, worker));
+
   const allKeys = [...new Set(written)];
-  console.log(`[covers] 生成 ${generated}，跳过 ${skipped}，失败 ${failed}，可用 ${allKeys.length}`);
+  console.log(`[covers] 生成 ${generated}，跳过 ${skipped}，失败 ${failed}，可用 ${allKeys.length}，源图读不到 ${readFails.length}`);
+  if (readFails.length) console.log('[covers] 读不到的源图样例:', readFails.slice(0, 5));
   return { generated, skipped, failed, keys: allKeys };
 }
 
