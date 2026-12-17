@@ -10,7 +10,7 @@ import { resolveOpenList } from "../drives/driveopenlist";
 import { getDirectUrl, loadToken as loadV115Token } from "../drives/v115";
 import { accountFromPath } from "../drives/driveaccounts";
 
-import { bodyJson, clientInfo, itemDto, loadUserData, publicUser, userDto, viewDto, wantsMediaStreams } from "./shared";
+import { bodyJson, clientInfo, itemDto, loadCoverMap, loadUserData, publicUser, userDto, viewDto, wantsMediaStreams } from "./shared";
 
 export async function embyAuthenticate(request: Request, env: Env): Promise<Response> {
   const body = await bodyJson(request);
@@ -88,13 +88,12 @@ export async function embyViews(env: Env, userId: string, isAdmin = false): Prom
     "SELECT library_id, COUNT(*) AS n FROM items WHERE type IN ('Movie','movies','Series','tvshows') GROUP BY library_id",
   ).all<{ library_id: number; n: number }>();
   const countMap = new Map(counts.results.map((r) => [r.library_id, r.n]));
-  // 拼接封面：读 covers 表判断哪些库有封面
-  let coverKeys = new Set<string>();
-  try {
-    const cv = await env.DB.prepare("SELECT key FROM covers").all<{ key: string }>();
-    coverKeys = new Set(cv.results.map((r) => r.key));
-  } catch { /* 表不存在时忽略 */ }
-  const items = result.results.map((lib) => viewDto(lib, countMap.get(lib.id) ?? 0, coverKeys.has(`lib_${lib.id}`)));
+  // 拼接封面：读 covers 表判断哪些库有封面（带 mtime 作为版本 tag）
+  const coverMap = await loadCoverMap(env);
+  const items = result.results.map((lib) => {
+    const k = `lib_${lib.id}`;
+    return viewDto(lib, countMap.get(lib.id) ?? 0, coverMap.has(k), coverMap.get(k) || 0);
+  });
   return json({ Items: items, TotalRecordCount: items.length });
 }
 

@@ -24,7 +24,7 @@ import { deleteMedia, deleteMediaBatch } from "./delete-media";
 
 import { embyViews } from "./users";
 import { boxsetId, embyBoxSetDetail, embyBoxSetItems, embyBoxSets, embyPerson } from "./people";
-import { containerFromUrl, externalUrls, finalizeDtoStreams, isFolder, itemDto, itemPartCount, itemType, loadUserData, shortHash, viewDto, wantsMediaStreams } from "./shared";
+import { containerFromUrl, coverTag, externalUrls, finalizeDtoStreams, isFolder, itemDto, itemPartCount, itemType, loadCoverMap, loadUserData, shortHash, viewDto, wantsMediaStreams } from "./shared";
 
 export async function embyItems(env: Env, url: URL, user: UserRow): Promise<Response> {
   // BoxSet（合集）：rust-em 用 IncludeItemTypes=BoxSet / ListItemIds=boxset_xxx
@@ -607,8 +607,8 @@ export async function embyItemDetail(env: Env, id: string, token: string, origin
     if (libs !== null && !libs.includes(libId)) return json({ error: "not found" }, 404);
     const cnt = await env.DB.prepare("SELECT COUNT(*) AS c FROM items WHERE library_id = ?1")
       .bind(libId).first<{ c: number }>();
-    const hasCover = await env.DB.prepare("SELECT 1 FROM covers WHERE key=?1").bind(`lib_${libId}`).first<{ 1: number }>().catch(() => null);
-    return json(viewDto(lib, Number(cnt?.c || 0), Boolean(hasCover)));
+    const cvRow = await env.DB.prepare("SELECT mtime FROM covers WHERE key=?1").bind(`lib_${libId}`).first<{ mtime: number }>().catch(() => null);
+    return json(viewDto(lib, Number(cnt?.c || 0), Boolean(cvRow), Number(cvRow?.mtime) || 0));
   }
   const row = await env.DB.prepare("SELECT * FROM items WHERE id = ?1").bind(Number(id)).first<ItemRow>();
   if (!row) return json({ error: "not found" }, 404);
@@ -892,23 +892,19 @@ export async function filterFacet(env: Env, column: string, kind: string, url: U
   const names = [...set].sort();
   const libScope = parent.startsWith("lib_") ? parent.slice(4) : "";
   // 类型/标签封面：查 covers 表（独立 workflow 离线生成的 covers/<id>.jpg）
-  let coverKeys = new Set<string>();
-  try {
-    const cv = await env.DB.prepare("SELECT key FROM covers").all<{ key: string }>();
-    coverKeys = new Set(cv.results.map((r) => r.key));
-  } catch { /* 表不存在时忽略 */ }
+  const coverMap = await loadCoverMap(env);
   const typeName = kind.charAt(0).toUpperCase() + kind.slice(1);
   const items = names.map((name) => {
     // Year/OfficialRating 的 Id 就是值本身；Genre/Tag/Studio 需要前缀，且带库作用域
     const scoped = kind === "year" || kind === "officialrating" ? name
       : libScope ? `l${libScope}_${name}` : name;
     const id = kind === "year" || kind === "officialrating" ? name : `${kind}_${scoped}`;
-    const hasCover = coverKeys.has(id);
+    const hasCover = coverMap.has(id);
     return {
       Name: name, Id: id, ServerId: SERVER_ID,
       Type: kind === "tag" ? "Tag" : typeName, IsFolder: false, MediaType: "Video",
       PrimaryImageAspectRatio: 0.6666666666666666,
-      ImageTags: hasCover ? { Primary: `${id}_cover` } : {}, BackdropImageTags: [],
+      ImageTags: hasCover ? { Primary: coverTag(id, coverMap.get(id) || 0) } : {}, BackdropImageTags: [],
       ImageBlurHashes: {}, LocationType: "FileSystem",
       UserData: { PlaybackPositionTicks: 0, PlayCount: 0, IsFavorite: false, Played: false, PlayedPercentage: 0, UnplayedItemCount: 1 },
     };
@@ -964,18 +960,14 @@ export async function embyFilters(env: Env, url: URL, user: UserRow): Promise<Re
   yearRows.results.forEach((r) => { const n = Number(r.year); if (Number.isFinite(n)) ys.add(n); });
 
   // 拼接封面：读 covers 表判断哪些 genre 有封面
-  let coverKeys = new Set<string>();
-  try {
-    const cv = await env.DB.prepare("SELECT key FROM covers").all<{ key: string }>();
-    coverKeys = new Set(cv.results.map((r) => r.key));
-  } catch { /* 表不存在时忽略 */ }
+  const coverMap = await loadCoverMap(env);
 
   const Genres = [...gs].sort().map((g) => {
     const id = `genre_${libScope ? `l${libScope}_${g}` : g}`;
     return {
       Name: g,
       Id: id,
-      ImageTags: coverKeys.has(id) ? { Primary: `${id}_cover` } : {},
+      ImageTags: coverMap.has(id) ? { Primary: coverTag(id, coverMap.get(id) || 0) } : {},
     };
   });
   const Tags = [...ts].sort();
@@ -1345,13 +1337,12 @@ export async function embyViewsAsItems(env: Env, user: UserRow, _kind: string): 
     "SELECT library_id, COUNT(*) AS n FROM items WHERE type IN ('Movie','movies','Series','tvshows') GROUP BY library_id",
   ).all<{ library_id: number; n: number }>();
   const countMap = new Map(counts.results.map((r) => [r.library_id, r.n]));
-  // 拼接封面：读 covers 表判断哪些库有封面
-  let coverKeys = new Set<string>();
-  try {
-    const cv = await env.DB.prepare("SELECT key FROM covers").all<{ key: string }>();
-    coverKeys = new Set(cv.results.map((r) => r.key));
-  } catch { /* 表不存在时忽略 */ }
-  const items = rows.results.map((lib) => viewDto(lib, countMap.get(lib.id) ?? 0, coverKeys.has(`lib_${lib.id}`)));
+  // 拼接封面：读 covers 表判断哪些库有封面（带 mtime 作为版本 tag）
+  const coverMap = await loadCoverMap(env);
+  const items = rows.results.map((lib) => {
+    const k = `lib_${lib.id}`;
+    return viewDto(lib, countMap.get(lib.id) ?? 0, coverMap.has(k), coverMap.get(k) || 0);
+  });
   return json({ Items: items, TotalRecordCount: items.length });
 }
 

@@ -112,6 +112,7 @@ export async function generateCovers(items, { tree, dir = COVERS_DIR } = {}) {
 
   let generated = 0, skipped = 0, failed = 0;
   const written = [];
+  const generatedKeys = new Set();
   const processJob = async (key, job) => {
     const relJpg = `${dir}/${key}.jpg`;
     const relHash = `${dir}/${key}.hash`;
@@ -154,6 +155,7 @@ export async function generateCovers(items, { tree, dir = COVERS_DIR } = {}) {
       await tree.write(relJpg, out);
       await tree.write(relHash, Buffer.from(hash, 'utf8'));
       written.push(key);
+      generatedKeys.add(key);
       generated++;
     } catch (e) {
       failed++;
@@ -175,7 +177,7 @@ export async function generateCovers(items, { tree, dir = COVERS_DIR } = {}) {
   const allKeys = [...new Set(written)];
   console.log(`[covers] 生成 ${generated}，跳过 ${skipped}，失败 ${failed}，可用 ${allKeys.length}，源图读不到 ${readFails.length}`);
   if (readFails.length) console.log('[covers] 读不到的源图样例:', readFails.slice(0, 5));
-  return { generated, skipped, failed, keys: allKeys };
+  return { generated, skipped, failed, keys: allKeys, generatedKeys: [...generatedKeys] };
 }
 
 /** 从 D1 查顶层有海报条目 + 建树 */
@@ -216,10 +218,18 @@ export async function main() {
     }
   } catch { /* 清理失败不阻塞 */ }
 
-  const statements = ['CREATE TABLE IF NOT EXISTS covers (key TEXT PRIMARY KEY, mtime INTEGER DEFAULT 0)', 'DELETE FROM covers'];
+  // mtime 作为封面版本（DTO tag / Worker 缓存键带它）：只有真正重画的 key 才更新，
+  // 跳过的保留原值，避免每次跑完所有封面 tag 都变、客户端白白重新下载。
+  const prevRows = await d1Query("SELECT key, mtime FROM covers").catch(() => []);
+  const prevMtime = new Map((prevRows || []).map((r) => [String(r.key), Number(r.mtime) || 0]));
+  const generatedSet = new Set(result.generatedKeys || []);
   const now = Math.floor(Date.now() / 1000);
   const esc = (s) => String(s).replace(/'/g, "''");
-  for (const k of result.keys) statements.push(`INSERT OR REPLACE INTO covers (key, mtime) VALUES ('${esc(k)}', ${now})`);
+  const statements = ['CREATE TABLE IF NOT EXISTS covers (key TEXT PRIMARY KEY, mtime INTEGER DEFAULT 0)', 'DELETE FROM covers'];
+  for (const k of result.keys) {
+    const mt = generatedSet.has(k) ? now : (prevMtime.get(String(k)) ?? now);
+    statements.push(`INSERT OR REPLACE INTO covers (key, mtime) VALUES ('${esc(k)}', ${mt})`);
+  }
   await d1Batch(statements, { chunk: 40 });
   console.log(`[covers] D1 covers 表已更新（${result.keys.length} keys）`);
   return result;

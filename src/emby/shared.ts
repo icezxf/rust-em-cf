@@ -105,6 +105,20 @@ async function libraryBytes(
 
 /** 读取拼接封面：优先面板媒体根（OneDrive）的 covers/，读不到回退 GitHub 仓库。
  *  coverPath 形如 covers/lib_4.jpg。 */
+/** 封面表 key -> mtime；用于给封面图片 tag 带版本（内容变了 tag 变 → 客户端/Worker 缓存刷新） */
+export async function loadCoverMap(env: Env): Promise<Map<string, number>> {
+  const m = new Map<string, number>();
+  try {
+    const cv = await env.DB.prepare("SELECT key, mtime FROM covers").all<{ key: string; mtime: number }>();
+    for (const r of cv.results) m.set(String(r.key), Number(r.mtime) || 0);
+  } catch { /* 表不存在时忽略 */ }
+  return m;
+}
+/** 封面图片 tag：<key>_cover_<mtime>。客户端用它做 URL 缓存键；mtime 变了 URL 就变。 */
+export function coverTag(key: string, mtime: number): string {
+  return `${key}_cover_${mtime}`;
+}
+
 export async function coverBytes(coverPath: string, env: Env, ctx?: ExecutionContext): Promise<Response | null> {
   const rel = String(coverPath || "").replace(/^meta\/covers\//, "").replace(/^covers\//, "").replace(/^\/+/, "");
   if (!rel) return null;
@@ -910,7 +924,7 @@ export function shortHash(input: string): string {
   return h1.toString(16).padStart(8, "0") + h2.toString(16).padStart(8, "0");
 }
 
-export function viewDto(library: LibraryRow, childCount = 0, hasLibCover = false): Record<string, unknown> {
+export function viewDto(library: LibraryRow, childCount = 0, hasLibCover = false, coverVer = 0): Record<string, unknown> {
   const idStr = `lib_${library.id}`;
   const zeroTime = "0001-01-01T00:00:00.0000000Z";
   const collectionType = library.type === "movies" ? "movies" : "tvshows";
@@ -940,7 +954,7 @@ export function viewDto(library: LibraryRow, childCount = 0, hasLibCover = false
     // 空库照实报 0：之前兜底成 1，首页显示「1 个项目」，点进去却是空列表
     ChildCount: childCount,
     DisplayPreferencesId: idStr,
-    ImageTags: hasLibCover ? { Primary: `cover_lib_${library.id}` } : {},
+    ImageTags: hasLibCover ? { Primary: coverTag(`lib_${library.id}`, coverVer) } : {},
     BackdropImageTags: [],
     LockedFields: [],
     LockData: false,

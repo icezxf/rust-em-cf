@@ -244,9 +244,23 @@ export async function embyImage(env: Env, rawId: string, type: string, index?: n
       }
     } catch { /* 查询失败就用旧键（不影响出图） */ }
   }
+  // 拼接封面（genre_/tag_/boxset_/lib_）：缓存键必须带 covers.mtime 版本，
+  // 否则「生成封面」重画后 Worker 仍命中旧缓存（实测 lib_26 大小还是旧图）。
+  let coverVer = "";
+  if (!rawId.startsWith("person_")) {
+    try {
+      let cid = rawId;
+      try { cid = decodeURIComponent(cid); } catch { /* 保留原值 */ }
+      if (/^(genre|tag|boxset|lib)_/.test(cid)) {
+        const cr = await env.DB.prepare("SELECT mtime FROM covers WHERE key = ?1").bind(cid)
+          .first<{ mtime: number }>();
+        if (cr) coverVer = String(Number(cr.mtime) || 0);
+      }
+    } catch { /* 查询失败就用旧键 */ }
+  }
   // 缓存键不含 maxWidth/maxHeight：Worker 不做缩放（实测 CF Image Resizing 未开通），
   // 带上尺寸只会让同一张图按不同宽度各存一份，白占边缘缓存。
-  const key = `https://img-cache.internal/v6/${encodeURIComponent(`${rawId}|${type}|${index ?? ""}|u${userId}|${thumbVer}|${artVer}`)}`;
+  const key = `https://img-cache.internal/v6/${encodeURIComponent(`${rawId}|${type}|${index ?? ""}|u${userId}|${thumbVer}|${artVer}|cv${coverVer}`)}`;
   const cache = typeof caches !== "undefined" ? (caches as unknown as { default: Cache }).default : null;
   if (cache) {
     try {
