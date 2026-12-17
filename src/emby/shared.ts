@@ -569,6 +569,9 @@ export function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolea
       if (row.banner_path) tags.Banner = `banner_${row.id}_${shortHash(row.banner_path)}`;
       return tags;
     })(),
+    // 标准 Emby DTO 同时给顶层 PrimaryImageTag（部分客户端只读这个，不读 ImageTags.Primary →
+    // 海报显示空白；实测 SSNI-939 这项 PrimaryImageTag=null 但有 ImageTags.Primary）。
+    PrimaryImageTag: hasPoster ? posterTag : null,
     // 背景/剧照：extrafanart 里的多张图存在 items.stills，要逐张声明，
     // 客户端才会显示全部剧照（之前只声明了 1 张）。索引对应 Images/Backdrop/{index}。
     BackdropImageTags: (() => {
@@ -598,7 +601,7 @@ export function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolea
     // 前缀是「DTO 结构版本」：只改服务端字段、条目数据没变时 Etag 本来不会变，
     // 客户端就会一直用缓存里的旧 DTO（新加的 HasSubtitles/MediaStreams/PartCount 看不到）。
     // 结构有变化就 bump 这个版本号，让所有客户端重取一次。
-    Etag: `dto5-${row.id}-${row.mtime || 0}-${shortHash(`${row.trailer || ""}|${row.tags || ""}`)}`,
+    Etag: `dto6-${row.id}-${row.mtime || 0}-${shortHash(`${row.trailer || ""}|${row.tags || ""}`)}`,
     CriticRating: 0,
     PlayAccess: "Full",
     IsPlaceHolder: false,
