@@ -1428,6 +1428,8 @@ function askLibraryDialog(item = null) {
       return accounts;
     };
     const m = openModal(item ? "编辑媒体库" : "添加媒体库", "", "", (v) => resolve(v || null));
+    const mc = m.q(".modal-content");
+    if (mc) mc.classList.add("form-grid");   // 宽屏两列 + label/输入同行
 
     const render = () => {
       const q = m.q.bind(m);
@@ -1435,12 +1437,12 @@ function askLibraryDialog(item = null) {
         ? draft.paths.map((p) => '<span class="chip active" data-delp="' + esc(p) + '">' + esc(p) + ' ×</span>').join("")
         : '<span class="hint">还没选目录</span>';
       q(".modal-content").innerHTML =
-        '<div class="pair"><div class="field"><label class="flabel" for="lb-name">名称</label>' +
+        '<div class="field"><label class="flabel" for="lb-name">名称</label>' +
         '<input id="lb-name" placeholder="如 日本4K" autocomplete="off" value="' + esc(draft.name) + '"></div>' +
         '<div class="field"><label class="flabel" for="lb-type">类型</label><select id="lb-type">' +
         '<option value="movies"' + (draft.type === "movies" ? " selected" : "") + '>电影</option>' +
-        '<option value="tvshows"' + (draft.type === "tvshows" ? " selected" : "") + '>剧集</option></select></div></div>' +
-        '<div class="pair"><div class="field"><label class="flabel">驱动（来自「网盘驱动」）</label><select id="lb-driver">' +
+        '<option value="tvshows"' + (draft.type === "tvshows" ? " selected" : "") + '>剧集</option></select></div>' +
+        '<div class="field"><label class="flabel">驱动（来自「网盘驱动」）</label><select id="lb-driver">' +
         '<option value=""' + (draft.driver === "" ? " selected" : "") + '>继承全局媒体库根</option>' +
         '<option value="onedrive"' + (draft.driver === "onedrive" ? " selected" : "") + '>OneDrive</option>' +
         '<option value="139"' + (draft.driver === "139" ? " selected" : "") + '>139 云盘</option>' +
@@ -1449,8 +1451,8 @@ function askLibraryDialog(item = null) {
         '<div class="field"><label class="flabel">账号</label><select id="lb-account">' +
         '<option value="">默认 / 不适用</option>' +
         accounts.map((a) => '<option value="' + esc(a.name) + '"' + (a.name === draft.account ? " selected" : "") + '>' + esc(a.name) + '</option>').join("") +
-        '</select></div></div>' +
-        '<div class="field"><label class="flabel">目录（直接在该盘里逐层选，可多选）</label><div class="chips" id="lb-paths">' + pathChips + '</div></div>' +
+        '</select></div>' +
+        '<div class="field"><label class="flabel">目录（可多选）</label><div class="chips" id="lb-paths">' + pathChips + '</div></div>' +
         '<div class="btn-row"><button class="btn-ghost small" id="lb-browse" type="button">＋ 添加目录</button></div>' +
         '<p class="error" id="lb-err"></p>' +
         '<div class="btn-row"><button class="btn-primary small" id="lb-ok" type="button">' +

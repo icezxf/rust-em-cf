@@ -898,6 +898,7 @@ select {
   }
   .modal-content.form-grid > .field:has(textarea),
   .modal-content.form-grid > .field.chk-row,
+  .modal-content.form-grid > .field:has(.chips),
   .modal-content.form-grid > .btn-row,
   .modal-content.form-grid > .modal-actions,
   .modal-content.form-grid > .error,
