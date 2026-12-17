@@ -58,6 +58,7 @@ async function embyImageUncached(env: Env, rawId: string, type: string, index?: 
   // 拼接封面：genre_xxx / tag_xxx / boxset_xxx / lib_N -> 媒体根 covers/{id}.jpg
   // 客户端 tag 格式为 <id>_cover；同时兼容旧格式。图片由独立 workflow 离线生成。
   if (/^(genre|tag|boxset|lib)_/.test(id)) {
+   try {
     const coverId = id.replace(/_cover$/i, "");
     let raw = await coverBytes(`covers/${coverId}.jpg`, env, ctx);
     if (raw) {
@@ -101,6 +102,9 @@ async function embyImageUncached(env: Env, rawId: string, type: string, index?: 
       }
     }
     return new Response(PNG, { headers: { "Content-Type": "image/png", "Cache-Control": "no-store" } });
+   } catch (e) {
+    return new Response("cover error: " + String(e instanceof Error ? (e.stack || e.message) : e), { status: 500 });
+   }
   }
   const row = await env.DB.prepare("SELECT type, poster, fanart, logo_path, thumb_path, banner_path, stills FROM items WHERE id = ?1")
     .bind(Number(id)).first<{
