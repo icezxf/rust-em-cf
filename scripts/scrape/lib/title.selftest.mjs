@@ -73,5 +73,15 @@ t(parseName('Interstellar.2014.mkv', { kind: 'movie' }).title, 'Interstellar', '
 // 中文片名里的单个点（如「变形金刚4.绝迹重生」）QMS 取首段，确认不误伤规范名
 t(parseName('沙丘2 (2024)', { kind: 'movie' }).title, '沙丘2', '规范名中文带数字不受截断影响');
 
+// ===== 发布组/站点前缀（实测黑暗之心 S1/S2 无匹配的根因）=====
+{
+  const a = parseName('【高清剧集网发布 www.BBHDTV.com】黑暗之心.第二季[全6集][简繁英字幕].Dark.Hearts.S02.1080p.WEB-DL-BlackTV', { kind: 'tv' });
+  t(a.title, '黑暗之心', '发布组前缀+全N集+字幕段 标题');
+  t(a.season, 2, '发布组前缀 季号');
+  const b = parseName('【更多高清电影访问 www.BBSDDS.com】黑暗之心 第一季.Coeurs.Noirs.S01.Complete.1080p', { kind: 'tv' });
+  t(b.title, '黑暗之心', '站点访问前缀 标题');
+  t(b.season, 1, '站点访问前缀 季号');
+}
+
 console.log(`title 自检：${pass} 通过 / ${fail} 失败`);
 process.exit(fail ? 1 : 0);
