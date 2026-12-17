@@ -20,7 +20,7 @@ import { d1Query, d1Exec, d1Batch, getSetting } from './lib/d1.mjs';
 import { openTreeAsync, resolveMedia } from './lib/tree.mjs';
 
 const CELL_W = 400, CELL_H = 600, QUALITY = 75;
-const MAX_LIB = 3, MAX_FACET = 4;
+const MAX_LIB = 9, MAX_FACET = 9;   // 取够 9 张才能用 Lux 3×3 版式
 const COVERS_DIR = 'covers';
 
 export function sanitizeName(name) {
