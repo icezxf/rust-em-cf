@@ -50,8 +50,7 @@ function parseRemote(content: string): {
 }
 
 /** D1 strm_path（strm/[onedrive/]<root>/...）→ Graph 相对 library_root.root 的路径。
- *  library_root.root 目前是 "strmcf"；D1 里镜像路径形如 strm/onedrive/strmcf/139/...
- *  去掉 strm/ 与可选的 onedrive/ 与 root 段，得到 Graph 内相对路径。 */
+ *  <root> 来自面板配置；去掉 strm/ 与可选的 onedrive/ 与 root 段，得到 Graph 内相对路径。 */
 function toGraphRel(strmPath: string, root: string): string {
   let s = String(strmPath || "").replace(/^\/+/, "").replace(/^strm\//, "");
   s = s.replace(/^onedrive\//, "");           // 镜像统一落在 OneDrive 树
@@ -75,8 +74,11 @@ async function deleteMediaInner(
   if (!row) return json({ error: "not found" }, 404);
 
   const rootRow = await env.DB.prepare("SELECT value FROM settings WHERE key='library_root'").first<{ value: string }>();
-  let odRoot = "strmcf";
+  // 媒体根完全跟随面板配置（library_root.root），不写死。
+  // 删除是高危操作：配置缺失时宁可拒绝删除，也不用默认根去误删网盘文件。
+  let odRoot = "";
   try { const o = JSON.parse(rootRow?.value || "{}"); if (o.root) odRoot = String(o.root); } catch { /* ignore */ }
+  if (!odRoot) return json({ error: "媒体库根未配置（设置 → 媒体根），拒绝删除以免误删" }, 400);
 
   const remote = parseRemote(row.strm_content || "");
   const type = String(row.type || "");
@@ -91,7 +93,7 @@ async function deleteMediaInner(
   let virtualEpisodePaths: string[] = []; // 虚拟项(Series/Season)的子集 strm_path，逐集删镜像时用
 
   if (type === "Series" || type === "Season") {
-    // 虚拟路径：series:strmcf/... 或 season:strmcf/...:3 —— 不能直接当文件路径删。
+    // 虚拟路径：series:<root>/... 或 season:<root>/...:3 —— 不能直接当文件路径删。
     // 优先从该系列/季下的 Episode 的真实 strm_path 反推目录。
     const childRows = type === "Series"
       ? (await env.DB.prepare("SELECT strm_path FROM items WHERE series_id=?1 AND type='Episode'").bind(id).all<{ strm_path: string }>()).results || []
@@ -114,14 +116,14 @@ async function deleteMediaInner(
     } else {
       // 子 Episode 已被删空（如先删了季、再删整剧）→ 从自身虚拟路径推导，
       // 否则 deleteDir 为空 → 镜像删除报「无法确定目录」→ 客户端 500。
-      // series:strmcf/<drive>/.../<剧名>  → strmcf/<drive>/.../<剧名>
-      // season:strmcf/<drive>/.../<剧名>:3 → strmcf/<drive>/.../<剧名>/Season 3
+      // series:<root>/<drive>/.../<剧名>  → <root>/<drive>/.../<剧名>
+      // season:<root>/<drive>/.../<剧名>:3 → <root>/<drive>/.../<剧名>/Season 3
       let v = String(row.strm_path || "").replace(/^(series|season):/, "");
       if (type === "Season") {
         const m = v.match(/^(.*):(\d+)$/);
         if (m) v = `${m[1]}/Season ${m[2]}`;
       }
-      // 去掉 library_root 前缀（虚拟路径是 strmcf/...，不是 strm/onedrive/strmcf/...）
+      // 去掉 library_root 前缀（虚拟路径是 <root>/...，不是 strm/onedrive/<root>/...）
       const r = String(odRoot || "").replace(/^\/+|\/+$/g, "");
       if (r && v.startsWith(r + "/")) v = v.slice(r.length + 1);
       deleteDir = v;

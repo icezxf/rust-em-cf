@@ -194,8 +194,8 @@ function libAffected(lib, changedRels) {
   if (!paths.length) return true;                       // 没配路径 → 保守重扫
   return changedRels.some((rel) => paths.some((p) => {
     if (rel === p || rel.startsWith(p + '/')) return true;
-    // 命名空间不一致的兼容：delta 的 rel 相对 strm/ 根，带驱动段（如 onedrive/strmcf/...），
-    // 而面板存的 lib.paths 常常不带驱动段（strmcf/...）→ 原实现永远匹配不上，
+    // 命名空间不一致的兼容：delta 的 rel 相对 strm/ 根，带驱动段（如 onedrive/<root>/...），
+    // 而面板存的 lib.paths 常常不带驱动段（<root>/...）→ 原实现永远匹配不上，
     // 只新增/修改（无删除）时该库被跳过、游标又照推 → 这批变化永久丢失。
     // 宁可多扫（安全），不能漏扫（丢数据）。
     return rel.endsWith('/' + p) || rel.includes('/' + p + '/');

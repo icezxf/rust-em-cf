@@ -7,7 +7,7 @@
  *  - 类型/标签/合集：最多 4 张拼 2×2（800×1200），≤3 张横拼
  *  - 单元格 400×600，JPEG 质量 75，只取顶层 Movie/Series 海报
  *
- * 数据源与产物都在「面板设置的媒体根」内（当前 OneDrive strmcf）：
+ * 数据源与产物都在「面板设置的媒体根」内：
  *  - 源图：items.poster（如 strm/115/.../poster.jpg）→ 去掉 strm/ 前缀从媒体根树读
  *  - 产物：媒体根 covers/<key>.jpg + .hash
  *  - keys：写回 D1 covers 表，供 Worker DTO 判断是否给客户端图片 tag
@@ -59,7 +59,7 @@ export function collectCoverJobs(items) {
 }
 
 /** items.poster（strm/... 或 strm/<backend>/<root>/...）→ 媒体根内相对路径。
- *  后端/根从面板配置传入（不写死 onedrive/strmcf），换库根也能正确定位源图。 */
+ *  后端/根从面板配置传入，换库根也能正确定位源图。 */
 export function posterTreeRel(p, backend = '', root = '') {
   let rel = String(p || '').replace(/^strm\//, '').replace(/^\/+/, '');
   // 面板根是 OneDrive 时，镜像路径可能带 onedrive/<root>/ 前缀（历史写入口径）

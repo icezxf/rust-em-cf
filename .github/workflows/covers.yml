@@ -3,7 +3,7 @@ name: covers
 # 一键生成封面（独立工作流，不进 scan，不干扰刮削/播放）
 #
 # 触发：前端设置页「生成封面」按钮 dispatch，或手动运行
-# 数据源/产物都在面板媒体根（当前 OneDrive strmcf）：
+# 数据源/产物都在面板配置的媒体根内：
 #   - 源图：items.poster（媒体树里的海报）
 #   - 产物：媒体根 covers/<key>.jpg + .hash
 #   - keys：写回 D1 covers 表，供 Worker 判断给客户端返回封面 tag
