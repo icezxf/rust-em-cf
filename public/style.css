@@ -850,6 +850,13 @@ select {
   gap: var(--sp-3);
   margin-bottom: var(--sp-2);
 }
+/* .pair 已经把多个字段横向并排了，里面的 .field 保持 label 在上，别再横向挤 */
+.modal-content .pair .field {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--sp-1);
+}
 .modal-content .field > .flabel {
   margin: 0;
   white-space: normal;

@@ -1435,22 +1435,22 @@ function askLibraryDialog(item = null) {
         ? draft.paths.map((p) => '<span class="chip active" data-delp="' + esc(p) + '">' + esc(p) + ' ×</span>').join("")
         : '<span class="hint">还没选目录</span>';
       q(".modal-content").innerHTML =
-        '<div class="pair"><div><label class="flabel" for="lb-name">名称</label>' +
+        '<div class="pair"><div class="field"><label class="flabel" for="lb-name">名称</label>' +
         '<input id="lb-name" placeholder="如 日本4K" autocomplete="off" value="' + esc(draft.name) + '"></div>' +
-        '<div><label class="flabel" for="lb-type">类型</label><select id="lb-type">' +
+        '<div class="field"><label class="flabel" for="lb-type">类型</label><select id="lb-type">' +
         '<option value="movies"' + (draft.type === "movies" ? " selected" : "") + '>电影</option>' +
         '<option value="tvshows"' + (draft.type === "tvshows" ? " selected" : "") + '>剧集</option></select></div></div>' +
-        '<div class="pair"><div><label class="flabel">驱动（来自「网盘驱动」）</label><select id="lb-driver">' +
+        '<div class="pair"><div class="field"><label class="flabel">驱动（来自「网盘驱动」）</label><select id="lb-driver">' +
         '<option value=""' + (draft.driver === "" ? " selected" : "") + '>继承全局媒体库根</option>' +
         '<option value="onedrive"' + (draft.driver === "onedrive" ? " selected" : "") + '>OneDrive</option>' +
         '<option value="139"' + (draft.driver === "139" ? " selected" : "") + '>139 云盘</option>' +
         '<option value="openlist"' + (draft.driver === "openlist" ? " selected" : "") + '>OpenList</option>' +
         '</select></div>' +
-        '<div><label class="flabel">账号</label><select id="lb-account">' +
+        '<div class="field"><label class="flabel">账号</label><select id="lb-account">' +
         '<option value="">默认 / 不适用</option>' +
         accounts.map((a) => '<option value="' + esc(a.name) + '"' + (a.name === draft.account ? " selected" : "") + '>' + esc(a.name) + '</option>').join("") +
         '</select></div></div>' +
-        '<label class="flabel">目录（直接在该盘里逐层选，可多选）</label><div class="chips" id="lb-paths">' + pathChips + '</div>' +
+        '<div class="field"><label class="flabel">目录（直接在该盘里逐层选，可多选）</label><div class="chips" id="lb-paths">' + pathChips + '</div></div>' +
         '<div class="btn-row"><button class="btn-ghost small" id="lb-browse" type="button">＋ 添加目录</button></div>' +
         '<p class="error" id="lb-err"></p>' +
         '<div class="btn-row"><button class="btn-primary small" id="lb-ok" type="button">' +
