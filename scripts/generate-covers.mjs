@@ -193,10 +193,13 @@ export async function main() {
   console.log(`[covers] 媒体根后端=${media.backend} root=${media.root || '(盘根)'}`);
   const tree = await openTreeAsync({ env });
 
-  // 只取顶层有海报的条目
+  // 只取顶层有海报的条目；按 updated_at 倒序（=最近同步的片优先）：
+  // 库内容变化（新片进来）时，选样的前 N 张会变 → hash 变 → 封面重算（原来按 D1 无序
+  // 返回的前 N 张，新片永远进不了选样，点「生成封面」也不会变）。
   const rows = await d1Query(
-    "SELECT id, type, poster, genres, tags, set_name, library_id FROM items " +
-    "WHERE poster IS NOT NULL AND poster != '' AND type IN ('Movie','Series')",
+    "SELECT id, type, poster, genres, tags, set_name, library_id, updated_at FROM items " +
+    "WHERE poster IS NOT NULL AND poster != '' AND type IN ('Movie','Series') " +
+    "ORDER BY COALESCE(updated_at, 0) DESC, id DESC",
   );
   const items = Array.isArray(rows) ? rows : (rows?.results || []);
   console.log(`[covers] 顶层海报条目 ${items.length}`);
