@@ -578,15 +578,27 @@ export function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolea
         if (Array.isArray(a)) arr = a.filter((x) => typeof x === "string" && x);
       } catch { /* ignore */ }
       if (arr.length) return arr.map((v, i) => `backdrop_${row.id}_${i}_${shortHash(v)}`);
+      // 单集没有自己的背景图（row.fanart 是扫描器从剧集继承来的）：不要把它当单集 Backdrop，
+      // 否则部分客户端拿 Backdrop 当集封面 → 显示成 fanart 而不是集截图（2026-12-17 实测）。
+      if (isEpisode) return [];
       return hasFanart ? [`backdrop_${row.id}_${shortHash(row.fanart || "")}`] : [];
     })(),
+    // 背景图继承：标准 Emby 子项用 ParentBackdrop* 指父剧集；列表接口也带上
+    ...((isEpisode || isSeason) ? (() => {
+      const sid = Number(seriesId) || 0;
+      if (!sid || !hasFanart) return {};
+      return {
+        ParentBackdropItemId: String(sid),
+        ParentBackdropImageTags: [`backdrop_${sid}_${shortHash(row.fanart || "")}`],
+      };
+    })() : {}),
     // 预告片：扫描时把 trailers/ 里的地址挂到 items.trailer（标准 Emby 的 RemoteTrailers）
     // Emby 标准字段补齐（客户端会读这些）
     // Etag 带上预告片/标签摘要：否则客户端缓存住旧 DTO，新加的预告片看不到
     // 前缀是「DTO 结构版本」：只改服务端字段、条目数据没变时 Etag 本来不会变，
     // 客户端就会一直用缓存里的旧 DTO（新加的 HasSubtitles/MediaStreams/PartCount 看不到）。
     // 结构有变化就 bump 这个版本号，让所有客户端重取一次。
-    Etag: `dto4-${row.id}-${row.mtime || 0}-${shortHash(`${row.trailer || ""}|${row.tags || ""}`)}`,
+    Etag: `dto5-${row.id}-${row.mtime || 0}-${shortHash(`${row.trailer || ""}|${row.tags || ""}`)}`,
     CriticRating: 0,
     PlayAccess: "Full",
     IsPlaceHolder: false,
@@ -677,7 +689,10 @@ export function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolea
     Path: netdiskPathOf(row),
     // 分段视频(cd1/cd2)：与 PlaybackInfo 保持一致地展开成多个 MediaSource，
     // 否则详情页只有 1 个源、PlaybackInfo 有 N 个，客户端会识别错。
-    MediaSources: isPlayable ? itemPartSources(row, ticks, opts.streams) : [],
+    // MediaSources[].MediaStreams 始终带（标准 Emby 的 MediaSourceInfo 自带流信息）：
+    // 列表接口（如 /Shows/{id}/Episodes）不传 Fields=MediaStreams 时客户端会读不到
+    // 分辨率/HDR，资源卡显示 N/A（2026-12-17 CapyPlayer 实测）。
+    MediaSources: isPlayable ? itemPartSources(row, ticks, true) : [],
     MediaSourceCount: isPlayable ? Math.max(1, itemPartCount(row)) : 0,
     UserData: {
       ItemId: String(row.id),

@@ -675,9 +675,13 @@ export async function embyItemDetail(env: Env, id: string, token: string, origin
       const seriesBackdrop = se?.fanart ? [`backdrop_${sid}_${shortHash(se.fanart)}`] : [];
       dto.ParentBackdropItemId = String(sid);
       dto.ParentBackdropImageTags = seriesBackdrop;
-      const own = (dto.BackdropImageTags as string[]) || [];
-      if (!own.length && seriesBackdrop.length) {
-        dto.BackdropImageTags = [`backdrop_${row.id}_inherit`];
+      // 单集不再把自己的 BackdropImageTags 设成剧集 fanart（客户端会拿 Backdrop 当集封面 →
+      // 显示 fanart 而不是集截图）；只有季保留原有的继承行为。
+      if (t === "Season") {
+        const own = (dto.BackdropImageTags as string[]) || [];
+        if (!own.length && seriesBackdrop.length) {
+          dto.BackdropImageTags = [`backdrop_${row.id}_inherit`];
+        }
       }
       // 海报（标准 Emby：子项用 SeriesPrimaryImageTag 显示剧集海报）
       if (se?.poster) {
