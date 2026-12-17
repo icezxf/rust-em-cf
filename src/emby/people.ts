@@ -10,7 +10,7 @@ import { resolveOpenList } from "../drives/driveopenlist";
 import { getDirectUrl, loadToken as loadV115Token } from "../drives/v115";
 import { accountFromPath } from "../drives/driveaccounts";
 
-import { externalUrls, itemDto, loadUserData, shortHash, wantsMediaStreams } from "./shared";
+import { BASE_ITEM_NULLS, externalUrls, itemDto, loadUserData, shortHash, wantsMediaStreams } from "./shared";
 
 /* ---------- 演员（Persons） ---------- */
 
@@ -66,6 +66,8 @@ export async function embyPerson(env: Env, rawId: string): Promise<Response> {
   } catch { /* 坏 JSON 忽略，不影响详情 */ }
   const sortName = row.sort_name || row.name;
   return json({
+    // 先铺标准 BaseItemDto 影视字段全集（均 null），再覆盖 Person 实际值，逐字段对齐 OpenAPI
+    ...BASE_ITEM_NULLS,
     Name: row.name,
     Id: pid,
     ServerId: SERVER_ID,

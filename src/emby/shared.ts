@@ -410,6 +410,83 @@ function trailerUsable(raw: unknown): boolean {
   return true;
 }
 
+/**
+ * BaseItemDto 标准字段（影视/剧集/演员相关，按 Jellyfin OpenAPI nullable=true）。
+ * 严格客户端（LuxPlayer 等）某些会按 DTO 字段全集反序列化，缺失字段可能触发默认零值/解析警告。
+ * 这些字段对 Person 语义上就是 null；具体条目由 itemDto 覆盖成真实值。
+ * 音乐/直播/转码/照片相机类字段不用，未列入。
+ */
+export const BASE_ITEM_NULLS: Record<string, unknown> = {
+  AspectRatio: null,
+  Chapters: null,
+  ChildCount: null,
+  CommunityRating: null,
+  CompletionPercentage: null,
+  Container: null,
+  CriticRating: null,
+  CumulativeRunTimeTicks: null,
+  CustomRating: null,
+  DateLastMediaAdded: null,
+  DisplayOrder: null,
+  DisplayPreferencesId: null,
+  EnableMediaSourceDisplay: null,
+  Genres: null,
+  HasSubtitles: null,
+  Height: null,
+  IndexNumber: null,
+  IndexNumberEnd: null,
+  IsHD: null,
+  IsKids: null,
+  IsLive: null,
+  IsMovie: null,
+  IsNews: null,
+  IsPlaceHolder: null,
+  IsPremiere: null,
+  IsRepeat: null,
+  IsSeries: null,
+  IsSports: null,
+  LocalTrailerCount: null,
+  MediaSourceCount: null,
+  Number: null,
+  OfficialRating: null,
+  OriginalLanguage: null,
+  ParentArtImageTag: null,
+  ParentArtItemId: null,
+  ParentBackdropImageTags: null,
+  ParentBackdropItemId: null,
+  ParentId: null,
+  ParentIndexNumber: null,
+  ParentLogoImageTag: null,
+  ParentLogoItemId: null,
+  ParentPrimaryImageItemId: null,
+  ParentPrimaryImageTag: null,
+  ParentThumbImageTag: null,
+  ParentThumbItemId: null,
+  PartCount: null,
+  Path: null,
+  People: null,
+  PreferredMetadataCountryCode: null,
+  PreferredMetadataLanguage: null,
+  RecursiveItemCount: null,
+  RunTimeTicks: null,
+  ScreenshotImageTags: null,
+  SeasonId: null,
+  SeasonName: null,
+  SeriesId: null,
+  SeriesName: null,
+  SeriesPrimaryImageTag: null,
+  SeriesStudio: null,
+  SeriesThumbImageTag: null,
+  Software: null,
+  SourceType: null,
+  SpecialFeatureCount: null,
+  StartDate: null,
+  Status: null,
+  Studios: null,
+  TrailerCount: null,
+  Width: null,
+};
+
 export function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolean } = {}): Record<string, unknown> {
   const ticks = Math.max(0, row.runtime) * 10_000_000;
   const rawType = row.type || "";
