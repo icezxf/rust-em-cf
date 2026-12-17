@@ -417,50 +417,55 @@
     return { body: wrap.querySelector(".modal-content"), close };
   }
 
-  /* ---------- 目录浏览（刮削自己的接口） ---------- */
-  async function listDirs(driver, cur) {
-    const d = await api("/api/scrape/browse?driver=" + encodeURIComponent(driver) +
-      "&path=" + encodeURIComponent(cur.path || "/") + "&cid=" + encodeURIComponent(cur.cid || "0"));
-    if (d.error) throw new Error(d.error);
-    return (d.entries || []).map((e) => ({
-      name: e.name,
-      next: { path: e.path || ((cur.path === "/" ? "" : cur.path) + "/" + e.name), cid: e.cid || e.id || e.fid || "" },
-    }));
+  /* ---------- 目录浏览（统一 DirPicker 弹层） ---------- */
+  function driverLabelOf(driver) {
+    return (DRIVERS.find((d) => d.v === driver) || {}).label || driver;
   }
 
+  // 刮削源/目标路径逐层选：115/139/openlist 走 /api/scrape/browse（115 需 cid），
+  // onedrive 走 /api/library-root/browse（abs=1 盘内绝对路径）。
   function openDirPicker(driver, startPath, onPick) {
-    const M = makeModal("选择目录 · " + driver);
-    const cur = { path: startPath || "/", cid: startPath || "0" };
-    const crumb = [cur.path];
-    async function render() {
-      M.body.innerHTML = '<div class="hint" id="dp-path">' + esc(crumb.join("")) + '</div>' +
-        '<div id="dp-list" class="entity-list">加载中…</div>' +
-        '<div class="btn-row" style="margin-top:var(--s3)">' +
-        '<button class="btn-ghost small" id="dp-up" type="button">上一级</button>' +
-        '<button class="btn-primary small" id="dp-ok" type="button">选这个目录</button></div>';
-      onTap(M.body.querySelector("#dp-ok"), () => { M.close(); onPick(cur.path === "/" ? "/" : crumb.join("")); });
-      onTap(M.body.querySelector("#dp-up"), () => {
-        if (crumb.length <= 1) return;
-        crumb.pop(); cur.path = crumb.join("") || "/"; cur.cid = cur.path === "/" ? "0" : cur.path; render();
-      });
-      try {
-        const items = await listDirs(driver, cur);
-        const box = M.body.querySelector("#dp-list");
-        box.innerHTML = items.length ? items.map((x, i) =>
-          '<button class="erow sc-diritem" data-i="' + i + '" type="button">' +
-          '<svg class="ico"><use href="#i-folder"/></svg> ' + esc(x.name) + '</button>').join("")
-          : '<div class="hint">（没有子目录）</div>';
-        onTapBox(box, "data-i", (b) => {
-          const x = items[Number(b.dataset.i)];
-          if (!x) return;
-          crumb.push("/" + x.name); cur.path = crumb.join("");
-          cur.cid = x.next.cid || cur.path; render();
-        });
-      } catch (e) {
-        M.body.querySelector("#dp-list").innerHTML = '<div class="hint">列目录失败：' + esc(e.message) + '</div>';
-      }
-    }
-    render();
+    const start = String(startPath || "").trim();
+    window.DirPicker.open({
+      title: "选择目录",
+      driverLabel: driverLabelOf(driver),
+      startPath: start || "/",
+      startCid: "0",
+      fetchDir: async (path, cid) => {
+        if (driver === "onedrive") {
+          const d = await api("/api/library-root/browse?driver=onedrive&path=" + encodeURIComponent(path || "") + "&abs=1");
+          if (d.error) throw new Error(d.error);
+          return { entries: (d.entries || []).map((e) => ({ name: e.name, path: e.path })) };
+        }
+        const d = await api("/api/scrape/browse?driver=" + encodeURIComponent(driver) +
+          "&path=" + encodeURIComponent(path || "/") + "&cid=" + encodeURIComponent(cid || "0"));
+        if (d.error) throw new Error(d.error);
+        return {
+          entries: (d.entries || []).map((e) => ({
+            name: e.name,
+            path: e.path || (((path || "/") === "/" ? "" : String(path).replace(/\/+$/, "")) + "/" + e.name),
+            cid: e.cid || e.id || e.fid || "",
+          })),
+        };
+      },
+      onPick: (picked) => onPick(picked || "/"),
+    });
+  }
+
+  // 跟随全局媒体库根的目录选择（路径相对根；与原来的 library-root browse 同参）
+  function openLibraryDirPicker(driver, startPath, onPick) {
+    window.DirPicker.open({
+      title: "选择目录",
+      driverLabel: (typeof ROOT_LABEL !== "undefined" && ROOT_LABEL[driver]) || driverLabelOf(driver),
+      startPath: String(startPath || ""),
+      fetchDir: async (path) => {
+        const d = await api("/api/library-root/browse?driver=" + encodeURIComponent(driver) +
+          "&path=" + encodeURIComponent(path || ""));
+        if (d.error) throw new Error(d.error);
+        return { entries: (d.entries || []).map((e) => ({ name: e.name, path: e.path })) };
+      },
+      onPick: (picked) => onPick(picked === "/" ? "" : picked),
+    });
   }
 
   /* ---------- 路径编辑（按类型出字段） ---------- */
@@ -537,34 +542,8 @@
       onTap(b, () => {
         // 目录浏览跟随全局媒体根驱动（这条路径不再单独指定媒体库根）
         const driver = (typeof libraryRoot !== "undefined" && libraryRoot.backend) || "repo";
-        const LABEL = { repo: "仓库", onedrive: "OneDrive", "139": "139 云盘", "115": "115", openlist: "OpenList" };
         const inp = M.body.querySelector("#pf-" + b.dataset.dirpick);
-        let cur = (inp.value || "").trim();
-        const box = document.createElement("div");
-        box.className = "modal-inner";
-        const mm = makeModal("选择目录 · " + (LABEL[driver] || driver));
-        mm.body.appendChild(box);
-        const render = async () => {
-          let d = {};
-          try {
-            // api() 直接返回已解析的 JSON（主脚本 japi），不能再 .json()
-            d = await api("/api/library-root/browse?driver=" + encodeURIComponent(driver) + (cur ? "&path=" + encodeURIComponent(cur) : ""));
-          } catch (e) { d = { error: e.message }; }
-          const ents = (d.entries || []).map((e) => ({
-            name: e.name,
-            path: e.path != null ? e.path : ((cur || "").replace(/\/$/, "") + "/" + e.name),
-          }));
-          box.innerHTML = '<div class="hint">' + esc(LABEL[driver] || driver) + "：" + esc(cur || "/") + "</div>" +
-            (ents.length ? ents.map((e) => '<button class="acc-row" data-go="' + esc(e.path) + '" type="button">📁 ' + esc(e.name) + "</button>").join("") : "") +
-            (d.entries && !ents.length ? '<p class="hint">（没有子目录）</p>' : "") +
-            '<div class="btn-row"><button class="btn-ghost small" data-up type="button">上一级</button>' +
-            '<button class="btn-primary small" data-ok type="button">选当前目录</button></div>' +
-            (d.error ? '<p class="error">' + esc(d.error) + "</p>" : "");
-          onTapBox(box, "data-go", (el) => { cur = el.dataset.go || ""; render(); });
-          onTap(box.querySelector("[data-up]"), () => { const a = cur.split("/").filter(Boolean); a.pop(); cur = a.join("/"); render(); });
-          onTap(box.querySelector("[data-ok]"), () => { if (inp) inp.value = cur; mm.close(); });
-        };
-        render();
+        openLibraryDirPicker(driver, (inp && inp.value) || "", (picked) => { if (inp) inp.value = picked; });
       });
     });
     M.body.querySelectorAll("[data-pick]").forEach((b) => {
