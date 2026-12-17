@@ -152,14 +152,26 @@ function oneDriveTree(rootRel, env) {
     root: trim(rootRel),
     async list(rel) {
       const target = full(rel);
-      const url = target ? `${g.base}/root:/${enc(target)}:/children?$select=name,folder,size,lastModifiedDateTime&$top=200` : `${g.base}/root/children?$select=name,folder,size,lastModifiedDateTime&$top=200`;
-      const r = await g.call(url);
-      if (r.status === 404) return [];
-      if (!r.ok) throw new Error(`OneDrive 列目录失败 ${r.status}`);
-      const j = await r.json();
-      return (j.value || [])
-        .filter((e) => !String(e.name).startsWith('.'))
-        .map((e) => ({ name: e.name, dir: Boolean(e.folder), size: Number(e.size) || 0, mtimeMs: Date.parse(e.lastModifiedDateTime) || 0, rel: norm(`${norm(rel)}/${e.name}`) }));
+      let url = target ? `${g.base}/root:/${enc(target)}:/children?$select=name,folder,size,lastModifiedDateTime&$top=200` : `${g.base}/root/children?$select=name,folder,size,lastModifiedDateTime&$top=200`;
+      const out = [];
+      // 必须翻页：Graph 单次最多 200 项。之前只取第一页，covers/ 有 3544 个文件时
+      // 清理循环只看到前 200 个 → 失效封面（genre_人工智能 等）永远删不掉。
+      for (let page = 0; page < 500 && url; page += 1) {
+        const r = await g.call(url);
+        if (r.status === 404) return out;
+        if (!r.ok) throw new Error(`OneDrive 列目录失败 ${r.status}`);
+        const j = await r.json();
+        for (const e of j.value || []) {
+          if (String(e.name).startsWith('.')) continue;
+          out.push({
+            name: e.name, dir: Boolean(e.folder), size: Number(e.size) || 0,
+            mtimeMs: Date.parse(e.lastModifiedDateTime) || 0,
+            rel: norm(`${norm(rel)}/${e.name}`),
+          });
+        }
+        url = j['@odata.nextLink'] || '';
+      }
+      return out;
     },
     /**
      * OneDrive 增量枚举（微软官方 delta）。
