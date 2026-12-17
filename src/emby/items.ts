@@ -817,9 +817,23 @@ export async function embySeasons(env: Env, seriesId: string, userId = 1, isAdmi
 
 
 export async function embyEpisodes(env: Env, seriesId: string, url: URL, userId = 1, isAdmin = true): Promise<Response> {
-  if (!await itemAccessible(env, userId, isAdmin, seriesId)) return json({ Items: [], TotalRecordCount: 0 });
-  const seasonId = url.searchParams.get("SeasonId");
-  const sid = Number(seriesId);
+  // 路径里的 id 既可能是剧集(Series) id，也可能是季(Season) id：
+  // 标准 Emby 客户端用 /Shows/{SeriesId}/Episodes?SeasonId={SeasonId}；
+  // 但部分客户端（emby-player 桌面版）用 /Shows/{SeasonId}/Episodes（路径直接给季 id）。
+  // 不识别就会 series_id=<季id> 查不到 → 0 集。
+  const seasonParam = url.searchParams.get("SeasonId") || "";
+  let pathId = seriesId;
+  let explicitSeason = seasonParam;
+  if (!explicitSeason && /^-\d+$/.test(String(seriesId))) {
+    const r = await env.DB.prepare("SELECT type FROM items WHERE id = ?1").bind(Number(seriesId)).first<{ type: string }>();
+    if (r?.type === "Season") {
+      explicitSeason = String(seriesId);
+      pathId = "";
+    }
+  }
+  if (!await itemAccessible(env, userId, isAdmin, pathId || explicitSeason)) return json({ Items: [], TotalRecordCount: 0 });
+  const seasonId = explicitSeason;
+  const sid = Number(pathId);
   const bySeason = () => env.DB.prepare(
     "SELECT * FROM items WHERE type = 'Episode' AND parent_id = ?1 ORDER BY episode_number",
   ).bind(Number(seasonId)).all<ItemRow>();
@@ -828,15 +842,18 @@ export async function embyEpisodes(env: Env, seriesId: string, url: URL, userId 
   ).bind(sid).all<ItemRow>();
   let rows = await (seasonId ? bySeason() : bySeries());
   // LUX-915：季 id 失效（库重扫后客户端还留着旧选择器）时退回整剧，不要把页面清空
-  if (seasonId && rows.results.length === 0) rows = await bySeries();
-  const seriesRow = await env.DB.prepare("SELECT title FROM items WHERE id = ?1").bind(sid).first<{ title: string }>();
+  if (seasonId && rows.results.length === 0 && sid) rows = await bySeries();
+  // 季 id 直传场景没有 sid：seriesName/SeriesId 从查到的集里取
+  const firstSeriesId = Number(rows.results[0]?.series_id) || sid;
+  const seriesRow = await env.DB.prepare("SELECT title FROM items WHERE id = ?1").bind(firstSeriesId).first<{ title: string }>();
   const seriesName = seriesRow?.title || "";
   const udMap = await loadUserData(env, rows.results.map((r) => r.id), userId);
   const opts = { streams: wantsMediaStreams(url) };
   const all = rows.results.map((row) => {
     const dto = itemDto(row, udMap.get(String(row.id)), opts);
     dto.SeriesName = seriesName;
-    dto.SeriesId = String(sid);
+    dto.SeriesId = String(row.series_id || firstSeriesId);
+    dto.SeasonId = String(row.parent_id || seasonId);
     return dto;
   });
   // 尊重 StartIndex / Limit（客户端会分页拉取），TotalRecordCount 仍给全量

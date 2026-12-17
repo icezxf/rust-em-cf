@@ -846,7 +846,14 @@ export async function embySubtitle(env: Env, id: string, index: string, sourceId
     || streams.find((s) => Number(s.Index) === want)
     || streams.filter((s) => s.Type === "Subtitle")[want];
   const p = st?.Path || "";
-  if (!p) return new Response("not found", { status: 404 });
+  if (!p) {
+    // 内嵌字幕（DeliveryMethod=Embed）没有独立文件：emby-player 桌面版会对所有字幕流
+    // 都拼 Subtitles/{idx}/Stream.vtt 去取。返回一个合法的空 VTT，避免客户端 404 报错；
+    // 真正的内嵌字幕由播放器随视频流渲染，不需要我们代理。
+    return new Response("WEBVTT\n\n", {
+      headers: { "Content-Type": "text/vtt; charset=utf-8", "Cache-Control": "public, max-age=86400", "X-Embedded-Subtitle": "1" },
+    });
+  }
   const raw = await githubRaw(p, env);
   if (!raw) return new Response("not found", { status: 404 });
   const codec = String(st.Codec || "").toLowerCase();
