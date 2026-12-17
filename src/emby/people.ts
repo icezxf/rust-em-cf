@@ -10,20 +10,10 @@ import { resolveOpenList } from "../drives/driveopenlist";
 import { getDirectUrl, loadToken as loadV115Token } from "../drives/v115";
 import { accountFromPath } from "../drives/driveaccounts";
 
-import { BASE_ITEM_NULLS, externalUrls, itemDto, loadUserData, shortHash, wantsMediaStreams } from "./shared";
+import { BASE_ITEM_NULLS, externalUrls, itemDto, loadUserData, personIdOf as pidOf, personNameOf, shortHash, wantsMediaStreams } from "./shared";
+export { personIdOf, personNameOf } from "./shared";
 
 /* ---------- 演员（Persons） ---------- */
-
-// 演员 id（person_{name}）里的名字可能被客户端多编码一次（People.Id 含 % → 再被 URL 编码成 %25）；
-// 逐层解码到稳定为止，避免 /Persons/{id} 或 /Persons/{id}/Items 404。
-export function personNameOf(rawId: string): string {
-  let s = String(rawId || "").replace(/^person_/i, "");
-  for (let i = 0; i < 3; i++) {
-    if (!/%[0-9A-Fa-f]{2}/.test(s)) break;
-    try { const d = decodeURIComponent(s); if (d === s) break; s = d; } catch { break; }
-  }
-  return s;
-}
 
 /** /Persons/{id} 或 /Persons/person_{name} */
 export async function embyPerson(env: Env, rawId: string): Promise<Response> {
@@ -32,7 +22,7 @@ export async function embyPerson(env: Env, rawId: string): Promise<Response> {
     "SELECT * FROM persons WHERE id = ?1 OR name = ?2 LIMIT 1",
   ).bind(Number(rawId) || -1, name).first<Record<string, any>>();
   if (!row) return new Response(JSON.stringify({ error: "not found" }), { status: 404, headers: { "Content-Type": "application/json" } });
-  const pid = `person_${row.name}`;
+  const pid = pidOf(row.name);
   const thumb = row.thumb || "";
   const hasThumb = Boolean(thumb);
   // tag 必须和列表 itemDto 里的 personTag(name) 一致：同一个演员列表/详情若给不同 tag，

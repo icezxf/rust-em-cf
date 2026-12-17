@@ -487,6 +487,32 @@ export const BASE_ITEM_NULLS: Record<string, unknown> = {
   Width: null,
 };
 
+/** 演员 id：名字 UTF-8 hex 编码，纯 ASCII（URL-safe，符合 Emby 标准内部 id 形式）。
+ *  实测含中文的 person id 会被部分客户端跳过图片请求。旧格式 person_中文/person_%E8 仍可还原。 */
+export function personIdOf(name: string): string {
+  const bytes = new TextEncoder().encode(String(name || ""));
+  let hex = "";
+  for (const b of bytes) hex += b.toString(16).padStart(2, "0");
+  return `person_h_${hex}`;
+}
+export function personNameOf(rawId: string): string {
+  let s = String(rawId || "").replace(/^person_/i, "");
+  if (s.startsWith("h_")) {
+    const hex = s.slice(2);
+    try {
+      const bytes = new Uint8Array(hex.length / 2);
+      for (let i = 0; i < bytes.length; i++) bytes[i] = parseInt(hex.slice(i*2, i*2+2), 16);
+      const n = new TextDecoder().decode(bytes);
+      if (n) return n;
+    } catch { /* fall through */ }
+  }
+  for (let i = 0; i < 3; i++) {
+    if (!/%[0-9A-Fa-f]{2}/.test(s)) break;
+    try { const d = decodeURIComponent(s); if (d === s) break; s = d; } catch { break; }
+  }
+  return s;
+}
+
 export function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolean } = {}): Record<string, unknown> {
   const ticks = Math.max(0, row.runtime) * 10_000_000;
   const rawType = row.type || "";
@@ -525,7 +551,7 @@ export function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolea
   const personTag = (name: string) => shortHash(name);
   const directorPeople: Record<string, unknown>[] = directorNames.map((d) => ({
     Name: d,
-    Id: `person_${d}`,
+    Id: personIdOf(d),
     Role: "",
     Type: "Director",
     PrimaryImageTag: personTag(d),
@@ -542,7 +568,7 @@ export function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolea
         const hasImg = Boolean(a.thumb || a.tmdbid);
         people.push({
           Name: a.name,
-          Id: `person_${a.name}`,
+          Id: personIdOf(a.name),
           Role: a.role || "",
           Type: "Actor",
           PrimaryImageTag: hasImg ? tag : undefined,
