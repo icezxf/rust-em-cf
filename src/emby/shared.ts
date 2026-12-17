@@ -453,6 +453,7 @@ export function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolea
     Type: "Director",
     PrimaryImageTag: personTag(d),
     ImageTags: { Primary: personTag(d) },
+    ImageBlurHashes: { Primary: { [personTag(d)]: "" } },
   }));
   try {
     const arr = row.actors ? JSON.parse(row.actors) : [];
@@ -461,13 +462,15 @@ export function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolea
       for (const a of arr) {
         if (!a || !a.name || directorSet.has(a.name)) continue;
         const tag = personTag(a.name);
+        const hasImg = Boolean(a.thumb || a.tmdbid);
         people.push({
           Name: a.name,
           Id: `person_${a.name}`,
           Role: a.role || "",
           Type: "Actor",
-          PrimaryImageTag: a.thumb || a.tmdbid ? tag : undefined,
-          ImageTags: a.thumb || a.tmdbid ? { Primary: tag } : {},
+          PrimaryImageTag: hasImg ? tag : undefined,
+          ImageTags: hasImg ? { Primary: tag } : {},
+          ImageBlurHashes: hasImg ? { Primary: { [tag]: "" } } : {},
         });
         i++;
       }

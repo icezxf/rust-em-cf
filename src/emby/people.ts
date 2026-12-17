@@ -83,6 +83,11 @@ export async function embyPerson(env: Env, rawId: string): Promise<Response> {
     ProductionLocations: row.birthplace ? [row.birthplace] : [],
     ImageTags: hasThumb ? { Primary: thumbTag } : {},
     PrimaryImageTag: thumbTag,
+    // 标准 BaseItemDto 字段（对照 api.jellyfin.org OpenAPI）：
+    // Etag 让客户端能识别图片/DTO 变化并刷新缓存，缺失时严格客户端可能一直用缓存里的无图状态；
+    // ImageBlurHashes 是标准结构（imageType -> {tag: blurhash}），没有 blurhash 时给空对象。
+    Etag: `person-${pid}-${thumbTag || "none"}`,
+    ImageBlurHashes: hasThumb && thumbTag ? { Primary: { [String(thumbTag)]: "" } } : {},
     // 部分客户端（LuxPlayer）要求图片带宽高比才渲染头像；缺这个字段时它只拉详情 DTO、
     // 根本不发 /Images/Primary 请求（实测进演员页 0 次图片请求 → 头像空白）。
     // 演员头像统一按 1:1 裁剪，给 1。
