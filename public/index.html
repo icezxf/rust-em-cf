@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0f1115">
   <meta name="color-scheme" content="dark">
   <title>Rust-Em CF · 管理端</title>
-  <link rel="stylesheet" href="/style.css?v=20261217l">
+  <link rel="stylesheet" href="/style.css?v=20261217m">
 </head>
 <body>
 
@@ -131,7 +131,7 @@
         </div>
         <div id="actor-grid" class="actor-grid"></div>
         <div id="actor-more-wrap" class="center hidden"><button id="actor-more" class="btn-ghost" type="button">加载更多</button></div>
-        <details class="card admin-panel">
+        <details class="card admin-panel" data-accent="violet">
           <summary>演员数据管理</summary>
           <div class="btn-row">
             <button id="actors-reload" class="btn-ghost small" type="button">重新载入</button>
@@ -154,7 +154,7 @@
         </div>
         <p id="sc-state" class="hint"></p>
         <div id="sc-kinds"></div>
-        <details class="card admin-panel" data-group="records">
+        <details class="card admin-panel" data-group="records" data-accent="cyan">
           <summary><svg class="ico"><use href="#i-play"/></svg><span class="sum-title">刮削记录</span>
             <button id="sc-rec-reload" class="btn-ghost small summary-act" type="button">刷新</button>
           </summary>
@@ -176,7 +176,7 @@
           <div id="debug-output" class="diag-output hint"></div>
         </div>
 
-<details class="card admin-panel" id="set-drives">
+<details class="card admin-panel" id="set-drives" data-accent="blue">
           <summary><svg class="ico"><use href="#i-globe"/></svg><span class="sum-title">网盘驱动</span></summary>
 
           <!-- OneDrive 只有一份凭据，表单在弹窗里：这里做成不可展开的普通行 -->
@@ -212,7 +212,7 @@
           <div class="sub-panel disabled"><span>Dropbox</span><span class="hint">未接入</span></div>
         </details>
 
-        <details class="card admin-panel" id="set-sync">
+        <details class="card admin-panel" id="set-sync" data-accent="green">
           <summary><svg class="ico"><use href="#i-sync"/></svg><span class="sum-title">同步</span>
             <span class="summary-acts">
               <button class="btn-ghost small" data-action="sync-incremental" type="button">增量同步</button>
@@ -258,7 +258,7 @@
           </details>
         </details>
 
-        <details class="card admin-panel">
+        <details class="card admin-panel" data-accent="orange">
           <summary><svg class="ico"><use href="#i-library"/></svg><span class="sum-title">媒体库</span>
             <span class="summary-acts">
               <button class="btn-ghost small" data-action="scan-incremental" type="button" title="增量扫描：只重扫变化的条目">增量</button>
@@ -276,7 +276,7 @@
           <span id="library-scan-state" class="hint"></span>
         </details>
 
-        <details class="card admin-panel">
+        <details class="card admin-panel" data-accent="pink">
           <summary><svg class="ico"><use href="#i-users"/></svg><span class="sum-title">用户与账号</span>
             <button id="user-add" class="btn-ghost small summary-act" type="button">+ 添加</button>
           </summary>
@@ -284,7 +284,7 @@
           <div id="users-state" class="hint"></div>
         </details>
 
-        <details class="card admin-panel" id="set-history">
+        <details class="card admin-panel" id="set-history" data-accent="amber">
           <summary><svg class="ico"><use href="#i-play"/></svg><span class="sum-title">播放历史</span>
             <span class="e-count" id="hist-range">近 7 天</span>
             <button id="hist-reload" class="btn-ghost small summary-act" type="button">刷新</button>
@@ -315,9 +315,9 @@
 
   <script src="/qrcode.min.js"></script>
   <!-- 唯一版本源：三个数字必须一致；改前端代码时升这里，浏览器才会重新下载 -->
-  <script>window.APP_VERSION = "20261217l";</script>
-  <script src="/dirpicker.js?v=20261217l"></script>
-  <script src="/app.js?v=20261217l"></script>
-  <script src="/scrape.js?v=20261217l"></script>
+  <script>window.APP_VERSION = "20261217m";</script>
+  <script src="/dirpicker.js?v=20261217m"></script>
+  <script src="/app.js?v=20261217m"></script>
+  <script src="/scrape.js?v=20261217m"></script>
 </body>
 </html>

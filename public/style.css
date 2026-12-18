@@ -39,6 +39,14 @@
   --white: #ffffff;
   --ok: #4ade80;
   --star: #ffd166;
+  /* 设置模块强调色（各模块一处色相，不破坏中性主调） */
+  --mod-violet: #a78bfa;
+  --mod-cyan: #22d3ee;
+  --mod-blue: #60a5fa;
+  --mod-green: #4ade80;
+  --mod-orange: #fb923c;
+  --mod-pink: #f472b6;
+  --mod-amber: #facc15;
   --danger-text: #ffb3b3;
   --code-bg: rgba(255, 255, 255, 0.06);
   --shade-1: rgba(0, 0, 0, 0.35);
@@ -98,10 +106,10 @@
   --sp-7: 48px;
 
   /* 字号阶梯 */
-  --fs-xs: 11px;
-  --fs-sm: 12.5px;
+  --fs-xs: 12px;
+  --fs-sm: 13.5px;
   --fs-sm-md: 13px;   /* 桌面卡片标题的过渡档 */
-  --fs-md: 14px;
+  --fs-md: 15px;
   --fs-lg: 16px;
   --fs-xl: 20px;
   --fs-2xl: 26px;
@@ -1127,8 +1135,8 @@ pre {
     --sp-6: clamp(32px, 4.2vw + 6px, 64px);
     --sp-7: clamp(48px, 5.5vw + 14px, 88px);
     /* 字号：正文 16px 固定（门禁），其余明显放大 */
-    --fs-xs: clamp(11px, 0.7vw + 7px, 14px);
-    --fs-sm: clamp(12.5px, 0.9vw + 7px, 16px);
+    --fs-xs: clamp(12px, 0.7vw + 7px, 14px);
+    --fs-sm: clamp(13.5px, 0.9vw + 7px, 16px);
     --fs-sm-md: clamp(13px, 1vw + 7px, 17px);
     --fs-md: clamp(14px, 1vw + 8px, 18px);
     /* 正文固定 16px：缩放会让正文比卡片标题还大，层级颠倒 */
@@ -1975,6 +1983,37 @@ details.admin-panel > summary::before {
   transition: transform 0.2s var(--ease);
 }
 details.admin-panel[open] > summary::before { transform: rotate(225deg); }
+
+/* 设置模块按 data-accent 分色：箭头 + 标题左侧竖条，展开时顶部一条渐变，
+   让各模块一眼可辨，不破坏中性主调。 */
+details.admin-panel[data-accent] { --mod: var(--accent); }
+details.admin-panel[data-accent="violet"] { --mod: var(--mod-violet); }
+details.admin-panel[data-accent="cyan"]   { --mod: var(--mod-cyan); }
+details.admin-panel[data-accent="blue"]   { --mod: var(--mod-blue); }
+details.admin-panel[data-accent="green"]  { --mod: var(--mod-green); }
+details.admin-panel[data-accent="orange"] { --mod: var(--mod-orange); }
+details.admin-panel[data-accent="pink"]   { --mod: var(--mod-pink); }
+details.admin-panel[data-accent="amber"]  { --mod: var(--mod-amber); }
+details.admin-panel[data-accent] > summary::before {
+  border-color: var(--mod);
+}
+details.admin-panel[data-accent] > summary .sum-title {
+  position: relative;
+  padding-left: var(--sp-3);
+}
+details.admin-panel[data-accent] > summary .sum-title::before {
+  content: "";
+  position: absolute;
+  left: 0; top: 50%;
+  width: 3px; height: 1.1em;
+  transform: translateY(-50%);
+  border-radius: 2px;
+  background: var(--mod);
+}
+details.admin-panel[data-accent] > summary .ico { color: var(--mod); }
+details.admin-panel[data-accent][open] > summary {
+  box-shadow: inset 0 2px 0 var(--mod);
+}
 
 /* summary 内元素：标题占位，操作按钮推到最右，统计信息可换行到第二行 */
 details.admin-panel > summary { flex-wrap: wrap; row-gap: var(--sp-2); }
