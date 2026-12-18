@@ -511,8 +511,8 @@ async function loadHistory() {
     if (!box.dataset.histClick) {
       box.dataset.histClick = "1";
       box.addEventListener("click", (ev) => {
-        const el = ev.target.closest(".hist-name");
-        if (el) el.classList.toggle("expanded");
+        const rec = ev.target.closest(".hist-record");
+        if (rec) rec.classList.toggle("expanded");
       });
     }
     if (st) st.textContent = "";

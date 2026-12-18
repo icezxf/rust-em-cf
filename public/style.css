@@ -2216,12 +2216,24 @@ section[data-page="settings"] .hist-record .e-name {
   line-height: 1.35;
   cursor: pointer;
 }
-/* 点击展开后显示完整片名 */
-section[data-page="settings"] .hist-record .e-name.hist-name.expanded {
+/* 点击展开后：片名显示完整，元信息（进度/客户端）也换行显示全 */
+section[data-page="settings"] .hist-record.expanded .e-name.hist-name {
   display: block;
   -webkit-line-clamp: unset;
   overflow: visible;
   white-space: normal;
+}
+section[data-page="settings"] .hist-record .e-meta { cursor: pointer; }
+section[data-page="settings"] .hist-record.expanded .e-meta {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px var(--sp-2);
+}
+section[data-page="settings"] .hist-record.expanded .e-meta > span {
+  white-space: nowrap;
 }
 
 /* ---------- 弹窗里的「标签 + 输入框」同行布局 ---------- */
