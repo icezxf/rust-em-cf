@@ -1,6 +1,8 @@
 name: test-139-ua-tmp
 on:
-  workflow_dispatch:
+  push:
+    paths:
+      - scripts/test-139-ua-tmp.mjs
 permissions: contents: read
 env:
   CF_D1_DATABASE_ID: ${{ secrets.CF_D1_DATABASE_ID }}
