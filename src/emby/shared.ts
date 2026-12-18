@@ -1217,7 +1217,8 @@ export function normalizeStreams(raw: string | null | undefined, _estBitrate: nu
     if (typeof o.Codec !== "string") o.Codec = "";
     if (typeof o.CodecTag !== "string") o.CodecTag = "";
     if (!o.TimeBase) o.TimeBase = "1/1000";
-    if (typeof o.Title !== "string") o.Title = "";
+    // 标准 Emby：空 Title 不输出（客户端就不显示「标题」行）；有值才保留（字幕标题要有）
+    if (o.Title === "" || o.Title === undefined) delete o.Title;
     if (typeof o.IsDefault !== "boolean") o.IsDefault = type === "Video";
     if (typeof o.IsForced !== "boolean") o.IsForced = false;
     if (typeof o.IsExternal !== "boolean") o.IsExternal = false;
@@ -1226,7 +1227,9 @@ export function normalizeStreams(raw: string | null | undefined, _estBitrate: nu
     if (typeof o.IsOriginal !== "boolean") o.IsOriginal = false;
     if (typeof o.SupportsDirectPlay !== "boolean") o.SupportsDirectPlay = true;
     if (!o.Protocol) o.Protocol = "File";
-    if (typeof o.BitRate !== "number") o.BitRate = Number(o.BitRate) || 0;
+    // BitRate=0 不输出（字幕/内嵌流没有码率，标准 Emby 就不显示「码率」行）
+    if (o.BitRate === 0 || o.BitRate === "0") delete o.BitRate;
+    else if (typeof o.BitRate !== "number") { const n = Number(o.BitRate); if (n > 0) o.BitRate = n; else delete o.BitRate; }
     if (typeof o.Comment !== "string") o.Comment = "";
 
     // 语言与显示语言（Emby 标准：DisplayLanguage 是语言名本身，客户端自行本地化）
@@ -1234,7 +1237,8 @@ export function normalizeStreams(raw: string | null | undefined, _estBitrate: nu
     if (langCode) o.DisplayLanguage = displayLang(langCode, o.DisplayLanguage);
 
     if (type === "Video") {
-      for (const k of ["Width", "Height", "BitDepth", "Level", "RefFrames"]) if (typeof o[k] !== "number") o[k] = 0;
+      for (const k of ["Width", "Height", "Level", "RefFrames"]) if (typeof o[k] !== "number") o[k] = 0;
+      if (!o.BitDepth || Number(o.BitDepth) <= 0) delete o.BitDepth;
       for (const k of ["AverageFrameRate", "RealFrameRate", "ReferenceFrameRate"]) if (typeof o[k] !== "number") o[k] = 0;
       for (const k of ["PixelFormat", "Profile", "ColorSpace", "ColorTransfer", "ColorPrimaries", "ColorRange", "AspectRatio", "CodecTag", "NalLengthSize", "VideoDoViTitle", "ExtendedVideoSubtype", "ExtendedVideoSubTypeDescription"]) {
         if (typeof o[k] !== "string") o[k] = String(o[k] || "");
@@ -1259,7 +1263,9 @@ export function normalizeStreams(raw: string | null | undefined, _estBitrate: nu
         }
       }
     } else if (type === "Audio") {
-      for (const k of ["Channels", "SampleRate", "BitDepth", "BitRate"]) if (typeof o[k] !== "number") o[k] = 0;
+      for (const k of ["Channels", "SampleRate"]) if (typeof o[k] !== "number") o[k] = 0;
+      // 标准 Emby 音频面板不显示「位深度」；0 或缺失就删掉
+      if (!o.BitDepth || Number(o.BitDepth) <= 0) delete o.BitDepth;
       if (typeof o.ChannelLayout !== "string") o.ChannelLayout = "";
       if (typeof o.Profile !== "string") o.Profile = "";
       if (!o.DisplayTitle) {
