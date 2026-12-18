@@ -491,7 +491,7 @@ async function loadHistory() {
       const mine = recent.filter((r) => r.user === u.name);
       const rows = mine.length ? mine.map((r) =>
         '<div class="erow hist-record">' +
-          '<div class="e-head"><span class="e-name">' + esc(r.item || ("#" + r.itemId)) + '</span>' +
+          '<div class="e-head"><span class="e-name hist-name" title="' + esc(r.item || ("#" + r.itemId)) + '">' + esc(r.item || ("#" + r.itemId)) + '</span>' +
           (r.completed ? '<span class="estate neutral">已看完</span>' : '') + '</div>' +
           '<div class="e-meta">' +
             '<span>实看 ' + esc(fmtMinutes(r.minutes)) + '</span>' +
@@ -507,6 +507,14 @@ async function loadHistory() {
         '<span class="e-meta">' + esc(relTime(u.lastAt)) + '</span></summary>' +
         rows + '</details>';
     }).join('') : '<div class="hint">近 ' + (d.days || 7) + ' 天没有播放记录</div>';
+    // 点击片名展开/收起完整标题（长日文/中文片名两行截断时有用）
+    if (!box.dataset.histClick) {
+      box.dataset.histClick = "1";
+      box.addEventListener("click", (ev) => {
+        const el = ev.target.closest(".hist-name");
+        if (el) el.classList.toggle("expanded");
+      });
+    }
     if (st) st.textContent = "";
   } catch (e) {
     if (st) st.textContent = "加载失败：" + e.message;

@@ -2214,6 +2214,14 @@ section[data-page="settings"] .hist-record .e-name {
   -webkit-box-orient: vertical;
   overflow: hidden;
   line-height: 1.35;
+  cursor: pointer;
+}
+/* 点击展开后显示完整片名 */
+section[data-page="settings"] .hist-record .e-name.hist-name.expanded {
+  display: block;
+  -webkit-line-clamp: unset;
+  overflow: visible;
+  white-space: normal;
 }
 
 /* ---------- 弹窗里的「标签 + 输入框」同行布局 ---------- */
