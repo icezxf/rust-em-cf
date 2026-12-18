@@ -71,3 +71,4 @@ for(const [name,p] of [['web',web],['app',app]]){
   let ext='';try{ext=Buffer.from(q.get('ext')||'','base64').toString('utf8');}catch{}
   console.log(name, JSON.stringify({host:u.hostname, expires:q.get('X-Amz-Expires'), ext, ot:q.get('ot'), t:q.get('t'), u:q.get('u'), path:u.pathname.slice(0,30)}));
 }
+# trigger 1797574036
