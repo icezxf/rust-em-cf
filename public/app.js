@@ -1582,7 +1582,7 @@ function askUserDialog() {
 function editUser(id, u) {
   const me = u.id === state.user.id;
   const libBox = (!u.isAdmin && state.libraries.length)
-    ? '<div class="field"><label class="flabel">授权媒体库</label><div class="btn-row">' +
+    ? '<div class="field"><label class="flabel">授权媒体库</label><div class="chip-row eulib-list">' +
       state.libraries.map((l) => '<label class="chip eulib-chip"><input type="checkbox" class="eulib-cb" data-eulib="' + esc(l.id) + '"' + (u.libraryIds && u.libraryIds.includes(l.id) ? " checked" : "") + '><span>' + esc(l.name) + '</span></label>').join("") +
       '</div></div>'
     : "";

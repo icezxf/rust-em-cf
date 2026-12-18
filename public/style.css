@@ -1743,7 +1743,10 @@ section[data-page="settings"] .erow.erow-sync .e-body {
 
 .chk-row { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-sm); color: var(--text-dim); }
 .eulib-cb { accent-color: var(--accent); }
-.eulib-chip { display: inline-flex; align-items: center; gap: var(--sp-2); }
+/* 用户权限弹窗：授权媒体库用换行网格，移动端不再左右滑动 */
+.eulib-list { gap: var(--sp-2); }
+.eulib-chip { display: inline-flex; align-items: center; gap: var(--sp-2); cursor: pointer; white-space: normal; }
+.eulib-chip input { flex: 0 0 auto; }
 
 /* ---------- 诊断 ---------- */
 .diag-row { display: flex; gap: var(--sp-2); padding: 4px 0; font-size: var(--fs-xs); }
