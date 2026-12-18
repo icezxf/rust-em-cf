@@ -284,13 +284,17 @@ export async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCand
  * 遇到名字里带番号的目录/文件就收下，不带就继续递归（最多 maxDepth 层）。
  */
 
+/** 单部剧最多收集多少集：早期写死 30 导致多部剧都只入库 30 集（实测 6/6 部正好 30），
+ *  改成 500 覆盖任何正常剧集，仍保留防无限递归的保护。 */
+const MAX_EPISODES_PER_SHOW = 500;
+
 /**
  * 剧集源目录 → 逐集视频：递归找视频文件，按文件名解析季集号。
  * 一部剧/一季一个目录时，必须按集拆分，否则会全部塞进同一季、只按剧名改名。
  */
 export async function collectEpisodeVideos(drive, handle, pathCfg = {}, depth = 1, out = [], diag = null, dirName = '', topId = null) {
   const d = diag || { seen: [], listErrors: 0 };
-  if (depth > 4 || out.length >= 30) return { eps: out, diag: d };
+  if (depth > 4 || out.length >= MAX_EPISODES_PER_SHOW) return { eps: out, diag: d };
   let list = [];
   try {
     list = await drive.listDir(handle);
@@ -305,7 +309,7 @@ export async function collectEpisodeVideos(drive, handle, pathCfg = {}, depth = 
     d.seen.push(`${dirName || '源目录'}: ${list.length} 项${head ? `（${head}）` : ''}`);
   }
   for (const e of list) {
-    if (out.length >= 30) break;
+    if (out.length >= MAX_EPISODES_PER_SHOW) break;
     if (e.isDir) {
       if (e.handle) await collectEpisodeVideos(drive, e.handle, pathCfg, depth + 1, out, d, e.name, topId || handle);
       continue;
