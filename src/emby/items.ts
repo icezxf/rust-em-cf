@@ -641,6 +641,8 @@ export async function embyItemDetail(env: Env, id: string, token: string, origin
       Type: isTag ? "Tag" : "Genre", IsFolder: true, MediaType: "Video",
       ChildCount: exact, RecursiveItemCount: exact,
       ImageTags: hasCover ? { Primary: coverTag(decodedId, coverMap.get(decodedId) || 0) } : {},
+      // 部分客户端（CapyPlayer 等）顶部封面只读顶层 PrimaryImageTag，不读 ImageTags.Primary
+      PrimaryImageTag: hasCover ? coverTag(decodedId, coverMap.get(decodedId) || 0) : null,
       BackdropImageTags: [], ImageBlurHashes: {}, LocationType: "FileSystem",
       PrimaryImageAspectRatio: 1,
       UserData: { PlaybackPositionTicks: 0, PlayCount: 0, IsFavorite: false, Played: false, PlayedPercentage: 0, UnplayedItemCount: exact },
@@ -945,6 +947,8 @@ export async function filterFacet(env: Env, column: string, kind: string, url: U
       // 类型/标签封面为方形 800×800（3×2 海报拼接）；其余 facet 仍按竖版
       PrimaryImageAspectRatio: (kind === "genre" || kind === "tag") ? 1 : 0.6666666666666666,
       ImageTags: hasCover ? { Primary: coverTag(id, coverMap.get(id) || 0) } : {}, BackdropImageTags: [],
+      // 部分客户端只读顶层 PrimaryImageTag（CapyPlayer 类型封面空白即此类）
+      PrimaryImageTag: hasCover ? coverTag(id, coverMap.get(id) || 0) : null,
       ImageBlurHashes: {}, LocationType: "FileSystem",
       // 标准 Emby：facet 卡片角标读 UserData.UnplayedItemCount（见 cardBuilder.js：
       // if (userData.UnplayedItemCount) 显示数字角标；Played=true 才显示 ☑️）。
@@ -1008,10 +1012,12 @@ export async function embyFilters(env: Env, url: URL, user: UserRow): Promise<Re
 
   const Genres = [...gs].sort().map((g) => {
     const id = `genre_${libScope ? `l${libScope}_${g}` : g}`;
+    const ptag = coverMap.has(id) ? coverTag(id, coverMap.get(id) || 0) : null;
     return {
       Name: g,
       Id: id,
-      ImageTags: coverMap.has(id) ? { Primary: coverTag(id, coverMap.get(id) || 0) } : {},
+      ImageTags: ptag ? { Primary: ptag } : {},
+      PrimaryImageTag: ptag,
     };
   });
   const Tags = [...ts].sort();
