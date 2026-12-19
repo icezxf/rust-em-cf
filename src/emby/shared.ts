@@ -727,8 +727,11 @@ export function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolea
       if (isEpisode) return [];
       return hasFanart ? [`backdrop_${row.id}_${shortHash(row.fanart || "")}`] : [];
     })(),
-    // 背景图继承：标准 Emby 子项用 ParentBackdrop* 指父剧集；列表接口也带上
-    ...((isEpisode || isSeason) ? (() => {
+    // 背景图继承：只给 Season（季详情页用父剧背景）。
+    // 单集不要给 ParentBackdropImageTags——Hills/Yamby 会拿它当集封面，
+    // 显示成父剧 fanart 而不是集截图（2026-12-17 dbbfe7b 引入的回归，实测）。
+    // 标准 Emby 单集封面走 Primary，不靠 ParentBackdrop。
+    ...(isSeason ? (() => {
       const sid = Number(seriesId) || 0;
       if (!sid || !hasFanart) return {};
       return {
@@ -742,7 +745,7 @@ export function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolea
     // 前缀是「DTO 结构版本」：只改服务端字段、条目数据没变时 Etag 本来不会变，
     // 客户端就会一直用缓存里的旧 DTO（新加的 HasSubtitles/MediaStreams/PartCount 看不到）。
     // 结构有变化就 bump 这个版本号，让所有客户端重取一次。
-    Etag: `dto6-${row.id}-${row.mtime || 0}-${shortHash(`${row.trailer || ""}|${row.tags || ""}`)}`,
+    Etag: `dto7-${row.id}-${row.mtime || 0}-${shortHash(`${row.trailer || ""}|${row.tags || ""}`)}`,
     CriticRating: 0,
     PlayAccess: "Full",
     IsPlaceHolder: false,
