@@ -2000,8 +2000,14 @@ details.admin-panel > summary::-webkit-details-marker { display: none; }
   background: var(--mod, var(--accent));
 }
 .one-line-title .ico { color: var(--mod, var(--accent)); }
-.one-line-inner .hint { flex: 1 1 auto; min-width: 0; }
+.one-line-inner .hint { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .one-line-inner > button { flex: 0 0 auto; }
+/* 手机端强制一行：说明文字省略，标题+按钮即可表达功能 */
+@media (max-width: 600px) {
+  .one-line-inner { gap: var(--sp-2); padding: var(--sp-2) var(--sp-4); flex-wrap: nowrap; }
+  .one-line-inner .hint { display: none; }
+  .one-line-inner > button { margin-left: auto; }
+}
 
 /* 设置模块按 data-accent 分色：标题左侧竖条 + 图标 + 展开时顶部色条，
    让各模块一眼可辨，不破坏中性主调（已去掉左侧箭头）。 */
