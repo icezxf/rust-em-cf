@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0f1115">
   <meta name="color-scheme" content="dark">
   <title>Rust-Em CF · 管理端</title>
-  <link rel="stylesheet" href="/style.css?v=20261217w">
+  <link rel="stylesheet" href="/style.css?v=20261217x">
 </head>
 <body>
 
@@ -28,6 +28,11 @@
     <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10-6.5z"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path d="M4.5 12.5l5 5 10-11"/></symbol>
     <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="i-clipboard" viewBox="0 0 24 24"><rect x="4.5" y="4.5" width="15" height="16" rx="2"/><path d="M9 4.5V3.2h6v1.3M8 10h8M8 14h8M8 17.5h5"/></symbol>
+    <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M3 12h4l2.2-5 3.6 10 2.4-5H21"/></symbol>
+    <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="2"/><circle cx="8.5" cy="10" r="1.8"/><path d="M3.5 17l5-5 3.5 3.5 3-3 5.5 5.5"/></symbol>
+    <symbol id="i-broadcast" viewBox="0 0 24 24"><path d="M12 12a2 2 0 1 0 0-.1"/><path d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4M4.9 4.9a10 10 0 0 0 0 14.2M19.1 4.9a10 10 0 0 1 0 14.2"/></symbol>
+    <symbol id="i-history" viewBox="0 0 24 24"><path d="M3.6 11a8.5 8.5 0 1 1 2.2 6.5"/><path d="M3.6 5.8V11h5.2M12 7.5V12l3.2 2"/></symbol>
   </svg>
 
   <!-- 登录页：默认显示；showApp() 校验 /api/config 成功后才隐藏 -->
@@ -155,7 +160,7 @@
         <p id="sc-state" class="hint"></p>
         <div id="sc-kinds"></div>
         <details class="card admin-panel" data-group="records" data-accent="cyan">
-          <summary><svg class="ico"><use href="#i-play"/></svg><span class="sum-title">刮削记录</span>
+          <summary><svg class="ico"><use href="#i-clipboard"/></svg><span class="sum-title">刮削记录</span>
             <button id="sc-rec-reload" class="btn-ghost small summary-act" type="button">刷新</button>
           </summary>
           <div class="row-inline">
@@ -170,7 +175,7 @@
         <h1 class="sr-only">设置</h1>
 
         <div class="card admin-panel plain-panel">
-          <div class="sec-row"><span class="sum-title"><svg class="ico"><use href="#i-sync"/></svg> 系统诊断</span>
+          <div class="sec-row"><span class="sum-title"><svg class="ico"><use href="#i-pulse"/></svg> 系统诊断</span>
             <button id="debug-btn" class="btn-ghost small" type="button">运行诊断</button>
           </div>
           <div id="debug-output" class="diag-output hint"></div>
@@ -273,7 +278,7 @@
 
         <div class="card admin-panel one-line" data-accent="indigo">
           <div class="one-line-inner">
-            <span class="one-line-title"><svg class="ico"><use href="#i-folder"/></svg>图片生成</span>
+            <span class="one-line-title"><svg class="ico"><use href="#i-image"/></svg>图片生成</span>
             <span id="covers-state" class="hint">每日 03:00 自动生成</span>
             <button class="btn-ghost small" data-action="covers" type="button">全部生成</button>
           </div>
@@ -288,7 +293,7 @@
         </details>
 
         <details class="card admin-panel" id="set-livetv" data-accent="cyan">
-          <summary><svg class="ico"><use href="#i-play"/></svg><span class="sum-title">直播 TV</span>
+          <summary><svg class="ico"><use href="#i-broadcast"/></svg><span class="sum-title">直播 TV</span>
             <span class="e-count" id="livetv-count">未配置</span>
           </summary>
           <div class="livetv-row">
@@ -305,7 +310,7 @@
         </details>
 
         <details class="card admin-panel" id="set-history" data-accent="amber">
-          <summary><svg class="ico"><use href="#i-play"/></svg><span class="sum-title">播放历史</span>
+          <summary><svg class="ico"><use href="#i-history"/></svg><span class="sum-title">播放历史</span>
             <span class="e-count" id="hist-range">近 7 天</span>
             <button id="hist-reload" class="btn-ghost small summary-act" type="button">刷新</button>
           </summary>
@@ -335,9 +340,9 @@
 
   <script src="/qrcode.min.js"></script>
   <!-- 唯一版本源：三个数字必须一致；改前端代码时升这里，浏览器才会重新下载 -->
-  <script>window.APP_VERSION = "20261217w";</script>
-  <script src="/dirpicker.js?v=20261217w"></script>
-  <script src="/app.js?v=20261217w"></script>
-  <script src="/scrape.js?v=20261217w"></script>
+  <script>window.APP_VERSION = "20261217x";</script>
+  <script src="/dirpicker.js?v=20261217x"></script>
+  <script src="/app.js?v=20261217x"></script>
+  <script src="/scrape.js?v=20261217x"></script>
 </body>
 </html>
