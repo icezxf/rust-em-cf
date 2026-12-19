@@ -325,7 +325,8 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
         let dec = imgId;
         try { dec = decodeURIComponent(imgId); } catch { /* keep */ }
         const prefix = segments[0] === "Genres" ? "genre_" : "tag_";
-        if (!dec.startsWith(prefix)) imgId = prefix + dec;
+        // fh_<hex> 已是编码后的完整 id（embyImage 会解码），不要再加前缀
+        if (!dec.startsWith(prefix) && !dec.startsWith("fh_")) imgId = prefix + dec;
       }
       const imgToken = tokenFromRequest(request);
       const viewer = imgToken ? await requireUser(request, env) : null;
@@ -701,7 +702,10 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
     let nm = segments[1];
     try { nm = decodeURIComponent(nm); } catch { /* keep */ }
     const prefix = segments[0] === "Genres" ? "genre_" : "tag_";
-    const id = nm.startsWith(prefix) ? nm : prefix + nm;
+    const key = nm.startsWith(prefix) ? nm : prefix + nm;
+    // 中文类型名编码成纯 ASCII id（与列表一致），embyItemDetail 会解码
+    const { facetIdOf } = await import("./emby/shared");
+    const id = facetIdOf(key);
     return embyItemDetail(env, id, tokenFromRequest(request) || "", new URL(request.url).origin, user.id, user.is_admin === 1, request.headers.get("user-agent") || "");
   }
   if (segments[0] === "Items" && segments.length === 2) return embyItemDetail(env, segments[1], tokenFromRequest(request) || "", new URL(request.url).origin, user.id, user.is_admin === 1, request.headers.get("user-agent") || "");
