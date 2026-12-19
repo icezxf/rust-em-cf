@@ -677,13 +677,12 @@ export async function embyItemDetail(env: Env, id: string, token: string, origin
         genres: string | null; studios: string | null; mpaa: string | null;
         tmdb_id: string | null;
       }>();
-      // 背景
+      // 背景：只有 Season 继承父剧背景；单集不给 ParentBackdropImageTags，
+      // 否则 Hills/Yamby 会拿父剧 fanart 当集封面（2026-12-19 实测回归）。
       const seriesBackdrop = se?.fanart ? [`backdrop_${sid}_${shortHash(se.fanart)}`] : [];
-      dto.ParentBackdropItemId = String(sid);
-      dto.ParentBackdropImageTags = seriesBackdrop;
-      // 单集不再把自己的 BackdropImageTags 设成剧集 fanart（客户端会拿 Backdrop 当集封面 →
-      // 显示 fanart 而不是集截图）；只有季保留原有的继承行为。
       if (t === "Season") {
+        dto.ParentBackdropItemId = String(sid);
+        dto.ParentBackdropImageTags = seriesBackdrop;
         const own = (dto.BackdropImageTags as string[]) || [];
         if (!own.length && seriesBackdrop.length) {
           dto.BackdropImageTags = [`backdrop_${row.id}_inherit`];
