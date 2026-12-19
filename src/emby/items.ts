@@ -949,6 +949,9 @@ export async function filterFacet(env: Env, column: string, kind: string, url: U
       // 类型/标签封面为方形 800×800（3×2 海报拼接）；其余 facet 仍按竖版
       PrimaryImageAspectRatio: (kind === "genre" || kind === "tag") ? 1 : 0.6666666666666666,
       ImageTags: hasCover ? { Primary: coverTag(rawKey, coverMap.get(rawKey) || 0) } : {}, BackdropImageTags: [],
+      // 顶层 PrimaryImageTag：标准 OpenAPI 虽未列出，但真实 Emby 服务端有此字段，
+      // CapyPlayer 等客户端顶部/卡片封面只读它（铁证：电影 DTO 有→能显示，类型缺→空白）。
+      PrimaryImageTag: hasCover ? coverTag(rawKey, coverMap.get(rawKey) || 0) : null,
       ImageBlurHashes: {}, LocationType: "FileSystem",
       // 标准 Emby：facet 卡片角标读 UserData.UnplayedItemCount（见 cardBuilder.js：
       // if (userData.UnplayedItemCount) 显示数字角标；Played=true 才显示 ☑️）。
@@ -1018,6 +1021,7 @@ export async function embyFilters(env: Env, url: URL, user: UserRow): Promise<Re
       Name: g,
       Id: id,
       ImageTags: ptag ? { Primary: ptag } : {},
+      PrimaryImageTag: ptag,
     };
   });
   const Tags = [...ts].sort();
