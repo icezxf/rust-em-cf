@@ -902,7 +902,8 @@ export async function filterFacet(env: Env, column: string, kind: string, url: U
     return {
       Name: name, Id: id, ServerId: SERVER_ID,
       Type: kind === "tag" ? "Tag" : typeName, IsFolder: false, MediaType: "Video",
-      PrimaryImageAspectRatio: 0.6666666666666666,
+      // 类型/标签封面为方形 800×800（3×2 海报拼接）；其余 facet 仍按竖版
+      PrimaryImageAspectRatio: (kind === "genre" || kind === "tag") ? 1 : 0.6666666666666666,
       ImageTags: hasCover ? { Primary: coverTag(id, coverMap.get(id) || 0) } : {}, BackdropImageTags: [],
       ImageBlurHashes: {}, LocationType: "FileSystem",
       UserData: { PlaybackPositionTicks: 0, PlayCount: 0, IsFavorite: false, Played: false, PlayedPercentage: 0, UnplayedItemCount: 1 },

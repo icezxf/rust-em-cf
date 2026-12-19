@@ -2,10 +2,11 @@
 /**
  * 独立封面生成脚本（一键生成，不进 scan）
  *
- * 与历史 covers.mjs 同款样式（A 方案，横拼/2×2，无文字）：
- *  - 媒体库：最多 3 张海报横拼 1200×600
- *  - 类型/标签/合集：最多 4 张拼 2×2（800×1200），≤3 张横拼
- *  - 单元格 400×600，JPEG 质量 75，只取顶层 Movie/Series 海报
+ * 版式：
+ *  - 媒体库（lib_）：Lux 风 1280×720（3×3/2行/单行自适应，带标题）
+ *  - 类型/标签（genre_/tag_）：方形 800×800，无文字，3×2 完整海报拼接（≤4 张 2×2）
+ *  - 合集（boxset_）：竖版 2:3 800×1200，无文字，2×2 完整海报拼接
+ *  - 背景为模糊压暗的首张海报，海报圆角留缝、contain 不裁切
  *
  * 数据源与产物都在「面板设置的媒体根」内：
  *  - 源图：items.poster（如 strm/115/.../poster.jpg）→ 去掉 strm/ 前缀从媒体根树读
@@ -20,7 +21,7 @@ import { d1Query, d1Exec, d1Batch, getSetting } from './lib/d1.mjs';
 import { openTreeAsync, resolveMedia } from './lib/tree.mjs';
 
 const CELL_W = 400, CELL_H = 600, QUALITY = 75;
-const MAX_LIB = 9, MAX_FACET = 9;   // 取够 9 张才能用 Lux 3×3 版式
+const MAX_LIB = 9, MAX_FACET = 6;   // 类型/标签 3×2=6 张；合集只用前 4 张
 export const COVERS_DIR = 'covers';
 
 export function sanitizeName(name) {
@@ -215,6 +216,70 @@ async function renderLuxCover(sharp, bufs, title, subtitle) {
   if (text) layers.push({ input: Buffer.from(text), left: 0, top: 0 });
   return await sharp(bg).composite(layers).jpeg({ quality: QUALITY }).toBuffer();
 }
+/* ---------- 类型/标签/合集：无文字、完整海报拼接 ---------- */
+/** 模糊压暗背景：取第一张海报铺满画布，模糊+压暗（圆角海报间的缝隙也好看） */
+async function collageBg(sharp, buf, W, H) {
+  try {
+    const base = await sharp(buf).resize(W, H, { fit: 'cover' }).blur(Math.max(10, Math.round(W / 45))).modulate({ brightness: 0.5 }).jpeg({ quality: 70 }).toBuffer();
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="#000" opacity="0.22"/></svg>`;
+    return await sharp(base).composite([{ input: Buffer.from(svg) }]).png().toBuffer();
+  } catch {
+    return await sharp({ create: { width: W, height: H, channels: 3, background: { r: 18, g: 18, b: 22 } } }).png().toBuffer();
+  }
+}
+/** 完整海报（contain，不裁切）+ 圆角 */
+async function roundedPoster(sharp, buf, w, h, radius) {
+  const jpg = await sharp(buf).resize(w, h, {
+    fit: 'contain', background: { r: 20, g: 20, b: 24, alpha: 1 },
+  }).jpeg({ quality: 90 }).toBuffer();
+  const b64 = jpg.toString('base64');
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}">` +
+    `<defs><clipPath id="c"><rect width="${w}" height="${h}" rx="${radius}" ry="${radius}"/></clipPath></defs>` +
+    `<image href="data:image/jpeg;base64,${b64}" width="${w}" height="${h}" clip-path="url(#c)"/></svg>`;
+  return await sharp(Buffer.from(svg)).png().toBuffer();
+}
+/** 按数量决定网格：类型/标签方形 800×800（3×2），合集竖版 800×1200（2×2） */
+function collageGrid(n, boxset) {
+  if (n <= 1) return { cols: 1, rows: 1 };
+  if (boxset) return n === 2 ? { cols: 2, rows: 1 } : { cols: 2, rows: 2 };
+  if (n === 2) return { cols: 2, rows: 1 };
+  if (n <= 4) return { cols: 2, rows: 2 };
+  return { cols: 3, rows: 2 };
+}
+export async function renderPosterCollage(sharp, bufs, key = '') {
+  const boxset = String(key).startsWith('boxset_');
+  const W = 800, H = boxset ? 1200 : 800;
+  const list = bufs.slice(0, boxset ? 4 : 6);
+  const { cols, rows } = collageGrid(list.length, boxset);
+  const pad = Math.round(W * 0.02);
+  const gap = Math.round(W * 0.016);
+  // cell 固定 2:3：先按宽算，再按高收窄，最后按宽收拢
+  let cellW = Math.floor((W - pad * 2 - gap * (cols - 1)) / cols);
+  let cellH = Math.floor(cellW * 1.5);
+  const availH = H - pad * 2 - gap * (rows - 1);
+  if (cellH * rows > availH) {
+    cellH = Math.floor(availH / rows);
+    cellW = Math.floor(cellH / 1.5);
+  }
+  if (cellW * cols > W - pad * 2 - gap * (cols - 1)) {
+    cellW = Math.floor((W - pad * 2 - gap * (cols - 1)) / cols);
+    cellH = Math.floor(cellW * 1.5);
+  }
+  const radius = Math.max(8, Math.round(W * 0.016));
+  const bg = await collageBg(sharp, list[0], W, H);
+  const gridW = cols * cellW + gap * (cols - 1);
+  const gridH = rows * cellH + gap * (rows - 1);
+  const x0 = Math.round((W - gridW) / 2);
+  const y0 = Math.round((H - gridH) / 2);
+  const layers = [];
+  for (let i = 0; i < list.length; i++) {
+    const col = i % cols, row = Math.floor(i / cols);
+    const tile = await roundedPoster(sharp, list[i], cellW, cellH, radius);
+    layers.push({ input: tile, left: x0 + col * (cellW + gap), top: y0 + row * (cellH + gap) });
+  }
+  return await sharp(bg).composite(layers).jpeg({ quality: 82 }).toBuffer();
+}
+
 export async function renderCover(sharp, bufs, { title, subtitle }) {
   return await renderLuxCover(sharp, bufs, title, subtitle);
 }
@@ -272,7 +337,8 @@ export async function generateCovers(items, { tree, dir = COVERS_DIR, titleCtx =
   const processJob = async (key, job) => {
     const relJpg = `${dir}/${key}.jpg`;
     const relHash = `${dir}/${key}.hash`;
-    const hash = `lux7|${job.paths.join('|')}`;   // 版式版本要进 hash：改样式/改选样都要重画
+    const isFacet = /^(genre_|tag_|boxset_)/.test(key);
+    const hash = `${isFacet ? 'pgrid1' : 'lux7'}|${job.paths.join('|')}`;   // 版式版本要进 hash：改样式/改选样都要重画
     try {
       const prev = await tree.read(relHash);
       if (prev && prev.toString('utf8') === hash) { skipped++; written.push(key); return; }
@@ -287,7 +353,7 @@ export async function generateCovers(items, { tree, dir = COVERS_DIR, titleCtx =
 
     try {
       const t = titleOfJob(key, job, titleCtx);
-      const out = await renderCover(sharp, pairs, t);
+      const out = isFacet ? await renderPosterCollage(sharp, pairs, key) : await renderCover(sharp, pairs, t);
       await tree.write(relJpg, out);
       await tree.write(relHash, Buffer.from(hash, 'utf8'));
       written.push(key);

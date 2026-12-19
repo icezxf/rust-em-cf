@@ -268,6 +268,7 @@ export async function embyBoxSets(env: Env, url: URL, user: UserRow): Promise<Re
       ChildCount: count,
       RecursiveItemCount: count,
       ImageTags: { Primary: id },
+      PrimaryImageAspectRatio: 0.6666666666666666,
       BackdropImageTags: [],
       LocationType: "FileSystem",
       UserData: {
@@ -343,6 +344,7 @@ export async function embyBoxSetDetail(env: Env, boxsetKey: string, user: UserRo
     ChildCount: matched.length,
     RecursiveItemCount: matched.length,
     ImageTags: { Primary: target },
+    PrimaryImageAspectRatio: 0.6666666666666666,
     // 必须是数组：强类型客户端把 {} 反序列化成 String[] 会抛 "is not a subtype"
     BackdropImageTags: [],
     ProviderIds: {},
