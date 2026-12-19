@@ -20,6 +20,10 @@ const driveRes = await fetch(`https://graph.microsoft.com/v1.0/users/${encodeURI
 });
 const drive = await driveRes.json();
 if (!drive.id) { console.error('取 drive 失败', JSON.stringify(drive).slice(0, 200)); process.exit(1); }
-const cfg = `[od]\ntype = onedrive\nclient_id = ${c.clientId}\nclient_secret = ${c.clientSecret}\ntenant = ${c.tenant}\nauth_type = 4\ndrive_id = ${drive.id}\ndrive_type = ${drive.driveType}\n`;
+// rclone 的 onedrive service principal (auth_type=4) 仍需要 token 字段，
+// 用 client credentials 拿到的 access_token 填入（1小时内有效，POC 足够）。
+const expiry = new Date(Date.now() + 3500 * 1000).toISOString();
+const tokenJson = JSON.stringify({ access_token: tok, token_type: 'Bearer', expiry });
+const cfg = `[od]\ntype = onedrive\nclient_id = ${c.clientId}\nclient_secret = ${c.clientSecret}\ntenant = ${c.tenant}\nauth_type = 4\ndrive_id = ${drive.id}\ndrive_type = ${drive.driveType}\ntoken = ${tokenJson}\n`;
 fs.writeFileSync(process.env.RCLONE_CONF || '/tmp/rclone.conf', cfg, { mode: 0o600 });
 console.log('rclone config written (drive_type=' + drive.driveType + ')');
