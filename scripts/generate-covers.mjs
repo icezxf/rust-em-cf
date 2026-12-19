@@ -21,7 +21,7 @@ import { openTreeAsync, resolveMedia } from './lib/tree.mjs';
 
 const CELL_W = 400, CELL_H = 600, QUALITY = 75;
 const MAX_LIB = 9, MAX_FACET = 9;   // 取够 9 张才能用 Lux 3×3 版式
-const COVERS_DIR = 'covers';
+export const COVERS_DIR = 'covers';
 
 export function sanitizeName(name) {
   return String(name).replace(/[\\/:*?"<>|]/g, '_').trim();
@@ -231,7 +231,7 @@ function titleOfJob(key, job, ctx) {
   return { title: "", subtitle: "" };
 }
 
-export async function generateCovers(items, { tree, dir = COVERS_DIR, titleCtx = null, media = {} } = {}) {
+export async function generateCovers(items, { tree, dir = COVERS_DIR, titleCtx = null, media = {}, imageCache = null } = {}) {
   if (!tree || typeof tree.write !== 'function') {
     console.log('[covers] 没有可写的媒体树，跳过');
     return { generated: 0, skipped: 0, failed: 0, keys: [] };
@@ -241,7 +241,7 @@ export async function generateCovers(items, { tree, dir = COVERS_DIR, titleCtx =
   catch { console.log('[covers] 未安装 sharp，跳过'); return { generated: 0, skipped: 0, failed: 0, keys: [] }; }
 
   const jobs = collectCoverJobs(items);
-  const posterCache = new Map();
+  const posterCache = imageCache || new Map();
   const readFails = [];
   const UA = 'Mozilla/5.0 (Linux; Android 13; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36';
   /** 取一张源图：https 外链直接下载（VR/AV 库的海报是 theporndb 等外链），

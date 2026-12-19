@@ -274,14 +274,9 @@
         <details class="card admin-panel" data-accent="indigo">
           <summary><svg class="ico"><use href="#i-folder"/></svg><span class="sum-title">图片生成</span></summary>
           <div class="sub-panel plain-row">
-            <span class="pr-title">封面</span>
-            <span id="covers-state" class="hint">媒体库 / 类型 / 标签 / 合集（独立工作流，不影响扫描）</span>
-            <button class="btn-ghost small" data-action="covers" type="button">生成</button>
-          </div>
-          <div class="sub-panel plain-row">
-            <span class="pr-title">缩略图</span>
-            <span id="thumbs-state" class="hint">列表小图（长边600，独立工作流，不影响扫描）</span>
-            <button class="btn-ghost small" data-action="thumbs" type="button">生成</button>
+            <span class="pr-title">封面 + 缩略图</span>
+            <span id="covers-state" class="hint">媒体库/类型/标签/合集封面 + 列表小图（一次生成，共享媒体树读取）</span>
+            <button class="btn-ghost small" data-action="covers" type="button">全部生成</button>
           </div>
         </details>
 

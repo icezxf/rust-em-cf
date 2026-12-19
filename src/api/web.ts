@@ -319,7 +319,7 @@ export async function webTrigger(request: Request, env: Env): Promise<Response> 
   const jobs: Job[] = [];
   // 一键生成封面/缩略图：合并到同一个 workflow（共享冷启动），用 target 区分
   if (act === "covers" || act === "thumbs") {
-    jobs.push({ wf: "media-images.yml", inputs: { target: act === "thumbs" ? "thumbs" : "covers" } });
+    jobs.push({ wf: "media-images.yml", inputs: { target: "all" } });
     const results = [];
     for (const j of jobs) {
       const r = await dispatchWorkflow(env, { wf: j.wf, inputs: j.inputs, repo });

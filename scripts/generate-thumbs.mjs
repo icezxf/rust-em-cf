@@ -18,7 +18,7 @@ import { posterTreeRel } from './generate-covers.mjs';
 
 const LONG_EDGE = 600;
 const QUALITY = 90;
-const THUMBS_DIR = 'thumb';
+export const THUMBS_DIR = 'thumb';
 const UA = 'Mozilla/5.0 (Linux; Android 13; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36';
 
 /** 收集缩略图任务：key -> 源图路径（或 URL）。
@@ -63,13 +63,13 @@ async function loadSource(p, tree, media, cache) {
   return buf;
 }
 
-export async function generateThumbs(items, persons, { tree, media, dir = THUMBS_DIR } = {}) {
+export async function generateThumbs(items, persons, { tree, media, dir = THUMBS_DIR, imageCache = null } = {}) {
   let sharp;
   try { sharp = (await import('sharp')).default; }
   catch { console.log('[thumbs] 未安装 sharp，跳过'); return { generated: 0, skipped: 0, failed: 0, keys: [] }; }
 
   const jobs = collectThumbJobs(items, persons);
-  const cache = new Map();
+  const cache = imageCache || new Map();
   const readFails = [];
   let generated = 0, skipped = 0, failed = 0;
   const written = [];

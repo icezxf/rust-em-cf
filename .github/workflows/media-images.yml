@@ -48,9 +48,12 @@ jobs:
           else
             npm ci --prefer-offline --no-audit --no-fund
           fi
-      - name: Generate covers
-        if: ${{ inputs.target == 'all' || inputs.target == 'covers' }}
+      - name: Generate all (shared tree + image cache)
+        if: ${{ inputs.target == 'all' }}
+        run: node scripts/generate-media.mjs
+      - name: Generate covers only
+        if: ${{ inputs.target == 'covers' }}
         run: node scripts/generate-covers.mjs
-      - name: Generate thumbs
-        if: ${{ inputs.target == 'all' || inputs.target == 'thumbs' }}
+      - name: Generate thumbs only
+        if: ${{ inputs.target == 'thumbs' }}
         run: node scripts/generate-thumbs.mjs
