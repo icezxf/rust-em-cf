@@ -306,7 +306,7 @@ export async function webTrigger(request: Request, env: Env): Promise<Response> 
   const act = body.action || "sync-incremental";
   // action 白名单：之前任意以 sync/scan 开头的字符串都能派生 inputs 传给 Actions，
   // shard 也原样透传 —— 误调/恶意构造可触发非预期的工作流输入组合（admin 权限内，但没必要留口子）
-  const ALLOWED_ACTS = new Set(["sync-incremental", "sync-full", "sync-force", "scan-incremental", "scan-full", "all", "covers"]);
+  const ALLOWED_ACTS = new Set(["sync-incremental", "sync-full", "sync-force", "scan-incremental", "scan-full", "all", "covers", "thumbs"]);
   if (!ALLOWED_ACTS.has(act)) return json({ error: `不支持的 action: ${act}` }, 400);
   if (body.shard && !/^[a-zA-Z0-9_-]{1,64}$/.test(String(body.shard))) {
     return json({ error: "shard 格式不合法" }, 400);
@@ -318,8 +318,8 @@ export async function webTrigger(request: Request, env: Env): Promise<Response> 
   type Job = { wf: string; inputs: Record<string, string> };
   const jobs: Job[] = [];
   // 一键生成封面：独立 workflow，不碰 scan
-  if (act === "covers") {
-    jobs.push({ wf: "covers.yml", inputs: {} });
+  if (act === "covers" || act === "thumbs") {
+    jobs.push({ wf: act === "thumbs" ? "thumbs.yml" : "covers.yml", inputs: {} });
     const results = [];
     for (const j of jobs) {
       const r = await dispatchWorkflow(env, { wf: j.wf, inputs: j.inputs, repo });

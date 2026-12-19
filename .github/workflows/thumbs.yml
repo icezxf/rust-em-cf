@@ -1,0 +1,47 @@
+name: thumbs
+
+# 一键生成缩略图（独立工作流，不进 scan，不碰网盘）
+# 源图从面板媒体根读，缩略图写媒体根 thumb/<id>.jpg，keys 写回 D1 thumbs 表。
+# Worker 收到 maxWidth<=600 的图片请求优先返回缩略图，大图仍返回原图。
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: thumbs-generate
+  cancel-in-progress: false
+
+env:
+  CF_D1_DATABASE_ID: ${{ secrets.CF_D1_DATABASE_ID }}
+  CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+  CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+jobs:
+  generate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Load layout from D1（面板里配的媒体库根目录）
+        run: node scripts/lib/apply-layout-env.mjs >> "$GITHUB_ENV"
+      - name: Cache node_modules
+        id: nmcache
+        uses: actions/cache@v4
+        with:
+          path: node_modules
+          key: nm-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - name: Install dependencies
+        run: |
+          if [ "${{ steps.nmcache.outputs.cache-hit }}" = "true" ] && [ -d node_modules ]; then
+            echo "node_modules 命中缓存，跳过 npm ci"
+          else
+            npm ci --prefer-offline --no-audit --no-fund
+          fi
+      - name: Generate thumbs
+        run: node scripts/generate-thumbs.mjs

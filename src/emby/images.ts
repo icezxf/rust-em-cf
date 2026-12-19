@@ -258,9 +258,11 @@ export async function embyImage(env: Env, rawId: string, type: string, index?: n
       }
     } catch { /* 查询失败就用旧键 */ }
   }
-  // 缓存键不含 maxWidth/maxHeight：Worker 不做缩放（实测 CF Image Resizing 未开通），
-  // 带上尺寸只会让同一张图按不同宽度各存一份，白占边缘缓存。
-  const key = `https://img-cache.internal/v6/${encodeURIComponent(`${rawId}|${type}|${index ?? ""}|u${userId}|${thumbVer}|${artVer}|cv${coverVer}`)}`;
+  // 缓存键加入「图片档位」：小图（maxWidth<=600）走缩略图，大图走原图，
+  // 同一 rawId 两个档位必须是两个缓存条目，不能共用（否则小图请求拿到原图缓存）。
+  const wantThumb = Boolean(size && ((size.w > 0 && size.w <= 600) || (size.h > 0 && size.h <= 600)));
+  const bucket = wantThumb ? "thumb" : "full";
+  const key = `https://img-cache.internal/v6/${encodeURIComponent(`${rawId}|${type}|${index ?? ""}|u${userId}|${thumbVer}|${artVer}|cv${coverVer}|${bucket}`)}`;
   const cache = typeof caches !== "undefined" ? (caches as unknown as { default: Cache }).default : null;
   if (cache) {
     try {
@@ -279,6 +281,29 @@ export async function embyImage(env: Env, rawId: string, type: string, index?: n
         return new Response(body || hit.body, { status: 200, headers: h });
       }
     } catch { /* 缓存不可用时忽略 */ }
+  }
+  // 缩略图：客户端明确要小图（maxWidth/maxHeight<=600）时，优先返回独立生成的
+  // thumb/<id>.jpg（长边600、保持比例、quality90 ~50-80KB），避免每次传 590KB 原图。
+  // 大图/详情页（无 maxWidth 或 >600）仍走原图，清晰度不变。
+  if (wantThumb) {
+    try {
+      const { getMediaBackend, graphBytes } = await import("../infra/graph");
+      const mb = await getMediaBackend(env);
+      if (mb.backend === "onedrive" && mb.root) {
+        // 先查 thumbs 表确认该 id 已有缩略图（避免无意义回源）
+        const has = await env.DB.prepare("SELECT 1 FROM thumbs WHERE key=?1").bind(rawId).first<{ 1: number }>();
+        if (has) {
+          const r = await graphBytes(env, mb.root, `thumb/${rawId}.jpg`);
+          if (r && r.ok) {
+            const h = new Headers(r.headers);
+            h.set("Content-Type", "image/jpeg");
+            h.set("Cache-Control", "public, max-age=604800");
+            h.set("X-Img-Thumb", "1");
+            return new Response(r.body, { status: 200, headers: h });
+          }
+        }
+      }
+    } catch { /* 缩略图不可用 → 回退原图 */ }
   }
   const res0 = await embyImageUncached(env, rawId, type, index, ctx, size, userId, isAdmin);
   // 统一按真实字节修正图片 Content-Type（刮削抓图带 image/webp Accept，TMDB 回 WebP，
