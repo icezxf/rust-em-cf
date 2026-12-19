@@ -1969,23 +1969,8 @@ details.admin-panel > summary {
 
 details.admin-panel > summary::-webkit-details-marker { display: none; }
 
-/* 箭头移到标题左侧：右侧要让位给「+ 添加 / 刷新」按钮，
-   放右边会和按钮重叠（实测按钮 r=335 与箭头同位） */
-details.admin-panel > summary::before {
-  content: "";
-  flex: 0 0 auto;
-  width: 7px;
-  height: 7px;
-  margin-right: var(--sp-2);
-  border-right: 2px solid var(--muted);
-  border-bottom: 2px solid var(--muted);
-  transform: rotate(45deg);
-  transition: transform 0.2s var(--ease);
-}
-details.admin-panel[open] > summary::before { transform: rotate(225deg); }
-
-/* 设置模块按 data-accent 分色：箭头 + 标题左侧竖条，展开时顶部一条渐变，
-   让各模块一眼可辨，不破坏中性主调。 */
+/* 设置模块按 data-accent 分色：标题左侧竖条 + 图标 + 展开时顶部色条，
+   让各模块一眼可辨，不破坏中性主调（已去掉左侧箭头）。 */
 details.admin-panel[data-accent] { --mod: var(--accent); }
 details.admin-panel[data-accent="violet"] { --mod: var(--mod-violet); }
 details.admin-panel[data-accent="cyan"]   { --mod: var(--mod-cyan); }
@@ -1994,9 +1979,6 @@ details.admin-panel[data-accent="green"]  { --mod: var(--mod-green); }
 details.admin-panel[data-accent="orange"] { --mod: var(--mod-orange); }
 details.admin-panel[data-accent="pink"]   { --mod: var(--mod-pink); }
 details.admin-panel[data-accent="amber"]  { --mod: var(--mod-amber); }
-details.admin-panel[data-accent] > summary::before {
-  border-color: var(--mod);
-}
 details.admin-panel[data-accent] > summary .sum-title {
   position: relative;
   padding-left: var(--sp-3);
