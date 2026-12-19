@@ -389,6 +389,16 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
   if (path === "/Studios" || path === "/OfficialRatings") return emptyResult();
   if (path === "/Search/Hints") return edgeJson(request, ctx, user.id, 60, () => searchHints(env, new URL(request.url), user));
   if (path === "/Items/Counts") return edgeJson(request, ctx, user.id, 60, () => embyCounts(env, new URL(request.url), user));
+  // LiveTV POC：客户端点了「直播 TV」入口后请求频道列表，返回一个假频道让它能进入页面
+  if (path === "/LiveTv/Channels") return edgeJson(request, ctx, user.id, 60, async () => json({
+    Items: [{
+      Id: "ch_test", Name: "测试直播频道", Type: "Channel", ChannelType: "TV",
+      ChannelNumber: "001", MediaType: "Video", IsFolder: false,
+      ImageTags: {}, ServerId: SERVER_ID,
+      UserData: { ItemId: "ch_test", Played: false, IsFavorite: false },
+    }],
+    TotalRecordCount: 1,
+  }));
   if (path === "/System/Configuration") {
     return edgeJson(request, ctx, 0, 3600, async () => json({
       EnableCaseSensitiveItemIds: false,
