@@ -858,11 +858,7 @@ export function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolea
     LocalTrailerCount: trailerUsable(row.trailer) ? 1 : 0,
     SupportsRemoteControl: true,
     RecursiveItemCount: 0,
-    // 标准 Emby：Episode 的 ChildCount 必须是 null（不是 0）。
-    // Jellyfin 客户端 url.ts: item.ImageTags.Primary && (type!=='Episode' || ChildCount!==0)
-    // 才用集自己的 still。ChildCount=0 会让客户端跳过集封面，fallback 到父剧海报(fanart)，
-    // 表现为每集封面都一样。Series/Season 由详情后处理覆盖为真实子项数。
-    ChildCount: isEpisode ? null : 0,
+    ChildCount: 0,
     SeasonCount: 0,
     // 客户端"源文件路径"应显示网盘真实路径（rust-em 的 file_path），
     // 不是仓库里的 strm 相对路径。优先用 strm_content（若有），否则从 strm_url 解码。
