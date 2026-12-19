@@ -630,7 +630,7 @@ export async function webDebug(request: Request, env: Env): Promise<Response> {
       new Promise<T>((_, rej) => setTimeout(() => rej(new Error(`${label} 超时（${ms / 1000}s）`)), ms)),
     ]);
 
-  const [v115r, olr, playbackr] = await Promise.allSettled([
+  const [v115r, olr, playbackr, d139r] = await Promise.allSettled([
     // 115 授权
     (async () => {
       const tok = await withTimeout(loadToken(env), 12000, "115 授权");
@@ -668,12 +668,21 @@ export async function webDebug(request: Request, env: Env): Promise<Response> {
       try { host = new URL(link).host; } catch { /* ignore */ }
       return { ok: !!host, status: "直链", host, itemId: sample.id, title: sample.title };
     })(),
+    // 139 授权
+    (async () => {
+      const auth = await d139Auth(env);
+      if (!auth) return { ok: false, error: "未授权" };
+      const expired = auth.expires > 0 && auth.expires < Date.now();
+      const daysLeft = auth.expires > 0 ? Math.round((auth.expires - Date.now()) / 86400000) : -1;
+      return { ok: true, expired, account: auth.account, daysLeft };
+    })(),
   ]);
   const val = (r: PromiseSettledResult<Record<string, unknown>>) =>
     r.status === "fulfilled" ? r.value : { ok: false, error: String((r.reason as Error)?.message || r.reason).slice(0, 120) };
   const v115 = val(v115r);
   const ol = val(olr);
   const playback = val(playbackr);
+  const d139 = val(d139r);
 
   // 直链持久缓存统计（play_cache 表）
   const cacheStat = { valid: 0, expired: 0 };
@@ -687,13 +696,15 @@ export async function webDebug(request: Request, env: Env): Promise<Response> {
     cacheStat.expired = Number(row?.expired || 0);
   } catch { /* 表不存在时忽略 */ }
 
+  // 诊断口径：未配置的可选网盘算「跳过」不算故障；缓存为空是正常态（直连优先，缓存只是加速）。
   const checks = [
     { name: "D1 数据库", ok: (d1.items || 0) > 0, detail: `条目 ${d1.items}，媒体库 ${libraries.results.length}` },
-    { name: "OpenList 连通", ok: !!ol.ok, detail: ol.ok ? (ol.base as string) : String(ol.error) },
     { name: "115 授权", ok: !!v115.ok && !v115.expired, detail: v115.ok ? `UID ${String(v115.uid).slice(0, 10)}… 剩余 ${v115.minutesLeft} 分钟` : String(v115.error) },
+    { name: "139 授权", ok: !!d139.ok && !d139.expired, detail: d139.ok ? (d139.expired ? "已过期" : `账号 ${String(d139.account)}… 剩余 ${String(d139.daysLeft)} 天`) : String(d139.error) },
+    { name: "OpenList 连通", ok: !!ol.ok || String(ol.error).includes("未配置"), detail: ol.ok ? (ol.base as string) : (String(ol.error).includes("未配置") ? "未配置（跳过）" : String(ol.error)) },
     { name: "播放探活", ok: !!playback.ok, detail: playback.ok ? `${playback.status} → ${playback.host}` : String(playback.error) },
     { name: "演员元数据", ok: (persons?.bio ?? 0) > 0, detail: `${persons?.bio ?? 0}/${persons?.c ?? 0} 有简介` },
-    { name: "直链缓存", ok: cacheStat.valid > 0, detail: `有效 ${cacheStat.valid} 条，过期 ${cacheStat.expired} 条（D1 持久缓存，跨机房有效）` },
+    { name: "直链缓存", ok: true, detail: `有效 ${cacheStat.valid} 条，过期 ${cacheStat.expired} 条（缓存为空属正常，直连优先）` },
   ];
   const healthy = checks.filter((c) => c.ok).length;
   return json({
