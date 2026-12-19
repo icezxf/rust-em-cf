@@ -118,9 +118,14 @@ export async function loadCoverMap(env: Env): Promise<Map<string, number>> {
   coverMapCache = { at: now, map: m };
   return m;
 }
-/** 封面图片 tag：<key>_cover_<mtime>。客户端用它做 URL 缓存键；mtime 变了 URL 就变。 */
+/** 封面图片 tag：按标准 Emby（Jellyfin ImageProcessor.GetImageCacheTag）生成为纯 hex 缓存键。
+ *  标准实现是 MD5(baseItemPath + ticks).ToString("N")，即 32 位十六进制字符串。
+ *  我们无 MD5，用 shortHash(FNV-1a 64bit) 生成 16 位 hex，同为纯 ASCII hex。
+ *  之前 tag 形如 `genre_l32_动作_cover_<mtime>` 含中文，严格校验 tag 格式的客户端
+ *  （CapyPlayer）会跳过图片请求；Hills/Yamby 宽松所以正常。
+ *  tag 只做客户端/Worker 缓存键，图片接口靠 URL path 的 id 找图，格式改为 hex 不影响定位。 */
 export function coverTag(key: string, mtime: number): string {
-  return `${key}_cover_${mtime}`;
+  return shortHash(`${key}|${mtime}`);
 }
 
 /** 读取拼接封面：优先面板媒体根（OneDrive）的 covers/，读不到回退 GitHub 仓库。
