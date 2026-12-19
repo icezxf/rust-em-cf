@@ -389,32 +389,6 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
   if (path === "/Studios" || path === "/OfficialRatings") return emptyResult();
   if (path === "/Search/Hints") return edgeJson(request, ctx, user.id, 60, () => searchHints(env, new URL(request.url), user));
   if (path === "/Items/Counts") return edgeJson(request, ctx, user.id, 60, () => embyCounts(env, new URL(request.url), user));
-  // LiveTv POC：只返回 Info 让客户端判断是否显示「直播 TV」入口。
-  // 其它 LiveTv 端点暂未实现，先观察客户端行为（不动现有功能）。
-  // POC：一个假频道，验证客户端是否靠 /LiveTv/Channels 非空来显示直播入口
-  if (path === "/LiveTv/Channels") return edgeJson(request, ctx, user.id, 60, async () => json({
-    Items: [{
-      Id: "ch_test", Name: "测试直播频道", Type: "Channel", ChannelType: "TV",
-      ChannelNumber: "001", MediaType: "Video", IsFolder: false,
-      ImageTags: {}, ServerId: SERVER_ID,
-      UserData: { ItemId: "ch_test", Played: false, IsFavorite: false },
-    }],
-    TotalRecordCount: 1,
-  }));
-  if (path === "/LiveTv/Info") return edgeJson(request, ctx, user.id, 3600, async () => json({
-    IsEnabled: true,
-    Services: [{
-      Name: "Live TV",
-      Status: "Active",
-      StatusMessage: "OK",
-      Version: "1.0",
-      IsVisible: true,
-      HasUpdateAvailable: false,
-      HomePageUrl: "",
-      Tuners: [],
-    }],
-    EnabledUsers: [String(user.id)],
-  }));
   if (path === "/System/Configuration") {
     return edgeJson(request, ctx, 0, 3600, async () => json({
       EnableCaseSensitiveItemIds: false,
