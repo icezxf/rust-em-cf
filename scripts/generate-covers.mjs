@@ -5,7 +5,7 @@
  * 版式：
  *  - 媒体库（lib_）：Lux 风 1280×720（3×3/2行/单行自适应，带标题）
  *  - 类型/标签（genre_/tag_）：方形 800×800，无文字，3×2 完整海报拼接（≤4 张 2×2）
- *  - 合集（boxset_）：竖版 2:3 800×1200，无文字，2×2 完整海报拼接
+ *  - 合集（boxset_）：竖版 2:3 800×1200，单张主海报完整显示（无拼接、无多余文字）
  *  - 背景为模糊压暗的首张海报，海报圆角留缝、contain 不裁切
  *
  * 数据源与产物都在「面板设置的媒体根」内：
@@ -249,7 +249,13 @@ function collageGrid(n, boxset) {
 export async function renderPosterCollage(sharp, bufs, key = '') {
   const boxset = String(key).startsWith('boxset_');
   const W = 800, H = boxset ? 1200 : 800;
-  const list = bufs.slice(0, boxset ? 4 : 6);
+  // 合集：用第一张主海报完整铺满（标准 Emby 合集封面就是一张竖版海报）。
+  // 之前 2×2 拼 4 张 AV 海报，每张自带标题字堆在上面，又乱又丑。
+  if (boxset) {
+    const main = await roundedPoster(sharp, bufs[0], W, H, Math.max(8, Math.round(W * 0.012)));
+    return await sharp(main).jpeg({ quality: 88 }).toBuffer();
+  }
+  const list = bufs.slice(0, 6);
   const { cols, rows } = collageGrid(list.length, boxset);
   const pad = Math.round(W * 0.02);
   const gap = Math.round(W * 0.016);
@@ -338,7 +344,7 @@ export async function generateCovers(items, { tree, dir = COVERS_DIR, titleCtx =
     const relJpg = `${dir}/${key}.jpg`;
     const relHash = `${dir}/${key}.hash`;
     const isFacet = /^(genre_|tag_|boxset_)/.test(key);
-    const hash = `${isFacet ? 'pgrid1' : 'lux7'}|${job.paths.join('|')}`;   // 版式版本要进 hash：改样式/改选样都要重画
+    const hash = `${isFacet ? 'pgrid2' : 'lux7'}|${job.paths.join('|')}`;   // 版式版本要进 hash：改样式/改选样都要重画
     try {
       const prev = await tree.read(relHash);
       if (prev && prev.toString('utf8') === hash) { skipped++; written.push(key); return; }
