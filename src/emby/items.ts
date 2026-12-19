@@ -885,8 +885,9 @@ export async function filterFacet(env: Env, column: string, kind: string, url: U
   if (conds.length) sql += ` AND (${conds.join(" OR ")})`;
   const rows = await env.DB.prepare(sql).bind(...args).all<{ v: string }>();
   const set = new Set<string>();
+  const countByName = new Map<string, number>();
   for (const r of rows.results) for (const part of (r.v || "").split(" / ")) {
-    const t = part.trim(); if (t) set.add(t);
+    const t = part.trim(); if (t) { set.add(t); countByName.set(t, (countByName.get(t) || 0) + 1); }
   }
   const names = [...set].sort();
   const libScope = parent.startsWith("lib_") ? parent.slice(4) : "";
@@ -902,6 +903,9 @@ export async function filterFacet(env: Env, column: string, kind: string, url: U
     return {
       Name: name, Id: id, ServerId: SERVER_ID,
       Type: kind === "tag" ? "Tag" : typeName, IsFolder: false, MediaType: "Video",
+      // 客户端右上角数目角标（合集/库都有，类型/标签也要给）
+      ChildCount: countByName.get(name) || 0,
+      RecursiveItemCount: countByName.get(name) || 0,
       // 类型/标签封面为方形 800×800（3×2 海报拼接）；其余 facet 仍按竖版
       PrimaryImageAspectRatio: (kind === "genre" || kind === "tag") ? 1 : 0.6666666666666666,
       ImageTags: hasCover ? { Primary: coverTag(id, coverMap.get(id) || 0) } : {}, BackdropImageTags: [],

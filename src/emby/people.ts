@@ -10,7 +10,7 @@ import { allowedLibs, libFilterClause } from "../infra/perms";
 
 
 
-import { BASE_ITEM_NULLS, externalUrls, itemDto, loadUserData, personIdOf as pidOf, personNameOf, shortHash, wantsMediaStreams } from "./shared";
+import { BASE_ITEM_NULLS, coverTag, externalUrls, itemDto, loadCoverMap, loadUserData, personIdOf as pidOf, personNameOf, shortHash, wantsMediaStreams } from "./shared";
 export { personIdOf, personNameOf } from "./shared";
 
 /* ---------- 演员（Persons） ---------- */
@@ -250,6 +250,7 @@ export async function embyBoxSets(env: Env, url: URL, user: UserRow): Promise<Re
     }
   } catch { /* ignore */ }
 
+  const coverMap = await loadCoverMap(env);
   const items = [];
   for (const name of names) {
     const id = await boxsetId(name);
@@ -267,7 +268,7 @@ export async function embyBoxSets(env: Env, url: URL, user: UserRow): Promise<Re
       MediaType: "Video",
       ChildCount: count,
       RecursiveItemCount: count,
-      ImageTags: { Primary: id },
+      ImageTags: coverMap.has(id) ? { Primary: coverTag(id, coverMap.get(id) || 0) } : {},
       PrimaryImageAspectRatio: 0.6666666666666666,
       BackdropImageTags: [],
       LocationType: "FileSystem",
@@ -343,7 +344,7 @@ export async function embyBoxSetDetail(env: Env, boxsetKey: string, user: UserRo
     LocationType: "FileSystem",
     ChildCount: matched.length,
     RecursiveItemCount: matched.length,
-    ImageTags: { Primary: target },
+    ImageTags: { Primary: coverTag(target, (await loadCoverMap(env)).get(target) || 0) },
     PrimaryImageAspectRatio: 0.6666666666666666,
     // 必须是数组：强类型客户端把 {} 反序列化成 String[] 会抛 "is not a subtype"
     BackdropImageTags: [],

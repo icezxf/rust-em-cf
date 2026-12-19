@@ -228,8 +228,17 @@ async function collageBg(sharp, buf, W, H) {
   }
 }
 /** 完整海报（contain，不裁切）+ 圆角 */
-async function roundedPoster(sharp, buf, w, h, radius) {
-  const jpg = await sharp(buf).resize(w, h, {
+async function roundedPoster(sharp, buf, w, h, radius, cropTop = 0) {
+  let img = sharp(buf);
+  if (cropTop > 0) {
+    const meta = await img.metadata();
+    const ih = meta.height || 0, iw = meta.width || 0;
+    if (ih > 0) {
+      const cut = Math.round(ih * cropTop);
+      img = sharp(await sharp(buf).extract({ left: 0, top: cut, width: iw, height: ih - cut }).toBuffer());
+    }
+  }
+  const jpg = await img.resize(w, h, {
     fit: 'contain', background: { r: 20, g: 20, b: 24, alpha: 1 },
   }).jpeg({ quality: 90 }).toBuffer();
   const b64 = jpg.toString('base64');
@@ -249,13 +258,9 @@ function collageGrid(n, boxset) {
 export async function renderPosterCollage(sharp, bufs, key = '') {
   const boxset = String(key).startsWith('boxset_');
   const W = 800, H = boxset ? 1200 : 800;
-  // 合集：用第一张主海报完整铺满（标准 Emby 合集封面就是一张竖版海报）。
-  // 之前 2×2 拼 4 张 AV 海报，每张自带标题字堆在上面，又乱又丑。
-  if (boxset) {
-    const main = await roundedPoster(sharp, bufs[0], W, H, Math.max(8, Math.round(W * 0.012)));
-    return await sharp(main).jpeg({ quality: 88 }).toBuffer();
-  }
-  const list = bufs.slice(0, 6);
+  // 合集：2×2 拼接 4 张海报；裁掉每张海报顶部 12%（AV 海报标题在顶部）去字，
+  // 再 contain 到圆角格子，避免文字堆叠、又保持拼接的丰富感。
+  const list = bufs.slice(0, boxset ? 4 : 6);
   const { cols, rows } = collageGrid(list.length, boxset);
   const pad = Math.round(W * 0.02);
   const gap = Math.round(W * 0.016);
@@ -280,7 +285,7 @@ export async function renderPosterCollage(sharp, bufs, key = '') {
   const layers = [];
   for (let i = 0; i < list.length; i++) {
     const col = i % cols, row = Math.floor(i / cols);
-    const tile = await roundedPoster(sharp, list[i], cellW, cellH, radius);
+    const tile = await roundedPoster(sharp, list[i], cellW, cellH, radius, boxset ? 0.12 : 0);
     layers.push({ input: tile, left: x0 + col * (cellW + gap), top: y0 + row * (cellH + gap) });
   }
   return await sharp(bg).composite(layers).jpeg({ quality: 82 }).toBuffer();
@@ -344,7 +349,7 @@ export async function generateCovers(items, { tree, dir = COVERS_DIR, titleCtx =
     const relJpg = `${dir}/${key}.jpg`;
     const relHash = `${dir}/${key}.hash`;
     const isFacet = /^(genre_|tag_|boxset_)/.test(key);
-    const hash = `${isFacet ? 'pgrid2' : 'lux7'}|${job.paths.join('|')}`;   // 版式版本要进 hash：改样式/改选样都要重画
+    const hash = `${isFacet ? 'pgrid3' : 'lux7'}|${job.paths.join('|')}`;   // 版式版本要进 hash：改样式/改选样都要重画
     try {
       const prev = await tree.read(relHash);
       if (prev && prev.toString('utf8') === hash) { skipped++; written.push(key); return; }
