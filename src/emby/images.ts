@@ -261,7 +261,11 @@ export async function embyImage(env: Env, rawId: string, type: string, index?: n
   }
   // 缓存键加入「图片档位」：小图（maxWidth<=600）走缩略图，大图走原图，
   // 同一 rawId 两个档位必须是两个缓存条目，不能共用（否则小图请求拿到原图缓存）。
-  const wantThumb = Boolean(size && ((size.w > 0 && size.w <= 600) || (size.h > 0 && size.h <= 600)));
+  // ★ 只对 Primary 生效：Logo/Thumb/Backdrop 即使带 maxWidth<=600 也不能走缩略图，
+  //   否则客户端请求 clearlogo(maxWidth=400) 会拿到 Primary 竖版海报缩略图
+  //   （实测：Logo 返回 400×600 poster，应为 500×203 logo）。
+  const wantThumb = String(type).toLowerCase() === "primary"
+    && Boolean(size && ((size.w > 0 && size.w <= 600) || (size.h > 0 && size.h <= 600)));
   const bucket = wantThumb ? "thumb" : "full";
   const key = `https://img-cache.internal/v6/${encodeURIComponent(`${rawId}|${type}|${index ?? ""}|u${userId}|${thumbVer}|${artVer}|cv${coverVer}|${bucket}`)}`;
   const cache = typeof caches !== "undefined" ? (caches as unknown as { default: Cache }).default : null;
