@@ -295,7 +295,12 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
       && (segments.length === 4 || segments.length === 5) && segments[2] === "Images";
     const isUserOrPersonImage = (segments[0] === "Users" || segments[0] === "Persons")
       && segments.length >= 4 && segments[2] === "Images";
-    if (isItemImage || isUserOrPersonImage) {
+    // 标准 Emby：/Genres/{name}/Images/{imageType}、/Tags/{name}/Images/{imageType}
+    // CapyPlayer 等客户端取类型/标签封面走这个端点（不是 /Items/{id}/Images）。
+    // 之前没实现 → 404 → 类型封面空白。映射到内部 genre_/tag_ id 交给 embyImage。
+    const isFacetImage = (segments[0] === "Genres" || segments[0] === "Tags")
+      && segments.length >= 4 && segments[2] === "Images";
+    if (isItemImage || isUserOrPersonImage || isFacetImage) {
       const q = new URL(request.url).searchParams;
       // 只有 item 图片才有 index 概念；用户/演员图保持原来的「不传 index」
       const index = isItemImage
@@ -315,6 +320,12 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
         let dec = imgId;
         try { dec = decodeURIComponent(imgId); } catch { /* keep */ }
         if (!/^person_/i.test(dec) && !/^\d+$/.test(dec)) imgId = "person_" + imgId;
+      }
+      if (segments[0] === "Genres" || segments[0] === "Tags") {
+        let dec = imgId;
+        try { dec = decodeURIComponent(imgId); } catch { /* keep */ }
+        const prefix = segments[0] === "Genres" ? "genre_" : "tag_";
+        if (!dec.startsWith(prefix)) imgId = prefix + dec;
       }
       const imgToken = tokenFromRequest(request);
       const viewer = imgToken ? await requireUser(request, env) : null;
