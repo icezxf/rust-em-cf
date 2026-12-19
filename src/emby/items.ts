@@ -910,9 +910,11 @@ export async function filterFacet(env: Env, column: string, kind: string, url: U
       PrimaryImageAspectRatio: (kind === "genre" || kind === "tag") ? 1 : 0.6666666666666666,
       ImageTags: hasCover ? { Primary: coverTag(id, coverMap.get(id) || 0) } : {}, BackdropImageTags: [],
       ImageBlurHashes: {}, LocationType: "FileSystem",
-      // 标准 Emby：类型/标签角标读 ChildCount（真实数目）；UnplayedItemCount 是
-      // 「未播放集数」（剧集/季专用），这里必须为 0，否则客户端显示「1 未播放」的语义错误角标。
-      UserData: { PlaybackPositionTicks: 0, PlayCount: 0, IsFavorite: false, Played: false, PlayedPercentage: 0, UnplayedItemCount: 0 },
+      // 标准 Emby：facet 卡片角标读 UserData.UnplayedItemCount（见 cardBuilder.js：
+      // if (userData.UnplayedItemCount) 显示数字角标；Played=true 才显示 ☑️）。
+      // 给真实数目 → 显示数量角标而非「已观看」；Played 必须 false。
+      UserData: { PlaybackPositionTicks: 0, PlayCount: 0, IsFavorite: false, Played: false, PlayedPercentage: 0, UnplayedItemCount: countByName.get(name) || 0 },
+      Etag: `facet2-${id}-${countByName.get(name) || 0}`,
     };
   });
   return json({ Items: items, TotalRecordCount: items.length });
