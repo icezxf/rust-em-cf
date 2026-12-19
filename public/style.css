@@ -1970,6 +1970,18 @@ details.admin-panel > summary {
 
 details.admin-panel > summary::-webkit-details-marker { display: none; }
 
+/* 直播配置：label + 输入框 + 按钮 一行 */
+.livetv-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: var(--row-h);
+  padding: 0 var(--sp-4);
+}
+.livetv-row .flabel { flex: 0 0 56px; margin: 0; font-size: var(--fs-sm); color: var(--text-dim); }
+.livetv-row input { flex: 1 1 auto; min-width: 0; }
+.livetv-row button { flex: 0 0 auto; }
+
 /* 图片生成：一行式模块（不折叠），标题带模块色竖条，状态自适应，按钮靠右 */
 .card.admin-panel.one-line { padding: 0; }
 .one-line-inner {

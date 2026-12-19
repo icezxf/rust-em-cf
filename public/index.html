@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0f1115">
   <meta name="color-scheme" content="dark">
   <title>Rust-Em CF · 管理端</title>
-  <link rel="stylesheet" href="/style.css?v=20261217v">
+  <link rel="stylesheet" href="/style.css?v=20261217w">
 </head>
 <body>
 
@@ -291,17 +291,17 @@
           <summary><svg class="ico"><use href="#i-play"/></svg><span class="sum-title">直播 TV</span>
             <span class="e-count" id="livetv-count">未配置</span>
           </summary>
-          <div class="field"><label class="flabel" for="livetv-url">M3U 订阅地址</label>
-            <input id="livetv-url" placeholder="https://.../list.m3u" autocomplete="off"></div>
-          <div class="btn-row">
-            <button class="btn-primary small" id="livetv-save" type="button">保存并拉取频道</button>
+          <div class="livetv-row">
+            <label class="flabel" for="livetv-url">M3U</label>
+            <input id="livetv-url" placeholder="https://.../list.m3u" autocomplete="off">
+            <button class="btn-primary small" id="livetv-save" type="button">拉取频道</button>
           </div>
-          <div class="field"><label class="flabel" for="livetv-epg">电子节目单（XMLTV，支持 .xml.gz）</label>
-            <input id="livetv-epg" placeholder="https://.../epg.xml.gz" autocomplete="off"></div>
-          <div class="btn-row">
-            <button class="btn-primary small" id="livetv-epg-save" type="button">保存并拉取节目单</button>
+          <div class="livetv-row">
+            <label class="flabel" for="livetv-epg">节目单</label>
+            <input id="livetv-epg" placeholder="https://.../epg.xml.gz" autocomplete="off">
+            <button class="btn-primary small" id="livetv-epg-save" type="button">拉取节目</button>
           </div>
-          <p class="hint" id="livetv-state">填 M3U 显示频道，填 EPG 显示「节目指南」。</p>
+          <p class="hint" id="livetv-state">XMLTV 格式，支持 .xml.gz</p>
         </details>
 
         <details class="card admin-panel" id="set-history" data-accent="amber">
@@ -335,9 +335,9 @@
 
   <script src="/qrcode.min.js"></script>
   <!-- 唯一版本源：三个数字必须一致；改前端代码时升这里，浏览器才会重新下载 -->
-  <script>window.APP_VERSION = "20261217v";</script>
-  <script src="/dirpicker.js?v=20261217v"></script>
-  <script src="/app.js?v=20261217v"></script>
-  <script src="/scrape.js?v=20261217v"></script>
+  <script>window.APP_VERSION = "20261217w";</script>
+  <script src="/dirpicker.js?v=20261217w"></script>
+  <script src="/app.js?v=20261217w"></script>
+  <script src="/scrape.js?v=20261217w"></script>
 </body>
 </html>
