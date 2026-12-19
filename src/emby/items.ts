@@ -745,13 +745,11 @@ export async function embyItemDetail(env: Env, id: string, token: string, origin
       // logo（标准 Emby：子项靠 ParentLogoItemId / ParentLogoImageTag 显示剧集 logo）
       if (se?.logo_path) {
         const ltag = `logo_${sid}`;
+        // 标准 Emby：父级 logo 只放 ParentLogoImageTag，不塞进子项 ImageTags.Logo。
+        // 之前把父剧 logo 塞进集的 ImageTags.Logo，部分客户端（Themby）拿它当集封面 →
+        // 显示成 fanart/logo 而非集截图（2026-12-19 实测）。
         dto.ParentLogoItemId = String(sid);
         dto.ParentLogoImageTag = ltag;
-        const tags = (dto.ImageTags || {}) as Record<string, string>;
-        if (!tags.Logo) {
-          tags.Logo = t === "Season" ? `logo_${row.id}_inherit` : ltag;
-          dto.ImageTags = tags;
-        }
       }
       // 类型 / 分级 / 片厂：单集自己没抓到时继承剧集
       const dtoGenres = (dto.Genres as string[]) || [];
