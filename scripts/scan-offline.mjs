@@ -975,8 +975,19 @@ async function scanLibrary(lib, existing) {
       if (tv) for (const x of tv) union.add(x);       // Series/Season/Episode 等合成行也要保留
       if (!union.size) continue;                       // 空集合绝不删（防索引事故）
       const list = [...union].map((x) => esc(x)).join(',');
+      // Series/Season 的 strm_path 是虚拟路径（series:xxx / season:xxx），永远不在媒体树里，
+      // 不能拿「strm_path 不在 union」当失效依据——否则整部剧被增量跳过时父级会被误删，
+      // 表现为「389 集都在、Series/Season 全没、前端按 Series 查=空库」（2026-12-19 实测）。
+      // 这两类虚拟行交给 D1 侧的 series_id 关联清理（下方 orphan 逻辑），不在这里按路径删。
       statements.push(
-        `DELETE FROM items WHERE library_id = ${libId} AND type IN ('Series','Season','Episode','Movie') AND strm_path NOT IN (${list})`,
+        `DELETE FROM items WHERE library_id = ${libId} AND type IN ('Episode','Movie')`
+        + ` AND strm_path NOT IN (${list})`,
+      );
+      // 虚拟 Series/Season 行：只删除「同库已无任何 Episode 引用它」的孤儿
+      statements.push(
+        `DELETE FROM items WHERE library_id = ${libId} AND type IN ('Series','Season')`
+        + ` AND NOT EXISTS (SELECT 1 FROM items e WHERE e.library_id = ${libId} AND e.type='Episode'`
+        + ` AND (e.series_id = items.id OR e.parent_id = items.id))`,
       );
       removed++;
     }
