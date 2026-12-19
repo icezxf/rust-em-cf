@@ -941,15 +941,9 @@ export async function filterFacet(env: Env, column: string, kind: string, url: U
     const id = (kind === "genre" || kind === "tag") ? facetIdOf(rawKey) : rawKey;
     const hasCover = coverMap.has(rawKey);
     const ptag = hasCover ? coverTag(rawKey, coverMap.get(rawKey) || 0) : "";
-    // 部分 CapyPlayer 组件按 posterUrl→poster_url→poster→posterPath 读图（非标准 Emby 字段），
-    // 一并给出完整图片 URL，兼容这类组件（标准客户端仍走 ImageTags.Primary）。
-    const posterUrl = ptag
-      ? `${url.origin}/emby/Items/${encodeURIComponent(id)}/Images/Primary?tag=${ptag}&maxWidth=500&maxHeight=500`
-      : "";
     return {
       Name: name, Id: id, ServerId: SERVER_ID,
       Type: kind === "tag" ? "Tag" : typeName, IsFolder: false, MediaType: "Video",
-      posterUrl, poster_url: posterUrl, poster: posterUrl, posterPath: posterUrl,
       // 客户端右上角数目角标（合集/库都有，类型/标签也要给）
       ChildCount: countByName.get(name) || 0,
       RecursiveItemCount: countByName.get(name) || 0,
