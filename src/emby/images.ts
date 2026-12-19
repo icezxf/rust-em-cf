@@ -11,7 +11,7 @@ import { allowedLibs } from "../infra/perms";
 
 import { boxsetId, personNameOf } from "./people";
 
-import { PNG, coverBytes, facetKeyOf, githubRaw, sniffImageMime } from "./shared";
+import { PNG, coverBytes, githubRaw, sniffImageMime } from "./shared";
 
 /** /Items/{id}/RemoteImages：刮削客户端请求远程图片 */
 export async function embyRemoteImages(_env: Env, _id: string): Promise<Response> {
@@ -57,12 +57,9 @@ async function embyImageUncached(env: Env, rawId: string, type: string, index?: 
   }
   // 拼接封面：genre_xxx / tag_xxx / boxset_xxx / lib_N -> 媒体根 covers/{id}.jpg
   // 客户端 tag 格式为 <id>_cover；同时兼容旧格式。图片由独立 workflow 离线生成。
-  // 中文 genre/tag id 已编码成纯 ASCII（fh_<hex>），这里解码回原 key 找封面。
-  let coverLookupId = id;
-  if (id.startsWith("fh_")) coverLookupId = facetKeyOf(id);
-  if (/^(genre|tag|boxset|lib)_/.test(coverLookupId)) {
+  if (/^(genre|tag|boxset|lib)_/.test(id)) {
    try {
-    const coverId = coverLookupId.replace(/_cover$/i, "");
+    const coverId = id.replace(/_cover$/i, "");
     let raw = await coverBytes(`covers/${coverId}.jpg`, env, ctx);
     if (raw) {
       // 不能 clone().arrayBuffer() 来嗅探格式：在 Workers 里读 clone 的两端会把原

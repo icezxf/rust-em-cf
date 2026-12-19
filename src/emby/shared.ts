@@ -118,12 +118,9 @@ export async function loadCoverMap(env: Env): Promise<Map<string, number>> {
   coverMapCache = { at: now, map: m };
   return m;
 }
-/** 封面图片 tag：<key>_cover_<mtime>。客户端用它做 URL 缓存键；mtime 变了 URL 就变。
- *  key 含非 ASCII（中文/·/、等）时，部分客户端（CapyPlayer 等）拼 URL 会跳过该图
- *  （与演员头像中文 id 同类问题）→ 非 ASCII key 用短 hash 代替，保证 tag 纯 ASCII。 */
+/** 封面图片 tag：<key>_cover_<mtime>。客户端用它做 URL 缓存键；mtime 变了 URL 就变。 */
 export function coverTag(key: string, mtime: number): string {
-  const safeKey = /^[\x20-\x7E]+$/.test(key) ? key : `h_${shortHash(key)}`;
-  return `${safeKey}_cover_${mtime}`;
+  return `${key}_cover_${mtime}`;
 }
 
 /** 读取拼接封面：优先面板媒体根（OneDrive）的 covers/，读不到回退 GitHub 仓库。
@@ -526,26 +523,6 @@ export const BASE_ITEM_NULLS: Record<string, unknown> = {
   Width: null,
 };
 
-/** 类型/标签 id：把完整内部 key（如 genre_l32_动作）UTF-8 hex 编码成纯 ASCII。
- *  实测含中文/非 ASCII 的 genre id 会被 CapyPlayer 等客户端跳过封面图片请求
- *  （与演员头像 person_ 同类问题）。解码后仍是原 key，可直接定位 covers/<key>.jpg。 */
-export function facetIdOf(key: string): string {
-  const bytes = new TextEncoder().encode(String(key || ""));
-  let hex = "";
-  for (const b of bytes) hex += b.toString(16).padStart(2, "0");
-  return `fh_${hex}`;
-}
-export function facetKeyOf(id: string): string {
-  let s = String(id || "");
-  if (!s.startsWith("fh_")) return s;   // 旧格式/非编码 id 原样返回（兼容）
-  const hex = s.slice(3);
-  try {
-    const bytes = new Uint8Array(hex.length / 2);
-    for (let i = 0; i < bytes.length; i++) bytes[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
-    return new TextDecoder().decode(bytes);
-  } catch { return s; }
-}
-
 /** 演员 id：名字 UTF-8 hex 编码，纯 ASCII（URL-safe，符合 Emby 标准内部 id 形式）。
  *  实测含中文的 person id 会被部分客户端跳过图片请求。旧格式 person_中文/person_%E8 仍可还原。 */
 export function personIdOf(name: string): string {
@@ -710,9 +687,9 @@ export function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolea
     LocationType: "FileSystem",
     Status: "Released",
     Genres: genresArr,
-    GenreItems: genresArr.map((g) => ({ Name: g, Id: facetIdOf(`genre_${g}`) })),
+    GenreItems: genresArr.map((g) => ({ Name: g, Id: `genre_${g}` })),
     Tags: tagsArr,
-    TagItems: tagsArr.map((t) => ({ Name: t, Id: facetIdOf(`tag_${t}`) })),
+    TagItems: tagsArr.map((t) => ({ Name: t, Id: `tag_${t}` })),
     Taglines: taglines,
     Studios: studiosArr.map((n) => ({ Name: n, Id: `studio_${n}` })),
     People: people,
