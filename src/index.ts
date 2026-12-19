@@ -295,10 +295,8 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
       && (segments.length === 4 || segments.length === 5) && segments[2] === "Images";
     const isUserOrPersonImage = (segments[0] === "Users" || segments[0] === "Persons")
       && segments.length >= 4 && segments[2] === "Images";
-    // 标准 Emby：/Genres/{name}/Images/{imageType}、/Tags/{name}/Images/{imageType}
-    // CapyPlayer 等客户端取类型/标签封面走这个端点（不是 /Items/{id}/Images）。
-    // 之前没实现 → 404 → 类型封面空白。映射到内部 genre_/tag_ id 交给 embyImage。
-    const isFacetImage = (segments[0] === "Genres" || segments[0] === "Tags")
+    // 标准 Emby：/Genres/{name}/Images/{imageType}（OpenAPI 有此端点，无 /Tags 版本）
+    const isFacetImage = segments[0] === "Genres"
       && segments.length >= 4 && segments[2] === "Images";
     if (isItemImage || isUserOrPersonImage || isFacetImage) {
       const q = new URL(request.url).searchParams;
@@ -321,11 +319,10 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
         try { dec = decodeURIComponent(imgId); } catch { /* keep */ }
         if (!/^person_/i.test(dec) && !/^\d+$/.test(dec)) imgId = "person_" + imgId;
       }
-      if (segments[0] === "Genres" || segments[0] === "Tags") {
+      if (segments[0] === "Genres") {
         let dec = imgId;
         try { dec = decodeURIComponent(imgId); } catch { /* keep */ }
-        const prefix = segments[0] === "Genres" ? "genre_" : "tag_";
-        if (!dec.startsWith(prefix) && !dec.startsWith("fh_")) imgId = prefix + dec;
+        if (!dec.startsWith("genre_") && !dec.startsWith("fh_")) imgId = "genre_" + dec;
       }
       const imgToken = tokenFromRequest(request);
       const viewer = imgToken ? await requireUser(request, env) : null;
@@ -695,13 +692,11 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
   if (segments[0] === "Items" && segments.length === 2 && segments[1].startsWith("person_")) {
     return embyPersonItems(env, segments[1], new URL(request.url), user.id, user.is_admin === 1);
   }
-  // 标准 Emby：GET /Genres/{genreName}、/Tags/{tagName} 返回虚拟条目详情（含封面）。
-  // CapyPlayer 等客户端点类型卡片时走这个端点。之前 404 → 封面空白。
-  if ((segments[0] === "Genres" || segments[0] === "Tags") && segments.length === 2) {
+  // 标准 Emby：GET /Genres/{genreName} 返回虚拟条目详情（含封面）。
+  if (segments[0] === "Genres" && segments.length === 2) {
     let nm = segments[1];
     try { nm = decodeURIComponent(nm); } catch { /* keep */ }
-    const prefix = segments[0] === "Genres" ? "genre_" : "tag_";
-    const key = nm.startsWith(prefix) ? nm : prefix + nm;
+    const key = nm.startsWith("genre_") ? nm : "genre_" + nm;
     const { facetIdOf: enc } = await import("./emby/shared");
     const id = enc(key);
     return embyItemDetail(env, id, tokenFromRequest(request) || "", new URL(request.url).origin, user.id, user.is_admin === 1, request.headers.get("user-agent") || "");
