@@ -639,6 +639,11 @@ export function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolea
   const aspectRatio = storedRatio > 0 ? storedRatio
     : type === "Episode" ? 1.7777777777777777 : 0.6666666666666666;
 
+  // MediaSources 只算一次：顶层 MediaStreams 与 MediaSources[0].MediaStreams 共用，
+  // 避免 itemPartSources 重复计算（列表接口每条目都跑，能省则省）。
+  const mediaSources = isPlayable ? itemPartSources(row, ticks, true) : [];
+  const topStreams = (mediaSources[0] as { MediaStreams?: unknown[] } | undefined)?.MediaStreams || [];
+
   const dto: Record<string, unknown> = {
     Name: displayName,
     Id: String(row.id),
@@ -745,7 +750,7 @@ export function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolea
     // 前缀是「DTO 结构版本」：只改服务端字段、条目数据没变时 Etag 本来不会变，
     // 客户端就会一直用缓存里的旧 DTO（新加的 HasSubtitles/MediaStreams/PartCount 看不到）。
     // 结构有变化就 bump 这个版本号，让所有客户端重取一次。
-    Etag: `dto7-${row.id}-${row.mtime || 0}-${shortHash(`${row.trailer || ""}|${row.tags || ""}`)}`,
+    Etag: `dto8-${row.id}-${row.mtime || 0}-${shortHash(`${row.trailer || ""}|${row.tags || ""}`)}`,
     CriticRating: 0,
     PlayAccess: "Full",
     IsPlaceHolder: false,
@@ -839,7 +844,10 @@ export function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolea
     // MediaSources[].MediaStreams 始终带（标准 Emby 的 MediaSourceInfo 自带流信息）：
     // 列表接口（如 /Shows/{id}/Episodes）不传 Fields=MediaStreams 时客户端会读不到
     // 分辨率/HDR，资源卡显示 N/A（2026-12-17 CapyPlayer 实测）。
-    MediaSources: isPlayable ? itemPartSources(row, ticks, true) : [],
+    MediaSources: mediaSources,
+    // 标准 BaseItemDto 顶层也有 MediaStreams：部分客户端只读这里（不看 MediaSources[].MediaStreams）
+    // 来显示分辨率/HDR/音轨，缺了会显示 N/A（与 emby-player 兼容问题同源）。
+    MediaStreams: topStreams,
     MediaSourceCount: isPlayable ? Math.max(1, itemPartCount(row)) : 0,
     UserData: {
       ItemId: String(row.id),
