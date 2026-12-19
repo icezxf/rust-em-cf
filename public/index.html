@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0f1115">
   <meta name="color-scheme" content="dark">
   <title>Rust-Em CF · 管理端</title>
-  <link rel="stylesheet" href="/style.css?v=20261217u">
+  <link rel="stylesheet" href="/style.css?v=20261217v">
 </head>
 <body>
 
@@ -296,7 +296,12 @@
           <div class="btn-row">
             <button class="btn-primary small" id="livetv-save" type="button">保存并拉取频道</button>
           </div>
-          <p class="hint" id="livetv-state">填写 M3U 地址后保存，客户端「直播 TV」入口会显示频道列表。</p>
+          <div class="field"><label class="flabel" for="livetv-epg">电子节目单（XMLTV，支持 .xml.gz）</label>
+            <input id="livetv-epg" placeholder="https://.../epg.xml.gz" autocomplete="off"></div>
+          <div class="btn-row">
+            <button class="btn-primary small" id="livetv-epg-save" type="button">保存并拉取节目单</button>
+          </div>
+          <p class="hint" id="livetv-state">填 M3U 显示频道，填 EPG 显示「节目指南」。</p>
         </details>
 
         <details class="card admin-panel" id="set-history" data-accent="amber">
@@ -330,9 +335,9 @@
 
   <script src="/qrcode.min.js"></script>
   <!-- 唯一版本源：三个数字必须一致；改前端代码时升这里，浏览器才会重新下载 -->
-  <script>window.APP_VERSION = "20261217u";</script>
-  <script src="/dirpicker.js?v=20261217u"></script>
-  <script src="/app.js?v=20261217u"></script>
-  <script src="/scrape.js?v=20261217u"></script>
+  <script>window.APP_VERSION = "20261217v";</script>
+  <script src="/dirpicker.js?v=20261217v"></script>
+  <script src="/app.js?v=20261217v"></script>
+  <script src="/scrape.js?v=20261217v"></script>
 </body>
 </html>

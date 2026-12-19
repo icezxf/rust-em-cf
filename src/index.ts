@@ -402,6 +402,57 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
     }));
     return json({ Items: items, TotalRecordCount: items.length });
   });
+  // LiveTV：EPG 节目单（来自 XMLTV，缓存在 D1）
+  if (path === "/LiveTv/GuideInfo") return edgeJson(request, ctx, user.id, 60, async () => {
+    const { loadLivePrograms } = await import("./api/web/livetv");
+    const programs = await loadLivePrograms(env);
+    return json({
+      StartDate: programs.length ? new Date(Math.min(...programs.map((p) => p.start))).toISOString() : new Date().toISOString(),
+      EndDate: programs.length ? new Date(Math.max(...programs.map((p) => p.stop))).toISOString() : new Date().toISOString(),
+      ProgramCount: programs.length,
+      ChannelCount: new Set(programs.map((p) => p.channelId)).size,
+    });
+  });
+  if (path === "/LiveTv/Programs") return edgeJson(request, ctx, user.id, 60, async () => {
+    const { loadLivePrograms, loadLiveChannels } = await import("./api/web/livetv");
+    const u = new URL(request.url);
+    const programs = await loadLivePrograms(env);
+    const channels = await loadLiveChannels(env);
+    const byId = new Map(channels.map((c, i) => [c.id, { ...c, num: String(i + 1) }]));
+    // 时间范围过滤（客户端节目指南按天请求）
+    const minS = u.searchParams.get("minStartDate") ? Date.parse(u.searchParams.get("minStartDate")!) : 0;
+    const maxS = u.searchParams.get("maxStartDate") ? Date.parse(u.searchParams.get("maxStartDate")!) : 0;
+    const isAiring = u.searchParams.get("isAiring") === "true";
+    const now = Date.now();
+    let list = programs.filter((p) => {
+      if (minS && p.stop < minS) return false;
+      if (maxS && p.start > maxS) return false;
+      if (isAiring && !(p.start <= now && p.stop > now)) return false;
+      return true;
+    });
+    const start = Math.max(0, Number(u.searchParams.get("startIndex")) || 0);
+    const limit = Math.min(500, Number(u.searchParams.get("limit")) || 200);
+    const page = list.slice(start, start + limit);
+    const iso = (t: number) => new Date(t).toISOString();
+    const items = page.map((p, i) => {
+      const ch = byId.get(p.channelId);
+      return {
+        Id: `epg_${p.channelId}_${p.start}_${i}`,
+        Name: p.title,
+        Type: "Program",
+        ChannelId: p.channelId,
+        ChannelName: ch?.name || p.channelId,
+        ChannelNumber: ch?.num || "",
+        StartDate: iso(p.start),
+        EndDate: iso(p.stop),
+        Overview: p.desc,
+        Genres: p.category ? [p.category] : [],
+        ServerId: SERVER_ID,
+        IsFolder: false,
+      };
+    });
+    return json({ Items: items, TotalRecordCount: list.length });
+  });
   if (path === "/System/Configuration") {
     return edgeJson(request, ctx, 0, 3600, async () => json({
       EnableCaseSensitiveItemIds: false,

@@ -1,5 +1,5 @@
 /**
- * 直播（LiveTV）管理：M3U 订阅地址配置 + 频道解析。
+ * 直播（LiveTV）管理：M3U 订阅 + XMLTV 电子节目单（EPG）配置与解析。
  * 地址存 D1 settings，不进公开仓库；解析结果存 settings，供 Worker 的 LiveTv API 读取。
  */
 import type { Env } from '../../infra/types';
@@ -9,6 +9,8 @@ import { getSetting, setSetting } from '../../infra/db';
 
 const M3U_URL_KEY = 'livetv_m3u_url';
 const M3U_CACHE_KEY = 'livetv_channels';
+const EPG_URL_KEY = 'livetv_epg_url';
+const EPG_CACHE_KEY = 'livetv_epg';
 
 export interface LiveChannel {
   id: string;
@@ -16,6 +18,15 @@ export interface LiveChannel {
   group: string;
   logo: string;
   url: string;
+}
+
+export interface LiveProgram {
+  channelId: string;       // XMLTV channel id（与 M3U tvg-id 配对）
+  title: string;
+  start: number;           // 毫秒时间戳
+  stop: number;
+  desc: string;
+  category: string;
 }
 
 /** 解析 M3U 文本 → 频道数组。支持 #EXTINF 的 tvg-id/tvg-logo/group-title 与 #EXTGRP。 */
@@ -62,33 +73,96 @@ export function parseM3u(text: string): LiveChannel[] {
   return out;
 }
 
-/** 面板：GET 读地址+频道数；POST 保存地址并立即拉取解析。 */
+/** XMLTV 时间 "20261219120000 +0800" → 毫秒时间戳 */
+function xmltvTime(s: string): number {
+  const m = String(s || '').match(/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})\s*([+-])(\d{2})(\d{2})/);
+  if (!m) return 0;
+  const [, Y, M, D, h, mi, se, sign, oh, om] = m;
+  const iso = `${Y}-${M}-${D}T${h}:${mi}:${se}${sign}${oh}:${om}`;
+  const t = Date.parse(iso);
+  return Number.isFinite(t) ? t : 0;
+}
+
+/** 解析 XMLTV（.xml 或 .xml.gz）→ 节目数组。只取需要的字段，正则解析避免引入 XML 库。 */
+export function parseXmltv(xml: string): LiveProgram[] {
+  const out: LiveProgram[] = [];
+  // <programme ... start="..." stop="..." channel="..."> ... </programme>
+  const re = /<programme\b([^>]*)>([\s\S]*?)<\/programme>/gi;
+  const attr = (attrs: string, key: string): string => {
+    const m = attrs.match(new RegExp(`${key}="([^"]*)"`, 'i'));
+    return m ? m[1] : '';
+  };
+  const tag = (body: string, key: string): string => {
+    const m = body.match(new RegExp(`<${key}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${key}>`, 'i'));
+    return m ? m[1].replace(/<[^>]*>/g, '').trim() : '';
+  };
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(xml)) !== null) {
+    const start = xmltvTime(attr(m[1], 'start'));
+    const stop = xmltvTime(attr(m[1], 'stop'));
+    const channelId = attr(m[1], 'channel');
+    if (!start || !stop || !channelId) continue;
+    out.push({
+      channelId,
+      title: tag(m[2], 'title') || '（无标题）',
+      start, stop,
+      desc: tag(m[2], 'desc'),
+      category: tag(m[2], 'category'),
+    });
+  }
+  return out;
+}
+
+/** 拉取文本：http(s)，.gz 自动解压（Worker DecompressionStream） */
+async function fetchText(url: string): Promise<string> {
+  const r = await fetch(url, {
+    headers: { 'User-Agent': 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36' },
+    signal: AbortSignal.timeout(30000),
+  });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  if (/\.gz(\?|$)/i.test(url) && typeof DecompressionStream !== 'undefined') {
+    const ds = new DecompressionStream('gzip');
+    const dec = new Response(r.body?.pipeThrough(ds) as ReadableStream).arrayBuffer();
+    return new TextDecoder('utf-8').decode(await dec);
+  }
+  return await r.text();
+}
+
+/** 面板：GET 读地址+频道数+EPG节目数；POST 保存并拉取解析（field=m3u|epg）。 */
 export async function webLiveTvM3u(request: Request, env: Env): Promise<Response> {
   const admin = await requireAdmin(request, env);
   if (!admin) return json({ error: 'forbidden' }, 403);
   if (request.method === 'GET') {
     const url = (await getSetting(env, M3U_URL_KEY)) || '';
-    let count = 0;
+    const epgUrl = (await getSetting(env, EPG_URL_KEY)) || '';
+    let count = 0, epgCount = 0;
     try { count = JSON.parse((await getSetting(env, M3U_CACHE_KEY)) || '[]').length; } catch { /* ignore */ }
-    return json({ url, channels: count });
+    try { epgCount = JSON.parse((await getSetting(env, EPG_CACHE_KEY)) || '[]').length; } catch { /* ignore */ }
+    return json({ url, channels: count, epgUrl, epgPrograms: epgCount });
   }
   // POST：保存地址 + 解析
-  const body = (await request.json().catch(() => ({}))) as { url?: string };
+  const body = (await request.json().catch(() => ({}))) as { url?: string; epgUrl?: string; field?: string };
+  const field = body.field || 'm3u';
+  if (field === 'epg') {
+    const epgUrl = String(body.epgUrl ?? body.url ?? '').trim();
+    if (epgUrl && !/^https?:\/\//i.test(epgUrl)) return json({ error: 'EPG 地址必须是 http(s) 开头' }, 400);
+    await setSetting(env, EPG_URL_KEY, epgUrl);
+    if (!epgUrl) { await setSetting(env, EPG_CACHE_KEY, '[]'); return json({ epgUrl: '', epgPrograms: 0 }); }
+    try {
+      const programs = parseXmltv(await fetchText(epgUrl));
+      await setSetting(env, EPG_CACHE_KEY, JSON.stringify(programs));
+      return json({ epgUrl, epgPrograms: programs.length });
+    } catch (e) {
+      return json({ error: `EPG 解析失败：${(e as Error).message}`, epgUrl }, 400);
+    }
+  }
+  // 默认 m3u
   const url = String(body.url || '').trim();
   if (url && !/^https?:\/\//i.test(url)) return json({ error: 'M3U 地址必须是 http(s) 开头' }, 400);
   await setSetting(env, M3U_URL_KEY, url);
-  if (!url) {
-    await setSetting(env, M3U_CACHE_KEY, '[]');
-    return json({ url: '', channels: 0 });
-  }
+  if (!url) { await setSetting(env, M3U_CACHE_KEY, '[]'); return json({ url: '', channels: 0 }); }
   try {
-    const r = await fetch(url, {
-      headers: { 'User-Agent': 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36' },
-      signal: AbortSignal.timeout(30000),
-    });
-    if (!r.ok) return json({ error: `拉取失败 HTTP ${r.status}`, url }, 400);
-    const text = await r.text();
-    const channels = parseM3u(text);
+    const channels = parseM3u(await fetchText(url));
     await setSetting(env, M3U_CACHE_KEY, JSON.stringify(channels));
     return json({ url, channels: channels.length });
   } catch (e) {
@@ -99,4 +173,9 @@ export async function webLiveTvM3u(request: Request, env: Env): Promise<Response
 /** Worker 侧读缓存频道（供 LiveTv API 使用） */
 export async function loadLiveChannels(env: Env): Promise<LiveChannel[]> {
   try { return JSON.parse((await getSetting(env, M3U_CACHE_KEY)) || '[]'); } catch { return []; }
+}
+
+/** Worker 侧读缓存节目 */
+export async function loadLivePrograms(env: Env): Promise<LiveProgram[]> {
+  try { return JSON.parse((await getSetting(env, EPG_CACHE_KEY)) || '[]'); } catch { return []; }
 }

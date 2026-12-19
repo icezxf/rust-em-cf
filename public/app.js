@@ -542,11 +542,12 @@ async function loadSettings() {
 
 /** 直播 M3U 配置：加载 + 保存 */
 async function loadLiveTv() {
-  const urlEl = $("livetv-url"), cntEl = $("livetv-count");
+  const urlEl = $("livetv-url"), epgEl = $("livetv-epg"), cntEl = $("livetv-count");
   if (!urlEl) return;
   const d = await japi("/api/livetv/m3u");
   urlEl.value = d.url || "";
-  if (cntEl) cntEl.textContent = d.channels ? (d.channels + " 个频道") : "未配置";
+  if (epgEl) epgEl.value = d.epgUrl || "";
+  if (cntEl) cntEl.textContent = d.channels ? (d.channels + " 频道" + (d.epgPrograms ? " / " + d.epgPrograms + " 节目" : "")) : (d.epgPrograms ? d.epgPrograms + " 节目" : "未配置");
   const save = $("livetv-save");
   if (save && !save.dataset.bound) {
     save.dataset.bound = "1";
@@ -554,10 +555,25 @@ async function loadLiveTv() {
       const st = $("livetv-state");
       if (st) st.textContent = "正在拉取并解析 M3U…";
       try {
-        const r = await japi("/api/livetv/m3u", { method: "POST", body: JSON.stringify({ url: urlEl.value.trim() }) });
+        const r = await japi("/api/livetv/m3u", { method: "POST", body: JSON.stringify({ field: "m3u", url: urlEl.value.trim() }) });
         if (r.error) { if (st) st.textContent = "失败：" + r.error; return; }
-        if (cntEl) cntEl.textContent = r.channels ? (r.channels + " 个频道") : "未配置";
-        if (st) st.textContent = "成功：" + r.channels + " 个频道已保存";
+        if (cntEl) cntEl.textContent = r.channels ? (r.channels + " 频道") : "未配置";
+        if (st) st.textContent = "成功：" + r.channels + " 个频道";
+      } catch (e) { if (st) st.textContent = "失败：" + e.message; }
+    };
+  }
+  const epgSave = $("livetv-epg-save");
+  if (epgSave && !epgSave.dataset.bound) {
+    epgSave.dataset.bound = "1";
+    epgSave.onclick = async () => {
+      const st = $("livetv-state");
+      if (!epgEl) return;
+      if (st) st.textContent = "正在拉取并解析 EPG…";
+      try {
+        const r = await japi("/api/livetv/m3u", { method: "POST", body: JSON.stringify({ field: "epg", epgUrl: epgEl.value.trim() }) });
+        if (r.error) { if (st) st.textContent = "失败：" + r.error; return; }
+        if (cntEl) cntEl.textContent = r.epgPrograms ? (r.epgPrograms + " 个节目") : "未配置";
+        if (st) st.textContent = "成功：" + r.epgPrograms + " 个节目";
       } catch (e) { if (st) st.textContent = "失败：" + e.message; }
     };
   }
