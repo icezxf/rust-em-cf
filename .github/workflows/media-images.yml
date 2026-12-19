@@ -4,6 +4,8 @@ name: media-images
 # 共享 checkout / 依赖 / 配置，省掉两个独立 workflow 各自的冷启动。
 # 封面、缩略图脚本各自读 D1 与媒体树（OneDrive 后端开树是零成本），互不干扰。
 on:
+  schedule:
+    - cron: '0 19 * * *'   # 北京时间凌晨 03:00（UTC 前一天 19:00）
   workflow_dispatch:
     inputs:
       target:
@@ -49,7 +51,7 @@ jobs:
             npm ci --prefer-offline --no-audit --no-fund
           fi
       - name: Generate all (shared tree + image cache)
-        if: ${{ inputs.target == 'all' }}
+        if: ${{ inputs.target == 'all' || inputs.target == '' }}
         run: node scripts/generate-media.mjs
       - name: Generate covers only
         if: ${{ inputs.target == 'covers' }}
