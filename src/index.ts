@@ -695,6 +695,15 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
   if (segments[0] === "Items" && segments.length === 2 && segments[1].startsWith("person_")) {
     return embyPersonItems(env, segments[1], new URL(request.url), user.id, user.is_admin === 1);
   }
+  // 标准 Emby：GET /Genres/{genreName}、/Tags/{tagName} 返回虚拟条目详情（含封面）。
+  // CapyPlayer 等客户端点类型卡片时走这个端点。之前 404 → 封面空白。
+  if ((segments[0] === "Genres" || segments[0] === "Tags") && segments.length === 2) {
+    let nm = segments[1];
+    try { nm = decodeURIComponent(nm); } catch { /* keep */ }
+    const prefix = segments[0] === "Genres" ? "genre_" : "tag_";
+    const id = nm.startsWith(prefix) ? nm : prefix + nm;
+    return embyItemDetail(env, id, tokenFromRequest(request) || "", new URL(request.url).origin, user.id, user.is_admin === 1, request.headers.get("user-agent") || "");
+  }
   if (segments[0] === "Items" && segments.length === 2) return embyItemDetail(env, segments[1], tokenFromRequest(request) || "", new URL(request.url).origin, user.id, user.is_admin === 1, request.headers.get("user-agent") || "");
   // 客户端探测型子接口：返回空，避免 404 卡住客户端（Ancestors/Similar 单独实现）
   if (segments[0] === "Items" && segments.length >= 3) {
