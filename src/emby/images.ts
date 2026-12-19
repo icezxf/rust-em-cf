@@ -299,6 +299,18 @@ export async function embyImage(env: Env, rawId: string, type: string, index?: n
             h.set("Content-Type", "image/jpeg");
             h.set("Cache-Control", "public, max-age=604800");
             h.set("X-Img-Thumb", "1");
+            // 写 Cache API：否则每次请求都回源 OneDrive 读缩略图（实测 TTFB 3 秒）。
+            // key 已含 bucket=thumb，与原图缓存隔离。
+            if (cache) {
+              try {
+                const body = r.clone().body;
+                if (body) {
+                  const ch = new Headers(h);
+                  ch.set("Cache-Control", "public, max-age=604800");
+                  ctx?.waitUntil?.(cache.put(key, new Response(body, { status: 200, headers: ch })).catch(() => {}));
+                }
+              } catch { /* 写缓存失败不影响本次响应 */ }
+            }
             return new Response(r.body, { status: 200, headers: h });
           }
         }
