@@ -537,6 +537,30 @@ async function loadSettings() {
   guard(loadOL(), "OpenList 账号");
   guard(loadHistory(), "播放历史");
   guard(loadNotifyToken(), "通知 token");
+  guard(loadLiveTv(), "直播配置");
+}
+
+/** 直播 M3U 配置：加载 + 保存 */
+async function loadLiveTv() {
+  const urlEl = $("livetv-url"), cntEl = $("livetv-count");
+  if (!urlEl) return;
+  const d = await japi("/api/livetv/m3u");
+  urlEl.value = d.url || "";
+  if (cntEl) cntEl.textContent = d.channels ? (d.channels + " 个频道") : "未配置";
+  const save = $("livetv-save");
+  if (save && !save.dataset.bound) {
+    save.dataset.bound = "1";
+    save.onclick = async () => {
+      const st = $("livetv-state");
+      if (st) st.textContent = "正在拉取并解析 M3U…";
+      try {
+        const r = await japi("/api/livetv/m3u", { method: "POST", body: JSON.stringify({ url: urlEl.value.trim() }) });
+        if (r.error) { if (st) st.textContent = "失败：" + r.error; return; }
+        if (cntEl) cntEl.textContent = r.channels ? (r.channels + " 个频道") : "未配置";
+        if (st) st.textContent = "成功：" + r.channels + " 个频道已保存";
+      } catch (e) { if (st) st.textContent = "失败：" + e.message; }
+    };
+  }
 }
 
 /** 通知同步 token：从 /api/notify/token 取（没有会自动生成），rotate=true 重新生成 */

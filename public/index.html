@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0f1115">
   <meta name="color-scheme" content="dark">
   <title>Rust-Em CF · 管理端</title>
-  <link rel="stylesheet" href="/style.css?v=20261217o">
+  <link rel="stylesheet" href="/style.css?v=20261217p">
 </head>
 <body>
 
@@ -289,6 +289,18 @@
           <div id="users-state" class="hint"></div>
         </details>
 
+        <details class="card admin-panel" id="set-livetv" data-accent="cyan">
+          <summary><svg class="ico"><use href="#i-play"/></svg><span class="sum-title">直播 TV</span>
+            <span class="e-count" id="livetv-count">未配置</span>
+          </summary>
+          <div class="field"><label class="flabel" for="livetv-url">M3U 订阅地址</label>
+            <input id="livetv-url" placeholder="https://.../list.m3u" autocomplete="off"></div>
+          <div class="btn-row">
+            <button class="btn-primary small" id="livetv-save" type="button">保存并拉取频道</button>
+          </div>
+          <p class="hint" id="livetv-state">填写 M3U 地址后保存，客户端「直播 TV」入口会显示频道列表。</p>
+        </details>
+
         <details class="card admin-panel" id="set-history" data-accent="amber">
           <summary><svg class="ico"><use href="#i-play"/></svg><span class="sum-title">播放历史</span>
             <span class="e-count" id="hist-range">近 7 天</span>
@@ -320,9 +332,9 @@
 
   <script src="/qrcode.min.js"></script>
   <!-- 唯一版本源：三个数字必须一致；改前端代码时升这里，浏览器才会重新下载 -->
-  <script>window.APP_VERSION = "20261217o";</script>
-  <script src="/dirpicker.js?v=20261217o"></script>
-  <script src="/app.js?v=20261217o"></script>
-  <script src="/scrape.js?v=20261217o"></script>
+  <script>window.APP_VERSION = "20261217p";</script>
+  <script src="/dirpicker.js?v=20261217p"></script>
+  <script src="/app.js?v=20261217p"></script>
+  <script src="/scrape.js?v=20261217p"></script>
 </body>
 </html>

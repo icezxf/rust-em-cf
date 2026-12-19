@@ -5,6 +5,7 @@ import { handleJav50Sub, handleJav50Work, handleJavzimuSub, handleSubtitleCatSub
 import { loadToken, refreshDue115 } from "./drives/v115";
 import { scrapeGetConfig, scrapeSaveConfig, scrapeTrigger, scrapeRuns, scrapeRecords, scrapeBrowse, scrapeUpdateRecord, scrapeAccounts } from "./api/scrape";
 import { embyAuthenticate, embyBoxSetDetail, embyDeleteItem, embyDeleteItems, embyEpisodes, embyFilters, embyImage, embyItemDetail, embyItems, embyVideo139, embyTrailerStream, embyTrailerItem, embyTrailerPlaybackInfo, embyExternalUrls, embyRemoteImages, embyLocalTrailers, embyLatest, embyLogout, embyPlaybackInfo, embyPlaying, embyPublicUsers, embySeasons, embySimilar, embyNextUp, embyAncestorsFull, embyCounts, embyUserRoot, embyPerson, embyPersonItems, embySubtitle, embyResume, embyFavorite, embyPlayed, embyHideFromResume, embySessions, embyStream, embyDownload, embyV115Video, embyUser, embyViews, edgeJson, filterFacet, searchHints, emptyResult, requireUser } from "./emby/index";
+import { webLiveTvM3u } from "./api/web/livetv";
 import { libraryRootGet, libraryRootSave, libraryRootBrowse, libraryRootMkdir, onedriveCredentials, onedriveTest } from "./infra/syncroot";
 import type { Env, UserRow } from "./infra/types";
 import { intParam, json, normalizeEmbyRequest, redactQuery, redactSecret, tokenFromRequest, SERVER_ID } from "./infra/util";
@@ -389,16 +390,18 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
   if (path === "/Studios" || path === "/OfficialRatings") return emptyResult();
   if (path === "/Search/Hints") return edgeJson(request, ctx, user.id, 60, () => searchHints(env, new URL(request.url), user));
   if (path === "/Items/Counts") return edgeJson(request, ctx, user.id, 60, () => embyCounts(env, new URL(request.url), user));
-  // LiveTV POC：客户端点了「直播 TV」入口后请求频道列表，返回一个假频道让它能进入页面
-  if (path === "/LiveTv/Channels") return edgeJson(request, ctx, user.id, 60, async () => json({
-    Items: [{
-      Id: "ch_test", Name: "测试直播频道", Type: "Channel", ChannelType: "TV",
-      ChannelNumber: "001", MediaType: "Video", IsFolder: false,
+  // LiveTV：频道列表（来自面板配置的 M3U，缓存在 D1）
+  if (path === "/LiveTv/Channels") return edgeJson(request, ctx, user.id, 60, async () => {
+    const { loadLiveChannels } = await import("./api/web/livetv");
+    const channels = await loadLiveChannels(env);
+    const items = channels.map((ch, i) => ({
+      Id: ch.id, Name: ch.name, Type: "Channel", ChannelType: "TV",
+      ChannelNumber: String(i + 1), MediaType: "Video", IsFolder: false,
       ImageTags: {}, ServerId: SERVER_ID,
-      UserData: { ItemId: "ch_test", Played: false, IsFavorite: false },
-    }],
-    TotalRecordCount: 1,
-  }));
+      UserData: { ItemId: ch.id, Played: false, IsFavorite: false },
+    }));
+    return json({ Items: items, TotalRecordCount: items.length });
+  });
   if (path === "/System/Configuration") {
     return edgeJson(request, ctx, 0, 3600, async () => json({
       EnableCaseSensitiveItemIds: false,
@@ -691,6 +694,8 @@ async function handleWeb(request: Request, env: Env, segments: string[]): Promis
   if (path === "/api/notify/mobile139" && method === "POST") return webNotify139(request, env);
   // 通知 token：面板显示 / 重新生成（管理员）
   if (path === "/api/notify/token" && (method === "GET" || method === "POST")) return webNotify139Token(request, env);
+  // 直播 M3U 配置（管理员）：GET 读地址/频道数；POST 保存并拉取解析
+  if (path === "/api/livetv/m3u" && (method === "GET" || method === "POST")) return webLiveTvM3u(request, env);
   if (path === "/api/115/raw") return webV115Raw(request, env);
   if (path === "/api/playlog") return webPlayLog(request, env);
   if (path === "/api/playcheck") return webPlayCheck(request, env);
