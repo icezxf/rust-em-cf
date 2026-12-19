@@ -27,7 +27,7 @@ export const SCHEMA_STATEMENTS: string[] = [
   `CREATE TABLE IF NOT EXISTS sessions ( id TEXT PRIMARY KEY, user_id INTEGER NOT NULL, user_name TEXT NOT NULL, client TEXT, device TEXT, last_activity INTEGER NOT NULL, now_playing INTEGER, position_ticks INTEGER NOT NULL DEFAULT 0, is_paused INTEGER NOT NULL DEFAULT 0 )`,
   `CREATE TABLE IF NOT EXISTS settings ( key TEXT PRIMARY KEY, value TEXT )`,
   `CREATE TABLE IF NOT EXISTS covers ( key TEXT PRIMARY KEY, mtime INTEGER DEFAULT 0 )`,
-  `CREATE TABLE IF NOT EXISTS thumbs ( key TEXT PRIMARY KEY, filename TEXT DEFAULT '', mtime INTEGER DEFAULT 0 )`,
+  `CREATE TABLE IF NOT EXISTS thumbs ( key TEXT PRIMARY KEY, mtime INTEGER DEFAULT 0 )`,
   `CREATE TABLE IF NOT EXISTS tokens ( token TEXT PRIMARY KEY, user_id INTEGER NOT NULL, session_id TEXT NOT NULL, created_at INTEGER NOT NULL )`,
   `CREATE TABLE IF NOT EXISTS "user_data" ( user_id INTEGER NOT NULL, item_id TEXT NOT NULL, is_favorite INTEGER DEFAULT 0, play_count INTEGER DEFAULT 0, playback_position_ticks INTEGER DEFAULT 0, last_played_date TEXT, PRIMARY KEY (user_id, item_id) )`,
   `CREATE TABLE IF NOT EXISTS user_library_access ( user_id INTEGER NOT NULL, library_id INTEGER NOT NULL, PRIMARY KEY (user_id, library_id) )`,

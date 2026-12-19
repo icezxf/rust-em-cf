@@ -291,9 +291,9 @@ export async function embyImage(env: Env, rawId: string, type: string, index?: n
       const mb = await getMediaBackend(env);
       if (mb.backend === "onedrive" && mb.root) {
         // 先查 thumbs 表确认该 id 已有缩略图（避免无意义回源）
-        const has = await env.DB.prepare("SELECT filename FROM thumbs WHERE key=?1").bind(rawId).first<{ filename: string | null }>();
-        if (has?.filename) {
-          const r = await graphBytes(env, mb.root, `thumb/${has.filename}`);
+        const has = await env.DB.prepare("SELECT 1 FROM thumbs WHERE key=?1").bind(rawId).first<{ 1: number }>();
+        if (has) {
+          const r = await graphBytes(env, mb.root, `thumb/${rawId}.jpg`);
           if (r && r.ok) {
             const h = new Headers(r.headers);
             h.set("Content-Type", "image/jpeg");
