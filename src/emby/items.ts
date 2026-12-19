@@ -610,6 +610,42 @@ export async function embyItemDetail(env: Env, id: string, token: string, origin
     const cvRow = await env.DB.prepare("SELECT mtime FROM covers WHERE key=?1").bind(`lib_${libId}`).first<{ mtime: number }>().catch(() => null);
     return json(viewDto(lib, Number(cnt?.c || 0), Boolean(cvRow), Number(cvRow?.mtime) || 0));
   }
+  // 类型/标签是虚拟条目（不在 items 表），客户端点进类型详情会请求
+  // /Users/{uid}/Items/{genre_l29_4K} 拿详情。之前查 items 表不到 → 404 →
+  // CapyPlayer 点进类型后封面/内容全空。这里按 filterFacet 的结构返回虚拟 DTO（带封面）。
+  if (/^(genre|tag)_/.test(decodedId)) {
+    const isTag = decodedId.startsWith("tag_");
+    const raw = decodedId.slice(isTag ? 4 : 6);
+    // 去掉库作用域前缀 l29_
+    const scopeM = raw.match(/^l(\d+)_(.*)$/);
+    const libId = scopeM ? Number(scopeM[1]) : 0;
+    const name = scopeM ? scopeM[2] : raw;
+    const column = isTag ? "tags" : "genres";
+    let sql = `SELECT COUNT(*) AS n FROM items WHERE ${column} IS NOT NULL AND ${column} != ''`;
+    const sp: number[] = [];
+    if (libId) { sql += " AND library_id = ?"; sp.push(libId); }
+    const cnt = await env.DB.prepare(sql).bind(...sp).first<{ n: number }>();
+    // 精确匹配该 name（字段是 " / " 分隔）
+    let exact = 0;
+    try {
+      const all = await env.DB.prepare(`SELECT ${column} AS v FROM items WHERE ${column} IS NOT NULL AND ${column} != ''${libId ? ' AND library_id = ?' : ''}`)
+        .bind(...sp).all<{ v: string }>();
+      for (const r of all.results) for (const part of String(r.v || '').split(' / ')) {
+        if (part.trim() === name) exact++;
+      }
+    } catch { /* 计数失败不影响出详情 */ }
+    const coverMap = await loadCoverMap(env);
+    const hasCover = coverMap.has(decodedId);
+    return json({
+      Name: name, Id: decodedId, ServerId: SERVER_ID,
+      Type: isTag ? "Tag" : "Genre", IsFolder: true, MediaType: "Video",
+      ChildCount: exact, RecursiveItemCount: exact,
+      ImageTags: hasCover ? { Primary: coverTag(decodedId, coverMap.get(decodedId) || 0) } : {},
+      BackdropImageTags: [], ImageBlurHashes: {}, LocationType: "FileSystem",
+      PrimaryImageAspectRatio: 1,
+      UserData: { PlaybackPositionTicks: 0, PlayCount: 0, IsFavorite: false, Played: false, PlayedPercentage: 0, UnplayedItemCount: exact },
+    });
+  }
   const row = await env.DB.prepare("SELECT * FROM items WHERE id = ?1").bind(Number(id)).first<ItemRow>();
   if (!row) return json({ error: "not found" }, 404);
   const libs = await allowedLibs(env, userId, isAdmin);
