@@ -162,7 +162,7 @@ export async function embyItems(env: Env, url: URL, user: UserRow): Promise<Resp
             Name: name, Id: `folder_${toHex(abs)}`, ServerId: SERVER_ID,
             Type: "Folder", IsFolder: true, MediaType: "Video",
             ImageTags: {}, BackdropImageTags: [], ImageBlurHashes: {}, LocationType: "FileSystem",
-            UserData: { PlaybackPositionTicks: 0, PlayCount: 0, IsFavorite: false, Played: false, PlayedPercentage: 0, UnplayedItemCount: 1 },
+            UserData: { PlaybackPositionTicks: 0, PlayCount: 0, IsFavorite: false, Played: false, PlayedPercentage: 0, UnplayedItemCount: 0 },
           }));
         return json({ Items: items, TotalRecordCount: items.length });
       }
@@ -910,7 +910,9 @@ export async function filterFacet(env: Env, column: string, kind: string, url: U
       PrimaryImageAspectRatio: (kind === "genre" || kind === "tag") ? 1 : 0.6666666666666666,
       ImageTags: hasCover ? { Primary: coverTag(id, coverMap.get(id) || 0) } : {}, BackdropImageTags: [],
       ImageBlurHashes: {}, LocationType: "FileSystem",
-      UserData: { PlaybackPositionTicks: 0, PlayCount: 0, IsFavorite: false, Played: false, PlayedPercentage: 0, UnplayedItemCount: 1 },
+      // 标准 Emby：类型/标签角标读 ChildCount（真实数目）；UnplayedItemCount 是
+      // 「未播放集数」（剧集/季专用），这里必须为 0，否则客户端显示「1 未播放」的语义错误角标。
+      UserData: { PlaybackPositionTicks: 0, PlayCount: 0, IsFavorite: false, Played: false, PlayedPercentage: 0, UnplayedItemCount: 0 },
     };
   });
   return json({ Items: items, TotalRecordCount: items.length });
