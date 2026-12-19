@@ -947,10 +947,9 @@ export async function filterFacet(env: Env, column: string, kind: string, url: U
       // 类型/标签封面为方形 800×800（3×2 海报拼接）；其余 facet 仍按竖版
       PrimaryImageAspectRatio: (kind === "genre" || kind === "tag") ? 1 : 0.6666666666666666,
       ImageTags: hasCover ? { Primary: coverTag(id, coverMap.get(id) || 0) } : {},
-      // 部分客户端（CapyPlayer）请求 EnableImageTypes=Primary,Backdrop,Thumb 后优先用
-      // BackdropImageTags 渲染卡片；只有 Primary 时卡片空白。这里把封面 tag 同时放到 Backdrop 兜底。
-      BackdropImageTags: hasCover ? [coverTag(id, coverMap.get(id) || 0)] : [],
-      // 部分客户端只读顶层 PrimaryImageTag（CapyPlayer 类型封面空白即此类）
+      // 标准 Emby：Backdrop 只放背景图（不放封面，避免客户端把方形封面当背景条）。
+      BackdropImageTags: [],
+      // 部分客户端只读顶层 PrimaryImageTag（标准虽无此字段，Emby 实装有，兼容保留）
       PrimaryImageTag: hasCover ? coverTag(id, coverMap.get(id) || 0) : null,
       ImageBlurHashes: {}, LocationType: "FileSystem",
       // 标准 Emby：facet 卡片角标读 UserData.UnplayedItemCount（见 cardBuilder.js：
