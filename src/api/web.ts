@@ -317,9 +317,9 @@ export async function webTrigger(request: Request, env: Env): Promise<Response> 
   // all：先同步再扫描（不改，保持兼容）
   type Job = { wf: string; inputs: Record<string, string> };
   const jobs: Job[] = [];
-  // 一键生成封面：独立 workflow，不碰 scan
+  // 一键生成封面/缩略图：合并到同一个 workflow（共享冷启动），用 target 区分
   if (act === "covers" || act === "thumbs") {
-    jobs.push({ wf: act === "thumbs" ? "thumbs.yml" : "covers.yml", inputs: {} });
+    jobs.push({ wf: "media-images.yml", inputs: { target: act === "thumbs" ? "thumbs" : "covers" } });
     const results = [];
     for (const j of jobs) {
       const r = await dispatchWorkflow(env, { wf: j.wf, inputs: j.inputs, repo });

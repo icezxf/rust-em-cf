@@ -47,6 +47,7 @@
   --mod-orange: #fb923c;
   --mod-pink: #f472b6;
   --mod-amber: #facc15;
+  --mod-indigo: #818cf8;
   --danger-text: #ffb3b3;
   --code-bg: rgba(255, 255, 255, 0.06);
   --shade-1: rgba(0, 0, 0, 0.35);
@@ -1979,6 +1980,7 @@ details.admin-panel[data-accent="green"]  { --mod: var(--mod-green); }
 details.admin-panel[data-accent="orange"] { --mod: var(--mod-orange); }
 details.admin-panel[data-accent="pink"]   { --mod: var(--mod-pink); }
 details.admin-panel[data-accent="amber"]  { --mod: var(--mod-amber); }
+details.admin-panel[data-accent="indigo"] { --mod: var(--mod-indigo); }
 details.admin-panel[data-accent] > summary .sum-title {
   position: relative;
   padding-left: var(--sp-3);

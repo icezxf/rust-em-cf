@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0f1115">
   <meta name="color-scheme" content="dark">
   <title>Rust-Em CF · 管理端</title>
-  <link rel="stylesheet" href="/style.css?v=20261217p">
+  <link rel="stylesheet" href="/style.css?v=20261217q">
 </head>
 <body>
 
@@ -267,6 +267,12 @@
             </span>
           </summary>
           <div id="library-list" class="entity-list"></div>
+          <div id="library-state" class="hint"></div>
+          <span id="library-scan-state" class="hint"></span>
+        </details>
+
+        <details class="card admin-panel" data-accent="indigo">
+          <summary><svg class="ico"><use href="#i-folder"/></svg><span class="sum-title">图片生成</span></summary>
           <div class="sub-panel plain-row">
             <span class="pr-title">封面</span>
             <span id="covers-state" class="hint">媒体库 / 类型 / 标签 / 合集（独立工作流，不影响扫描）</span>
@@ -277,8 +283,6 @@
             <span id="thumbs-state" class="hint">列表小图（长边600，独立工作流，不影响扫描）</span>
             <button class="btn-ghost small" data-action="thumbs" type="button">生成</button>
           </div>
-          <div id="library-state" class="hint"></div>
-          <span id="library-scan-state" class="hint"></span>
         </details>
 
         <details class="card admin-panel" data-accent="pink">
@@ -332,9 +336,9 @@
 
   <script src="/qrcode.min.js"></script>
   <!-- 唯一版本源：三个数字必须一致；改前端代码时升这里，浏览器才会重新下载 -->
-  <script>window.APP_VERSION = "20261217p";</script>
-  <script src="/dirpicker.js?v=20261217p"></script>
-  <script src="/app.js?v=20261217p"></script>
-  <script src="/scrape.js?v=20261217p"></script>
+  <script>window.APP_VERSION = "20261217q";</script>
+  <script src="/dirpicker.js?v=20261217q"></script>
+  <script src="/app.js?v=20261217q"></script>
+  <script src="/scrape.js?v=20261217q"></script>
 </body>
 </html>
