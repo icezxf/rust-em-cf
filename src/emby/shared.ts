@@ -528,6 +528,26 @@ export const BASE_ITEM_NULLS: Record<string, unknown> = {
   Width: null,
 };
 
+/** 类型/标签 id：按标准 Emby（GetItemByNameId=MD5 hex GUID）用 UTF-8 hex 编码成纯 ASCII。
+ *  标准 id 是 hex GUID；中文 id 会被 CapyPlayer 等严格客户端跳过封面请求。
+ *  解码后仍是原 key，可定位 covers/<key>.jpg。 */
+export function facetIdOf(key: string): string {
+  const bytes = new TextEncoder().encode(String(key || ""));
+  let hex = "";
+  for (const b of bytes) hex += b.toString(16).padStart(2, "0");
+  return `fh_${hex}`;
+}
+export function facetKeyOf(id: string): string {
+  let s = String(id || "");
+  if (!s.startsWith("fh_")) return s;
+  const hex = s.slice(3);
+  try {
+    const bytes = new Uint8Array(hex.length / 2);
+    for (let i = 0; i < bytes.length; i++) bytes[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+    return new TextDecoder().decode(bytes);
+  } catch { return s; }
+}
+
 /** 演员 id：名字 UTF-8 hex 编码，纯 ASCII（URL-safe，符合 Emby 标准内部 id 形式）。
  *  实测含中文的 person id 会被部分客户端跳过图片请求。旧格式 person_中文/person_%E8 仍可还原。 */
 export function personIdOf(name: string): string {
@@ -692,9 +712,9 @@ export function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolea
     LocationType: "FileSystem",
     Status: "Released",
     Genres: genresArr,
-    GenreItems: genresArr.map((g) => ({ Name: g, Id: `genre_${g}` })),
+    GenreItems: genresArr.map((g) => ({ Name: g, Id: facetIdOf(`genre_${g}`) })),
     Tags: tagsArr,
-    TagItems: tagsArr.map((t) => ({ Name: t, Id: `tag_${t}` })),
+    TagItems: tagsArr.map((t) => ({ Name: t, Id: facetIdOf(`tag_${t}`) })),
     Taglines: taglines,
     Studios: studiosArr.map((n) => ({ Name: n, Id: `studio_${n}` })),
     People: people,

@@ -24,7 +24,7 @@ import { deleteMedia, deleteMediaBatch } from "./delete-media";
 
 import { embyViews } from "./users";
 import { boxsetId, embyBoxSetDetail, embyBoxSetItems, embyBoxSets, embyPerson } from "./people";
-import { containerFromUrl, coverTag, externalUrls, finalizeDtoStreams, isFolder, itemDto, itemPartCount, itemType, loadCoverMap, loadUserData, shortHash, viewDto, wantsMediaStreams } from "./shared";
+import { containerFromUrl, coverTag, externalUrls, facetIdOf, facetKeyOf, finalizeDtoStreams, isFolder, itemDto, itemPartCount, itemType, loadCoverMap, loadUserData, shortHash, viewDto, wantsMediaStreams } from "./shared";
 
 export async function embyItems(env: Env, url: URL, user: UserRow): Promise<Response> {
   // BoxSet（合集）：rust-em 用 IncludeItemTypes=BoxSet / ListItemIds=boxset_xxx
@@ -302,7 +302,9 @@ const splitIds = (v: string | null) => (v || "").split(/[|,]/).map((x) => x.trim
     // 先收集，不边循环边改 where/params —— 否则多个带库作用域的值会让
     // library_id 占位符与参数错位（第2个 library_id 拿到类型名 → 结果为空）。
     for (const rawId of rawIds) {
-      const raw = rawId.startsWith(prefix) ? rawId.slice(prefix.length) : rawId;
+      let decoded = rawId;
+      if (rawId.startsWith("fh_")) decoded = facetKeyOf(rawId);
+      const raw = decoded.startsWith(prefix) ? decoded.slice(prefix.length) : decoded;
       const [nameRaw, libScope] = splitLibScope(raw.trim());
       const name = nameRaw.trim();
       if (libScope != null && !libScopes.includes(libScope)) libScopes.push(libScope);
@@ -613,9 +615,10 @@ export async function embyItemDetail(env: Env, id: string, token: string, origin
   // 类型/标签是虚拟条目（不在 items 表），客户端点进类型详情会请求
   // /Users/{uid}/Items/{genre_l29_4K} 拿详情。之前查 items 表不到 → 404 →
   // CapyPlayer 点进类型后封面/内容全空。这里按 filterFacet 的结构返回虚拟 DTO（带封面）。
-  if (/^(genre|tag)_/.test(decodedId)) {
-    const isTag = decodedId.startsWith("tag_");
-    const raw = decodedId.slice(isTag ? 4 : 6);
+  const facetDecoded = decodedId.startsWith("fh_") ? facetKeyOf(decodedId) : decodedId;
+  if (/^(genre|tag)_/.test(facetDecoded)) {
+    const isTag = facetDecoded.startsWith("tag_");
+    const raw = facetDecoded.slice(isTag ? 4 : 6);
     // 去掉库作用域前缀 l29_
     const scopeM = raw.match(/^l(\d+)_(.*)$/);
     const libId = scopeM ? Number(scopeM[1]) : 0;
@@ -635,12 +638,12 @@ export async function embyItemDetail(env: Env, id: string, token: string, origin
       }
     } catch { /* 计数失败不影响出详情 */ }
     const coverMap = await loadCoverMap(env);
-    const hasCover = coverMap.has(decodedId);
+    const hasCover = coverMap.has(facetDecoded);
     return json({
       Name: name, Id: decodedId, ServerId: SERVER_ID,
       Type: isTag ? "Tag" : "Genre", IsFolder: true, MediaType: "Video",
       ChildCount: exact, RecursiveItemCount: exact,
-      ImageTags: hasCover ? { Primary: coverTag(decodedId, coverMap.get(decodedId) || 0) } : {},
+      ImageTags: hasCover ? { Primary: coverTag(facetDecoded, coverMap.get(facetDecoded) || 0) } : {},
       BackdropImageTags: [], ImageBlurHashes: {}, LocationType: "FileSystem",
       PrimaryImageAspectRatio: 1,
       UserData: { PlaybackPositionTicks: 0, PlayCount: 0, IsFavorite: false, Played: false, PlayedPercentage: 0, UnplayedItemCount: exact },
@@ -934,8 +937,9 @@ export async function filterFacet(env: Env, column: string, kind: string, url: U
     // Year/OfficialRating 的 Id 就是值本身；Genre/Tag/Studio 需要前缀，且带库作用域
     const scoped = kind === "year" || kind === "officialrating" ? name
       : libScope ? `l${libScope}_${name}` : name;
-    const id = kind === "year" || kind === "officialrating" ? name : `${kind}_${scoped}`;
-    const hasCover = coverMap.has(id);
+    const rawKey = kind === "year" || kind === "officialrating" ? name : `${kind}_${scoped}`;
+    const id = (kind === "genre" || kind === "tag") ? facetIdOf(rawKey) : rawKey;
+    const hasCover = coverMap.has(rawKey);
     return {
       Name: name, Id: id, ServerId: SERVER_ID,
       Type: kind === "tag" ? "Tag" : typeName, IsFolder: false, MediaType: "Video",
@@ -944,7 +948,7 @@ export async function filterFacet(env: Env, column: string, kind: string, url: U
       RecursiveItemCount: countByName.get(name) || 0,
       // 类型/标签封面为方形 800×800（3×2 海报拼接）；其余 facet 仍按竖版
       PrimaryImageAspectRatio: (kind === "genre" || kind === "tag") ? 1 : 0.6666666666666666,
-      ImageTags: hasCover ? { Primary: coverTag(id, coverMap.get(id) || 0) } : {}, BackdropImageTags: [],
+      ImageTags: hasCover ? { Primary: coverTag(rawKey, coverMap.get(rawKey) || 0) } : {}, BackdropImageTags: [],
       ImageBlurHashes: {}, LocationType: "FileSystem",
       // 标准 Emby：facet 卡片角标读 UserData.UnplayedItemCount（见 cardBuilder.js：
       // if (userData.UnplayedItemCount) 显示数字角标；Played=true 才显示 ☑️）。
@@ -1007,11 +1011,13 @@ export async function embyFilters(env: Env, url: URL, user: UserRow): Promise<Re
   const coverMap = await loadCoverMap(env);
 
   const Genres = [...gs].sort().map((g) => {
-    const id = `genre_${libScope ? `l${libScope}_${g}` : g}`;
+    const rawKey = `genre_${libScope ? `l${libScope}_${g}` : g}`;
+    const id = facetIdOf(rawKey);
+    const ptag = coverMap.has(rawKey) ? coverTag(rawKey, coverMap.get(rawKey) || 0) : null;
     return {
       Name: g,
       Id: id,
-      ImageTags: coverMap.has(id) ? { Primary: coverTag(id, coverMap.get(id) || 0) } : {},
+      ImageTags: ptag ? { Primary: ptag } : {},
     };
   });
   const Tags = [...ts].sort();
