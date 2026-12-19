@@ -91,15 +91,15 @@ export async function embyViews(env: Env, userId: string, isAdmin = false): Prom
     const k = `lib_${lib.id}`;
     return viewDto(lib, countMap.get(lib.id) ?? 0, coverMap.has(k), coverMap.get(k) || 0);
   });
-  // LiveTV POC：标准 Jellyfin 客户端（libraryMenu.js getUserViews）靠 /Views 里
-  // CollectionType='livetv' 的条目显示「直播 TV」入口 + 自动追加「节目指南」。
-  // 不靠 /LiveTv/Info 或 /LiveTv/Channels。先加一个假 view 验证入口是否出现。
+  // 直播 TV 入口：标准 Jellyfin 客户端（libraryMenu.js getUserViews）靠 /Views 里
+  // CollectionType='livetv' 的条目显示「直播 TV」入口并自动追加「节目指南」。
+  // 频道列表由 /LiveTv/Channels 提供（来自面板配置的 M3U）。
   items.push({
     Name: "直播 TV",
     ServerId: SERVER_ID,
     Id: "livetv",
     Guid: "livetv",
-    Etag: "livetv_poc",
+    Etag: "livetv_v1",
     DateCreated: "0001-01-01T00:00:00.0000000Z",
     DateModified: "0001-01-01T00:00:00.0000000Z",
     CanDelete: false, CanDownload: false,

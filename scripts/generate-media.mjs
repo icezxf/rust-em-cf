@@ -47,7 +47,7 @@ async function writeVersions(table, keys, generatedSet) {
   const now = Math.floor(Date.now() / 1000);
   const ddl = table === 'covers'
     ? 'CREATE TABLE IF NOT EXISTS covers (key TEXT PRIMARY KEY, mtime INTEGER DEFAULT 0)'
-    : "CREATE TABLE IF NOT EXISTS thumbs (key TEXT PRIMARY KEY, filename TEXT DEFAULT '', mtime INTEGER DEFAULT 0)";
+    : "CREATE TABLE IF NOT EXISTS thumbs (key TEXT PRIMARY KEY, mtime INTEGER DEFAULT 0)";
   const statements = [ddl, `DELETE FROM ${table}`];
   for (const k of keys) {
     const mt = generatedSet.has(String(k)) ? now : (prevMtime.get(String(k)) ?? now);
@@ -91,20 +91,8 @@ export async function main() {
   const persons = await d1Query("SELECT id, thumb FROM persons WHERE thumb IS NOT NULL AND thumb != ''").catch(() => []);
   const thumbRes = await generateThumbs(thumbItems, persons, { tree, media, dir: THUMBS_DIR, imageCache });
   await prune(tree, THUMBS_DIR, new Set(thumbRes.keys.map(String)));
-  // 缩略图 filename 列：本脚本用固定 <key>.jpg 命名（generate-thumbs 内部 filename map）
-  const prevRows = await d1Query("SELECT key, mtime, filename FROM thumbs").catch(() => []);
-  const prevByKey = new Map((prevRows || []).map((r) => [String(r.key), r]));
-  const now = Math.floor(Date.now() / 1000);
-  const genSet = new Set(thumbRes.generatedKeys || []);
-  const stmts = ["CREATE TABLE IF NOT EXISTS thumbs (key TEXT PRIMARY KEY, filename TEXT DEFAULT '', mtime INTEGER DEFAULT 0)", "DELETE FROM thumbs"];
-  try { await d1Query("SELECT filename FROM thumbs LIMIT 1"); } catch { stmts.push("ALTER TABLE thumbs ADD COLUMN filename TEXT DEFAULT ''"); }
-  for (const k of thumbRes.keys) {
-    const prev = prevByKey.get(String(k));
-    const mt = genSet.has(String(k)) ? now : (Number(prev?.mtime) || now);
-    const fn = thumbRes.filenames?.get(String(k)) || prev?.filename || `${k}.jpg`;
-    stmts.push(`INSERT OR REPLACE INTO thumbs (key, filename, mtime) VALUES ('${esc(k)}', '${esc(fn)}', ${mt})`);
-  }
-  await d1Batch(stmts, { chunk: 40 });
+  // 缩略图版本表：固定 <key>.jpg 命名，只有真正重画的 key 更新 mtime
+  await writeVersions('thumbs', thumbRes.keys, new Set(thumbRes.generatedKeys || []));
 
   console.log(`[media] 完成：封面 生成${coverRes.generated}/跳过${coverRes.skipped}；缩略图 生成${thumbRes.generated}/跳过${thumbRes.skipped}；共享缓存 ${imageCache.size} 张`);
   return { coverRes, thumbRes };

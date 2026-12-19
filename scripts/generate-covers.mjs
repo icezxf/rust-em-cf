@@ -12,7 +12,7 @@
  *  - 产物：媒体根 covers/<key>.jpg + .hash
  *  - keys：写回 D1 covers 表，供 Worker DTO 判断是否给客户端图片 tag
  *
- * 触发：GitHub Actions workflow_dispatch（covers.yml），不干扰 scan。
+ * 触发：media-images.yml（一键合并生成封面+缩略图）；也可单独 workflow_dispatch。
  * 环境：CF_D1_* / CLOUDFLARE_* + 面板媒体根（MEDIA_BACKEND/MEDIA_ROOT 或 library_root）。
  */
 import crypto from 'node:crypto';

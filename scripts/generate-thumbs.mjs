@@ -9,7 +9,7 @@
  * Worker 收到 maxWidth<=600 && maxHeight<=600 的图片请求时优先返回 thumb/<key>.jpg，
  * 大图/详情页仍返回原图（清晰度不变）。800+ 的大图请求走原图。
  *
- * 触发：GitHub Actions workflow_dispatch（thumbs.yml），与 covers 同构。
+ * 触发：media-images.yml（一键合并生成封面+缩略图）；也可单独 workflow_dispatch。
  */
 import crypto from 'node:crypto';
 import { d1Query, d1Batch, getSetting } from './lib/d1.mjs';
