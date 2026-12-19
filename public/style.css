@@ -1970,6 +1970,39 @@ details.admin-panel > summary {
 
 details.admin-panel > summary::-webkit-details-marker { display: none; }
 
+/* 图片生成：一行式模块（不折叠），标题带模块色竖条，状态自适应，按钮靠右 */
+.card.admin-panel.one-line { padding: 0; }
+.one-line-inner {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-height: var(--row-h);
+  padding: var(--sp-2) var(--sp-5);
+}
+.one-line-title {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex: 0 0 auto;
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  color: var(--text);
+  padding-left: var(--sp-3);
+}
+.one-line-title::before {
+  content: "";
+  position: absolute;
+  left: 0; top: 50%;
+  width: 3px; height: 1.1em;
+  transform: translateY(-50%);
+  border-radius: 2px;
+  background: var(--mod, var(--accent));
+}
+.one-line-title .ico { color: var(--mod, var(--accent)); }
+.one-line-inner .hint { flex: 1 1 auto; min-width: 0; }
+.one-line-inner > button { flex: 0 0 auto; }
+
 /* 设置模块按 data-accent 分色：标题左侧竖条 + 图标 + 展开时顶部色条，
    让各模块一眼可辨，不破坏中性主调（已去掉左侧箭头）。 */
 details.admin-panel[data-accent] { --mod: var(--accent); }
