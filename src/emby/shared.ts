@@ -118,9 +118,12 @@ export async function loadCoverMap(env: Env): Promise<Map<string, number>> {
   coverMapCache = { at: now, map: m };
   return m;
 }
-/** 封面图片 tag：<key>_cover_<mtime>。客户端用它做 URL 缓存键；mtime 变了 URL 就变。 */
+/** 封面图片 tag：<key>_cover_<mtime>。客户端用它做 URL 缓存键；mtime 变了 URL 就变。
+ *  key 含非 ASCII（中文/·/、等）时，部分客户端（CapyPlayer 等）拼 URL 会跳过该图
+ *  （与演员头像中文 id 同类问题）→ 非 ASCII key 用短 hash 代替，保证 tag 纯 ASCII。 */
 export function coverTag(key: string, mtime: number): string {
-  return `${key}_cover_${mtime}`;
+  const safeKey = /^[\x20-\x7E]+$/.test(key) ? key : `h_${shortHash(key)}`;
+  return `${safeKey}_cover_${mtime}`;
 }
 
 /** 读取拼接封面：优先面板媒体根（OneDrive）的 covers/，读不到回退 GitHub 仓库。
