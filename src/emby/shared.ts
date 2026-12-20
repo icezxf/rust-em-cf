@@ -775,7 +775,7 @@ export function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolea
     // 前缀是「DTO 结构版本」：只改服务端字段、条目数据没变时 Etag 本来不会变，
     // 客户端就会一直用缓存里的旧 DTO（新加的 HasSubtitles/MediaStreams/PartCount 看不到）。
     // 结构有变化就 bump 这个版本号，让所有客户端重取一次。
-    Etag: `dto9-${row.id}-${row.mtime || 0}-${shortHash(`${row.trailer || ""}|${row.tags || ""}`)}`,
+    Etag: `dto10-${row.id}-${row.mtime || 0}-${shortHash(`${row.trailer || ""}|${row.tags || ""}|${aspectRatio}`)}`,
     CriticRating: 0,
     PlayAccess: "Full",
     IsPlaceHolder: false,
