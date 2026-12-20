@@ -577,8 +577,9 @@ export async function embyLatest(env: Env, url: URL, user?: UserRow): Promise<Re
   const opts = { streams: wantsMediaStreams(url) };
   const items = rows.results.map((r) => itemDto(r, udMap.get(String(r.id)), opts));
   await fillSeriesCounts(env, items, userId);
-  // 标准 Emby：/Items/Latest 与 /Users/{id}/Items/Latest 返回 BaseItemDtoQueryResult
-  return json({ Items: items, TotalRecordCount: items.length });
+  // 标准 OpenAPI：/Items/Latest 返回裸数组(array)。/Users/{id}/Items/Latest 是 Emby 老路径，
+  // Hills 等客户端同样期待裸数组（之前错误包成 QueryResult 导致首页各库最近添加全空）。
+  return json(items);
 }
 
 /** /Items/{id}/ExternalUrls：部分客户端刮削时单独请求 */
