@@ -115,12 +115,13 @@ export async function embyPersons(env: Env, url: URL): Promise<Response> {
   const start = Math.max(0, intParam(url, "StartIndex", 0));
   const limit = Math.min(500, Math.max(1, intParam(url, "Limit", 200)));
   const search = (url.searchParams.get("SearchTerm") || url.searchParams.get("NameStartsWith") || "").trim();
-  const where = search ? "WHERE name LIKE @q OR sort_name LIKE @q" : "";
-  const bp: Record<string, string | number> = search ? { q: `%${search}%` } : {};
-  const total = Number((await env.DB.prepare(`SELECT COUNT(*) n FROM persons ${where}`).bind(bp).first<{ n: number }>())?.n || 0);
-  bp.lim = limit; bp.off = start;
-  const rows = await env.DB.prepare(`SELECT * FROM persons ${where} ORDER BY sort_name, name LIMIT @lim OFFSET @off`)
-    .bind(bp).all<Record<string, any>>();
+  const where = search ? "WHERE name LIKE ?1 OR sort_name LIKE ?1" : "";
+  const searchArgs = search ? [`%${search}%`] : [];
+  const total = Number((await env.DB.prepare(`SELECT COUNT(*) n FROM persons ${where}`).bind(...searchArgs).first<{ n: number }>())?.n || 0);
+  // LIMIT/OFFSET 用位置参数：有 search 时 ?1 被 LIKE 占，limit/offset 从 ?2 起；无 search 时从 ?1 起。
+  const ph = search ? "?2" : "?1";
+  const rows = await env.DB.prepare(`SELECT * FROM persons ${where} ORDER BY sort_name, name LIMIT ${ph} OFFSET ${search ? "?3" : "?2"}`)
+    .bind(...searchArgs, limit, start).all<Record<string, any>>();
   const items = [];
   for (const r of rows.results) items.push(await personDto(env, r));
   return json({ Items: items, TotalRecordCount: total, StartIndex: start, Limit: limit });
