@@ -154,7 +154,7 @@ const FULL = process.argv.includes('--full');
 // 扫描逻辑版本：只要改动了扫描/解析逻辑就 +1。
 // 与 D1 settings.scan_logic_version 不一致时，本轮自动强制全量一次（否则 delta 会一直跳过，
 // 新逻辑永远没机会修复旧数据）。成功后写回新版本号。
-const SCAN_LOGIC_VERSION = 2;
+const SCAN_LOGIC_VERSION = 3;
 const LOGIC_KEY = 'scan_logic_version';
 const DRY = process.argv.includes('--dry');   // 只扫不写：核对路径/条目数用（换布局后自检）
 // 同步阶段记录的源文件真实修改时间（GitHub 检出后本地 mtime 相同，靠它还原"最近添加"）
