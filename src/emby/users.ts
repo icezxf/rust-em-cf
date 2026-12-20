@@ -108,7 +108,7 @@ export async function embyViews(env: Env, userId: string, isAdmin = false): Prom
     ExternalUrls: [], Taglines: [], RemoteTrailers: [], ProviderIds: {},
     IsFolder: true, ParentId: "2", Type: "CollectionFolder",
     MediaType: "Video", CollectionType: "livetv",
-    UserData: { Played: false, PlayCount: 0, IsFavorite: false, PlaybackPositionTicks: 0 },
+    UserData: { Played: false, PlayCount: 0, IsFavorite: false, PlaybackPositionTicks: 0, Key: "livetv", ItemId: "livetv" },
     ChildCount: 0, DisplayPreferencesId: "livetv", ImageTags: {},
   });
   return json({ Items: items, TotalRecordCount: items.length });

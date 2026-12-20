@@ -275,7 +275,7 @@ export async function embyBoxSets(env: Env, url: URL, user: UserRow): Promise<Re
       UserData: {
         PlaybackPositionTicks: 0, PlayCount: 0, IsFavorite: isFavorite,
         Played: st.total > 0 && st.watched >= st.total,
-        PlayedPercentage: 0, UnplayedItemCount: unplayed,
+        PlayedPercentage: 0, UnplayedItemCount: unplayed, Key: id, ItemId: id,
       },
     };
     if (!isFav || isFavorite) items.push(obj);
@@ -334,8 +334,12 @@ export async function embyBoxSetDetail(env: Env, boxsetKey: string, user: UserRo
       if (nm && nameToId.get(nm) === target) { matched.push(r); matchedName = matchedName || nm; break; }
     }
   }
+  const boxFav = !!(await env.DB.prepare(
+    "SELECT 1 AS x FROM boxset_favorites WHERE user_id = ?1 AND boxset_id = ?2",
+  ).bind(user.id, target).first<{ x: number }>());
   return json({
     Name: matchedName || (matched[0]?.set_name || "").split(" / ")[0] || "",
+
     Id: target,
     ServerId: SERVER_ID,
     Type: "BoxSet",
@@ -350,7 +354,7 @@ export async function embyBoxSetDetail(env: Env, boxsetKey: string, user: UserRo
     BackdropImageTags: [],
     ProviderIds: {},
     Tags: [], TagItems: [], Genres: [], GenreItems: [], People: [], Studios: [], RemoteTrailers: [],
-    UserData: { PlaybackPositionTicks: 0, PlayCount: 0, IsFavorite: false, Played: false },
+    UserData: { PlaybackPositionTicks: 0, PlayCount: 0, IsFavorite: boxFav, Played: false, Key: target, ItemId: target },
   });
 }
 

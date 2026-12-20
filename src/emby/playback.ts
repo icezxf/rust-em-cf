@@ -1024,7 +1024,7 @@ export async function embyLocalTrailers(env: Env, id: string, origin = ""): Prom
     MediaSources: [trailerMediaSource(row!.id, origin)],
     MediaSourceCount: 1,
     ImageTags: {}, BackdropImageTags: [], ProviderIds: {},
-    UserData: { PlaybackPositionTicks: 0, PlayCount: 0, IsFavorite: false, Played: false },
+    UserData: { PlaybackPositionTicks: 0, PlayCount: 0, IsFavorite: false, Played: false, Key: String(row!.id), ItemId: String(row!.id) },
   }]);
 }
 

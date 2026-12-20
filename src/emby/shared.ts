@@ -694,12 +694,12 @@ export function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolea
     // 与媒体库里季条目的命名保持一致（标准 Emby 返回季的真实名字，不是固定 "Season N"）
     SeasonName: isEpisode ? `第 ${row.season_number || 1} 季` : null,
     EpisodeTitle: isEpisode ? row.title : null,
-    CommunityRating: Number(row.rating) || 0,
+    CommunityRating: Number(row.rating) > 0 ? Number(row.rating) : null,
     OfficialRating: row.mpaa || null,
     RunTimeTicks: ticks,
     Size: row.size || 0,
     Bitrate: (row.size && row.runtime) ? Math.floor((row.size * 8) / row.runtime) : 0,
-    DateCreated: isoDate(row.mtime || nowSec()),
+    DateCreated: isoDate((row.date_created && row.date_created > 0 ? row.date_created : row.mtime) || nowSec()),
     // EndDate 在 Emby 里表示剧集完结日期，电影不该有值（之前错误地填了 mtime）
     EndDate: null,
     PrimaryImageAspectRatio: aspectRatio,
@@ -776,7 +776,7 @@ export function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolea
     // 客户端就会一直用缓存里的旧 DTO（新加的 HasSubtitles/MediaStreams/PartCount 看不到）。
     // 结构有变化就 bump 这个版本号，让所有客户端重取一次。
     Etag: `dto10-${row.id}-${row.mtime || 0}-${shortHash(`${row.trailer || ""}|${row.tags || ""}|${aspectRatio}`)}`,
-    CriticRating: 0,
+    CriticRating: null,
     PlayAccess: "Full",
     IsPlaceHolder: false,
     LockedFields: [],
@@ -796,9 +796,9 @@ export function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolea
     PartCount: itemPartCount(row),
     // 季/集的排序位（同集号时的先后），客户端按它排列表
     DisplayOrder: (() => {
-      if (type === "Episode") return Number(row.episode_number) || 0;
-      if (type === "Season") return Number(row.season_number) || 0;
-      return 0;
+      if (type === "Episode") return String(row.episode_number ?? "");
+      if (type === "Season") return String(row.season_number ?? "");
+      return null;
     })(),
     // 源类型：我们是「文件」（strm 指向网盘文件），非直播/非频道
     SourceType: "File",
@@ -827,7 +827,11 @@ export function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolea
       } catch { /* ignore */ }
       if (vw > 0) out.Width = vw;
       if (vh > 0) out.Height = vh;
-      if (vw > 0 && vh > 0) out.AspectRatio = Number((vw / vh).toFixed(4));
+      if (vw > 0 && vh > 0) {
+        const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
+        const g = gcd(vw, vh) || 1;
+        out.AspectRatio = `${Math.round(vw / g)}:${Math.round(vh / g)}`;
+      }
       if (opts.streams) {
         const st = normalizeStreams(raw, 0, per.runtimeTicks || ticks);
         if (st.length) out.MediaStreams = st;
@@ -995,7 +999,7 @@ export function viewDto(library: LibraryRow, childCount = 0, hasLibCover = false
     Type: "CollectionFolder",
     MediaType: "Video",
     CollectionType: collectionType,
-    UserData: { Played: false, PlayCount: 0, IsFavorite: false, PlaybackPositionTicks: 0 },
+    UserData: { Played: false, PlayCount: 0, IsFavorite: false, PlaybackPositionTicks: 0, Key: `lib_${library.id}`, ItemId: `lib_${library.id}` },
     // 空库照实报 0：之前兜底成 1，首页显示「1 个项目」，点进去却是空列表
     ChildCount: childCount,
     DisplayPreferencesId: idStr,
