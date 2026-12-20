@@ -70,3 +70,5 @@ export * from "./users";
 export * from "./people";
 
 export { embyPersons } from "./people";
+
+export { embyItemImages } from "./images";

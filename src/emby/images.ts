@@ -11,7 +11,29 @@ import { allowedLibs } from "../infra/perms";
 
 import { boxsetId, personNameOf } from "./people";
 
-import { PNG, coverBytes, facetKeyOf, facetKeyOfAsync, personNameOfAsync, githubRaw, sniffImageMime } from "./shared";
+import { PNG, coverBytes, facetKeyOf, facetKeyOfAsync, personNameOfAsync, githubRaw, sniffImageMime, shortHash } from "./shared";
+
+/** 标准 Emby：/Items/{id}/Images 返回 ImageInfo[]（图片元数据，非二进制） */
+export async function embyItemImages(env: Env, rawId: string): Promise<Response> {
+  const row = await env.DB.prepare(
+    "SELECT poster, fanart, logo_path, thumb_path, banner_path, stills FROM items WHERE id = ?1",
+  ).bind(Number(rawId)).first<{ poster: string; fanart: string; logo_path: string; thumb_path: string; banner_path: string; stills: string }>();
+  if (!row) return json([]);
+  const out: { ImageType: string; ImageIndex: number; ImageTag: string; Path: string }[] = [];
+  const push = (type: string, path: string, index = 0) => {
+    if (path) out.push({ ImageType: type, ImageIndex: index, ImageTag: shortHash(path), Path: `/Items/${rawId}/Images/${type}${index ? `/${index}` : ""}` });
+  };
+  push("Primary", row.poster);
+  push("Backdrop", row.fanart);
+  push("Logo", row.logo_path);
+  push("Thumb", row.thumb_path);
+  push("Banner", row.banner_path);
+  try {
+    const a = JSON.parse(String(row.stills || "[]"));
+    if (Array.isArray(a)) a.forEach((v, i) => { if (typeof v === "string" && v) push("Backdrop", v, i + 1); });
+  } catch { /* ignore */ }
+  return json(out);
+}
 
 /** /Items/{id}/RemoteImages：刮削客户端请求远程图片 */
 export async function embyRemoteImages(_env: Env, _id: string): Promise<Response> {

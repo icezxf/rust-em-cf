@@ -268,7 +268,14 @@ export async function embyPlayingInner(request: Request, env: Env, user: UserRow
            FROM (SELECT COALESCE((SELECT runtime FROM items WHERE id = ?2), 0) AS rt)
            WHERE true   -- SQLite 要求 INSERT...SELECT + ON CONFLICT 之间必须有 WHERE，否则 near "DO" 语法错误
            ON CONFLICT(user_id, item_id) DO UPDATE SET
-             play_count = user_data.play_count + excluded.play_count,
+             -- 看完(+1)时，若上次完结时间在 5 分钟内则视为重复 Stopped 上报，不重复计数；
+             -- 正常重看（间隔>5分钟）仍会 +1。
+             play_count = CASE
+               WHEN excluded.play_count = 1 AND (
+                 user_data.last_played_date IS NULL OR
+                 (CAST(strftime('%s','now') AS INTEGER) - CAST(user_data.last_played_date AS INTEGER)) > 300
+               ) THEN user_data.play_count + 1
+               ELSE user_data.play_count END,
              playback_position_ticks = excluded.playback_position_ticks,
              last_played_date = excluded.last_played_date`,
         ).bind(user.id, String(itemId), position, String(nowSec())).run();
@@ -519,6 +526,17 @@ export async function embyPlayed(env: Env, userId: number, itemId: string, playe
 
 
 export async function embyPlayedInner(env: Env, userId: number, itemId: string, played: boolean): Promise<Response> {
+  // 标准 UUID 虚拟条目（person/boxset/facet）：标记已看直接写 user_data（无级联）。
+  if (/^[0-9a-f]{8}-/.test(itemId)) {
+    const meta = await env.DB.prepare("SELECT kind FROM name_ids WHERE id = ?1").bind(itemId).first<{ kind: string }>();
+    if (!meta) return new Response(null, { status: 404 });
+    await env.DB.prepare(
+      `INSERT INTO user_data (user_id, item_id, play_count, playback_position_ticks, last_played_date)
+       VALUES (?1, ?2, ?3, 0, ?4)
+       ON CONFLICT(user_id, item_id) DO UPDATE SET play_count = excluded.play_count, last_played_date = excluded.last_played_date`,
+    ).bind(userId, itemId, played ? 1 : 0, played ? String(nowSec()) : null).run();
+    return playedResponse(itemId, played);
+  }
   const id = Number(itemId);
   if (!Number.isFinite(id)) return new Response(null, { status: 404 });
   const row = await env.DB.prepare("SELECT id, type, runtime FROM items WHERE id = ?1").bind(id)

@@ -5,7 +5,7 @@ export { Fetcher };
 import { handleJav50Sub, handleJav50Work, handleJavzimuSub, handleSubtitleCatSub } from "./infra/subtitles";
 import { loadToken, refreshDue115 } from "./drives/v115";
 import { scrapeGetConfig, scrapeSaveConfig, scrapeTrigger, scrapeRuns, scrapeRecords, scrapeBrowse, scrapeUpdateRecord, scrapeAccounts } from "./api/scrape";
-import { embyAuthenticate, embyBoxSetDetail, embyDeleteItem, embyDeleteItems, embyEpisodes, embyFilters, embyImage, embyItemDetail, embyItems, embyVideo139, embyTrailerStream, embyTrailerItem, embyTrailerPlaybackInfo, embyExternalUrls, embyRemoteImages, embyLocalTrailers, embyLatest, embyLogout, embyPlaybackInfo, embyPlaying, embyPublicUsers, embySeasons, embySimilar, embyNextUp, embyAncestorsFull, embyCounts, embyUserRoot, embyPerson, embyPersons, embyPersonItems, embySubtitle, embyResume, embyFavorite, embyPlayed, embyHideFromResume, embySessions, embyStream, embyDownload, embyV115Video, embyUser, embyViews, edgeJson, filterFacet, searchHints, emptyResult, requireUser } from "./emby/index";
+import { embyAuthenticate, embyBoxSetDetail, embyDeleteItem, embyDeleteItems, embyEpisodes, embyFilters, embyImage, embyItemImages, embyItemDetail, embyItems, embyVideo139, embyTrailerStream, embyTrailerItem, embyTrailerPlaybackInfo, embyExternalUrls, embyRemoteImages, embyLocalTrailers, embyLatest, embyLogout, embyPlaybackInfo, embyPlaying, embyPublicUsers, embySeasons, embySimilar, embyNextUp, embyAncestorsFull, embyCounts, embyUserRoot, embyPerson, embyPersons, embyPersonItems, embySubtitle, embyResume, embyFavorite, embyPlayed, embyHideFromResume, embySessions, embyStream, embyDownload, embyV115Video, embyUser, embyViews, edgeJson, filterFacet, searchHints, emptyResult, requireUser } from "./emby/index";
 import { webLiveTvM3u } from "./api/web/livetv";
 import { libraryRootGet, libraryRootSave, libraryRootBrowse, libraryRootMkdir, onedriveCredentials, onedriveTest } from "./infra/syncroot";
 import type { Env, UserRow } from "./infra/types";
@@ -293,6 +293,10 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
   //   没带 token -> 按 IMG_AUTH：warn（默认，放行 + 响应头标记）/ enforce（401）。
   // 注意：没带 token 时不调用 requireUser —— 它在 401 路径会写 auth_log，
   // 而图片请求量很大，不能把这条廉价路径变成写放大。
+  // 标准 Emby：/Items/{id}/Images 返回 ImageInfo[]（元数据，非二进制）
+  if (method === "GET" && segments[0] === "Items" && segments.length === 3 && segments[2] === "Images") {
+    return embyItemImages(env, segments[1]);
+  }
   if (method === "GET" || method === "HEAD") {
     const isItemImage = segments[0] === "Items"
       && (segments.length === 4 || segments.length === 5) && segments[2] === "Images";
@@ -576,6 +580,8 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
   if (segments[0] === "UserItems" && segments.length === 3 && segments[2] === "UserData") {
     return json({ Played: false, PlayCount: 0, IsFavorite: false, PlaybackPositionTicks: 0, Key: segments[1], ItemId: segments[1] });
   }
+  // 标准 Emby：/UserItems/Resume（无 uid 前缀），复用 embyResume
+  if (path === "/UserItems/Resume") return embyResume(env, user.id, new URL(request.url), user.is_admin === 1);
   // 收藏：/Users/{uid}/FavoriteItems/{item_id}
   if (path.startsWith("/Users/") && segments.length === 4 && segments[2] === "FavoriteItems") {
     const t = await resolveTargetUser(env, segments, user);
