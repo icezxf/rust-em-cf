@@ -125,7 +125,7 @@ export async function embyPersons(env: Env, url: URL): Promise<Response> {
     .bind(...searchArgs, limit, start).all<Record<string, any>>();
   const items = [];
   for (const r of rows.results) items.push(await personDto(env, r));
-  return json({ Items: items, TotalRecordCount: total, StartIndex: start, Limit: limit });
+  return json({ Items: items, TotalRecordCount: total });
 }
 
 export async function embyPersonItems(env: Env, rawId: string, url: URL, userId = 1, isAdmin = true): Promise<Response> {

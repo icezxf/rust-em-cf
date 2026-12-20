@@ -1401,6 +1401,8 @@ export async function embyCounts(env: Env, _url: URL, user: UserRow): Promise<Re
     EpisodeCount: m.get("Episode") ?? 0,
     ArtistCount: 0, SongCount: 0, AlbumCount: 0, MusicVideoCount: 0, BoxSetCount: 0, BookCount: 0,
     TrailerCount: 0,
+    ProgramCount: 0,
+    ItemCount: rows.results.reduce((n, r) => n + Number(r.n || 0), 0),
   });
 }
 

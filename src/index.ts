@@ -263,15 +263,12 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
   if (path === "/System/Info/Public") return edgeJson(request, ctx, 0, 3600, async () => publicInfo());
   if (path === "/System/Info") return edgeJson(request, ctx, 0, 3600, async () => systemInfo());
   // Ping 用于探活，缓存要短（1 小时会掩盖宕机）
-  if (path === "/System/Ping") return edgeJson(request, ctx, 0, 30, async () => new Response("Emby Server", { status: 200 }));
+  if (path === "/System/Ping") return edgeJson(request, ctx, 0, 30, async () => json("Emby Server"));
   // 标准 Emby：/System/Endpoint 服务器地址探测（返回当前请求 host）
-  if (path === "/System/Endpoint") {
-    const u = new URL(request.url);
-    return json({ Url: `${u.protocol}//${u.host}/`, IsLocal: true, IsInNetwork: true, MacAddress: "" });
-  }
+  if (path === "/System/Endpoint") return json({ IsLocal: true, IsInNetwork: true });
   if (path === "/Users/Public") return embyPublicUsers(env);
   if (path === "/Users/AuthenticateByName" && method === "POST") return embyAuthenticate(request, env);
-  if (path === "/Auth/Keys") return json({ Items: [], TotalRecordCount: 0 });
+  if (path === "/Auth/Keys") return json({ Items: [], TotalRecordCount: 0, StartIndex: 0 });
   if (path === "/115/url/video" && method === "GET") return embyV115Video(request, env, ctx);
   // 139 的播放路由曾被挂在 115 命名空间下（/115/url/video139），导致 strm 内容看起来是 115。
   // 现在提供正式路径 /139/url/video，旧路径保留兼容（已生成的 strm 仍能播）。
@@ -694,7 +691,7 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
   // 标准 Emby：/Items/{id}/File 取原始文件 —— 复用 Download（302 到网盘/流）
   if (segments[0] === "Items" && segments.length === 3 && segments[2] === "File") return embyDownload(request, env, segments[1], user.id, user.is_admin === 1);
   // 标准 Emby：/MediaSegments/{itemId} 跳过片头/片尾（我们无分段数据，返回空 SegmentList）
-  if (segments[0] === "MediaSegments" && segments.length === 2) return json({ Segments: [] });
+  if (segments[0] === "MediaSegments" && segments.length === 2) return json({ Items: [], TotalRecordCount: 0, StartIndex: 0 });
   // 演员：/Persons[/{id}[/Items|/Images/{type}]]
   if (segments[0] === "Persons") {
     if (segments.length >= 3 && segments[2] === "Items") return embyPersonItems(env, segments[1], new URL(request.url), user.id, user.is_admin === 1);

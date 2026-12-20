@@ -17,7 +17,7 @@ import { PNG, coverBytes, facetKeyOf, facetKeyOfAsync, personNameOfAsync, github
 export async function embyRemoteImages(_env: Env, _id: string): Promise<Response> {
   // 我们不做远程图片检索（返回空即可让客户端走本地图片）。
   // 以前这里先查一次 items 再无条件返回空，等于每次白跑一次 D1。
-  return json({ Images: [] });
+  return json({ Images: [], TotalRecordCount: 0, Providers: [] });
 }
 
 /**
