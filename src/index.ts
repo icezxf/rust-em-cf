@@ -323,12 +323,12 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
       if (segments[0] === "Persons") {
         let dec = imgId;
         try { dec = decodeURIComponent(imgId); } catch { /* keep */ }
-        if (!/^person_/i.test(dec) && !/^\d+$/.test(dec)) imgId = "person_" + imgId;
+        if (!/^person_/i.test(dec) && !/^\d+$/.test(dec) && !/^[0-9a-f]{8}-/.test(dec)) imgId = "person_" + imgId;
       }
       if (segments[0] === "Genres") {
         let dec = imgId;
         try { dec = decodeURIComponent(imgId); } catch { /* keep */ }
-        if (!dec.startsWith("genre_") && !dec.startsWith("fh_")) imgId = "genre_" + dec;
+        if (!dec.startsWith("genre_") && !dec.startsWith("fh_") && !/^[0-9a-f]{8}-/.test(dec)) imgId = "genre_" + dec;
       }
       const imgToken = tokenFromRequest(request);
       const viewer = imgToken ? await requireUser(request, env) : null;
