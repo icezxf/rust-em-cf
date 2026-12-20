@@ -1053,7 +1053,7 @@ async function scanLibrary(lib, existing) {
 async function rebuildNameIds() {
   try {
     const libRows = await d1Query('SELECT id FROM libraries');
-    const ALL_LIB_IDS = (libRows.results || []).map((r) => r.id);
+    const ALL_LIB_IDS = (libRows || []).map((r) => r.id);
     const [gr, tr, sr, pr] = await Promise.all([
       d1Query("SELECT DISTINCT genres FROM items WHERE genres IS NOT NULL AND genres != ''"),
       d1Query("SELECT DISTINCT tags FROM items WHERE tags IS NOT NULL AND tags != ''"),
@@ -1062,22 +1062,22 @@ async function rebuildNameIds() {
     ]);
     const map = new Map();
     const split = (v) => String(v || '').split(' / ').map((x) => x.trim()).filter(Boolean);
-    for (const r of gr.results || []) for (const n of split(r.genres)) {
+    for (const r of gr || []) for (const n of split(r.genres)) {
       for (const libScope of [null, ...ALL_LIB_IDS]) {
         const key = libScope != null ? `genre_l${libScope}_${n}` : `genre_${n}`;
         map.set(uuidOf('facet', key), ['facet', key]);
       }
     }
-    for (const r of tr.results || []) for (const n of split(r.tags)) {
+    for (const r of tr || []) for (const n of split(r.tags)) {
       for (const libScope of [null, ...ALL_LIB_IDS]) {
         const key = libScope != null ? `tag_l${libScope}_${n}` : `tag_${n}`;
         map.set(uuidOf('facet', key), ['facet', key]);
       }
     }
-    for (const r of sr.results || []) for (const n of split(r.set_name)) {
+    for (const r of sr || []) for (const n of split(r.set_name)) {
       map.set(uuidOf('boxset', n), ['boxset', n]);
     }
-    for (const r of pr.results || []) map.set(uuidOf('person', r.name), ['person', r.name]);
+    for (const r of pr || []) map.set(uuidOf('person', r.name), ['person', r.name]);
     const stmts = ['DELETE FROM name_ids'];
     for (const [id, [kind, name]] of map) {
       stmts.push(`INSERT INTO name_ids (id,kind,name) VALUES ('${id}','${kind}','${String(name).replace(/'/g,"''")}')`);
