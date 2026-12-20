@@ -622,9 +622,27 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
   }
   // UserData 单独接口（部分客户端会调）
   if (path.startsWith("/Users/") && segments.length === 5 && segments[2] === "Items" && segments[4] === "UserData") {
+    const t = await resolveTargetUser(env, segments, user);
+    if (t instanceof Response) return t;
+    const itemId = segments[3];
+    const udId = t.id;
+    if (method === "POST") {
+      // 标准 Emby：POST UserDataDto 更新 IsFavorite/Played/PlaybackPositionTicks。
+      // 复用 embyFavorite/embyPlayed（已支持 UUID + 权限）；只处理 body 明确出现的字段。
+      let body: Record<string, unknown> = {};
+      try { body = await request.clone().json() as Record<string, unknown>; } catch { /* 空body */ }
+      if (typeof body.IsFavorite === "boolean") await embyFavorite(env, udId, itemId, body.IsFavorite);
+      if (typeof body.Played === "boolean") await embyPlayed(env, udId, itemId, body.Played);
+      if (body.PlaybackPositionTicks !== undefined && /^\d+$/.test(itemId)) {
+        await env.DB.prepare(
+          `INSERT INTO user_data (user_id,item_id,playback_position_ticks,last_played_date) VALUES (?1,?2,?3,?4)
+           ON CONFLICT(user_id,item_id) DO UPDATE SET playback_position_ticks=excluded.playback_position_ticks`,
+        ).bind(udId, itemId, Math.max(0, Number(body.PlaybackPositionTicks) || 0), new Date().toISOString()).run();
+      }
+    }
     const row = await env.DB.prepare(
       "SELECT play_count, is_favorite, playback_position_ticks, last_played_date FROM user_data WHERE user_id = ?1 AND item_id = ?2",
-    ).bind(user.id, segments[3]).first<{ play_count: number; is_favorite: number; playback_position_ticks: number; last_played_date: string | null }>();
+    ).bind(udId, itemId).first<{ play_count: number; is_favorite: number; playback_position_ticks: number; last_played_date: string | null }>();
     const played = Number(row?.play_count) > 0;
     return json({
       PlaybackPositionTicks: Number(row?.playback_position_ticks) || 0,
@@ -633,8 +651,8 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
       Played: played,
       PlayedPercentage: 0,
       LastPlayedDate: row?.last_played_date || null,
-      Key: segments[3],
-      ItemId: segments[3],
+      Key: itemId,
+      ItemId: itemId,
     });
   }
 
@@ -695,8 +713,8 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
   // 演员：/Persons[/{id}[/Items|/Images/{type}]]
   if (segments[0] === "Persons") {
     if (segments.length >= 3 && segments[2] === "Items") return embyPersonItems(env, segments[1], new URL(request.url), user.id, user.is_admin === 1);
-    if (segments.length >= 2) return embyPerson(env, segments[1]);
-    return embyPersons(env, new URL(request.url));
+    if (segments.length >= 2) return embyPerson(env, segments[1], user.id);
+    return embyPersons(env, new URL(request.url), user.id);
   }
   if (segments[0] === "Studios" && segments.length >= 2) return emptyResult();
   if (segments[0] === "api" && segments[1] === "danmu") return emptyResult();

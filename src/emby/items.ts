@@ -612,12 +612,12 @@ export async function embyItemDetail(env: Env, id: string, token: string, origin
   // 否则 Number("30702-trailer") = NaN 绑进 D1 会抛异常，客户端拿到 1101/500
   if (/-trailer$/i.test(decodedId)) return embyTrailerItem(env, decodedId, origin);
   if (decodedId.startsWith("person_")) {
-    return embyPerson(env, decodedId);
+    return embyPerson(env, decodedId, userId);
   }
   // 标准 UUID id：查 name_ids 判断虚拟条目类型，分流到 person/boxset/facet 处理。
   if (/^[0-9a-f]{8}-/.test(decodedId)) {
     const meta = await env.DB.prepare("SELECT kind FROM name_ids WHERE id = ?1").bind(decodedId).first<{ kind: string }>();
-    if (meta?.kind === "person") return embyPerson(env, decodedId);
+    if (meta?.kind === "person") return embyPerson(env, decodedId, userId);
     if (meta?.kind === "boxset") {
       return embyBoxSetDetail(env, decodedId, { id: userId, is_admin: isAdmin ? 1 : 0 } as UserRow);
     }

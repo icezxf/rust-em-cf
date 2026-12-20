@@ -18,7 +18,7 @@ export { personIdOf, personNameOf, personNameOfAsync } from "./shared";
 
 /** /Persons/{id} 或 /Persons/person_{name} */
 /** 标准 BaseItemDto（Person）构造，embyPerson 与 /Persons 列表共用 */
-async function personDto(env: Env, row: Record<string, any>): Promise<Record<string, unknown>> {
+async function personDto(env: Env, row: Record<string, any>, userId = 1): Promise<Record<string, unknown>> {
   const pid = pidOf(row.name);
   const thumb = row.thumb || "";
   const hasThumb = Boolean(thumb);
@@ -46,6 +46,9 @@ async function personDto(env: Env, row: Record<string, any>): Promise<Record<str
     }
   } catch { /* ignore */ }
   const sortName = row.sort_name || row.name;
+  const udRow = await env.DB.prepare("SELECT is_favorite FROM user_data WHERE user_id = ?1 AND item_id = ?2")
+    .bind(userId, pid).first<{ is_favorite: number }>();
+  const isFav = Number(udRow?.is_favorite) > 0;
   return {
     // 先铺标准 BaseItemDto 影视字段全集（均 null），再覆盖 Person 实际值，逐字段对齐 OpenAPI
     ...BASE_ITEM_NULLS,
@@ -95,24 +98,24 @@ async function personDto(env: Env, row: Record<string, any>): Promise<Record<str
     RemoteTrailers: [],
     GenreItems: [],
     Tags: [],
-    UserData: { PlaybackPositionTicks: 0, PlayCount: 0, IsFavorite: false, Played: false, Key: pid, ItemId: pid },
+    UserData: { PlaybackPositionTicks: 0, PlayCount: 0, IsFavorite: isFav, Played: false, Key: pid, ItemId: pid },
   };
 }
 
-export async function embyPerson(env: Env, rawId: string): Promise<Response> {
+export async function embyPerson(env: Env, rawId: string, userId = 1): Promise<Response> {
   const name = await personNameOfAsync(env, rawId);
   const row = await env.DB.prepare(
     "SELECT * FROM persons WHERE id = ?1 OR name = ?2 LIMIT 1",
   ).bind(Number(rawId) || -1, name).first<Record<string, any>>();
   if (!row) return new Response(JSON.stringify({ error: "not found" }), { status: 404, headers: { "Content-Type": "application/json" } });
-  return json(await personDto(env, row));
+  return json(await personDto(env, row, userId));
 }
 
 
 
 /** /Persons/{id}/Items：该演员参演的作品 */
 /** 标准 /Persons：演员列表（BaseItemDtoQueryResult），支持分页/搜索/nameStartsWith */
-export async function embyPersons(env: Env, url: URL): Promise<Response> {
+export async function embyPersons(env: Env, url: URL, userId = 1): Promise<Response> {
   const start = Math.max(0, intParam(url, "StartIndex", 0));
   const limit = Math.min(500, Math.max(1, intParam(url, "Limit", 200)));
   const search = (url.searchParams.get("SearchTerm") || url.searchParams.get("NameStartsWith") || "").trim();
@@ -124,7 +127,7 @@ export async function embyPersons(env: Env, url: URL): Promise<Response> {
   const rows = await env.DB.prepare(`SELECT * FROM persons ${where} ORDER BY sort_name, name LIMIT ${ph} OFFSET ${search ? "?3" : "?2"}`)
     .bind(...searchArgs, limit, start).all<Record<string, any>>();
   const items = [];
-  for (const r of rows.results) items.push(await personDto(env, r));
+  for (const r of rows.results) items.push(await personDto(env, r, userId));
   return json({ Items: items, TotalRecordCount: total });
 }
 
