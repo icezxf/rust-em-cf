@@ -1,3 +1,4 @@
+import { uuidOf } from "../infra/crypto";
 export function productionYearOf(row: any): number | null {
   const y = Number(row && row.year);
   if (Number.isFinite(y) && y > 0) return y;
@@ -533,13 +534,12 @@ export const BASE_ITEM_NULLS: Record<string, unknown> = {
  *  标准 id 是 hex GUID；中文 id 会被 CapyPlayer 等严格客户端跳过封面请求。
  *  解码后仍是原 key，可定位 covers/<key>.jpg。 */
 export function facetIdOf(key: string): string {
-  const bytes = new TextEncoder().encode(String(key || ""));
-  let hex = "";
-  for (const b of bytes) hex += b.toString(16).padStart(2, "0");
-  return `fh_${hex}`;
+  // 标准 Emby：Genre/Tag 的 id 是 GET MD5 生成的 GUID（UUID 形状）。
+  return uuidOf("facet", String(key || ""));
 }
+/** 旧格式 fh_<hex> 的同步解码（过渡兼容）；新 UUID 走 facetKeyOfAsync 查 D1。 */
 export function facetKeyOf(id: string): string {
-  let s = String(id || "");
+  const s = String(id || "");
   if (!s.startsWith("fh_")) return s;
   const hex = s.slice(3);
   try {
@@ -548,14 +548,26 @@ export function facetKeyOf(id: string): string {
     return new TextDecoder().decode(bytes);
   } catch { return s; }
 }
+/** 标准 UUID id → 原 key：查 name_ids 映射表（标准 Emby 也是按 id 查库得到 name）。 */
+export async function facetKeyOfAsync(env: Env, id: string): Promise<string> {
+  const s = String(id || "");
+  if (s.startsWith("fh_")) return facetKeyOf(s);
+  if (!/^[0-9a-f]{8}-/.test(s)) return s;
+  const row = await env.DB.prepare("SELECT name FROM name_ids WHERE id = ?1").bind(s).first<{ name: string }>();
+  return row?.name ?? s;
+}
 
 /** 演员 id：名字 UTF-8 hex 编码，纯 ASCII（URL-safe，符合 Emby 标准内部 id 形式）。
  *  实测含中文的 person id 会被部分客户端跳过图片请求。旧格式 person_中文/person_%E8 仍可还原。 */
 export function personIdOf(name: string): string {
-  const bytes = new TextEncoder().encode(String(name || ""));
-  let hex = "";
-  for (const b of bytes) hex += b.toString(16).padStart(2, "0");
-  return `person_h_${hex}`;
+  return uuidOf("person", String(name || ""));
+}
+/** 标准 UUID person id → 名字：查 name_ids；旧格式同步解码兼容。 */
+export async function personNameOfAsync(env: Env, rawId: string): Promise<string> {
+  const s = String(rawId || "");
+  if (!/^[0-9a-f]{8}-/.test(s)) return personNameOf(s);
+  const row = await env.DB.prepare("SELECT name FROM name_ids WHERE id = ?1").bind(s).first<{ name: string }>();
+  return row?.name ?? s;
 }
 export function personNameOf(rawId: string): string {
   let s = String(rawId || "").replace(/^person_/i, "");

@@ -1,3 +1,4 @@
+import { uuidOf } from "../infra/crypto";
 
 
 
@@ -10,8 +11,8 @@ import { allowedLibs, libFilterClause } from "../infra/perms";
 
 
 
-import { BASE_ITEM_NULLS, coverTag, externalUrls, itemDto, loadCoverMap, loadUserData, personIdOf as pidOf, personNameOf, shortHash, wantsMediaStreams } from "./shared";
-export { personIdOf, personNameOf } from "./shared";
+import { BASE_ITEM_NULLS, coverTag, externalUrls, itemDto, loadCoverMap, loadUserData, personIdOf as pidOf, personNameOf, personNameOfAsync, shortHash, wantsMediaStreams } from "./shared";
+export { personIdOf, personNameOf, personNameOfAsync } from "./shared";
 
 /* ---------- 演员（Persons） ---------- */
 
@@ -99,7 +100,7 @@ async function personDto(env: Env, row: Record<string, any>): Promise<Record<str
 }
 
 export async function embyPerson(env: Env, rawId: string): Promise<Response> {
-  const name = personNameOf(rawId);
+  const name = await personNameOfAsync(env, rawId);
   const row = await env.DB.prepare(
     "SELECT * FROM persons WHERE id = ?1 OR name = ?2 LIMIT 1",
   ).bind(Number(rawId) || -1, name).first<Record<string, any>>();
@@ -128,7 +129,7 @@ export async function embyPersons(env: Env, url: URL): Promise<Response> {
 }
 
 export async function embyPersonItems(env: Env, rawId: string, url: URL, userId = 1, isAdmin = true): Promise<Response> {
-  const name = personNameOf(rawId);
+  const name = await personNameOfAsync(env, rawId);
   const person = await env.DB.prepare("SELECT name FROM persons WHERE id = ?1 OR name = ?2 LIMIT 1")
     .bind(Number(rawId) || -1, name).first<{ name: string }>();
   const realName = person?.name || name;
@@ -169,7 +170,7 @@ export async function boxsetId(name: string): Promise<string> {
   const k = String(name || "");
   const hit = boxsetIdCache.get(k);
   if (hit) return hit;
-  const v = `boxset_${await sha256(k)}`;
+  const v = uuidOf("boxset", k);
   if (boxsetIdCache.size > 4000) boxsetIdCache.clear();   // 上限保护
   boxsetIdCache.set(k, v);
   return v;

@@ -1,3 +1,4 @@
+import { facetIdOf } from "./emby/shared";
 import { handleJavdb } from "./javdb";
 import { Fetcher } from "./infra/fetcher";
 export { Fetcher };
@@ -727,9 +728,9 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
   if (segments[0] === "Genres" && segments.length === 2) {
     let nm = segments[1];
     try { nm = decodeURIComponent(nm); } catch { /* keep */ }
-    const key = nm.startsWith("genre_") ? nm : "genre_" + nm;
-    const { facetIdOf: enc } = await import("./emby/shared");
-    const id = enc(key);
+    // UUID 格式的 id 直接用；旧格式(genre_名字/名字)才编码成 UUID。
+    const id = /^[0-9a-f]{8}-/.test(nm) ? nm
+      : facetIdOf(nm.startsWith("genre_") ? nm : "genre_" + nm);
     return embyItemDetail(env, id, tokenFromRequest(request) || "", new URL(request.url).origin, user.id, user.is_admin === 1, request.headers.get("user-agent") || "");
   }
   if (segments[0] === "Items" && segments.length === 2) return embyItemDetail(env, segments[1], tokenFromRequest(request) || "", new URL(request.url).origin, user.id, user.is_admin === 1, request.headers.get("user-agent") || "");

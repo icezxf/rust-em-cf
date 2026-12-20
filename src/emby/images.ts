@@ -11,7 +11,7 @@ import { allowedLibs } from "../infra/perms";
 
 import { boxsetId, personNameOf } from "./people";
 
-import { PNG, coverBytes, facetKeyOf, githubRaw, sniffImageMime } from "./shared";
+import { PNG, coverBytes, facetKeyOf, facetKeyOfAsync, personNameOfAsync, githubRaw, sniffImageMime } from "./shared";
 
 /** /Items/{id}/RemoteImages：刮削客户端请求远程图片 */
 export async function embyRemoteImages(_env: Env, _id: string): Promise<Response> {
@@ -50,13 +50,17 @@ async function embyImageUncached(env: Env, rawId: string, type: string, index?: 
   // pathname 是 URL 编码的，必须先解码，否则中文名会被二次编码导致 404
   let id = rawId;
   try { id = decodeURIComponent(rawId); } catch { /* 保留原值 */ }
-  // 演员头像走的是 /Items/person_xxx/Images/Primary，必须在这里转交给演员处理逻辑，
-  // 否则会当成普通条目查 items 表查不到，直接返回 1x1 PNG（之前一直是这个 bug）。
+  // 标准 UUID id：先查 name_ids 判断虚拟条目类型（person/facet/boxset），转交对应处理。
+  if (/^[0-9a-f]{8}-/.test(id)) {
+    const meta = await env.DB.prepare("SELECT kind, name FROM name_ids WHERE id = ?1").bind(id).first<{ kind: string; name: string }>();
+    if (meta?.kind === "person") return embyPersonImage(env, id, ctx, userId, isAdmin);
+    if (meta?.kind === "facet" || meta?.kind === "boxset") id = meta.name;
+  }
+  // 演员头像走的是 /Items/person_xxx/Images/Primary（旧格式），转交演员处理逻辑。
   if (id.startsWith("person_")) {
     return embyPersonImage(env, id, ctx, userId, isAdmin);
   }
   // 拼接封面：genre_xxx / tag_xxx / boxset_xxx / lib_N -> 媒体根 covers/{id}.jpg
-  // 客户端 tag 格式为 <id>_cover；同时兼容旧格式。图片由独立 workflow 离线生成。
   const lookupId = id.startsWith("fh_") ? facetKeyOf(id) : id;
   if (/^(genre|tag|boxset|lib)_/.test(lookupId)) {
    try {
@@ -353,7 +357,7 @@ export async function embyImage(env: Env, rawId: string, type: string, index?: n
 
 /** /Persons/{id}/Images/{type}：演员头像（远程 URL 直接代理） */
 export async function embyPersonImage(env: Env, rawId: string, ctx?: ExecutionContext, userId = 1, isAdmin = false): Promise<Response> {
-  const name = personNameOf(rawId);
+  const name = await personNameOfAsync(env, rawId);
   const PNG_H = { "Content-Type": "image/png" };
 
   // 非管理员：只允许看"出现在其授权库作品里"的演员（与 rust-em 一致）

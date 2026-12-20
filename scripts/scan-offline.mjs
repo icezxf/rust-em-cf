@@ -24,6 +24,7 @@ import { openTreeAsync } from './lib/tree.mjs';
 import { parseNfo } from './lib/nfo-parse.mjs';
 import { parseMediainfo } from './lib/mediainfo.mjs';
 import { d1Query, d1Batch, setSetting } from './lib/d1.mjs';
+import { uuidOf } from './lib/uuid.mjs';
 
 const ROOT = LAYOUT.root;
 const STRM_BASE = strmAbs();            // 布局来自 scripts/lib/paths.mjs
@@ -154,7 +155,7 @@ const FULL = process.argv.includes('--full');
 // 扫描逻辑版本：只要改动了扫描/解析逻辑就 +1。
 // 与 D1 settings.scan_logic_version 不一致时，本轮自动强制全量一次（否则 delta 会一直跳过，
 // 新逻辑永远没机会修复旧数据）。成功后写回新版本号。
-const SCAN_LOGIC_VERSION = 3;
+const SCAN_LOGIC_VERSION = 4;
 const LOGIC_KEY = 'scan_logic_version';
 const DRY = process.argv.includes('--dry');   // 只扫不写：核对路径/条目数用（换布局后自检）
 // 同步阶段记录的源文件真实修改时间（GitHub 检出后本地 mtime 相同，靠它还原"最近添加"）
@@ -1032,6 +1033,8 @@ async function scanLibrary(lib, existing) {
     if (deltaNext) await saveSetting(DELTA_KEY, deltaNext);
     await saveSetting(LIBSIG_KEY, libSig);
     await saveSetting(LOGIC_KEY, String(SCAN_LOGIC_VERSION));
+    // 无论条目有无变化都重建 name_ids（UUID→原名映射），保证反查链路完整。
+    await rebuildNameIds();
   };
   if (!statements.length || !statements.join('').trim()) {
     console.log('无条目变化，跳过 D1 写入。');
@@ -1044,3 +1047,42 @@ async function scanLibrary(lib, existing) {
   await commitCursor();   // 写库成功后才推进游标：顺序反了会在写库失败时永久漏掉这批变化
   console.log(`完成：提交 ${res.statements} 条语句，影响 ${res.changes} 行。`);
 })().catch((e) => { console.error(e); process.exit(1); });
+
+
+/** 重建 name_ids：从 items 的 genres/tags/set_name 与 persons 表算标准 UUID，写入映射表。 */
+async function rebuildNameIds() {
+  try {
+    const libRows = await d1Query('SELECT id FROM libraries');
+    const ALL_LIB_IDS = (libRows.results || []).map((r) => r.id);
+    const [gr, tr, sr, pr] = await Promise.all([
+      d1Query("SELECT DISTINCT genres FROM items WHERE genres IS NOT NULL AND genres != ''"),
+      d1Query("SELECT DISTINCT tags FROM items WHERE tags IS NOT NULL AND tags != ''"),
+      d1Query("SELECT DISTINCT set_name FROM items WHERE set_name IS NOT NULL AND set_name != ''"),
+      d1Query("SELECT name FROM persons"),
+    ]);
+    const map = new Map();
+    const split = (v) => String(v || '').split(' / ').map((x) => x.trim()).filter(Boolean);
+    for (const r of gr.results || []) for (const n of split(r.genres)) {
+      for (const libScope of [null, ...ALL_LIB_IDS]) {
+        const key = libScope != null ? `genre_l${libScope}_${n}` : `genre_${n}`;
+        map.set(uuidOf('facet', key), ['facet', key]);
+      }
+    }
+    for (const r of tr.results || []) for (const n of split(r.tags)) {
+      for (const libScope of [null, ...ALL_LIB_IDS]) {
+        const key = libScope != null ? `tag_l${libScope}_${n}` : `tag_${n}`;
+        map.set(uuidOf('facet', key), ['facet', key]);
+      }
+    }
+    for (const r of sr.results || []) for (const n of split(r.set_name)) {
+      map.set(uuidOf('boxset', n), ['boxset', n]);
+    }
+    for (const r of pr.results || []) map.set(uuidOf('person', r.name), ['person', r.name]);
+    const stmts = ['DELETE FROM name_ids'];
+    for (const [id, [kind, name]] of map) {
+      stmts.push(`INSERT INTO name_ids (id,kind,name) VALUES ('${id}','${kind}','${String(name).replace(/'/g,"''")}')`);
+    }
+    await d1Batch(stmts, { chunk: 40 });
+    console.log(`name_ids 映射表已重建：${map.size} 条`);
+  } catch (e) { console.warn('name_ids 重建失败（不影响主扫描）:', e.message); }
+}

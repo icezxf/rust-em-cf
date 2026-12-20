@@ -24,7 +24,7 @@ import { deleteMedia, deleteMediaBatch } from "./delete-media";
 
 import { embyViews } from "./users";
 import { boxsetId, embyBoxSetDetail, embyBoxSetItems, embyBoxSets, embyPerson } from "./people";
-import { BASE_ITEM_NULLS, containerFromUrl, coverTag, externalUrls, facetIdOf, facetKeyOf, finalizeDtoStreams, isFolder, itemDto, itemPartCount, itemType, loadCoverMap, loadUserData, shortHash, viewDto, wantsMediaStreams } from "./shared";
+import { BASE_ITEM_NULLS, containerFromUrl, coverTag, externalUrls, facetIdOf, facetKeyOf, facetKeyOfAsync, finalizeDtoStreams, isFolder, itemDto, itemPartCount, itemType, loadCoverMap, loadUserData, shortHash, viewDto, wantsMediaStreams } from "./shared";
 
 export async function embyItems(env: Env, url: URL, user: UserRow): Promise<Response> {
   // BoxSet（合集）：rust-em 用 IncludeItemTypes=BoxSet / ListItemIds=boxset_xxx
@@ -295,7 +295,7 @@ const splitIds = (v: string | null) => (v || "").split(/[|,]/).map((x) => x.trim
     }
     return [raw, null];
   };
-  const addFacet = (rawIds: string[], prefix: string, columns: string[], joiner: "OR" | "AND" = "OR") => {
+  const addFacet = async (rawIds: string[], prefix: string, columns: string[], joiner: "OR" | "AND" = "OR") => {
     const ors: string[] = [];
     const names: string[] = [];
     const libScopes: number[] = [];
@@ -304,6 +304,7 @@ const splitIds = (v: string | null) => (v || "").split(/[|,]/).map((x) => x.trim
     for (const rawId of rawIds) {
       let decoded = rawId;
       if (rawId.startsWith("fh_")) decoded = facetKeyOf(rawId);
+      else if (/^[0-9a-f]{8}-/.test(rawId)) decoded = await facetKeyOfAsync(env, rawId);
       const raw = decoded.startsWith(prefix) ? decoded.slice(prefix.length) : decoded;
       const [nameRaw, libScope] = splitLibScope(raw.trim());
       const name = nameRaw.trim();
@@ -325,11 +326,11 @@ const splitIds = (v: string | null) => (v || "").split(/[|,]/).map((x) => x.trim
     if (ors.length) where += ` AND (${ors.join(` ${joiner} `)})`;
   };
   const genreIds = [...splitIds(url.searchParams.get("GenreIds")), ...splitIds(url.searchParams.get("Genres"))];
-  if (genreIds.length) addFacet(genreIds, "genre_", ["genres"]);  // OR
+  if (genreIds.length) await addFacet(genreIds, "genre_", ["genres"]);  // OR
   const tagIds = [...splitIds(url.searchParams.get("TagIds")), ...splitIds(url.searchParams.get("Tags"))];
-  if (tagIds.length) addFacet(tagIds, "tag_", ["tags"], "AND");  // rust-em：标签之间是 AND
+  if (tagIds.length) await addFacet(tagIds, "tag_", ["tags"], "AND");  // rust-em：标签之间是 AND
   const studioIds = [...splitIds(url.searchParams.get("StudioIds")), ...splitIds(url.searchParams.get("Studios"))];
-  if (studioIds.length) addFacet(studioIds, "studio_", ["studios"]);  // OR
+  if (studioIds.length) await addFacet(studioIds, "studio_", ["studios"]);  // OR
   const personIds = splitIds(url.searchParams.get("PersonIds"));
   if (personIds.length) {
     // 演员/导演存在 actors JSON 数组里，必须额外匹配 JSON 格式（rust-em 同款）：
@@ -616,7 +617,8 @@ export async function embyItemDetail(env: Env, id: string, token: string, origin
   // 类型/标签是虚拟条目（不在 items 表），客户端点进类型详情会请求
   // /Users/{uid}/Items/{genre_l29_4K} 拿详情。之前查 items 表不到 → 404 →
   // CapyPlayer 点进类型后封面/内容全空。这里按 filterFacet 的结构返回虚拟 DTO（带封面）。
-  const facetDecoded = decodedId.startsWith("fh_") ? facetKeyOf(decodedId) : decodedId;
+  const facetDecoded = decodedId.startsWith("fh_") ? facetKeyOf(decodedId)
+    : /^[0-9a-f]{8}-/.test(decodedId) ? await facetKeyOfAsync(env, decodedId) : decodedId;
   if (/^(genre|tag)_/.test(facetDecoded)) {
     const isTag = facetDecoded.startsWith("tag_");
     const raw = facetDecoded.slice(isTag ? 4 : 6);
