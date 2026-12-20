@@ -24,7 +24,7 @@ import { deleteMedia, deleteMediaBatch } from "./delete-media";
 
 import { embyViews } from "./users";
 import { boxsetId, embyBoxSetDetail, embyBoxSetItems, embyBoxSets, embyPerson } from "./people";
-import { containerFromUrl, coverTag, externalUrls, facetIdOf, facetKeyOf, finalizeDtoStreams, isFolder, itemDto, itemPartCount, itemType, loadCoverMap, loadUserData, shortHash, viewDto, wantsMediaStreams } from "./shared";
+import { BASE_ITEM_NULLS, containerFromUrl, coverTag, externalUrls, facetIdOf, facetKeyOf, finalizeDtoStreams, isFolder, itemDto, itemPartCount, itemType, loadCoverMap, loadUserData, shortHash, viewDto, wantsMediaStreams } from "./shared";
 
 export async function embyItems(env: Env, url: URL, user: UserRow): Promise<Response> {
   // BoxSet（合集）：rust-em 用 IncludeItemTypes=BoxSet / ListItemIds=boxset_xxx
@@ -639,11 +639,16 @@ export async function embyItemDetail(env: Env, id: string, token: string, origin
     } catch { /* 计数失败不影响出详情 */ }
     const coverMap = await loadCoverMap(env);
     const hasCover = coverMap.has(facetDecoded);
+    const ptag = hasCover ? coverTag(facetDecoded, coverMap.get(facetDecoded) || 0) : null;
     return json({
+      ...BASE_ITEM_NULLS,
       Name: name, Id: decodedId, ServerId: SERVER_ID,
       Type: isTag ? "Tag" : "Genre", IsFolder: true, MediaType: "Video",
+      Path: `genre:${name}`, SortName: name, ForcedSortName: name,
+      DateCreated: "2020-01-01T00:00:00.0000000Z",
+      Etag: `genre-${decodedId}-${exact}`,
       ChildCount: exact, RecursiveItemCount: exact,
-      ImageTags: hasCover ? { Primary: coverTag(facetDecoded, coverMap.get(facetDecoded) || 0) } : {},
+      ImageTags: ptag ? { Primary: ptag } : {}, PrimaryImageTag: ptag,
       BackdropImageTags: [], ImageBlurHashes: {}, LocationType: "FileSystem",
       PrimaryImageAspectRatio: 1,
       UserData: { PlaybackPositionTicks: 0, PlayCount: 0, IsFavorite: false, Played: false, PlayedPercentage: 0, UnplayedItemCount: exact, Key: decodedId, ItemId: decodedId },
@@ -911,13 +916,19 @@ export async function embyEpisodes(env: Env, seriesId: string, url: URL, userId 
 
 
 /** 从 items 的某个分隔字段去重生成 Emby 筛选维度（Genre/Tag/Studio/OfficialRating） */
-export async function filterFacet(env: Env, column: string, kind: string, url: URL): Promise<Response> {
+export async function filterFacet(env: Env, column: string, kind: string, url: URL, user?: UserRow): Promise<Response> {
   const parent = url.searchParams.get("ParentId") || "";
   let sql = `SELECT ${column} AS v FROM items WHERE ${column} IS NOT NULL AND ${column} != ''`;
   const args: unknown[] = [];
   if (parent.startsWith("lib_")) {
     const libId = Number(parent.slice(4));
     if (Number.isFinite(libId)) { sql += " AND library_id = ?"; args.push(libId); }
+  }
+  // 标准 Emby：/Genres 按 userId 过滤可见媒体库（普通用户不能枚举无权库的维度）
+  if (user && !user.is_admin) {
+    const libs = await allowedLibs(env, user.id, false);
+    if (libs && libs.length) { sql += ` AND library_id IN (${libs.map(() => "?").join(",")})`; args.push(...libs); }
+    else sql += " AND 1=0";
   }
   const types = (url.searchParams.get("IncludeItemTypes") || "").toLowerCase();
   const conds: string[] = [];
@@ -931,7 +942,13 @@ export async function filterFacet(env: Env, column: string, kind: string, url: U
   for (const r of rows.results) for (const part of (r.v || "").split(" / ")) {
     const t = part.trim(); if (t) { set.add(t); countByName.set(t, (countByName.get(t) || 0) + 1); }
   }
-  const names = [...set].sort();
+  const search = (url.searchParams.get("SearchTerm") || url.searchParams.get("NameStartsWith") || "").trim().toLowerCase();
+  let names = [...set].sort();
+  if (search) names = names.filter((n) => n.toLowerCase().includes(search));
+  const totalBefore = names.length;
+  const start = Math.max(0, intParam(url, "StartIndex", 0));
+  const limitParam = intParam(url, "Limit", 0);
+  names = names.slice(start, limitParam > 0 ? start + limitParam : undefined);
   const libScope = parent.startsWith("lib_") ? parent.slice(4) : "";
   // 类型/标签封面：查 covers 表（独立 workflow 离线生成的 covers/<id>.jpg）
   const coverMap = await loadCoverMap(env);
@@ -961,11 +978,11 @@ export async function filterFacet(env: Env, column: string, kind: string, url: U
       Etag: `facet2-${id}-${countByName.get(name) || 0}`,
     };
   });
-  return json({ Items: items, TotalRecordCount: items.length });
+  return json({ Items: items, TotalRecordCount: totalBefore });
 }
 
 
-export async function embyFilters(env: Env, url: URL, user: UserRow): Promise<Response> {
+export async function embyFilters(env: Env, url: URL, user: UserRow, legacy = false): Promise<Response> {
   // 与 rust-em / 标准 Emby 一致：
   //   Genres = [{Name, Id}]（带库作用域），Tags = string[]，
   //   OfficialRatings = string[]，Years = number[]（倒序）。
@@ -1027,7 +1044,13 @@ export async function embyFilters(env: Env, url: URL, user: UserRow): Promise<Re
   const Tags = [...ts].sort();
   const OfficialRatings = [...rs].sort();
   const Years = [...ys].sort((a, b) => b - a);
-  return json({ Genres, Tags, OfficialRatings, Years });
+  if (legacy) {
+    // QueryFiltersLegacy（/Items/Filters）：Genres/Tags/OfficialRatings 都是 string[]，Years 是 number[]。
+    return json({ Genres: [...gs].sort(), Tags, OfficialRatings, Years });
+  }
+  // QueryFilters（/Items/Filters2）：Genres/Tags 是 NameGuidPair[] {Name, Id}。
+  const TagsPairs = Tags.map((t) => ({ Name: t, Id: facetIdOf(`tag_${libScope ? `l${libScope}_${t}` : t}`) }));
+  return json({ Genres, Tags: TagsPairs, OfficialRatings, Years });
 }
 
 /** 祖先链（面包屑）：从直接父级往上到媒体库，供客户端导航 */

@@ -68,3 +68,5 @@ export * from "./items";
 export * from "./images";
 export * from "./users";
 export * from "./people";
+
+export { embyPersons } from "./people";

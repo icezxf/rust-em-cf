@@ -4,7 +4,7 @@ export { Fetcher };
 import { handleJav50Sub, handleJav50Work, handleJavzimuSub, handleSubtitleCatSub } from "./infra/subtitles";
 import { loadToken, refreshDue115 } from "./drives/v115";
 import { scrapeGetConfig, scrapeSaveConfig, scrapeTrigger, scrapeRuns, scrapeRecords, scrapeBrowse, scrapeUpdateRecord, scrapeAccounts } from "./api/scrape";
-import { embyAuthenticate, embyBoxSetDetail, embyDeleteItem, embyDeleteItems, embyEpisodes, embyFilters, embyImage, embyItemDetail, embyItems, embyVideo139, embyTrailerStream, embyTrailerItem, embyTrailerPlaybackInfo, embyExternalUrls, embyRemoteImages, embyLocalTrailers, embyLatest, embyLogout, embyPlaybackInfo, embyPlaying, embyPublicUsers, embySeasons, embySimilar, embyNextUp, embyAncestorsFull, embyCounts, embyUserRoot, embyPerson, embyPersonItems, embySubtitle, embyResume, embyFavorite, embyPlayed, embyHideFromResume, embySessions, embyStream, embyDownload, embyV115Video, embyUser, embyViews, edgeJson, filterFacet, searchHints, emptyResult, requireUser } from "./emby/index";
+import { embyAuthenticate, embyBoxSetDetail, embyDeleteItem, embyDeleteItems, embyEpisodes, embyFilters, embyImage, embyItemDetail, embyItems, embyVideo139, embyTrailerStream, embyTrailerItem, embyTrailerPlaybackInfo, embyExternalUrls, embyRemoteImages, embyLocalTrailers, embyLatest, embyLogout, embyPlaybackInfo, embyPlaying, embyPublicUsers, embySeasons, embySimilar, embyNextUp, embyAncestorsFull, embyCounts, embyUserRoot, embyPerson, embyPersons, embyPersonItems, embySubtitle, embyResume, embyFavorite, embyPlayed, embyHideFromResume, embySessions, embyStream, embyDownload, embyV115Video, embyUser, embyViews, edgeJson, filterFacet, searchHints, emptyResult, requireUser } from "./emby/index";
 import { webLiveTvM3u } from "./api/web/livetv";
 import { libraryRootGet, libraryRootSave, libraryRootBrowse, libraryRootMkdir, onedriveCredentials, onedriveTest } from "./infra/syncroot";
 import type { Env, UserRow } from "./infra/types";
@@ -263,6 +263,11 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
   if (path === "/System/Info") return edgeJson(request, ctx, 0, 3600, async () => systemInfo());
   // Ping 用于探活，缓存要短（1 小时会掩盖宕机）
   if (path === "/System/Ping") return edgeJson(request, ctx, 0, 30, async () => new Response("Emby Server", { status: 200 }));
+  // 标准 Emby：/System/Endpoint 服务器地址探测（返回当前请求 host）
+  if (path === "/System/Endpoint") {
+    const u = new URL(request.url);
+    return json({ Url: `${u.protocol}//${u.host}/`, IsLocal: true, IsInNetwork: true, MacAddress: "" });
+  }
   if (path === "/Users/Public") return embyPublicUsers(env);
   if (path === "/Users/AuthenticateByName" && method === "POST") return embyAuthenticate(request, env);
   if (path === "/Auth/Keys") return json({ Items: [], TotalRecordCount: 0 });
@@ -384,16 +389,20 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
   if (segments.length === 3 && segments[0] === "Items" && segments[2] === "Progress" && method === "POST")
     return embyPlaying(request, env, user, false, segments[1]);
   if (path === "/Sessions/Playing/Stopped" && method === "POST") return embyPlaying(request, env, user, true);
+  // 标准 Emby：/Sessions/Playing/Ping 播放心跳（必填 playSessionId），回 204
+  if (path === "/Sessions/Playing/Ping" && method === "POST") return new Response(null, { status: 204 });
 
   // /Items/Filters 与 /Genres 同源（筛选维度），同样缓存 300s；
   // 之前没缓存，客户端每次进筛选页都要全表 DISTINCT 扫描（实测 1.3s+）
-  if (path === "/Items/Filters" || path === "/Items/Filters2")
-    return edgeJson(request, ctx, user.id, 300, () => embyFilters(env, new URL(request.url), user));
+  if (path === "/Items/Filters")
+    return edgeJson(request, ctx, user.id, 300, () => embyFilters(env, new URL(request.url), user, true));
+  if (path === "/Items/Filters2")
+    return edgeJson(request, ctx, user.id, 300, () => embyFilters(env, new URL(request.url), user, false));
   // 筛选维度：从 D1 真实数据生成（对齐 rust-em）
   const facetCache = (fn: () => Promise<Response>) => edgeJson(request, ctx, user.id, 300, fn);
-  if (path === "/Genres") return facetCache(() => filterFacet(env, "genres", "genre", new URL(request.url)));
-  if (path === "/Tags") return facetCache(() => filterFacet(env, "tags", "tag", new URL(request.url)));
-  if (path === "/Years") return facetCache(() => filterFacet(env, "year", "year", new URL(request.url)));
+  if (path === "/Genres") return facetCache(() => filterFacet(env, "genres", "genre", new URL(request.url), user));
+  if (path === "/Tags") return facetCache(() => filterFacet(env, "tags", "tag", new URL(request.url), user));
+  if (path === "/Years") return facetCache(() => filterFacet(env, "year", "year", new URL(request.url), user));
   // 该库无 studios/mpaa 列，返回空数组兜底（客户端可接受）
   if (path === "/Studios" || path === "/OfficialRatings") return emptyResult();
   if (path === "/Search/Hints") return edgeJson(request, ctx, user.id, 60, () => searchHints(env, new URL(request.url), user));
@@ -538,6 +547,10 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
   if (path.startsWith("/Users/") && path.endsWith("/Items/Latest")) {
     return embyLatest(env, new URL(request.url), user);
   }
+  // 标准 Emby：/Items/Latest（无 UserId 前缀）全局最近添加，必须在 Items 详情路由之前。
+  if (path === "/Items/Latest") {
+    return embyLatest(env, new URL(request.url), user);
+  }
   if (path.startsWith("/Users/") && path.endsWith("/Items/Resume")) {
     const t = await resolveTargetUser(env, segments, user);
     if (t instanceof Response) return t;
@@ -557,6 +570,12 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
     return emptyResult();
   }
   if (path === "/Shows/NextUp") return embyNextUp(env, user.id, new URL(request.url));
+  // 标准 Emby 新路径别名：/UserFavoriteItems/{id}、/UserPlayedItems/{id}（保留老路径兼容）
+  if (segments[0] === "UserFavoriteItems" && segments.length === 2) return embyFavorite(env, user.id, segments[1], method === "POST");
+  if (segments[0] === "UserPlayedItems" && segments.length === 2) return embyPlayed(env, user.id, segments[1], method === "POST");
+  if (segments[0] === "UserItems" && segments.length === 3 && segments[2] === "UserData") {
+    return json({ Played: false, PlayCount: 0, IsFavorite: false, PlaybackPositionTicks: 0, Key: segments[1], ItemId: segments[1] });
+  }
   // 收藏：/Users/{uid}/FavoriteItems/{item_id}
   if (path.startsWith("/Users/") && segments.length === 4 && segments[2] === "FavoriteItems") {
     const t = await resolveTargetUser(env, segments, user);
@@ -661,11 +680,23 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
   if (segments[0] === "Items" && segments.length === 3 && segments[2] === "LocalTrailers") return embyLocalTrailers(env, segments[1], new URL(request.url).origin);
   if (segments[0] === "Items" && segments.length === 3 && segments[2] === "ExternalUrls") return embyExternalUrls(env, segments[1]);
   if (segments[0] === "Items" && segments.length === 3 && segments[2] === "RemoteImages") return embyRemoteImages(env, segments[1]);
+  // 标准 Emby：/Items/{id}/ExternalIdInfos 外部ID信息（刮削/元数据客户端用）
+  if (segments[0] === "Items" && segments.length === 3 && segments[2] === "ExternalIdInfos") {
+    const row = await env.DB.prepare("SELECT tmdb_id, imdb_id FROM items WHERE id = ?1").bind(Number(segments[1])).first<{ tmdb_id: string; imdb_id: string }>();
+    const infos: { ProviderName: string; ProviderId: string; Url: string }[] = [];
+    if (row?.imdb_id) infos.push({ ProviderName: "Imdb", ProviderId: row.imdb_id, Url: `https://www.imdb.com/title/${row.imdb_id}` });
+    if (row?.tmdb_id) infos.push({ ProviderName: "Tmdb", ProviderId: row.tmdb_id, Url: `https://www.themoviedb.org/movie/${row.tmdb_id}` });
+    return json(infos);
+  }
+  // 标准 Emby：/Items/{id}/File 取原始文件 —— 复用 Download（302 到网盘/流）
+  if (segments[0] === "Items" && segments.length === 3 && segments[2] === "File") return embyDownload(request, env, segments[1], user.id, user.is_admin === 1);
+  // 标准 Emby：/MediaSegments/{itemId} 跳过片头/片尾（我们无分段数据，返回空 SegmentList）
+  if (segments[0] === "MediaSegments" && segments.length === 2) return json({ Segments: [] });
   // 演员：/Persons[/{id}[/Items|/Images/{type}]]
   if (segments[0] === "Persons") {
     if (segments.length >= 3 && segments[2] === "Items") return embyPersonItems(env, segments[1], new URL(request.url), user.id, user.is_admin === 1);
     if (segments.length >= 2) return embyPerson(env, segments[1]);
-    return emptyResult();
+    return embyPersons(env, new URL(request.url));
   }
   if (segments[0] === "Studios" && segments.length >= 2) return emptyResult();
   if (segments[0] === "api" && segments[1] === "danmu") return emptyResult();
@@ -995,7 +1026,8 @@ async function dispatch(request: Request, env: Env, segments: string[], ctx?: Ex
     "115", "139", "System", "Users", "Items", "Videos", "videos", "Shows", "Sessions",
     "Genres", "Tags", "Years", "Studios", "OfficialRatings", "Library", "Auth",
     "DisplayPreferences", "ScheduledTasks", "Persons", "Movies", "Trailer", "Sync",
-    "Search", "UserViews", "Branding", "web",
+    "Search", "UserViews", "Branding", "web", "MediaSegments", "UserFavoriteItems",
+    "UserPlayedItems", "UserItems",
   ].includes(segments[0])) {
     return handleEmby(request, env, segments, ctx);
   }

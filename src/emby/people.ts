@@ -16,19 +16,12 @@ export { personIdOf, personNameOf } from "./shared";
 /* ---------- 演员（Persons） ---------- */
 
 /** /Persons/{id} 或 /Persons/person_{name} */
-export async function embyPerson(env: Env, rawId: string): Promise<Response> {
-  const name = personNameOf(rawId);
-  const row = await env.DB.prepare(
-    "SELECT * FROM persons WHERE id = ?1 OR name = ?2 LIMIT 1",
-  ).bind(Number(rawId) || -1, name).first<Record<string, any>>();
-  if (!row) return new Response(JSON.stringify({ error: "not found" }), { status: 404, headers: { "Content-Type": "application/json" } });
+/** 标准 BaseItemDto（Person）构造，embyPerson 与 /Persons 列表共用 */
+async function personDto(env: Env, row: Record<string, any>): Promise<Record<string, unknown>> {
   const pid = pidOf(row.name);
   const thumb = row.thumb || "";
   const hasThumb = Boolean(thumb);
-  // tag 必须和列表 itemDto 里的 personTag(name) 一致：同一个演员列表/详情若给不同 tag，
-  // 客户端两套缓存键并存，表现为「详情页头像不出来 / 换图后只更新一处」（实测 CapyPlayer 拿到两个 tag）。
   const thumbTag = hasThumb ? shortHash(row.name) : null;
-  // 身体资料拼进 Overview（与 rust-em 一致）
   const phys: string[] = [];
   if (row.height_cm) phys.push(`身高: ${row.height_cm}cm`);
   if (row.weight_kg) phys.push(`体重: ${row.weight_kg}kg`);
@@ -36,7 +29,6 @@ export async function embyPerson(env: Env, rawId: string): Promise<Response> {
   if (row.cup_size) phys.push(`罩杯: ${row.cup_size}`);
   let overview = row.overview || "";
   if (phys.length) overview = `【人物资料】${phys.join(" · ")}\n\n${overview}`.trimEnd();
-  // 参演数量（与 rust-em MovieCount/SeriesCount 一致）
   const cnt = await env.DB.prepare(
     `SELECT SUM(CASE WHEN type IN ('Movie','movies') THEN 1 ELSE 0 END) AS mc,
             SUM(CASE WHEN type IN ('Series','tvshows') THEN 1 ELSE 0 END) AS sc
@@ -45,17 +37,15 @@ export async function embyPerson(env: Env, rawId: string): Promise<Response> {
   const providerIds: Record<string, string> = {};
   if (row.tmdb_id) providerIds.Tmdb = String(row.tmdb_id);
   if (row.imdb_id) providerIds.Imdb = String(row.imdb_id);
-  // persons.provider_ids 里存着 JavStash / StashDB / TPDB / Wikidata / Wikipedia 的 ID，
-  // externalUrls 支持它们但之前从未合并进来 → Emby 客户端的演员外链只剩 TMDB/IMDb（AV 演员常常没有）
   try {
     const pids = JSON.parse(String(row.provider_ids || "{}")) as Record<string, unknown>;
     for (const [k, v] of Object.entries(pids || {})) {
       const val = String(v ?? "").trim();
       if (val) providerIds[k] = val;
     }
-  } catch { /* 坏 JSON 忽略，不影响详情 */ }
+  } catch { /* ignore */ }
   const sortName = row.sort_name || row.name;
-  return json({
+  return {
     // 先铺标准 BaseItemDto 影视字段全集（均 null），再覆盖 Person 实际值，逐字段对齐 OpenAPI
     ...BASE_ITEM_NULLS,
     Name: row.name,
@@ -79,7 +69,7 @@ export async function embyPerson(env: Env, rawId: string): Promise<Response> {
     // Etag 让客户端能识别图片/DTO 变化并刷新缓存，缺失时严格客户端可能一直用缓存里的无图状态；
     // ImageBlurHashes 是标准结构（imageType -> {tag: blurhash}），没有 blurhash 时给空对象。
     Etag: `person-${pid}-${thumbTag || "none"}`,
-    ImageBlurHashes: hasThumb && thumbTag ? { Primary: { [String(thumbTag)]: "" } } : {},
+    ImageBlurHashes: {},
     // 部分客户端（LuxPlayer）要求图片带宽高比才渲染头像；缺这个字段时它只拉详情 DTO、
     // 根本不发 /Images/Primary 请求（实测进演员页 0 次图片请求 → 头像空白）。
     // 演员头像统一按 1:1 裁剪，给 1。
@@ -89,11 +79,11 @@ export async function embyPerson(env: Env, rawId: string): Promise<Response> {
     BackdropImageTags: [],
     Taglines: row.taglines ? [row.taglines] : [],
     ProductionYear: Number(row.production_year) || 0,
-    KnownForDepartment: row.known_for_department || "Acting",
-    Gender: row.gender || "Unknown",
-    HomePageUrl: row.home_page_url || null,
     MovieCount: Number(cnt?.mc) || 0,
     SeriesCount: Number(cnt?.sc) || 0,
+    ChildCount: (Number(cnt?.mc) || 0) + (Number(cnt?.sc) || 0),
+    EpisodeCount: 0,
+    TrailerCount: 0,
     CanDelete: false,
     CanDownload: false,
     LocationType: "FileSystem",
@@ -102,14 +92,39 @@ export async function embyPerson(env: Env, rawId: string): Promise<Response> {
     LockedFields: [],
     LockData: false,
     RemoteTrailers: [],
-    TagItems: [],
     GenreItems: [],
     Tags: [],
     UserData: { PlaybackPositionTicks: 0, PlayCount: 0, IsFavorite: false, Played: false, Key: pid, ItemId: pid },
-  });
+  };
 }
 
+export async function embyPerson(env: Env, rawId: string): Promise<Response> {
+  const name = personNameOf(rawId);
+  const row = await env.DB.prepare(
+    "SELECT * FROM persons WHERE id = ?1 OR name = ?2 LIMIT 1",
+  ).bind(Number(rawId) || -1, name).first<Record<string, any>>();
+  if (!row) return new Response(JSON.stringify({ error: "not found" }), { status: 404, headers: { "Content-Type": "application/json" } });
+  return json(await personDto(env, row));
+}
+
+
+
 /** /Persons/{id}/Items：该演员参演的作品 */
+/** 标准 /Persons：演员列表（BaseItemDtoQueryResult），支持分页/搜索/nameStartsWith */
+export async function embyPersons(env: Env, url: URL): Promise<Response> {
+  const start = Math.max(0, intParam(url, "StartIndex", 0));
+  const limit = Math.min(500, Math.max(1, intParam(url, "Limit", 200)));
+  const search = (url.searchParams.get("SearchTerm") || url.searchParams.get("NameStartsWith") || "").trim();
+  const where = search ? "WHERE name LIKE ?1 OR sort_name LIKE ?1" : "";
+  const params = search ? [`%${search}%`] : [];
+  const total = Number((await env.DB.prepare(`SELECT COUNT(*) n FROM persons ${where}`).bind(...params).first<{ n: number }>())?.n || 0);
+  const rows = await env.DB.prepare(`SELECT * FROM persons ${where} ORDER BY sort_name, name LIMIT ?2 OFFSET ?1`)
+    .bind(...params, limit, start).all<Record<string, any>>();
+  const items = [];
+  for (const r of rows.results) items.push(await personDto(env, r));
+  return json({ Items: items, TotalRecordCount: total, StartIndex: start, Limit: limit });
+}
+
 export async function embyPersonItems(env: Env, rawId: string, url: URL, userId = 1, isAdmin = true): Promise<Response> {
   const name = personNameOf(rawId);
   const person = await env.DB.prepare("SELECT name FROM persons WHERE id = ?1 OR name = ?2 LIMIT 1")
@@ -124,7 +139,7 @@ export async function embyPersonItems(env: Env, rawId: string, url: URL, userId 
   const rows = await env.DB.prepare(
     `SELECT * FROM items
       WHERE (actors LIKE ?1 OR actors LIKE ?2)
-        AND type IN ('Movie','movies','Series')${f.clause}
+        AND type IN ('Movie','movies','Series','tvshows')${f.clause}
       ORDER BY COALESCE(year,'') DESC
       LIMIT ?${f.params.length + 3}`,
   ).bind(`%"name":"${realName}"%`, `%"name": "${realName}"%`, ...f.params, limit).all<ItemRow>();

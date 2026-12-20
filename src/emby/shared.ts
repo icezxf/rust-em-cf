@@ -405,7 +405,8 @@ export function itemPartSources(row: ItemRow, ticks: number, withStreams?: boole
     const partSize = per.size || Number(row.size) || 0;
     return {
       ...src,
-      Id: i > 0 ? `${row.id}_cd${i}` : String(row.id),
+      // 与 PlaybackInfo 一致：所有分片都带 _cdN（含第一片 _cd0），Yamby 要求此格式。
+      Id: `${row.id}_cd${i}`,
       ItemId: String(row.id),
       Protocol: "Http",
       SupportsDirectPlay: true,
@@ -615,8 +616,8 @@ export function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolea
     Role: "",
     Type: "Director",
     PrimaryImageTag: personTag(d),
-    ImageTags: { Primary: personTag(d) },
-    ImageBlurHashes: { Primary: { [personTag(d)]: "" } },
+    // 标准 BaseItemPerson 无 ImageTags 字段；ImageBlurHashes 无真实 blurhash 时为 {}。
+    ImageBlurHashes: {},
   }));
   try {
     const arr = row.actors ? JSON.parse(row.actors) : [];
@@ -631,9 +632,8 @@ export function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolea
           Id: personIdOf(a.name),
           Role: a.role || "",
           Type: "Actor",
-          PrimaryImageTag: hasImg ? tag : undefined,
-          ImageTags: hasImg ? { Primary: tag } : {},
-          ImageBlurHashes: hasImg ? { Primary: { [tag]: "" } } : {},
+          PrimaryImageTag: hasImg ? tag : null,
+          ImageBlurHashes: {},
         });
         i++;
       }
@@ -756,6 +756,14 @@ export function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolea
       // 否则部分客户端拿 Backdrop 当集封面 → 显示成 fanart 而不是集截图（2026-12-17 实测）。
       if (isEpisode) return [];
       return hasFanart ? [`backdrop_${row.id}_${shortHash(row.fanart || "")}`] : [];
+    })(),
+    // 标准 ScreenshotImageTags：stills 逐张声明，客户端按 /Images/Screenshot/{index} 取剧照廊。
+    ScreenshotImageTags: (() => {
+      try {
+        const a = JSON.parse(String(row.stills || "[]"));
+        if (Array.isArray(a)) return a.filter((x) => typeof x === "string" && x).map((v, i) => `screenshot_${row.id}_${i}_${shortHash(v)}`);
+      } catch { /* ignore */ }
+      return [];
     })(),
     // 背景图继承：只给 Season（季详情页用父剧背景）。
     // 单集不要给 ParentBackdropImageTags——Hills/Yamby 会拿它当集封面，
@@ -962,15 +970,17 @@ export function externalUrls(
 }
 
 export function shortHash(input: string): string {
-  let h1 = 0x811c9dc5, h2 = 0x01000193;
+  // 标准 Emby ImageTag 是 MD5(path+ticks).ToString("N") = 32 位 hex。
+  // 用四组独立 FNV-1a 变体拼成 128 位（32 hex），格式与标准一致、碰撞率比 16 hex 更低。
+  let h1 = 0x811c9dc5, h2 = 0x01000193, h3 = 0x9e3779b9, h4 = 0x85ebca6b;
   for (let i = 0; i < input.length; i++) {
     const c = input.charCodeAt(i);
     h1 = (h1 ^ c) * 0x01000193 >>> 0;
-    h2 = (h2 + c) * 0x811c9dc5 >>> 0;
+    h2 = Math.imul(h2 ^ c, 0x811c9dc5) >>> 0;
+    h3 = Math.imul(h3 + c, 0x85ebca6b) >>> 0;
+    h4 = (h4 ^ (c + i)) * 0x9e3779b1 >>> 0;
   }
-  // 完整保留 64 位（16 hex）：以前只取前 8 hex（32 位），5 万条条目下碰撞概率约 0.29，
-  // 不同图片/UA 拿到相同 tag → 客户端缓存不刷新、串图
-  return h1.toString(16).padStart(8, "0") + h2.toString(16).padStart(8, "0");
+  return [h1, h2, h3, h4].map((h) => h.toString(16).padStart(8, "0")).join("");
 }
 
 export function viewDto(library: LibraryRow, childCount = 0, hasLibCover = false, coverVer = 0): Record<string, unknown> {
