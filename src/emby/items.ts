@@ -1053,18 +1053,9 @@ export async function embyFilters(env: Env, url: URL, user: UserRow, legacy = fa
   const ys = new Set<number>();
   yearRows.results.forEach((r) => { const n = Number(r.year); if (Number.isFinite(n)) ys.add(n); });
 
-  // 拼接封面：读 covers 表判断哪些 genre 有封面
-  const coverMap = await loadCoverMap(env);
-
   const Genres = [...gs].sort().map((g) => {
     const rawKey = `genre_${libScope ? `l${libScope}_${g}` : g}`;
-    const id = facetIdOf(rawKey);
-    const ptag = coverMap.has(rawKey) ? coverTag(rawKey, coverMap.get(rawKey) || 0) : null;
-    return {
-      Name: g,
-      Id: id,
-      ImageTags: ptag ? { Primary: ptag } : {},
-    };
+    return { Name: g, Id: facetIdOf(rawKey) };
   });
   const Tags = [...ts].sort();
   const OfficialRatings = [...rs].sort();
@@ -1073,9 +1064,9 @@ export async function embyFilters(env: Env, url: URL, user: UserRow, legacy = fa
     // QueryFiltersLegacy（/Items/Filters）：Genres/Tags/OfficialRatings 都是 string[]，Years 是 number[]。
     return json({ Genres: [...gs].sort(), Tags, OfficialRatings, Years });
   }
-  // QueryFilters（/Items/Filters2）：Genres/Tags 是 NameGuidPair[] {Name, Id}。
-  const TagsPairs = Tags.map((t) => ({ Name: t, Id: facetIdOf(`tag_${libScope ? `l${libScope}_${t}` : t}`) }));
-  return json({ Genres, Tags: TagsPairs, OfficialRatings, Years });
+  // QueryFilters（/Items/Filters2）：Genres={Name,Id}[]、Tags=string[]，
+  // 另有 AudioLanguages/SubtitleLanguages；没有 OfficialRatings/Years（那是 legacy 的）。
+  return json({ Genres, Tags, AudioLanguages: [], SubtitleLanguages: [] });
 }
 
 /** 祖先链（面包屑）：从直接父级往上到媒体库，供客户端导航 */
@@ -1232,7 +1223,8 @@ export async function embySimilar(env: Env, id: string, url: URL, user?: UserRow
         dto.SeriesId = String(sid);
         return dto;
       });
-      return json({ Items: items, TotalRecordCount: items.length });
+      // 标准 SearchHintResult：{ SearchHints, TotalRecordCount }
+  return json({ SearchHints: items, TotalRecordCount: items.length });
     }
     const seasons = await env.DB.prepare(
       `SELECT * FROM items WHERE type = 'Season' AND series_id = ?1 AND id != ?2
