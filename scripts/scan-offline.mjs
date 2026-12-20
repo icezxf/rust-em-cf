@@ -1019,11 +1019,13 @@ async function scanLibrary(lib, existing) {
   // 只删「纯数字 id」的孤儿：person_ / studio_ 是合法的虚拟 id（收藏演员/工作室），不能删。
   const orphanCond = (col) =>
     `${col} GLOB '[0-9-]*' AND ${col} <> '' AND ${col} NOT LIKE 'person_%' AND ${col} NOT LIKE 'studio_%'`;
+  // UUID 虚拟 id（person/facet/boxset）也在 name_ids 里，不能当孤儿删。
+  // 之前 UUID 以数字开头会命中 GLOB '[0-9-]*'，导致迁移后的 person 收藏被误删（实测丢3条）。
   statements.push(
-    `DELETE FROM user_data WHERE ${orphanCond("item_id")} AND NOT EXISTS (SELECT 1 FROM items i WHERE CAST(i.id AS TEXT) = user_data.item_id)`,
+    `DELETE FROM user_data WHERE ${orphanCond("item_id")} AND NOT EXISTS (SELECT 1 FROM items i WHERE CAST(i.id AS TEXT) = user_data.item_id) AND NOT EXISTS (SELECT 1 FROM name_ids n WHERE n.id = user_data.item_id)`,
   );
   statements.push(
-    `DELETE FROM play_history WHERE ${orphanCond("item_id")} AND NOT EXISTS (SELECT 1 FROM items i WHERE CAST(i.id AS TEXT) = play_history.item_id)`,
+    `DELETE FROM play_history WHERE ${orphanCond("item_id")} AND NOT EXISTS (SELECT 1 FROM items i WHERE CAST(i.id AS TEXT) = play_history.item_id) AND NOT EXISTS (SELECT 1 FROM name_ids n WHERE n.id = play_history.item_id)`,
   );
   // 注意：boxset_favorites 的 boxset_id 永远是虚拟 id（boxset_<hash>），
   // 不会出现「指向已删条目」的孤儿，这里故意不清，避免误删正常合集收藏。

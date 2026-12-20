@@ -183,7 +183,10 @@ export async function embyBoxSets(env: Env, url: URL, user: UserRow): Promise<Re
   // 剧集/季/电影详情页传自己的 id 来问合集时返回空（避免电影合集串到剧集页）；
   // 不带 ParentId 的全局查询保持原有行为（客户端的合集总览依赖它）
   if (parent && !parent.startsWith("lib_") && !parent.startsWith("boxset_")) {
-    return json({ Items: [], TotalRecordCount: 0 });
+    const meta = /^[0-9a-f]{8}-/.test(parent)
+      ? await env.DB.prepare("SELECT kind FROM name_ids WHERE id = ?1").bind(parent).first<{ kind: string }>()
+      : null;
+    if (meta?.kind !== "boxset") return json({ Items: [], TotalRecordCount: 0 });
   }
 
   let where = "set_name IS NOT NULL AND set_name != ''";
@@ -269,6 +272,8 @@ export async function embyBoxSets(env: Env, url: URL, user: UserRow): Promise<Re
   } catch { /* ignore */ }
 
   const coverMap = await loadCoverMap(env);
+  const coverKeyCache = new Map<string, string>();
+  for (const n of names) coverKeyCache.set(n, await sha256(n));
   const items = [];
   for (const name of names) {
     const id = await boxsetId(name);
@@ -286,7 +291,7 @@ export async function embyBoxSets(env: Env, url: URL, user: UserRow): Promise<Re
       MediaType: "Video",
       ChildCount: count,
       RecursiveItemCount: count,
-      ImageTags: coverMap.has(id) ? { Primary: coverTag(id, coverMap.get(id) || 0) } : {},
+      ImageTags: (() => { const ck = `boxset_${coverKeyCache.get(name) || ''}`; return ck && coverMap.has(ck) ? { Primary: coverTag(ck, coverMap.get(ck) || 0) } : {}; })(),
       PrimaryImageAspectRatio: 0.6666666666666666,
       BackdropImageTags: [],
       LocationType: "FileSystem",
@@ -355,6 +360,9 @@ export async function embyBoxSetDetail(env: Env, boxsetKey: string, user: UserRo
   const boxFav = !!(await env.DB.prepare(
     "SELECT 1 AS x FROM boxset_favorites WHERE user_id = ?1 AND boxset_id = ?2",
   ).bind(user.id, target).first<{ x: number }>());
+  const detailName = matchedName || (matched[0]?.set_name || "").split(" / ")[0] || "";
+  const detailCoverKey = `boxset_${await sha256(detailName)}`;
+  const detailCoverMap = await loadCoverMap(env);
   return json({
     Name: matchedName || (matched[0]?.set_name || "").split(" / ")[0] || "",
 
@@ -366,7 +374,7 @@ export async function embyBoxSetDetail(env: Env, boxsetKey: string, user: UserRo
     LocationType: "FileSystem",
     ChildCount: matched.length,
     RecursiveItemCount: matched.length,
-    ImageTags: { Primary: coverTag(target, (await loadCoverMap(env)).get(target) || 0) },
+    ImageTags: detailCoverMap.has(detailCoverKey) ? { Primary: coverTag(detailCoverKey, detailCoverMap.get(detailCoverKey) || 0) } : {},
     PrimaryImageAspectRatio: 0.6666666666666666,
     // 必须是数组：强类型客户端把 {} 反序列化成 String[] 会抛 "is not a subtype"
     BackdropImageTags: [],

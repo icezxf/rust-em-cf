@@ -440,6 +440,25 @@ export async function embyFavorite(env: Env, userId: number, itemId: string, add
 
 export async function embyFavoriteInner(env: Env, userId: number, itemId: string, add: boolean): Promise<Response> {
   const now = nowSec();
+  // 标准 UUID id：查 name_ids 判断 kind（person/boxset），写对应收藏表。
+  if (/^[0-9a-f]{8}-/.test(itemId)) {
+    const meta = await env.DB.prepare("SELECT kind, name FROM name_ids WHERE id = ?1").bind(itemId).first<{ kind: string; name: string }>();
+    if (meta?.kind === "boxset") {
+      if (add) await env.DB.prepare("INSERT OR IGNORE INTO boxset_favorites (user_id, boxset_id) VALUES (?1, ?2)").bind(userId, itemId).run();
+      else await env.DB.prepare("DELETE FROM boxset_favorites WHERE user_id = ?1 AND boxset_id = ?2").bind(userId, itemId).run();
+      return favoriteResponse(itemId, add);
+    }
+    if (meta?.kind === "person") {
+      const exists = await env.DB.prepare("SELECT 1 AS x FROM items WHERE actors LIKE ? OR directors LIKE ? LIMIT 1")
+        .bind(`%"name":"${meta.name}"%`, `%"name":"${meta.name}"%`).first<{ x: number }>();
+      if (!exists) return new Response(null, { status: 404 });
+      await env.DB.prepare(
+        `INSERT INTO user_data (user_id, item_id, is_favorite, last_played_date) VALUES (?1, ?2, ?3, ?4)
+         ON CONFLICT(user_id, item_id) DO UPDATE SET is_favorite = excluded.is_favorite`,
+      ).bind(userId, itemId, add ? 1 : 0, String(now)).run();
+      return favoriteResponse(itemId, add);
+    }
+  }
   // BoxSet 收藏（如 boxset_剧情）：写到 boxset_favorites（与 rust-em 一致）
   if (/^boxset_/i.test(itemId)) {
     if (add) {

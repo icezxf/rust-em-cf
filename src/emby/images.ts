@@ -3,7 +3,7 @@
 
 
 import type { Env } from "../infra/types";
-import { json } from "../infra/util";
+import { json, sha256 } from "../infra/util";
 import { allowedLibs } from "../infra/perms";
 
 
@@ -54,7 +54,9 @@ async function embyImageUncached(env: Env, rawId: string, type: string, index?: 
   if (/^[0-9a-f]{8}-/.test(id)) {
     const meta = await env.DB.prepare("SELECT kind, name FROM name_ids WHERE id = ?1").bind(id).first<{ kind: string; name: string }>();
     if (meta?.kind === "person") return embyPersonImage(env, id, ctx, userId, isAdmin);
-    if (meta?.kind === "facet" || meta?.kind === "boxset") id = meta.name;
+    // facet: name 就是 genre_xxx/tag_xxx 规范 key；boxset: 封面按旧 key boxset_<sha256(name)> 生成。
+    if (meta?.kind === "facet") id = meta.name;
+    if (meta?.kind === "boxset") id = `boxset_${await sha256(meta.name)}`;
   }
   // 演员头像走的是 /Items/person_xxx/Images/Primary（旧格式），转交演员处理逻辑。
   if (id.startsWith("person_")) {
@@ -209,12 +211,21 @@ async function embyImageUncached(env: Env, rawId: string, type: string, index?: 
  * 缓存键包含 userId，避免不同权限的用户互相看到对方的图片。
  */
 export async function embyImage(env: Env, rawId: string, type: string, index?: number, ctx?: ExecutionContext, size?: { w: number; h: number }, userId = 1, isAdmin = false): Promise<Response> {
+  // UUID 虚拟 id 解析为规范 key，供下面 thumbVer/coverVer 计算（否则 UUID 路径版本键全空，
+  // 换头像/重画封面后仍命中旧缓存）。与 embyImageUncached 的解析保持一致。
+  let cacheId = rawId;
+  if (/^[0-9a-f]{8}-/.test(rawId)) {
+    const meta = await env.DB.prepare("SELECT kind, name FROM name_ids WHERE id = ?1").bind(rawId).first<{ kind: string; name: string }>();
+    if (meta?.kind === "person") cacheId = `person_${meta.name}`;
+    else if (meta?.kind === "facet") cacheId = meta.name;
+    else if (meta?.kind === "boxset") cacheId = `boxset_${await sha256(meta.name)}`;
+  }
   // 演员头像：缓存键必须包含 thumb 值，否则换头像后 rawId 不变会一直命中旧图
   // （用户反馈「换了头像刷新还是旧的」的根因）。单行 D1 查询很轻，可接受。
   let thumbVer = "";
-  if (rawId.startsWith("person_")) {
+  if (cacheId.startsWith("person_")) {
     try {
-      const nm = decodeURIComponent(rawId.slice(7));
+      const nm = decodeURIComponent(cacheId.slice(7));
       const row = await env.DB.prepare("SELECT thumb FROM persons WHERE name=?1 LIMIT 1").bind(nm).first<{ thumb: string | null }>();
       if (row?.thumb) {
         let h = 0;
@@ -228,9 +239,9 @@ export async function embyImage(env: Env, rawId: string, type: string, index?: n
   // 客户端仍一直拿旧占位图（2026-12-17 实测：Series poster.jpg 存在，Primary 仍 67 字节 PNG，
   // 同一路径走 Thumb 能取到 147KB 真图 → 确定是旧缓存）。
   let artVer = "";
-  if (!rawId.startsWith("person_")) {
+  if (!cacheId.startsWith("person_")) {
     try {
-      let iid = rawId;
+      let iid = cacheId;
       try { iid = decodeURIComponent(iid); } catch { /* 保留原值 */ }
       const num = Number(iid);
       if (Number.isFinite(num)) {
@@ -252,9 +263,9 @@ export async function embyImage(env: Env, rawId: string, type: string, index?: n
   // 拼接封面（genre_/tag_/boxset_/lib_）：缓存键必须带 covers.mtime 版本，
   // 否则「生成封面」重画后 Worker 仍命中旧缓存（实测 lib_26 大小还是旧图）。
   let coverVer = "";
-  if (!rawId.startsWith("person_")) {
+  if (!cacheId.startsWith("person_")) {
     try {
-      let cid = rawId;
+      let cid = cacheId;
       try { cid = decodeURIComponent(cid); } catch { /* 保留原值 */ }
       if (/^(genre|tag|boxset|lib)_/.test(cid)) {
         const cr = await env.DB.prepare("SELECT mtime FROM covers WHERE key = ?1").bind(cid)

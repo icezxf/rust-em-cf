@@ -24,7 +24,7 @@ import { deleteMedia, deleteMediaBatch } from "./delete-media";
 
 import { embyViews } from "./users";
 import { boxsetId, embyBoxSetDetail, embyBoxSetItems, embyBoxSets, embyPerson } from "./people";
-import { BASE_ITEM_NULLS, containerFromUrl, coverTag, externalUrls, facetIdOf, facetKeyOf, facetKeyOfAsync, finalizeDtoStreams, isFolder, itemDto, itemPartCount, itemType, loadCoverMap, loadUserData, shortHash, viewDto, wantsMediaStreams } from "./shared";
+import { BASE_ITEM_NULLS, containerFromUrl, coverTag, externalUrls, facetIdOf, facetKeyOf, facetKeyOfAsync, personNameOfAsync, finalizeDtoStreams, isFolder, itemDto, itemPartCount, itemType, loadCoverMap, loadUserData, shortHash, viewDto, wantsMediaStreams } from "./shared";
 
 export async function embyItems(env: Env, url: URL, user: UserRow): Promise<Response> {
   // BoxSet（合集）：rust-em 用 IncludeItemTypes=BoxSet / ListItemIds=boxset_xxx
@@ -74,16 +74,26 @@ export async function embyItems(env: Env, url: URL, user: UserRow): Promise<Resp
   // 客户端点开合集后会用 ParentId=boxset_xxx 拉子项
   const parentRaw = url.searchParams.get("ParentId") || "";
   if (parentRaw.startsWith("boxset_")) return embyBoxSetItems(env, parentRaw, url, user);
+  if (/^[0-9a-f]{8}-/.test(parentRaw)) {
+    const meta = await env.DB.prepare("SELECT kind FROM name_ids WHERE id = ?1").bind(parentRaw).first<{ kind: string }>();
+    if (meta?.kind === "boxset") return embyBoxSetItems(env, parentRaw, url, user);
+  }
   // 收藏的演员：IncludeItemTypes=Person + Filters=IsFavorite（rust-em 同款）。
   // 客户端「收藏」页里点演员分类时会调这个，不实现就看不到收藏的演员。
   if (incTypes.includes("person") && /isfavorite/i.test(url.searchParams.get("Filters") || "")) {
+    // 收藏的 person 既可能是旧 person_<name>，也可能是标准 UUID（存 name_ids）。
     const rows = await env.DB.prepare(
-      "SELECT item_id FROM user_data WHERE user_id = ?1 AND is_favorite = 1 AND item_id LIKE 'person_%'",
-    ).bind(user.id).all<{ item_id: string }>();
+      `SELECT u.item_id, COALESCE(n.name, '') AS uuid_name FROM user_data u
+       LEFT JOIN name_ids n ON n.id = u.item_id AND n.kind='person'
+       WHERE u.user_id = ?1 AND u.is_favorite = 1
+         AND (u.item_id LIKE 'person_%' OR n.id IS NOT NULL)`,
+    ).bind(user.id).all<{ item_id: string; uuid_name: string }>();
     const items: Record<string, unknown>[] = [];
     for (const r of rows.results) {
-      let name = r.item_id;
-      try { name = decodeURIComponent(r.item_id).replace(/^person_/, ""); } catch { name = name.replace(/^person_/, ""); }
+      let name = r.uuid_name || r.item_id;
+      if (!r.uuid_name) {
+        try { name = decodeURIComponent(r.item_id).replace(/^person_/, ""); } catch { name = name.replace(/^person_/, ""); }
+      }
       const hit = await env.DB.prepare(
         "SELECT 1 AS x FROM items WHERE actors LIKE ?1 OR directors LIKE ?1 LIMIT 1",
       ).bind(`%"name":"${name}"%`).first<{ x: number }>();
@@ -338,7 +348,10 @@ const splitIds = (v: string | null) => (v || "").split(/[|,]/).map((x) => x.trim
     // 只匹配分隔符边界会漏掉 JSON 存储的人名。
     const ors: string[] = [];
     for (const rawId of personIds) {
-      const name = decodeURIComponent(rawId.startsWith("person_") ? rawId.slice(7) : rawId).trim();
+      let name = rawId;
+      if (rawId.startsWith("person_")) name = decodeURIComponent(rawId.slice(7));
+      else if (/^[0-9a-f]{8}-/.test(rawId)) name = await personNameOfAsync(env, rawId);
+      name = name.trim();
       if (!name) continue;
       ors.push(
         "directors = ? OR directors LIKE ? OR directors LIKE ? OR directors LIKE ? OR directors LIKE ?" +

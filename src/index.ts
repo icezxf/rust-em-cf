@@ -304,7 +304,9 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
     // 标准 Emby：/Genres/{name}/Images/{imageType}（OpenAPI 有此端点，无 /Tags 版本）
     const isFacetImage = segments[0] === "Genres"
       && segments.length >= 4 && segments[2] === "Images";
-    if (isItemImage || isUserOrPersonImage || isFacetImage) {
+    const isBoxSetImage = segments[0] === "BoxSets"
+      && segments.length >= 4 && segments[2] === "Images";
+    if (isItemImage || isUserOrPersonImage || isFacetImage || isBoxSetImage) {
       const q = new URL(request.url).searchParams;
       // 只有 item 图片才有 index 概念；用户/演员图保持原来的「不传 index」
       const index = isItemImage
@@ -705,7 +707,7 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
   if (segments[0] === "Items" && segments.length === 2 && segments[1].startsWith("boxset_")) {
     return embyBoxSetDetail(env, decodeURIComponent(segments[1]), user);
   }
-  if (segments[0] === "BoxSets" && segments.length >= 2) {
+  if (segments[0] === "BoxSets" && segments.length >= 2 && !(segments.length >= 4 && segments[2] === "Images")) {
     return embyBoxSetDetail(env, decodeURIComponent(segments[1]), user);
   }
   // 删除条目（admin）：标准 DELETE /Items/{id} + Yamby DELETE /Items/{id}/Delete。
