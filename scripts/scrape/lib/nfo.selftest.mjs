@@ -34,8 +34,7 @@ ok(grab(x, /<sorttitle>(.*?)<\/sorttitle>/) === 'Blacked-20240115', 'sorttitle �
 ok(grab(x, /<num>(.*?)<\/num>/) === 'Blacked-20240115', 'num 应为番号');
 const genres = (x.match(/<genre>/g) || []).length;
 const tags = (x.match(/<tag>/g) || []).length;
-// 标准 Emby：genre 与 tag 独立；AV/欧美无正式 genre，故 genre=0，tag=标签总数。
-ok(genres === 0 && tags === m.tags.length, `genre 应为0、tag应=标签总数(${m.tags.length})，实际 ${genres}/${tags}`);
+ok(genres === tags && genres === m.tags.length, `genre/tag 数应一致且=标签总数(${m.tags.length})，实际 ${genres}/${tags}`);
 ok(x.includes('4K') && x.includes('HDR') && x.includes('中文字幕'), 'ExtraTags(4K/HDR/中文字幕)应进 NFO');
 ok(!x.includes('有码') && !x.includes('无码'), '欧美 pathCfg 默认 extraTags 不含 有码/无码（buildExtraTags 口径：isUncensored 才写无码，否则有码）');
 ok((x.match(/<actor>/g) || []).length === 2, '演员应有 2 个');

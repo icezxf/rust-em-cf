@@ -24,12 +24,13 @@ const toMin = (sec) => Math.max(0, Math.round((Number(sec) || 0) / 60));
  * @param {string} [opt.fanartFile]
  */
 export function buildNfo(m, opt = {}) {
-  const { posterFile = '', fanartFile = '', root = 'movie', dateAdded = '', namedSeasons = [] } = opt;
-  // 标准 Emby 口径：Genre 与 Tag 是两个独立维度。
-  // <genre> 只写正式类型（m.genres）；AV/欧美数据源没有 genre，就不写。
-  // <tag> 写自由标签（m.tags + extraTags：分辨率/HDR/无码/中文字幕）。
-  const genres = [...new Set([...(m.genres || []).filter(Boolean)])];
+  const { posterFile = '', fanartFile = '', root = 'movie', dateAdded = '', namedSeasons = [], genreOnly = false } = opt;
+  // 日系/欧美 AV：无正式 genre，QMS 口径把 tags+extraTags 同时写 <genre> 和 <tag>（用户要求保持）。
+  // 影视剧(TMDB)：有正式 genres，只写 <genre>、不写 <tag>（genreOnly=true）。
   const tags = [...new Set([...(m.tags || []), ...(m.extraTags || [])].filter(Boolean))];
+  const genres = (m.genres && m.genres.length)
+    ? [...new Set(m.genres.filter(Boolean))]
+    : tags;
   const actors = Array.isArray(m.cast) && m.cast.length
     ? m.cast.map((c) => ({ name: c.name || "", role: c.role || "", thumb: c.thumb || "" }))
     : (m.actors || []).map((a) => (typeof a === 'string' ? { name: a, role: '', thumb: '' } : { name: a?.name || '', role: a?.role || '', thumb: a?.thumb || '' }));
@@ -80,9 +81,9 @@ export function buildNfo(m, opt = {}) {
   if (m.imdbId) L.push(`  <imdbid>${esc(m.imdbId)}</imdbid>`);
   if (m.imdbId) L.push(`  <uniqueid type="imdb" default="true">${esc(m.imdbId)}</uniqueid>`);
   if (m.tmdbId) L.push(`  <uniqueid type="tmdb">${esc(m.tmdbId)}</uniqueid>`);
-  // 标准 Emby：genre 与 tag 分列，不再互相复制。
+  // 标准 Emby：genre 写正式类型；tag 只有非 genreOnly 时写（AV 保持 genre/tag 同源）。
   for (const g of genres) L.push(`  <genre>${esc(g)}</genre>`);
-  for (const t of tags) L.push(`  <tag>${esc(t)}</tag>`);
+  if (!genreOnly) for (const t of tags) L.push(`  <tag>${esc(t)}</tag>`);
   // 合集：单个 collection 或 sets 数组（AV 的「共演」+ 每个演员，QMS 同款）
   if (m.collection) L.push(`  <set><name>${esc(m.collection)}</name></set>`);
   if (Array.isArray(m.sets)) {

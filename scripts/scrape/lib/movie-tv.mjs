@@ -118,7 +118,7 @@ export async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCand
             }
           } catch (e) { console.log(`     ! 豆瓣评分异常：${e.message}`); }
         }
-        const xml = buildNfo(meta, { root: KIND === 'tv' ? 'tvshow' : 'movie',
+        const xml = buildNfo(meta, { root: KIND === 'tv' ? 'tvshow' : 'movie', genreOnly: true,
           dateAdded: new Date().toISOString().replace('T', ' ').slice(0, 19),
           namedSeasons: KIND === 'tv' ? [{ number: Number(meta.season) || 1, name: `Season ${Number(meta.season) || 1}` }] : [] });
         fs.writeFileSync(path.join(previewDir, `${String(meta.tmdbId)}.nfo`), xml);
@@ -182,12 +182,12 @@ export async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCand
                   epArt.seasonNfo = buildSeasonNfo(meta, sn, epArt.seasonInfo || {});
                   if (en) {
                     const det = await tvm.episodeDetail({ apiKey, tvId: meta.tmdbId, season: sn, episode: en });
-                    if (!epArt.episodeNfo) epArt.episodeNfo = buildNfo({ ...meta, title: `第 ${en} 集`, plot: '' }, { root: 'episodedetails' });
+                    if (!epArt.episodeNfo) epArt.episodeNfo = buildNfo({ ...meta, title: `第 ${en} 集`, plot: '' }, { root: 'episodedetails', genreOnly: true });
                     if (det) {
                       epArt.episodeName = det.title || '';
                       epArt.episodeNfo = buildNfo({ ...meta, title: det.title || `第 ${en || 1} 集`, plot: det.plot || '',
                         date: det.airDate || meta.date, runtime: det.runtime || meta.runtime, rating: det.rating || meta.rating,
-                        cast: det.cast && det.cast.length ? det.cast : meta.cast }, { root: 'episodedetails' });
+                        cast: det.cast && det.cast.length ? det.cast : meta.cast }, { root: 'episodedetails', genreOnly: true });
                       epArt.episodeStill = det.still ? await fetchImage(det.still) : null;
                     }
                   }
@@ -216,12 +216,12 @@ export async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCand
               if (KIND === 'tv') {
                 art.seasonPoster = await seasonPosterOf(Number(c.season) || 1);
                 const det = await tvm.episodeDetail({ apiKey, tvId: meta.tmdbId, season: c.season || 1, episode: c.episode || 1 });
-                if (!art.episodeNfo) art.episodeNfo = buildNfo({ ...meta, title: `第 ${c.episode || 1} 集`, plot: '' }, { root: 'episodedetails' });
+                if (!art.episodeNfo) art.episodeNfo = buildNfo({ ...meta, title: `第 ${c.episode || 1} 集`, plot: '' }, { root: 'episodedetails', genreOnly: true });
                 if (det) {
                   art.episodeName = det.title || '';
                   art.episodeNfo = buildNfo({ ...meta, title: det.title || `第 ${c.episode || 1} 集`, plot: det.plot || '',
                     date: det.airDate || meta.date, runtime: det.runtime || meta.runtime, rating: det.rating || meta.rating,
-                    cast: det.cast && det.cast.length ? det.cast : meta.cast }, { root: 'episodedetails' });
+                    cast: det.cast && det.cast.length ? det.cast : meta.cast }, { root: 'episodedetails', genreOnly: true });
                   art.episodeStill = det.still ? await fetchImage(det.still) : null;
                 }
                 art.episodeExt = path.extname(c.name || '') || '.mkv';
