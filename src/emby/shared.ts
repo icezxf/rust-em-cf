@@ -775,7 +775,7 @@ export function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolea
     // 前缀是「DTO 结构版本」：只改服务端字段、条目数据没变时 Etag 本来不会变，
     // 客户端就会一直用缓存里的旧 DTO（新加的 HasSubtitles/MediaStreams/PartCount 看不到）。
     // 结构有变化就 bump 这个版本号，让所有客户端重取一次。
-    Etag: `dto8-${row.id}-${row.mtime || 0}-${shortHash(`${row.trailer || ""}|${row.tags || ""}`)}`,
+    Etag: `dto9-${row.id}-${row.mtime || 0}-${shortHash(`${row.trailer || ""}|${row.tags || ""}`)}`,
     CriticRating: 0,
     PlayAccess: "Full",
     IsPlaceHolder: false,
@@ -858,7 +858,11 @@ export function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolea
     LocalTrailerCount: trailerUsable(row.trailer) ? 1 : 0,
     SupportsRemoteControl: true,
     RecursiveItemCount: 0,
-    ChildCount: 0,
+    // 标准 Emby（DtoService.cs）：普通项目 ChildCount 默认 null，只有 folder 才计算子项数。
+    // Jellyfin 客户端 url.ts 用集 still 的条件：ImageTags.Primary && (type!=='Episode' || ChildCount!==0)。
+    // ChildCount=0 会让客户端在剧集详情页跳过集封面，fallback 到父剧 fanart。
+    // Series/Season 由详情后处理覆盖为真实子项数。
+    ChildCount: isEpisode ? null : 0,
     SeasonCount: 0,
     // 客户端"源文件路径"应显示网盘真实路径（rust-em 的 file_path），
     // 不是仓库里的 strm 相对路径。优先用 strm_content（若有），否则从 strm_url 解码。
