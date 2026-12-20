@@ -1083,6 +1083,8 @@ export function userDto(user: UserRow): Record<string, unknown> {
     ServerId: SERVER_ID,
     HasPassword: true,
     HasConfiguredPassword: true,
+    PrimaryImageTag: null,
+    Configuration: {},
     Policy: policy(user.is_admin === 1),
   };
 }

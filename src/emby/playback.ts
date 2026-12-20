@@ -814,7 +814,7 @@ export async function embyStream(request: Request, env: Env, id: string, ctx?: E
   });
 }
 
-export async function embySubtitle(env: Env, id: string, index: string, sourceId = "", userId = 1, isAdmin = true): Promise<Response> {
+export async function embySubtitle(env: Env, id: string, index: string, sourceId = "", userId = 1, isAdmin = true, format = ""): Promise<Response> {
   // 字幕同样属于媒体内容：补库权限校验（与详情/播放一致）
   if (!await itemAccessible(env, userId, isAdmin, id)) return new Response("forbidden", { status: 403 });
   const row = await env.DB.prepare("SELECT * FROM items WHERE id = ?1").bind(Number(id)).first<ItemRow>();
@@ -856,8 +856,23 @@ export async function embySubtitle(env: Env, id: string, index: string, sourceId
   const raw = await githubRaw(p, env);
   if (!raw) return new Response("not found", { status: 404 });
   const codec = String(st.Codec || "").toLowerCase();
-  const mime = codec === "ass" || codec === "ssa" ? "text/x-ssa" : codec === "vtt" ? "text/vtt" : "application/x-subrip";
-  return new Response(raw.body, { headers: { "Content-Type": `${mime}; charset=utf-8`, "Cache-Control": "public, max-age=86400" } });
+  let body: BodyInit = raw.body || "";
+  let mime = codec === "ass" || codec === "ssa" ? "text/plain" : codec === "vtt" ? "text/vtt" : "text/plain";
+  // 客户端请求 Stream.vtt 但源是 SRT 时做基础转换（SRT 逗号毫秒→VTT 点毫秒，去序号行，加 WEBVTT 头）。
+  if (format === "vtt" && codec !== "vtt" && codec !== "ass" && codec !== "ssa") {
+    const txt = await raw.text();
+    const lines = txt.replace(/\r/g, "").split("\n");
+    const out: string[] = ["WEBVTT", ""];
+    for (const line of lines) {
+      if (/^\d+$/.test(line.trim())) continue;  // SRT 序号行
+      out.push(line.replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/, "$1.$2"));
+    }
+    body = out.join("\n"); mime = "text/vtt";
+  } else if (format === "srt" && codec === "vtt") {
+    const txt = await raw.text();
+    body = txt.replace(/^WEBVTT\s*/, "").replace(/(\d{2}:\d{2}:\d{2})\.(\d{3})/g, "$1,$2").trim(); mime = "text/plain";
+  } else if (format === "vtt") mime = "text/vtt";
+  return new Response(body, { headers: { "Content-Type": `${mime}; charset=utf-8`, "Cache-Control": "public, max-age=86400" } });
 }
 
 /* ---------- 用户状态：继续观看 / 收藏 / 已看 ---------- */

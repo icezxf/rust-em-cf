@@ -49,7 +49,12 @@ export async function embyAuthenticate(request: Request, env: Env): Promise<Resp
   const token = await createToken(env, user, sessionId);
   return json({
     User: userDto(user),
-    SessionInfo: { Id: sessionId, UserId: String(user.id), UserName: user.username, IsActive: true },
+    SessionInfo: {
+      Id: sessionId, UserId: String(user.id), UserName: user.username, IsActive: true,
+      PlayableMediaTypes: ["Video"], LastActivityDate: new Date().toISOString(),
+      LastPlaybackCheckIn: new Date().toISOString(), SupportsMediaControl: true, SupportsRemoteControl: true,
+      Client: info.client || "", DeviceName: info.device || "",
+    },
     AccessToken: token,
     ServerId: SERVER_ID,
   });

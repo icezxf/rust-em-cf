@@ -1174,15 +1174,12 @@ export async function searchHints(env: Env, url: URL, user?: UserRow): Promise<R
       IsFolder: false,
       ProductionYear: productionYearOf(r),
       RunTimeTicks: Math.max(0, Number(r.runtime) || 0) * 10_000_000,
-      ImageTags: hasPoster ? { Primary: tag } : {},
-      PrimaryImageTag: hasPoster ? tag : "",
-      BackdropImageTags: [],
-      OriginalTitle: r.original_title || undefined,
-      // 剧集/单集搜索结果需要这些，客户端才能显示「剧名 S01E02」
+      // 标准 SearchHint：只用 PrimaryImageTag；无海报时 null（不是空串，否则客户端拼出无效图片URL）
+      PrimaryImageTag: hasPoster ? tag : null,
       IndexNumber: isEp ? (r.episode_number ?? null) : null,
       ParentIndexNumber: isEp ? (r.season_number ?? null) : null,
-      SeriesName: isEp || type === "Series" ? (r.series || r.title || null) : null,
-      EpisodeTitle: isEp ? r.title : null,
+      // 标准 SearchHint 字段是 Series（不是 SeriesName/EpisodeTitle），客户端据此显示「剧名 S01E02」
+      Series: isEp || type === "Series" ? (r.series || r.title || null) : null,
     };
   });
   return json({ SearchHints: hints, TotalRecordCount: Number(totalRow?.c || 0) });
@@ -1222,8 +1219,8 @@ export async function embySimilar(env: Env, id: string, url: URL, user?: UserRow
         dto.SeriesId = String(sid);
         return dto;
       });
-      // 标准 SearchHintResult：{ SearchHints, TotalRecordCount }
-  return json({ SearchHints: items, TotalRecordCount: items.length });
+      // 标准 /Items/{id}/Similar 返回 BaseItemDtoQueryResult（{Items,TotalRecordCount}）
+      return json({ Items: items, TotalRecordCount: items.length });
     }
     const seasons = await env.DB.prepare(
       `SELECT * FROM items WHERE type = 'Season' AND series_id = ?1 AND id != ?2

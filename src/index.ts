@@ -281,10 +281,30 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
   if (path.startsWith("/Sessions/Capabilities")) return new Response(null, { status: 204 });
   if (path === "/Sync/Items/Ready") return json({ Items: [], TotalRecordCount: 0 });
   if (path === "/Sync/data") return json({});
-  if (path.startsWith("/DisplayPreferences/")) return json({
-    Id: "default", ViewType: "Poster", SortBy: "SortName",
-    PrimaryImageHeight: 250, PrimaryImageWidth: 250, ScrollDirection: "Horizontal",
-  });
+  // DisplayPreferences：标准字段 + POST 持久化（按 user/client/displayPreferencesId 存 settings）
+  if (path.startsWith("/DisplayPreferences/")) {
+    const dpId = decodeURIComponent(segments[1] || "default");
+    const q = new URL(request.url).searchParams;
+    const client = (q.get("Client") || "emby").toLowerCase();
+    const uid = q.get("UserId") || "default";
+    const key = `disp_${uid}_${client}_${dpId}`;
+    const defaults = {
+      Id: dpId, ViewType: "Poster", SortBy: "SortName", SortOrder: "Ascending",
+      PrimaryImageHeight: 250, PrimaryImageWidth: 250, ScrollDirection: "Horizontal",
+      IndexBy: "", RememberIndexing: false, RememberSorting: true,
+      ShowBackdrop: true, ShowSidebar: true, CustomPrefs: {}, Client: client,
+    };
+    if (method === "POST") {
+      let body: Record<string, unknown> = {};
+      try { body = await request.clone().json() as Record<string, unknown>; } catch { /* 空body */ }
+      await env.DB.prepare("INSERT INTO settings (key,value) VALUES (?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value")
+        .bind(key, JSON.stringify({ ...defaults, ...body, Id: dpId, Client: client })).run();
+      return new Response(null, { status: 204 });
+    }
+    const row = await env.DB.prepare("SELECT value FROM settings WHERE key = ?1").bind(key).first<{ value: string }>();
+    if (row?.value) { try { return json({ ...defaults, ...JSON.parse(row.value) }); } catch { /* 坏数据用默认 */ } }
+    return json(defaults);
+  }
 
   // 图片接口
   // 原实现【完全不鉴权】（为了 Yamby 等不带 token 取图的客户端），而 item id 是自增
@@ -430,8 +450,6 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
     return json({
       StartDate: programs.length ? new Date(Math.min(...programs.map((p) => p.start))).toISOString() : new Date().toISOString(),
       EndDate: programs.length ? new Date(Math.max(...programs.map((p) => p.stop))).toISOString() : new Date().toISOString(),
-      ProgramCount: programs.length,
-      ChannelCount: new Set(programs.map((p) => p.channelId)).size,
     });
   });
   if (path === "/LiveTv/Programs") return edgeJson(request, ctx, user.id, 60, async () => {
@@ -603,7 +621,7 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
   if (path.startsWith("/Users/") && segments.length === 2) return embyUser(env, segments[1]);
   // /Users/{uid}/Items/{itemId}/LocalTrailers —— Emby 官方推荐客户端优先取本地预告片
   if (path.startsWith("/Users/") && segments.length === 5 && segments[2] === "Items" && segments[4] === "LocalTrailers") {
-    return embyLocalTrailers(env, segments[3]);
+    return embyLocalTrailers(env, segments[3], new URL(request.url).origin);
   }
   // 预告片被客户端当成独立条目（id 形如 30702-trailer），必须在详情路由之前拦下
   if (path.startsWith("/Users/") && segments.length === 4 && segments[2] === "Items" && /-trailer$/i.test(segments[3])) {
@@ -777,7 +795,8 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
   // 字幕：/Videos/{id}/Subtitles/{idx}/Stream[.ext]、/Items/{id}/Subtitles/...
   if ((segments[0] === "Videos" || segments[0] === "videos" || segments[0] === "Items")
       && segments.length >= 4 && segments[2] === "Subtitles") {
-    return embySubtitle(env, segments[1], segments[3], "", user.id, user.is_admin === 1);
+    const fmt = (segments[segments.length - 1].match(/^Stream\.(\w+)$/) || [])[1] || "";
+    return embySubtitle(env, segments[1], segments[3], "", user.id, user.is_admin === 1, fmt);
   }
   // 带 source_id 的字幕路径：/Videos/{id}/{sourceId}/Subtitles/{idx}/Stream[.ext]
   // segments = [Videos, id, sourceId, Subtitles, idx, Stream]
@@ -785,7 +804,8 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
   if ((segments[0] === "Videos" || segments[0] === "videos")
       && segments.length >= 6 && segments[3] === "Subtitles") {
     // 带上 sourceId（如 31654_cd1），多分片才能取到该分片自己的流
-    return embySubtitle(env, segments[1], segments[4], segments[2], user.id, user.is_admin === 1);
+    const fmt = (segments[segments.length - 1].match(/^Stream\.(\w+)$/) || [])[1] || "";
+    return embySubtitle(env, segments[1], segments[4], segments[2], user.id, user.is_admin === 1, fmt);
   }
 
   if ((segments[0] === "Videos" || segments[0] === "videos") && segments.length >= 3) {
