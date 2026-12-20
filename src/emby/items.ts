@@ -563,7 +563,8 @@ export async function embyLatest(env: Env, url: URL, user?: UserRow): Promise<Re
   const opts = { streams: wantsMediaStreams(url) };
   const items = rows.results.map((r) => itemDto(r, udMap.get(String(r.id)), opts));
   await fillSeriesCounts(env, items, userId);
-  return json(items);
+  // 标准 Emby：/Items/Latest 与 /Users/{id}/Items/Latest 返回 BaseItemDtoQueryResult
+  return json({ Items: items, TotalRecordCount: items.length });
 }
 
 /** /Items/{id}/ExternalUrls：部分客户端刮削时单独请求 */
@@ -721,10 +722,10 @@ export async function embyItemDetail(env: Env, id: string, token: string, origin
         genres: string | null; studios: string | null; mpaa: string | null;
         tmdb_id: string | null;
       }>();
-      // 背景：只有 Season 继承父剧背景；单集不给 ParentBackdropImageTags，
-      // 否则 Hills/Yamby 会拿父剧 fanart 当集封面（2026-12-19 实测回归）。
+      // 背景：标准 Emby 对 Season 与 Episode 都继承父剧背景（ParentBackdropImageTags）。
+      // 之前只给 Season 是误判，真正根因是 PIAR 写死 0.667（已修）。
       const seriesBackdrop = se?.fanart ? [`backdrop_${sid}_${shortHash(se.fanart)}`] : [];
-      if (t === "Season") {
+      if (t === "Season" || t === "Episode") {
         dto.ParentBackdropItemId = String(sid);
         dto.ParentBackdropImageTags = seriesBackdrop;
         const own = (dto.BackdropImageTags as string[]) || [];

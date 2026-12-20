@@ -710,7 +710,8 @@ export function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolea
     CanDownload: false,
     CanDeleteFromFolders: [],
     LocationType: "FileSystem",
-    Status: "Released",
+    // 标准 Emby：Status 只用于 Series（Continuing/Ended），Movie/Episode 不写。
+    ...(type === "Series" ? { Status: "Continuing" } : {}),
     Genres: genresArr,
     GenreItems: genresArr.map((g) => ({ Name: g, Id: facetIdOf(`genre_${g}`) })),
     Tags: tagsArr,
@@ -765,11 +766,11 @@ export function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolea
       } catch { /* ignore */ }
       return [];
     })(),
-    // 背景图继承：只给 Season（季详情页用父剧背景）。
-    // 单集不要给 ParentBackdropImageTags——Hills/Yamby 会拿它当集封面，
-    // 显示成父剧 fanart 而不是集截图（2026-12-17 dbbfe7b 引入的回归，实测）。
-    // 标准 Emby 单集封面走 Primary，不靠 ParentBackdrop。
-    ...(isSeason ? (() => {
+    // 背景图继承：标准 Emby 对 Season 与 Episode 都给父剧背景（ParentBackdropImageTags）。
+    // 之前只给 Season 是因为误判「Episode 给父级背景会让 Hills/Yamby 拿 fanart 当集封面」；
+    // 真正根因是 Episode 的 PrimaryImageAspectRatio 写死 0.667（已修为横版 1.778），
+    // 修好后标准客户端按横版走 Primary，不会误用 ParentBackdrop。
+    ...((isSeason || isEpisode) ? (() => {
       const sid = Number(seriesId) || 0;
       if (!sid || !hasFanart) return {};
       return {
@@ -783,7 +784,7 @@ export function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolea
     // 前缀是「DTO 结构版本」：只改服务端字段、条目数据没变时 Etag 本来不会变，
     // 客户端就会一直用缓存里的旧 DTO（新加的 HasSubtitles/MediaStreams/PartCount 看不到）。
     // 结构有变化就 bump 这个版本号，让所有客户端重取一次。
-    Etag: `dto10-${row.id}-${row.mtime || 0}-${shortHash(`${row.trailer || ""}|${row.tags || ""}|${aspectRatio}`)}`,
+    Etag: `dto11-${row.id}-${row.mtime || 0}-${shortHash(`${row.trailer || ""}|${row.tags || ""}|${aspectRatio}`)}`,
     CriticRating: null,
     PlayAccess: "Full",
     IsPlaceHolder: false,
@@ -913,7 +914,7 @@ export function itemDto(row: ItemRow, ud?: UserDataMap, opts: { streams?: boolea
     delete dto.MediaType;
     for (const k of ["MediaSources", "MediaSourceCount", "Container", "VideoType", "Size",
       "Bitrate", "RunTimeTicks", "IsHD", "HasTrailer", "LocalTrailerCount",
-      "ProbeEngine", "Status", "ReleaseDate", "EndDate", "PlayAccess", "Chapters"]) {
+      "ProbeEngine", "ReleaseDate", "EndDate", "PlayAccess", "Chapters"]) {
       delete dto[k];
     }
   }
