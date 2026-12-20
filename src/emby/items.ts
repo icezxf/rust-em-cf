@@ -1,12 +1,6 @@
 /** LIKE 通配符转义：搜 % / _ 不该命中全库（bound 参数防注入但不防 LIKE 语义） */
 const likeEsc = (s: string) => String(s).replace(/[\\%_]/g, "\\$&");
 
-/** 由前缀+名称生成稳定 GUID（Emby 的 NameGuidPair.Id 必须是 GUID 形状） */
-function guidOf(kind: string, name: string): string {
-  // 与 rust-em 一致：genre_/tag_/studio_ 前缀（客户端靠它反查筛选）
-  return `${kind}_${name}`;
-}
-
 
 
 
@@ -31,6 +25,11 @@ export async function embyItems(env: Env, url: URL, user: UserRow): Promise<Resp
   const incTypes = (url.searchParams.get("IncludeItemTypes") || url.searchParams.get("Type") || "").toLowerCase();
   const listIds = url.searchParams.get("ListItemIds") || "";
   if (listIds.startsWith("boxset_")) return embyBoxSetDetail(env, listIds, user);
+  // 标准 UUID boxset id：查 name_ids 确认是 boxset 再走详情
+  if (/^[0-9a-f]{8}-/.test(listIds)) {
+    const meta = await env.DB.prepare("SELECT kind FROM name_ids WHERE id = ?1").bind(listIds).first<{ kind: string }>();
+    if (meta?.kind === "boxset") return embyBoxSetDetail(env, listIds, user);
+  }
   // 客户端打开影片详情时会用 ListItemIds=<条目id> 拉「所属合集」
   if (/^\d+$/.test(listIds)) {
     const row = await env.DB.prepare("SELECT set_name FROM items WHERE id = ?1").bind(Number(listIds))
@@ -790,7 +789,7 @@ export async function embyItemDetail(env: Env, id: string, token: string, origin
       const dtoGenres = (dto.Genres as string[]) || [];
       if (!dtoGenres.length && se?.genres) {
         const g = String(se.genres).split(" / ").map((x) => x.trim()).filter(Boolean);
-        if (g.length) { dto.Genres = g; dto.GenreItems = g.map((n) => ({ Name: n, Id: guidOf("genre", n) })); }
+        if (g.length) { dto.Genres = g; dto.GenreItems = g.map((n) => ({ Name: n, Id: facetIdOf(`genre_${n}`) })); }
       }
       if (!dto.OfficialRating && se?.mpaa) dto.OfficialRating = se.mpaa;
       // 剧集工作室（标准 Emby 在子项上用 SeriesStudio 显示）

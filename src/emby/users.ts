@@ -510,7 +510,11 @@ export function playedResponse(itemId: string, played: boolean): Response {
 
 export async function embyPlayed(env: Env, userId: number, itemId: string, played: boolean): Promise<Response> {
   try { return await embyPlayedInner(env, userId, itemId, played); }
-  catch { return playedResponse(itemId, played); }
+  catch (e) {
+    // 之前吞掉所有异常返回假成功，客户端以为标记成功但库里没写，且掩盖真实错误。
+    console.error("embyPlayed failed:", e);
+    return new Response(null, { status: 500 });
+  }
 }
 
 
