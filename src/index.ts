@@ -509,7 +509,11 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
       EnableGroupingShowsIntoCollections: false,
     }));
   }
-  if (path === "/System/ActivityLog/Entries") return edgeJson(request, ctx, 0, 3600, async () => json({ Items: [], TotalRecordCount: 0 }));
+  // 标准 Emby：ActivityLog/Entries 要求 elevation（RequiresElevation）
+  if (path === "/System/ActivityLog/Entries") {
+    if (user.is_admin !== 1) return json({ error: "Forbidden" }, 403);
+    return edgeJson(request, ctx, 0, 3600, async () => json({ Items: [], TotalRecordCount: 0 }));
+  }
   // MediaFolders 复用库视图（rust-em 同款）；VirtualFolders 是另一种结构
   if (path === "/Library/MediaFolders") return embyViews(env, String(user.id), user.is_admin === 1);
   if (path === "/ScheduledTasks/Running/RefreshLibrary") return new Response(null, { status: 204 });
@@ -544,7 +548,10 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
         Locations: [row.path],
       })));
   }
-  if (path === "/ScheduledTasks") return json([{
+  // 标准 Emby：ScheduledTasks 要求 elevation
+  if (path === "/ScheduledTasks") {
+    if (user.is_admin !== 1) return json({ error: "Forbidden" }, 403);
+    return json([{
     Name: "Scan Media Library", State: "Idle", Id: "RefreshLibrary",
     LastExecutionResult: {
       StartTimeUtc: "2024-01-01T00:00:00.0000000Z",
@@ -554,7 +561,7 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
     Triggers: [{ Type: "IntervalTrigger", IntervalTicks: 864000000000 }],
     Description: "Scans your media library for new and updated files.",
     Category: "Library", IsHidden: false, Key: "RefreshLibrary",
-  }]);
+  }]); }
   if (path.startsWith("/Users/") && path.endsWith("/Views")) {
     // 与 rust-em effective_user 一致：管理员可查他人，但权限按【目标用户】算，
     // 不能用请求者的管理员身份（否则普通用户会看到全部媒体库）。
