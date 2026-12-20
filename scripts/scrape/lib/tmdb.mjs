@@ -122,7 +122,7 @@ function toMeta(type, d, hit) {
     genres,
     genreIds,
     countries,
-    tags: genres,
+    tags: [],  // 标准 Emby：TMDB genres 是正式类型，不是 tag；TMDB 无自由标签
     actors: cast.map((c) => c.name),
     cast,
     director,
