@@ -651,7 +651,6 @@ async function scanLibrary(lib, existing) {
         trailer: meta.trailer || '',
         logo: logoPath, thumb: thumbPath, banner: bannerPath,
         stills: JSON.stringify(stills),
-        aspectRatio: 0.6666666666666666,
       };
       // 多分片：每片都有一份 <分片基名>-mediainfo.json，时长/大小要累加；
       // 只有单片时才回退到 <番号>-mediainfo.json 的老命名
@@ -723,7 +722,7 @@ async function scanLibrary(lib, existing) {
         mtime, ...metaExtra };
 
       if (lib.type === 'movies') {
-        upsertItem(lib.id, { ...common, title: meta.title || cleanTitle(name), type: 'Movie' });
+        upsertItem(lib.id, { ...common, title: meta.title || cleanTitle(name), type: 'Movie', aspectRatio: 0.6666666666666666 });
         insertPersons(meta.actors);
       } else {
         const parsed = parseEpisode(name);
@@ -803,7 +802,7 @@ async function scanLibrary(lib, existing) {
         if (!epTitle || /s\d{1,2}\s*e\d{1,3}/i.test(epTitle)) epTitle = `第 ${episode} 集`;
         // rust-em 用 NFO 的 <dateadded> 作为入库时间，取不到才用 mtime
         const daTs = meta.date_added ? Math.floor(Date.parse(meta.date_added) / 1000) : 0;
-        upsertItem(lib.id, { ...common, title: epTitle, num: String(episode), type: 'Episode',
+        upsertItem(lib.id, { ...common, title: epTitle, num: String(episode), type: 'Episode', aspectRatio: 1.7777777777777777,
           poster: poster || seriesPoster, fanart: seriesFanart || '',
           plot: (String(meta.plot || '').trim() && String(meta.plot || '').trim() !== String(seriesMeta.plot || '').trim()) ? meta.plot : '',
           series: seriesMeta.title || s.title,  // 所属剧名，客户端列表直接用
