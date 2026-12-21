@@ -433,10 +433,11 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
   if (path === "/Search/Hints") return edgeJson(request, ctx, user.id, 60, () => searchHints(env, new URL(request.url), user));
   if (path === "/Items/Counts") return edgeJson(request, ctx, user.id, 60, () => embyCounts(env, new URL(request.url), user));
   // LiveTV：频道列表（标准 BaseItemDtoQueryResult，含 ChannelId/ChannelNumber/CurrentProgram）
-  if (path === "/LiveTv/Channels") return (async () => {
+  // 必须走 edgeJson 缓存：liveChannelItems 有 3 次 D1 查询，不缓存并发请求会触发 D1 限流 → 503。
+  if (path === "/LiveTv/Channels") return edgeJson(request, ctx, user.id, 60, async () => {
     const items = await liveChannelItems(env, user.id);
     return json({ Items: items, TotalRecordCount: items.length });
-  })();
+  });
   // 标准 Emby：/LiveTv/Channels/{channelId} 返回单个频道 BaseItemDto
   if (segments[0] === "LiveTv" && segments[1] === "Channels" && segments.length === 3) {
     return edgeJson(request, ctx, user.id, 60, async () => {
