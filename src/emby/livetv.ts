@@ -82,9 +82,11 @@ export function channelDto(ch: LiveChannel, index: number, isFavorite = false): 
 }
 
 /** 标准频道详情（照抄 /tmp/emby_std/channel_detail.json） */
-export function channelDetailDto(ch: LiveChannel, index: number): Record<string, unknown> {
+export function channelDetailDto(ch: LiveChannel, index: number, isFavorite = false): Record<string, unknown> {
   const id = channelPublicId(ch, index);
   return {
+    // UserData：客户端详情页收藏按钮依赖它（列表有UserData但详情页没有会导致按钮消失）
+    UserData: { PlaybackPositionTicks: 0, PlayCount: 0, IsFavorite: isFavorite, Played: false, Key: id, ItemId: id },
     Name: ch.name, ServerId: SERVER_ID, Id: id,
     Etag: hex32(`etag_${ch.id}`),
     DateCreated: "2026-01-01T00:00:00.0000000Z",

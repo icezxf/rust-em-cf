@@ -671,7 +671,10 @@ export async function embyItemDetail(env: Env, id: string, token: string, origin
     const { channelByPublicId, channelDetailDto } = await import("./livetv");
     const channels = await loadLiveChannels(env);
     const found = channelByPublicId(channels, decodedId);
-    if (found) return json(channelDetailDto(found.ch, found.index));
+    if (found) {
+      const fav = await env.DB.prepare("SELECT 1 AS x FROM user_data WHERE user_id=?1 AND item_id=?2 AND is_favorite=1").bind(userId, decodedId).first<{ x: number }>().catch(() => null);
+      return json(channelDetailDto(found.ch, found.index, !!fav));
+    }
   }
   // 标准 UUID id：查 name_ids 判断虚拟条目类型，分流到 person/boxset/facet 处理。
   if (/^[0-9a-f]{8}-/.test(decodedId)) {

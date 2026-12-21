@@ -447,8 +447,11 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
       const { loadLiveChannels } = await import("./api/web/livetv");
       const { channelByPublicId, channelDetailDto } = await import("./emby/livetv");
       const channels = await loadLiveChannels(env);
-      const found = channelByPublicId(channels, decodeURIComponent(segments[2]));
-      return found ? json(channelDetailDto(found.ch, found.index)) : json({ error: "not found" }, 404);
+      const cid = decodeURIComponent(segments[2]);
+      const found = channelByPublicId(channels, cid);
+      if (!found) return json({ error: "not found" }, 404);
+      const fav = await env.DB.prepare("SELECT 1 AS x FROM user_data WHERE user_id=?1 AND item_id=?2 AND is_favorite=1").bind(user.id, cid).first<{ x: number }>().catch(() => null);
+      return json(channelDetailDto(found.ch, found.index, !!fav));
     });
   }
   // 标准 Emby：/LiveTv/Info（基准只有 IsEnabled + EnabledUsers，无 Services）
