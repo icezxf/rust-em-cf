@@ -1,0 +1,42 @@
+name: test-opensubs-v3
+on:
+  workflow_dispatch:
+    inputs:
+      imdb:
+        description: 'IMDB ID（如 tt0133093）'
+        required: false
+        default: 'tt0133093'
+      kind:
+        description: 'movie 或 series'
+        required: false
+        default: 'movie'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test OpenSubtitles V3
+        run: |
+          node --input-type=module -e "
+          const m = await import('./scripts/scrape/lib/opensubtitles-v3.mjs');
+          const imdb = process.env.IMDB || 'tt0133093';
+          const kind = process.env.KIND || 'movie';
+          console.log('=== OpenSubtitles V3: ' + imdb + ' (' + kind + ') ===');
+          const t0 = Date.now();
+          try {
+            const list = await m.searchOpenSubsV3({imdbId:imdb,kind,season:1,episode:1});
+            console.log('候选字幕:', list.length);
+            const r = await m.fetchOpenSubsV3({imdbId:imdb,kind,season:1,episode:1});
+            if (r) console.log('成功: ' + r.ext + ' ' + r.lang + ' ' + r.buf.length + 'B ' + r.name + ' 耗时' + ((Date.now()-t0)/1000).toFixed(1) + 's');
+            else console.log('未找到中文字幕 耗时' + ((Date.now()-t0)/1000).toFixed(1) + 's');
+          } catch(e){ console.log('失败: ' + e.message.slice(0,100)); }
+          "
+        env:
+          IMDB: ${{ github.event.inputs.imdb }}
+          KIND: ${{ github.event.inputs.kind }}

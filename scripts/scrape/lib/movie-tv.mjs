@@ -122,6 +122,23 @@ export async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCand
           dateAdded: new Date().toISOString().replace('T', ' ').slice(0, 19),
           namedSeasons: KIND === 'tv' ? [{ number: Number(meta.season) || 1, name: `Season ${Number(meta.season) || 1}` }] : [] });
         fs.writeFileSync(path.join(previewDir, `${String(meta.tmdbId)}.nfo`), xml);
+        // 欧美外挂字幕：OpenSubtitles V3（免 key），按 imdbId 取中文字幕优先。
+        // 只在实际有媒体文件要整理时下载（preview 目录里的 NFO 不触发）；meta.subtitle 由 organize.mjs 统一写盘。
+        if (meta.imdbId && pathCfg.downloadSubs !== false) {
+          try {
+            const { fetchOpenSubsV3 } = await import('./opensubtitles-v3.mjs');
+            const sub = await fetchOpenSubsV3({
+              imdbId: meta.imdbId,
+              kind: KIND === 'tv' ? 'series' : 'movie',
+              season: Number(c.season) || 1,
+              episode: Number(c.episode) || 1,
+            });
+            if (sub) {
+              meta.subtitle = sub;
+              console.log(`     · 外挂字幕（opensubtitles-v3）：${sub.ext} ${sub.lang} ${(sub.buf.length / 1024).toFixed(0)}KB`);
+            }
+          } catch (e) { console.log(`     ! 外挂字幕跳过：${(e.message || '').slice(0, 60)}`); }
+        }
         // 逐条状态机：scraped / moved / failed / no_match（+ 原因 + 重试次数）
         const dbRow = { srcId: c.id, name: c.name, srcPath: pathCfg.source, meta, folderName: row.folderPreview, status: 'scraped', error: '' };
         dbRows.push(dbRow);
