@@ -517,9 +517,11 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
     // 归一化匹配: EPG的CCTV-1 ↔ 频道的CCTV1；匹配不到再回退精确
     const matchChannel = (epgId: string) => byNorm.get(normChId(epgId)) || channels.find((c) => c.id === epgId);
     // 时间范围过滤（客户端节目指南按天请求）
-    const minS = u.searchParams.get("minStartDate") ? Date.parse(u.searchParams.get("minStartDate")!) : 0;
-    const maxS = u.searchParams.get("maxStartDate") ? Date.parse(u.searchParams.get("maxStartDate")!) : 0;
-    const isAiring = u.searchParams.get("isAiring") === "true";
+    const minRaw = u.searchParams.get("MinStartDate") || u.searchParams.get("minStartDate") || "";
+    const maxRaw = u.searchParams.get("MaxStartDate") || u.searchParams.get("maxStartDate") || "";
+    const minS = minRaw ? Date.parse(minRaw) : 0;
+    const maxS = maxRaw ? Date.parse(maxRaw) : 0;
+    const isAiring = /true/i.test(u.searchParams.get("IsAiring") || u.searchParams.get("isAiring") || "");
     const now = Date.now();
     let list = programs.filter((p) => {
       if (minS && p.stop < minS) return false;
@@ -527,8 +529,8 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
       if (isAiring && !(p.start <= now && p.stop > now)) return false;
       return true;
     });
-    const start = Math.max(0, Number(u.searchParams.get("startIndex")) || 0);
-    const limit = Math.min(500, Number(u.searchParams.get("limit")) || 200);
+    const start = Math.max(0, Number(u.searchParams.get("StartIndex") || u.searchParams.get("startIndex")) || 0);
+    const limit = Math.min(500, Number(u.searchParams.get("Limit") || u.searchParams.get("limit")) || 200);
     const page = list.slice(start, start + limit);
     const { programDto } = await import("./emby/livetv");
     const items = page.map((p, i) => {
