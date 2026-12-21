@@ -858,6 +858,7 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
   // 客户端探测型子接口：返回空，避免 404 卡住客户端（Ancestors/Similar 单独实现）
   if (segments[0] === "Items" && segments.length >= 3) {
     const sub = segments[2];
+    if (sub === "Thumbnails") return json([]);  // 标准 Emby 返回空数组
     if (["ThumbnailSet", "LocalTrailers", "SpecialFeatures", "ThemeMedia", "Refresh"].includes(sub)) return emptyResult();
     if (sub === "Similar") return embySimilar(env, segments[1], new URL(request.url), user);
     if (sub === "Ancestors") return embyAncestorsFull(env, segments[1]);
