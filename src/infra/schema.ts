@@ -21,7 +21,7 @@ export const SCHEMA_STATEMENTS: string[] = [
   `CREATE TABLE IF NOT EXISTS play_cache (cache_key TEXT PRIMARY KEY, url TEXT NOT NULL, expires INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS play_history (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, item_id TEXT NOT NULL, item_name TEXT, ended_at INTEGER NOT NULL, position_ticks INTEGER DEFAULT 0, duration_sec INTEGER DEFAULT 0, client TEXT, device TEXT, completed INTEGER DEFAULT 0, watched_sec INTEGER DEFAULT 0)`,
   `CREATE TABLE IF NOT EXISTS play_log (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, item_id TEXT, driver TEXT, path TEXT, ms INTEGER, ok INTEGER)`,
-  `CREATE TABLE IF NOT EXISTS req_log ( id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, method TEXT NOT NULL, path TEXT NOT NULL, query TEXT, status INTEGER, token TEXT )`,
+  `CREATE TABLE IF NOT EXISTS req_log ( id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, method TEXT NOT NULL, path TEXT NOT NULL, query TEXT, status INTEGER, token TEXT, body TEXT, client TEXT, duration_ms INTEGER )`,
   `CREATE TABLE IF NOT EXISTS scan_jobs ( id INTEGER PRIMARY KEY AUTOINCREMENT, library_id INTEGER NOT NULL, queue TEXT NOT NULL, status TEXT NOT NULL, scanned INTEGER NOT NULL DEFAULT 0, total INTEGER NOT NULL DEFAULT 0, error TEXT, updated_at INTEGER NOT NULL )`,
   `CREATE TABLE IF NOT EXISTS scrape_items (id INTEGER PRIMARY KEY AUTOINCREMENT, path_id TEXT DEFAULT '', driver TEXT DEFAULT '', kind TEXT DEFAULT '', src_id TEXT DEFAULT '', src_name TEXT DEFAULT '', src_path TEXT DEFAULT '', code TEXT DEFAULT '', title TEXT DEFAULT '', original_title TEXT DEFAULT '', year TEXT DEFAULT '', plot TEXT DEFAULT '', date TEXT DEFAULT '', runtime INTEGER DEFAULT 0, rating REAL DEFAULT 0, studio TEXT DEFAULT '', label TEXT DEFAULT '', director TEXT DEFAULT '', genres TEXT DEFAULT '', tags TEXT DEFAULT '', actors TEXT DEFAULT '', poster TEXT DEFAULT '', fanart TEXT DEFAULT '', tmdb_id TEXT DEFAULT '', source TEXT DEFAULT '', meta_json TEXT DEFAULT '', folder_name TEXT DEFAULT '', file_name TEXT DEFAULT '', status TEXT DEFAULT 'scraped', created_at INTEGER DEFAULT 0, updated_at INTEGER DEFAULT 0, failed_reason TEXT DEFAULT '', attempts INTEGER DEFAULT 0)`,
   `CREATE TABLE IF NOT EXISTS scrape_records (id INTEGER PRIMARY KEY AUTOINCREMENT, path_id TEXT DEFAULT '', kind TEXT DEFAULT '', driver TEXT DEFAULT '', src_name TEXT DEFAULT '', src_id TEXT DEFAULT '', code TEXT DEFAULT '', title TEXT DEFAULT '', year TEXT DEFAULT '', folder_preview TEXT DEFAULT '', status TEXT DEFAULT 'scraped', message TEXT DEFAULT '', batch_id TEXT DEFAULT '', created_at INTEGER DEFAULT 0, updated_at INTEGER DEFAULT 0, missing TEXT DEFAULT '')`,
@@ -90,6 +90,9 @@ export function ensureSchema(env: Env): Promise<void> {
         await env.DB.batch(SCHEMA_STATEMENTS.map((s) => env.DB.prepare(s)));
         // 兼容已有库：users 表加 enable_live_tv 列（重复列错误忽略）
         try { await env.DB.prepare("ALTER TABLE users ADD COLUMN enable_live_tv INTEGER DEFAULT 1").run(); } catch { /* 列已存在 */ }
+        for (const col of ["body TEXT", "client TEXT", "duration_ms INTEGER"]) {
+          try { await env.DB.prepare(`ALTER TABLE req_log ADD COLUMN ${col}`).run(); } catch { /* 列已存在 */ }
+        }
       } catch (e) {
         schemaReady = null;   // 允许下次重试
         throw e;

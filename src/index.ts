@@ -1026,18 +1026,23 @@ export default {
 
     // 记录 emby 请求到 D1，供排查客户端兼容问题（只留最近 300 条）
     let response: Response;
-    const isEmby = segments[0] === "emby" || ["115", "System", "Users", "Items", "Videos", "videos", "Shows", "Sessions", "Library"].includes(segments[0]);
+    const isEmby = segments[0] === "emby" || ["115", "System", "Users", "Items", "Videos", "videos", "Shows", "Sessions", "Library", "UserFavoriteItems", "UserPlayedItems", "Genres", "Tags", "LiveTv"].includes(segments[0]);
+    const logOn = isEmby && env.REQ_LOG === "1" && !!ctx;
+    // 读 body（clone，不影响 dispatch）：POST/PUT 才读，脱敏在 logRequest 里做
+    let bodyText = "";
+    if (logOn && (request.method === "POST" || request.method === "PUT")) {
+      try { bodyText = (await request.clone().text()).slice(0, 2000); } catch { /* ignore */ }
+    }
+    const startedAt = Date.now();
     try {
       response = await dispatch(request, env, segments, ctx);
     } catch (e) {
-      if (isEmby && env.REQ_LOG === "1") {
-        if (ctx) ctx.waitUntil(logRequest(env, request, 500).catch(() => {}));
-      }
+      if (logOn) ctx!.waitUntil(logRequest(env, request, 500, { body: bodyText, durationMs: Date.now() - startedAt }).catch(() => {}));
       throw e;
     }
     // 排查期：REQ_LOG=1 时把每个 emby 请求（含成功）都记一行，便于定位客户端卡在哪一步
-    if (isEmby && env.REQ_LOG === "1" && ctx) {
-      ctx.waitUntil(logRequest(env, request, response.status).catch(() => {}));
+    if (logOn) {
+      ctx!.waitUntil(logRequest(env, request, response.status, { body: bodyText, durationMs: Date.now() - startedAt }).catch(() => {}));
     }
     // 给所有响应加 CORS 头（只回同源 / 白名单 Origin，见 corsHeadersFor）
     const headers = new Headers(response.headers);
@@ -1172,7 +1177,7 @@ async function dispatch(request: Request, env: Env, segments: string[], ctx?: Ex
   return env.ASSETS.fetch(request);
 }
 
-async function logRequest(env: Env, request: Request, status: number): Promise<string> {
+async function logRequest(env: Env, request: Request, status: number, extra?: { body?: string; durationMs?: number }): Promise<string> {
   const url = new URL(request.url);
   // 用与鉴权完全相同的提取逻辑，才能看到客户端（如爆米花）用的认证方式
   const rawToken = tokenFromRequest(request) || "";
@@ -1180,15 +1185,23 @@ async function logRequest(env: Env, request: Request, status: number): Promise<s
   // 安全修复：以前把 token 前 20 位 + 原始 query（含 api_key / Pw）直接落库。
   // 现在只记「有没有 token / 有没有 Authorization 头」和打码后的 query，够排查即可。
   const token = rawToken ? redactSecret(rawToken, 4) : (authHeader ? "hdr" : "");
+  // 客户端标识：X-Emby-Client 优先，回退 UA
+  const client = String(request.headers.get("X-Emby-Client") || request.headers.get("User-Agent") || "").slice(0, 80);
+  // POST body 脱敏：JSON 走 redactJsonValue，非 JSON 直接截断；敏感字段打码
+  let body = "";
+  if (extra?.body) {
+    try {
+      const j = JSON.parse(extra.body);
+      body = JSON.stringify(redactJsonValue(j)).slice(0, 500);
+    } catch { body = String(extra.body).slice(0, 300); }
+  }
   try {
     await env.DB.prepare(
-      "INSERT INTO req_log (ts, method, path, query, status, token) VALUES (?1,?2,?3,?4,?5,?6)"
+      "INSERT INTO req_log (ts, method, path, query, status, token, body, client, duration_ms) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)"
     ).bind(
       Math.floor(Date.now() / 1000), request.method, url.pathname,
-      // 附带客户端 UA（截断）：排查「某个客户端不行」时唯一能区分设备的信息，
-      // query 列本来就有，不用加字段。UA 不含凭据。
       (redactQuery(url.search) + " |ua=" + String(request.headers.get("User-Agent") || "").slice(0, 70)).slice(0, 400),
-      status, token,
+      status, token, body, client, extra?.durationMs ?? null,
     ).run();
     // 偶尔裁一次：只保留最近 2000 条，避免 req_log 无限增长拖慢 D1
     if (Math.random() < 0.02) {

@@ -495,7 +495,7 @@ export async function webReqLog(request: Request, env: Env): Promise<Response> {
   try {
     const limit = Math.min(200, Number(new URL(request.url).searchParams.get("limit") || 60));
     const rows = await env.DB.prepare(
-      "SELECT id, ts, method, path, query, status, token FROM req_log ORDER BY id DESC LIMIT ?1",
+      "SELECT id, ts, method, path, query, status, token, body, client, duration_ms FROM req_log ORDER BY id DESC LIMIT ?1",
     ).bind(limit).all();
     return json({
       Items: (rows.results as Record<string, unknown>[]).map((r) => ({
