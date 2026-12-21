@@ -477,6 +477,19 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
   if (/^\/LiveTv\/(Programs\/Recommended|Recordings(\/Folders)?|Timers|SeriesTimers)$/.test(path)) {
     return edgeJson(request, ctx, user.id, 60, async () => json({ Items: [], TotalRecordCount: 0 }));
   }
+  // 纯M3U无录制/定时器，但客户端会探测这些端点：返回标准空结构，避免404
+  if (path === "/LiveTv/ListingProviders" && method === "GET") return edgeJson(request, ctx, user.id, 60, async () => json([]));
+  if (path === "/LiveTv/ListingProviders/SchedulesDirect/Countries") return edgeJson(request, ctx, user.id, 3600, async () => json({}));
+  if (path === "/LiveTv/Tuners/Discvover") return edgeJson(request, ctx, user.id, 60, async () => json([]));
+  if (path === "/LiveTv/ChannelMappings" && method === "POST") return json({ IsManualMapping: false });
+  if (path === "/LiveTv/Timers/Defaults") return edgeJson(request, ctx, user.id, 3600, async () => json({
+    RecordAnyTime: true, SkipEpisodesInLibrary: true, MatchExistingItemsWithAnyLibrary: true,
+    RecordAnyChannel: true, KeepUpTo: 0, MaxRecordingSeconds: 0, RecordNewOnly: true,
+    ChannelIds: [], Days: ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"],
+    ImageTags: {}, Keywords: [], TimerType: "DateTime", Type: "SeriesTimer", ServerId: SERVER_ID,
+    Priority: 0, PrePaddingSeconds: 0, PostPaddingSeconds: 0,
+    IsPrePaddingRequired: false, IsPostPaddingRequired: false, KeepUntil: "UntilDeleted",
+  }));
   // 标准 ListingProviders/Default 默认分类（照抄官方 Emby 4.8）
   if (path === "/LiveTv/ListingProviders/Default") return edgeJson(request, ctx, user.id, 3600, async () => json({
     EnabledTuners: [], EnableAllTuners: true,
