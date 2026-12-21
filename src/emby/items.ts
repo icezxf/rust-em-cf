@@ -983,14 +983,14 @@ export async function filterFacet(env: Env, column: string, kind: string, url: U
   if (parent === "live" || parent === "livetv" || parent === LIVETV_VIEW_ID || parent === "630") {
     // 非标准扩展：把 M3U/TXT 分组(央视/卫视/地方…)作为标签/类型返回，供客户端分组筛选。
     // 标准Emby 4.8 不暴露分组；严格标准客户端会忽略，Hills 等用来分组。
-    if (kind === "tag") {
+    if (kind === "tag" || kind === "genre") {
+      // 分组作为标签/类型返回：CapyPlayer「类型」读 /Genres，Hills「标签」读 /Tags，都要拿到分组。
       const { loadLiveChannels } = await import("../api/web/livetv");
       const { groupTagId } = await import("./livetv");
       const channels = await loadLiveChannels(env);
       const groups = [...new Set(channels.map((c) => c.group).filter((g) => g && g !== '未分类'))].sort();
       return json({ Items: groups.map((g) => ({ Name: g, Id: groupTagId(g) })), TotalRecordCount: groups.length });
     }
-    if (kind === "genre") return json({ Items: [], TotalRecordCount: 0 });
     return json({ Items: [], TotalRecordCount: 0 });
   }
   let sql = `SELECT ${column} AS v FROM items WHERE ${column} IS NOT NULL AND ${column} != ''`;
