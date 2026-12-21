@@ -98,6 +98,7 @@ export function channelDetailDto(ch: LiveChannel, index: number, isFavorite = fa
     DisplayPreferencesId: hex32(`disp_${ch.id}`),
     ImageTags: { Primary: logoTag(ch) },
     BackdropImageTags: [], MediaType: "Video",
+    PrimaryImageAspectRatio: 1.7777777777777777,  // 标准频道详情有此字段（16:9台标）
     LockedFields: [], LockData: false,
   };
 }
