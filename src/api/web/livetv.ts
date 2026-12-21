@@ -29,8 +29,38 @@ export interface LiveProgram {
   category: string;
 }
 
+/** 解析「频道名,地址」TXT 订阅（xisohi/CHINA-IPTV 等运营商源）。
+ *  #genre# 行表示分组；空地址跳过；同名多线路合并为一个频道（取第一条）。
+ *  与 M3U 统一输出 LiveChannel[]，面板里直接填 txt 地址即可。 */
+export function parseTxt(text: string): LiveChannel[] {
+  const lines = String(text || '').split(/\r?\n/);
+  const out: LiveChannel[] = [];
+  const seen = new Set<string>();
+  let group = '未分类';
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (!line) continue;
+    if (/#genre#/i.test(line)) { group = line.replace(/#genre#/gi, '').replace(/[,\s]+$/, '').trim() || '未分类'; continue; }
+    const comma = line.indexOf(',');
+    if (comma < 0) continue;
+    const name = line.slice(0, comma).trim();
+    const url = line.slice(comma + 1).trim();
+    if (!name || !url) continue;                       // 空地址（组播模板）跳过
+    if (!/^(https?:\/\/|udp:\/\/|rtp:\/\/)/i.test(url)) continue; // 只收可播放地址
+    if (seen.has(name)) continue;                      // 同名去重（多条线路取第一条）
+    seen.add(name);
+    out.push({ id: `txt_${out.length + 1}`, name, group, logo: '', url });
+  }
+  return out;
+}
+
 /** 解析 M3U 文本 → 频道数组。支持 #EXTINF 的 tvg-id/tvg-logo/group-title 与 #EXTGRP。 */
 export function parseM3u(text: string): LiveChannel[] {
+  // 自动识别 TXT（「频道名,地址」+ #genre#，无 #EXTINF）→ 走 parseTxt
+  const head = String(text || '').slice(0, 4000);
+  if (!/#EXTINF/i.test(head) && (/#genre#/i.test(head) || /^[^#\r\n]+,https?:\/\//im.test(head))) {
+    return parseTxt(text);
+  }
   const lines = String(text || '').split(/\r?\n/);
   const out: LiveChannel[] = [];
   const seen = new Set<string>();   // 按 tvg-id 去重（标准 Emby：同一频道多线路合并为一个）
