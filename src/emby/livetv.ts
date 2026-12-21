@@ -100,6 +100,20 @@ export function channelDetailDto(ch: LiveChannel, index: number, isFavorite = fa
     BackdropImageTags: [], MediaType: "Video",
     PrimaryImageAspectRatio: 1.7777777777777777,  // 标准频道详情有此字段（16:9台标）
     LockedFields: [], LockData: false,
+    // 标准 /Users/{id}/Items/{channelId} 详情特有字段（Yamby 靠 MediaSources 渲染详情页）：
+    // 注意这是 Placeholder（Protocol=File），和 PlaybackInfo 的可播放 MediaSource 不同。
+    Path: null,
+    MediaStreams: [],
+    MediaSources: [{
+      AddApiKeyToDirectStreamUrl: false, Formats: [], HasMixedProtocols: false,
+      Id: hex32(`present_${ch.id}`), IsInfiniteStream: true, IsRemote: false,
+      ItemId: id, MediaStreams: [], Name: ch.name, Protocol: "File",
+      ReadAtNativeFramerate: false, RequiredHttpHeaders: {},
+      RequiresClosing: false, RequiresLooping: false, RequiresOpening: false,
+      SupportsDirectPlay: true, SupportsDirectStream: true, SupportsProbing: false,
+      SupportsTranscoding: true, Type: "Placeholder",
+    }],
+    TagItems: ch.group && ch.group !== '未分类' ? [{ Name: ch.group, Id: Number(groupTagId(ch.group)) }] : [],
   };
 }
 
