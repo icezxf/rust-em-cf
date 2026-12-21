@@ -1187,7 +1187,7 @@ async function logRequest(env: Env, request: Request, status: number, extra?: { 
       "INSERT INTO req_log (ts, method, path, query, status, token, body, client, duration_ms) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)"
     ).bind(
       Math.floor(Date.now() / 1000), request.method, url.pathname,
-      (redactQuery(url.search) + " |ua=" + String(request.headers.get("User-Agent") || "").slice(0, 70)).slice(0, 400),
+      (redactQuery(url.search) + " |ua=" + String(request.headers.get("User-Agent") || "").slice(0, 70)).slice(0, 1200),
       status, token, body, client, extra?.durationMs ?? null,
     ).run();
     // 偶尔裁一次：只保留最近 2000 条，避免 req_log 无限增长拖慢 D1

@@ -33,9 +33,22 @@ export async function embyItems(env: Env, url: URL, user: UserRow): Promise<Resp
     let items = await liveChannelItems(env, user.id);
     // 标准Emby：点tag后用TagIds=<数字id>过滤频道
     const tagIds = url.searchParams.get("TagIds") || url.searchParams.get("tagIds") || "";
-    if (tagIds) {
-      const wanted = new Set(tagIds.split(/[,|]/).map((x) => x.trim()).filter(Boolean));
-      // 频道DTO的Tags就是数字tag id，直接匹配
+    const genresFilter = url.searchParams.get("Genres") || url.searchParams.get("genres") || "";
+    const tagsFilter = url.searchParams.get("Tags") || url.searchParams.get("tags") || "";
+    if (tagIds || genresFilter || tagsFilter) {
+      const { loadLiveChannels } = await import("../api/web/livetv");
+      const { groupTagId, normChId } = await import("./livetv");
+      const channels = await loadLiveChannels(env);
+      const wanted = new Set<string>();
+      // TagIds=数字 直接加；Genres/Tags=分组名→转数字tag id
+      for (const x of tagIds.split(/[,|]/)) if (x.trim()) wanted.add(x.trim());
+      for (const x of (genresFilter + ',' + tagsFilter).split(/[,|]/)) {
+        const g = x.trim();
+        if (!g) continue;
+        wanted.add(groupTagId(g));
+        // 也支持客户端传数字
+        if (/^\d+$/.test(g)) wanted.add(g);
+      }
       items = items.filter((i) => {
         const tags = (Array.isArray(i.Tags) ? i.Tags : []).map(String);
         return tags.some((t) => wanted.has(t));
