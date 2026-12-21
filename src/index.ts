@@ -467,6 +467,18 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
     TunerCount: 0, DataVersion: 2,
   }]));
   if (path === "/LiveTv/TunerHosts/Types") return edgeJson(request, ctx, user.id, 60, async () => json([{ Name: "M3U", Id: "m3u" }]));
+  // 标准 Emby 直播辅助端点：纯M3U无录制/定时器数据，返回空列表（标准允许），避免客户端探测404报错。
+  if (/^\/LiveTv\/(Programs\/Recommended|Recordings(\/Folders)?|Timers|SeriesTimers)$/.test(path)) {
+    return edgeJson(request, ctx, user.id, 60, async () => json({ Items: [], TotalRecordCount: 0 }));
+  }
+  // 标准 ListingProviders/Default 默认分类（照抄官方 Emby 4.8）
+  if (path === "/LiveTv/ListingProviders/Default") return edgeJson(request, ctx, user.id, 3600, async () => json({
+    EnabledTuners: [], EnableAllTuners: true,
+    NewsCategories: ["news", "journalism", "documentary", "current affairs"],
+    SportsCategories: ["sports", "basketball", "baseball", "football"],
+    KidsCategories: ["kids", "family", "children", "childrens", "disney"],
+    MovieCategories: ["movie"], ChannelMappings: [],
+  }));
   // LiveTV：EPG 节目单（来自 XMLTV，缓存在 D1）
   if (path === "/LiveTv/GuideInfo") return edgeJson(request, ctx, user.id, 60, async () => {
     const { loadLivePrograms } = await import("./api/web/livetv");
