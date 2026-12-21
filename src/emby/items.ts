@@ -971,9 +971,14 @@ export async function filterFacet(env: Env, column: string, kind: string, url: U
   // 直播TV view：标签=频道分组(央视/卫视/地方…)，类型=空。不要串到普通媒体库的 tags/genres。
   const { LIVETV_VIEW_ID } = await import("./livetv");
   if (parent === "live" || parent === "livetv" || parent === LIVETV_VIEW_ID || parent === "630") {
-    // 标准Emby 4.8实测：直播view的Tags永远是空；Genres来自EPG节目分类。
-    // 我们的EPG源(112114)没有category标签，所以Genres也为空。
-    // M3U的group(央视/卫视)不是标准概念，不能当标签/类型返回——之前返回6个分组是不符合标准的。
+    // 非标准扩展：把 M3U/TXT 分组(央视/卫视/地方…)作为标签/类型返回，供客户端分组筛选。
+    // 标准Emby 4.8 不暴露分组；严格标准客户端会忽略，Hills 等用来分组。
+    if (kind === "tag" || kind === "genre") {
+      const { loadLiveChannels } = await import("../api/web/livetv");
+      const channels = await loadLiveChannels(env);
+      const groups = [...new Set(channels.map((c) => c.group).filter((g) => g && g !== '未分类'))].sort();
+      return json({ Items: groups.map((g) => ({ Name: g, Id: g })), TotalRecordCount: groups.length });
+    }
     return json({ Items: [], TotalRecordCount: 0 });
   }
   let sql = `SELECT ${column} AS v FROM items WHERE ${column} IS NOT NULL AND ${column} != ''`;

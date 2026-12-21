@@ -64,6 +64,9 @@ export function channelDto(ch: LiveChannel, index: number, isFavorite = false): 
     ImageTags: { Primary: logoTag(ch) },
     BackdropImageTags: [],
     MediaType: "Video",
+    // 非标准扩展（Hills 等客户端用来分组；严格标准客户端会忽略多余字段）：
+    // 把 M3U/TXT 的 group-title/#genre# 分组作为 Tags+Genres 传出去。
+    ...(ch.group && ch.group !== '未分类' ? { Genres: [ch.group], Tags: [ch.group] } : {}),
   };
 }
 
