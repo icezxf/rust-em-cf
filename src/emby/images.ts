@@ -64,7 +64,11 @@ async function fetchRemoteImage(url: string): Promise<Response | null> {
       },
       signal: AbortSignal.timeout(20000),
     });
-    return res.ok ? res : null;
+    // 关键：必须校验 Content-Type 是图片。有些站点（如台标库）被 CF 挑战时返回
+    // 200 text/html（no-js 页面），如果当图片吐给客户端，客户端会报 '<!DOCTYPE html>...no-js'。
+    const ct = res.headers.get("content-type") || "";
+    if (!res.ok || !/^image\//i.test(ct)) return null;
+    return res;
   } catch { return null; }
 }
 
