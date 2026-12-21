@@ -1,5 +1,5 @@
 name: test-avsubtitles
-# 手动触发：验证 AVSubtitles 字幕在 GitHub Actions 境外出口能否下载
+# 手动触发：验证 AVSubtitles 字幕在 GitHub Actions 境外出口能否下载（带 PHPSESSID session）
 on:
   workflow_dispatch:
     inputs:
@@ -20,31 +20,19 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Test AVSubtitles fetch
+      - name: Test AVSubtitles fetch (with session)
         run: |
           node --input-type=module -e "
           const code = process.env.CODE || 'ABP-001';
           const m = await import('./scripts/scrape/lib/avsubtitles.mjs');
-          console.log('=== AVSubtitles 测试: ' + code + ' ===');
+          console.log('=== AVSubtitles 测试(带session): ' + code + ' ===');
           const t0 = Date.now();
           try {
-            const detail = await m.searchAvSubtitles(code);
-            console.log('详情页:', detail || '未找到');
-            if (!detail) process.exit(0);
-            const list = await m.listAvSubtitles(detail);
-            console.log('字幕列表:', JSON.stringify(list));
-            if (!list.length) process.exit(0);
-            const zh = list.find(x => x.lang === 'zh') || list[0];
-            console.log('选字幕:', zh.path);
-            const dl = await m.getDownloadUrl(zh.path);
-            console.log('下载页:', dl ? dl.url : '解析失败');
-            if (!dl) process.exit(0);
-            const got = await m.downloadAvSubtitle(dl.url);
-            console.log('下载结果: type=' + got.type + ' size=' + got.buf.length + ' head=' + JSON.stringify(got.buf.slice(0,60).toString('utf-8')));
-            console.log('耗时: ' + ((Date.now()-t0)/1000).toFixed(1) + 's');
+            const r = await m.fetchAvSubtitles(code);
+            if (r) console.log('成功: ' + r.ext + ' ' + r.lang + ' ' + r.buf.length + 'B ' + r.name + ' 耗时' + ((Date.now()-t0)/1000).toFixed(1) + 's');
+            else console.log('未找到 耗时' + ((Date.now()-t0)/1000).toFixed(1) + 's');
           } catch (e) {
-            console.log('失败:', e.message);
-            console.log('耗时: ' + ((Date.now()-t0)/1000).toFixed(1) + 's');
+            console.log('失败: ' + e.message.slice(0,100) + ' 耗时' + ((Date.now()-t0)/1000).toFixed(1) + 's');
           }
           "
         env:
