@@ -21,6 +21,31 @@ import { boxsetId, embyBoxSetDetail, embyBoxSetItems, embyBoxSets, embyPerson } 
 import { BASE_ITEM_NULLS, containerFromUrl, coverTag, externalUrls, facetIdOf, facetKeyOf, facetKeyOfAsync, personNameOfAsync, finalizeDtoStreams, isFolder, itemDto, itemPartCount, itemType, loadCoverMap, loadUserData, shortHash, viewDto, wantsMediaStreams } from "./shared";
 
 export async function embyItems(env: Env, url: URL, user: UserRow): Promise<Response> {
+  // 标准 Emby：Ids=<id> 按 id 精确查询，返回 {Items:[详情]}。
+  // 之前没处理会落到通用查询返回库列表（Ids=900001 返回「b站」）。
+  const idsParam = url.searchParams.get("Ids") || "";
+  if (idsParam) {
+    const ids = idsParam.split(",").map((x) => x.trim()).filter(Boolean);
+    const out: Record<string, unknown>[] = [];
+    const { loadLiveChannels } = await import("../api/web/livetv");
+    const { channelByPublicId, channelDetailDto } = await import("./livetv");
+    const channels = await loadLiveChannels(env);
+    for (const id of ids) {
+      const found = /^\d+$/.test(id) ? channelByPublicId(channels, id) : null;
+      if (found) {
+        const fav = await env.DB.prepare("SELECT 1 AS x FROM user_data WHERE user_id=?1 AND item_id=?2 AND is_favorite=1").bind(user.id, id).first<{ x: number }>().catch(() => null);
+        out.push(channelDetailDto(found.ch, found.index, !!fav));
+      } else {
+        // 普通条目：查 items 表
+        const row = await env.DB.prepare("SELECT id FROM items WHERE id=?1").bind(Number(id)).first<{ id: number }>().catch(() => null);
+        if (row) {
+          const detail = await embyItemDetail(env, id, "", url.origin, user.id, user.is_admin === 1, "curl/8.5.0");
+          try { out.push(await detail.json()); } catch { /* ignore */ }
+        }
+      }
+    }
+    return json({ Items: out, TotalRecordCount: out.length });
+  }
   // 直播TV view：客户端点进 livetv 库会请求 /Users/{uid}/Items?ParentId=livetv&IncludeItemTypes=TvChannel，
   // 标准 Emby 应返回频道列表。之前落到通用 items 查询 → 空。
   const parentParm = url.searchParams.get("ParentId") || "";
@@ -1434,6 +1459,11 @@ export async function embyNextUp(env: Env, userId: number, url: URL): Promise<Re
 /** Ancestors：媒体库 → 剧集 → 季（客户端面包屑） */
 export async function embyAncestorsFull(env: Env, id: string): Promise<Response> {
   const out: Record<string, unknown>[] = [];
+  // 直播频道（数字 id 900000+）：祖先是直播 view（标准 Emby 面包屑）
+  if (/^\d+$/.test(id) && Number(id) >= 900000) {
+    const { livetvViewDto } = await import("./users");
+    return json([livetvViewDto()]);
+  }
   const row = await env.DB.prepare("SELECT * FROM items WHERE id = ?1").bind(Number(id)).first<ItemRow>();
   if (!row) return json([]);
   const lib = await env.DB.prepare("SELECT * FROM libraries WHERE id = ?1").bind(Number(row.library_id))
