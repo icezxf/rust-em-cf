@@ -114,9 +114,8 @@ export function livetvViewDto(): Record<string, unknown> {
     SortName: "直播 TV", ForcedSortName: "直播 TV",
     ExternalUrls: [], Path: "/config/metadata/views/livetv", Taglines: [], FileName: "livetv",
     RemoteTrailers: [], ProviderIds: {},
-    // Type=CollectionFolder 兼容 CapyPlayer/Filmly 等只认媒体库文件夹的客户端；
-    // CollectionType="livetv" 是真正的直播入口判据。
-    IsFolder: true, ParentId: "1", Type: "CollectionFolder",
+    // 标准Emby 4.8实抓：livetv view Type=UserView（爆米花/Yamby/Hills 都靠它识别）。
+    IsFolder: true, ParentId: "1", Type: "UserView",
     UserData: { PlaybackPositionTicks: 0, IsFavorite: false, Played: false },
     ChildCount: 1, DisplayPreferencesId: hex32("livetv_display"),
     CollectionType: "livetv", ImageTags: {},
