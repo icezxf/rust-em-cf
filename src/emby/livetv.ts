@@ -72,8 +72,9 @@ export function channelDto(ch: LiveChannel, num: string, current?: LiveProgram, 
     }],
     MediaSourceCount: 1,
     ImageTags: imageTags,
-    // 标准 BaseItemDto.Tags：把 M3U/TXT 分组（央视/卫视/地方…）作为 tag 传给客户端，
-    // 客户端「按类型/标签筛选」才能按分组过滤，否则点进去还是全部频道。
+    // 标准 BaseItemDto：类型=Genres、标签=Tags 两个独立字段。
+    // 把 M3U/TXT 分组（央视/卫视/地方…）同时写进两者，兼容「按类型」和「按标签」两种筛选。
+    Genres: ch.group ? [ch.group] : [],
     Tags: ch.group ? [ch.group] : [],
     // 标准：频道台标 tag（供 /Items/{id}/Images/Primary 取 logo）
     ChannelPrimaryImageTag: `chlogo_${ch.id}`,

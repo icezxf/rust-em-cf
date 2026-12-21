@@ -52,10 +52,13 @@ export async function embyItems(env: Env, url: URL, user: UserRow): Promise<Resp
     }
     // 标准 /Items 的 tags 参数（小写复数，string 数组）按频道 Tags(分组)过滤。
     // 多数客户端是本地过滤（拿全部频道+各自 Tags 自己筛），这里兼容服务端带 tags 参数的客户端。
-    const tagFilter = url.searchParams.get("tags") || url.searchParams.get("tag") || "";
+    const tagFilter = url.searchParams.get("tags") || url.searchParams.get("tag") || url.searchParams.get("genres") || url.searchParams.get("genre") || "";
     if (tagFilter) {
       const wanted = new Set(tagFilter.split(/[,|]/).map((x) => x.trim().toLowerCase()).filter(Boolean));
-      items = items.filter((i) => (Array.isArray(i.Tags) ? i.Tags : []).some((t) => wanted.has(String(t).toLowerCase())));
+      items = items.filter((i) => {
+        const vals = [...(Array.isArray(i.Tags) ? i.Tags : []), ...(Array.isArray(i.Genres) ? i.Genres : [])];
+        return vals.some((t) => wanted.has(String(t).toLowerCase()));
+      });
     } else if (parentParm && parentParm !== "livetv" && parentParm !== LIVETV_VIEW_ID) {
       // ParentId 是某个分组名（客户端点进 tag 文件夹）→ 只返回该分组频道
       const grp = parentParm.toLowerCase();
@@ -1009,13 +1012,13 @@ export async function filterFacet(env: Env, column: string, kind: string, url: U
   // 直播TV view：标签=频道分组(央视/卫视/地方…)，类型=空。不要串到普通媒体库的 tags/genres。
   const { LIVETV_VIEW_ID } = await import("./livetv");
   if (parent === "livetv" || parent === LIVETV_VIEW_ID) {
-    if (kind === "tag") {
+    if (kind === "tag" || kind === "genre") {
       const { loadLiveChannels } = await import("../api/web/livetv");
       const channels = await loadLiveChannels(env);
       const groups = [...new Set(channels.map((c) => c.group).filter(Boolean))].sort();
       return json({ Items: groups.map((g) => ({ Name: g, Id: g })), TotalRecordCount: groups.length });
     }
-    return json({ Items: [], TotalRecordCount: 0 }); // genres/year/studio/rating 对直播无意义
+    return json({ Items: [], TotalRecordCount: 0 }); // year/studio/rating 对直播无意义
   }
   let sql = `SELECT ${column} AS v FROM items WHERE ${column} IS NOT NULL AND ${column} != ''`;
   const args: unknown[] = [];
