@@ -26,8 +26,23 @@ export async function embyItems(env: Env, url: URL, user: UserRow): Promise<Resp
   const parentParm = url.searchParams.get("ParentId") || "";
   const incTypesRaw = (url.searchParams.get("IncludeItemTypes") || url.searchParams.get("Type") || "").toLowerCase();
   const { LIVETV_VIEW_ID } = await import("./livetv");
-  if (parentParm === "livetv" || parentParm === LIVETV_VIEW_ID || incTypesRaw.includes("tvchannel")) {
+  if (parentParm === "livetv" || parentParm === LIVETV_VIEW_ID || incTypesRaw.includes("tvchannel") || incTypesRaw.includes("tag")) {
     const { liveChannelItems } = await import("./livetv");
+    const { loadLiveChannels } = await import("../api/web/livetv");
+    // 客户端请求 IncludeItemTypes=Tag：返回「标签文件夹」(Type=Folder)列表，
+    // 点进去后带 tags=<分组> 过滤频道。标准 BaseItemDto Folder 结构。
+    if (incTypesRaw.includes("tag") && !incTypesRaw.includes("tvchannel")) {
+      const channels = await loadLiveChannels(env);
+      const groups = [...new Set(channels.map((c) => c.group).filter(Boolean))].sort();
+      const folderItems = groups.map((g) => ({
+        Id: g, Name: g, Type: "Folder", IsFolder: true, ServerId: SERVER_ID,
+        ImageTags: {}, MediaType: "Video", ChildCount: channels.filter((c) => c.group === g).length,
+        // 供客户端点进去过滤：把分组作为 tag
+        Tags: [g],
+        UserData: { Played: false, PlayCount: 0, IsFavorite: false, Key: g, ItemId: g },
+      }));
+      return json({ Items: folderItems, TotalRecordCount: folderItems.length });
+    }
     let items = await liveChannelItems(env, user.id);
     // Filters=IsFavorite：只保留收藏频道（user_data.is_favorite）
     if (/isfavorite/i.test(url.searchParams.get("Filters") || "")) {
@@ -41,6 +56,10 @@ export async function embyItems(env: Env, url: URL, user: UserRow): Promise<Resp
     if (tagFilter) {
       const wanted = new Set(tagFilter.split(/[,|]/).map((x) => x.trim().toLowerCase()).filter(Boolean));
       items = items.filter((i) => (Array.isArray(i.Tags) ? i.Tags : []).some((t) => wanted.has(String(t).toLowerCase())));
+    } else if (parentParm && parentParm !== "livetv" && parentParm !== LIVETV_VIEW_ID) {
+      // ParentId 是某个分组名（客户端点进 tag 文件夹）→ 只返回该分组频道
+      const grp = parentParm.toLowerCase();
+      items = items.filter((i) => (Array.isArray(i.Tags) ? i.Tags : []).some((t) => String(t).toLowerCase() === grp));
     }
     return json({ Items: items, TotalRecordCount: items.length });
   }
