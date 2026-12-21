@@ -93,6 +93,8 @@ async function embyImageUncached(env: Env, rawId: string, type: string, index?: 
       if (raw) return new Response(raw.body, {
         headers: { "Content-Type": raw.headers.get("Content-Type") || "image/png", "Cache-Control": "public, max-age=86400" },
       });
+      // 台标库没有该频道（404）：返回 1x1 占位 PNG（200），不要落到 404 让客户端报"无效"
+      return new Response(PNG, { headers: { "Content-Type": "image/png", "Cache-Control": "no-store" } });
     }
   }
   // 演员头像走的是 /Items/person_xxx/Images/Primary（旧格式），转交演员处理逻辑。

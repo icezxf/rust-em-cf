@@ -70,6 +70,9 @@ export function channelDto(ch: LiveChannel, num: string, current?: LiveProgram):
     }],
     MediaSourceCount: 1,
     ImageTags: imageTags,
+    // 标准 BaseItemDto.Tags：把 M3U/TXT 分组（央视/卫视/地方…）作为 tag 传给客户端，
+    // 客户端「按类型/标签筛选」才能按分组过滤，否则点进去还是全部频道。
+    Tags: ch.group ? [ch.group] : [],
     // 标准：频道台标 tag（供 /Items/{id}/Images/Primary 取 logo）
     ChannelPrimaryImageTag: `chlogo_${ch.id}`,
     // 当前节目（标准 Emby 有此字段，客户端节目单卡片要用）
