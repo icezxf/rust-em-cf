@@ -99,27 +99,29 @@ export async function embyViews(env: Env, userId: string, isAdmin = false): Prom
   });
   // 直播 TV 入口：严格对照标准 Emby 4.8 基准（/tmp/emby_std/views.json）
   // Type="UserView"、Id="630" 数字、ParentId="1"、带 FileName/Path/32hex Guid。
-  items.push({
-    Name: "直播 TV",
-    ServerId: SERVER_ID,
-    Id: LIVETV_VIEW_ID,
-    Guid: LIVETV_VIEW_GUID,
-    Etag: hex32("livetv_etag"),
-    DateCreated: "2026-01-01T00:00:00.0000000Z",
+  items.push(livetvViewDto());
+  return json({ Items: items, TotalRecordCount: items.length });
+}
+
+/** 直播TV view DTO（共享给 /Views 和 /Items 顶层列表，确保各客户端都能看到直播入口） */
+export function livetvViewDto(): Record<string, unknown> {
+  return {
+    Name: "直播 TV", ServerId: SERVER_ID,
+    Id: LIVETV_VIEW_ID, Guid: LIVETV_VIEW_GUID,
+    Etag: hex32("livetv_etag"), DateCreated: "2026-01-01T00:00:00.0000000Z",
     CanDelete: false, CanDownload: false,
     PresentationUniqueKey: hex32("livetv_presentation"),
     SortName: "直播 TV", ForcedSortName: "直播 TV",
     ExternalUrls: [], Path: "/config/metadata/views/livetv", Taglines: [], FileName: "livetv",
     RemoteTrailers: [], ProviderIds: {},
-    // Type=CollectionFolder 兼容 CapyPlayer 等只认媒体库文件夹的客户端；
-    // 标准Emby 4.8用UserView，但CollectionType="livetv"才是真正的直播入口判据。
+    // Type=CollectionFolder 兼容 CapyPlayer/Filmly 等只认媒体库文件夹的客户端；
+    // CollectionType="livetv" 是真正的直播入口判据。
     IsFolder: true, ParentId: "1", Type: "CollectionFolder",
     UserData: { PlaybackPositionTicks: 0, IsFavorite: false, Played: false },
     ChildCount: 1, DisplayPreferencesId: hex32("livetv_display"),
     CollectionType: "livetv", ImageTags: {},
     BackdropImageTags: [], LockedFields: [], LockData: false,
-  });
-  return json({ Items: items, TotalRecordCount: items.length });
+  };
 }
 
 /** 按类型挑选默认流：音轨英文优先；字幕 中英双语 > 简体中文 > 繁体 > 英语 > 其它 */

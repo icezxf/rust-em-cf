@@ -1509,6 +1509,10 @@ export async function embyViewsAsItems(env: Env, user: UserRow, _kind: string): 
     const k = `lib_${lib.id}`;
     return viewDto(lib, countMap.get(lib.id) ?? 0, coverMap.has(k), coverMap.get(k) || 0);
   });
+  // 直播TV view：Filmly(网易爆米花)等客户端用 /Items 顶层列表(非 /Views)发现库，
+  // 必须在这里也加上 livetv view，否则看不到直播入口。
+  const { livetvViewDto } = await import("./users");
+  items.push(livetvViewDto());
   return json({ Items: items, TotalRecordCount: items.length });
 }
 
