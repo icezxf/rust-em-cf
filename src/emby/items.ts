@@ -31,6 +31,16 @@ export async function embyItems(env: Env, url: URL, user: UserRow): Promise<Resp
   if (parentParm === "livetv" || parentParm === LIVETV_VIEW_ID || parentParm === "630" || incTypesRaw.includes("tvchannel")) {
     const { liveChannelItems } = await import("./livetv");
     let items = await liveChannelItems(env, user.id);
+    // 标准Emby：点tag后用TagIds=<数字id>过滤频道
+    const tagIds = url.searchParams.get("TagIds") || url.searchParams.get("tagIds") || "";
+    if (tagIds) {
+      const wanted = new Set(tagIds.split(/[,|]/).map((x) => x.trim()).filter(Boolean));
+      // 频道DTO的Tags就是数字tag id，直接匹配
+      items = items.filter((i) => {
+        const tags = (Array.isArray(i.Tags) ? i.Tags : []).map(String);
+        return tags.some((t) => wanted.has(t));
+      });
+    }
     // Filters=IsFavorite：标准收藏过滤
     if (/isfavorite/i.test(url.searchParams.get("Filters") || "")) {
       const favRows = await env.DB.prepare("SELECT item_id FROM user_data WHERE user_id=?1 AND is_favorite=1").bind(user.id).all<{ item_id: string }>();
@@ -973,12 +983,14 @@ export async function filterFacet(env: Env, column: string, kind: string, url: U
   if (parent === "live" || parent === "livetv" || parent === LIVETV_VIEW_ID || parent === "630") {
     // 非标准扩展：把 M3U/TXT 分组(央视/卫视/地方…)作为标签/类型返回，供客户端分组筛选。
     // 标准Emby 4.8 不暴露分组；严格标准客户端会忽略，Hills 等用来分组。
-    if (kind === "tag" || kind === "genre") {
+    if (kind === "tag") {
       const { loadLiveChannels } = await import("../api/web/livetv");
+      const { groupTagId } = await import("./livetv");
       const channels = await loadLiveChannels(env);
       const groups = [...new Set(channels.map((c) => c.group).filter((g) => g && g !== '未分类'))].sort();
-      return json({ Items: groups.map((g) => ({ Name: g, Id: g })), TotalRecordCount: groups.length });
+      return json({ Items: groups.map((g) => ({ Name: g, Id: groupTagId(g) })), TotalRecordCount: groups.length });
     }
+    if (kind === "genre") return json({ Items: [], TotalRecordCount: 0 });
     return json({ Items: [], TotalRecordCount: 0 });
   }
   let sql = `SELECT ${column} AS v FROM items WHERE ${column} IS NOT NULL AND ${column} != ''`;

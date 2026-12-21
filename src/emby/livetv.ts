@@ -14,6 +14,17 @@ export { hex32 };
 /** 直播TV view 固定数字 id（标准基准就是 "630"）与 32hex guid */
 export const LIVETV_VIEW_ID = "630";
 export const LIVETV_VIEW_GUID = hex32("livetv-view");
+/** 分组→稳定数字tag id（标准Emby的tag id是数字，如1379）。用hex前4位转整数，稳定且唯一。 */
+export function groupTagId(group: string): string {
+  return String(parseInt(hex32(`group_${group}`).slice(0, 8), 16) % 900000 + 100000);
+}
+/** tag id→分组名 */
+export function groupByTagId(channels: LiveChannel[], tagId: string): string | null {
+  for (const c of channels) {
+    if (c.group && c.group !== '未分类' && groupTagId(c.group) === tagId) return c.group;
+  }
+  return null;
+}
 
 /** 频道对外数字 id（标准 Emby: Id 纯数字字符串，如 "1570"）。
  *  用 900000+序号，避开普通电影 id（当前 5 位数）。序号来自内部 id 的 txt_N/ch_N。 */
@@ -66,7 +77,7 @@ export function channelDto(ch: LiveChannel, index: number, isFavorite = false): 
     MediaType: "Video",
     // 非标准扩展（Hills 等客户端用来分组；严格标准客户端会忽略多余字段）：
     // 把 M3U/TXT 的 group-title/#genre# 分组作为 Tags+Genres 传出去。
-    ...(ch.group && ch.group !== '未分类' ? { Genres: [ch.group], Tags: [ch.group] } : {}),
+    ...(ch.group && ch.group !== '未分类' ? { Genres: [groupTagId(ch.group)], Tags: [groupTagId(ch.group)] } : {}),
   };
 }
 
