@@ -108,6 +108,12 @@ export async function liveChannelItems(env: Env): Promise<Record<string, unknown
 export async function liveTvInfo(env: Env): Promise<Record<string, unknown>> {
   const channels = await loadLiveChannels(env);
   const programs = await loadLivePrograms(env);
+  // 标准：EnabledUsers 列出有 EnableLiveTvAccess 权限的用户。本项目默认所有用户都有直播权限。
+  let enabledUsers: string[] = [];
+  try {
+    const rows = await env.DB.prepare("SELECT id FROM users").all<{ id: number }>();
+    enabledUsers = rows.results.map((r) => String(r.id));
+  } catch { /* ignore */ }
   return {
     IsEnabled: channels.length > 0,
     Services: channels.length > 0 ? [{
@@ -118,8 +124,9 @@ export async function liveTvInfo(env: Env): Promise<Record<string, unknown>> {
       Version: "1.0",
       HasUpdateAvailable: false,
       IsVisible: true,
-      Tuners: [],
+      // 标准 LiveTvServiceInfo.Tuners：tuner 名字列表（官方 IsLiveTvEnabled 要求 tuner 存在）
+      Tuners: ["M3U"],
     }] : [],
-    EnabledUsers: [],
+    EnabledUsers: enabledUsers,
   };
 }

@@ -448,6 +448,13 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
   }
   // 标准 Emby：/LiveTv/Info（直播服务状态）
   if (path === "/LiveTv/Info") return edgeJson(request, ctx, user.id, 60, async () => json(await liveTvInfo(env)));
+  // 标准 Emby：TunerHosts —— 客户端据此判断服务端是否配置了直播 tuner
+  if (path === "/LiveTv/TunerHosts") return edgeJson(request, ctx, user.id, 60, async () => json([{
+    Id: "m3u-tuner", Type: "m3u", Url: "", FriendlyName: "M3U Live TV",
+    DeviceId: "m3u-tuner", TunerCount: 1, Source: "m3u",
+    AllowHWTranscoding: false, AllowStreamSharing: true, EnableStreamLooping: false,
+  }]));
+  if (path === "/LiveTv/TunerHosts/Types") return edgeJson(request, ctx, user.id, 60, async () => json([{ Name: "M3U", Id: "m3u" }]));
   // LiveTV：EPG 节目单（来自 XMLTV，缓存在 D1）
   if (path === "/LiveTv/GuideInfo") return edgeJson(request, ctx, user.id, 60, async () => {
     const { loadLivePrograms } = await import("./api/web/livetv");
