@@ -1,0 +1,18 @@
+name: test-cf-avsub
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Probe CF DO egress to avsubtitles
+        run: |
+          echo "=== CF亚太DO出口访问avsubtitles ==="
+          curl -s --max-time 60 -H "X-CI-Token: $CI_TOKEN" \
+            "https://re.icefire000.eu.org/diag/avsubtitles?code=ABP-001" | head -c 800
+          echo
+        env:
+          CI_TOKEN: ${{ secrets.CI_REFRESH_TOKEN }}

@@ -1068,6 +1068,23 @@ async function dispatch(request: Request, env: Env, segments: string[], ctx?: Ex
       snippet: html.slice(0, 260),
     }), { headers: { "Content-Type": "application/json; charset=utf-8" } });
   }
+  // 诊断：用亚太 DO 出口访问 avsubtitles，判断 CF 出口是否被 403（Actions 被封）
+  if (segments[0] === "diag" && segments[1] === "avsubtitles") {
+    const code = new URL(request.url).searchParams.get("code") || "ABP-001";
+    const out = await apacVia(`https://www.avsubtitles.com/search_results.php?search=${encodeURIComponent(code)}`, {
+      "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+      Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+      "Accept-Language": "en-US,en;q=0.9",
+      Referer: "https://www.avsubtitles.com/",
+    });
+    const html = out.text || "";
+    return new Response(JSON.stringify({
+      status: out.status, len: html.length, via: "do-apac",
+      hasMovie: /\/movie\d+\//.test(html),
+      title: (html.match(/<title>([^<]*)<\/title>/) || [])[1] || "",
+      snippet: html.slice(0, 200),
+    }), { headers: { "Content-Type": "application/json; charset=utf-8" } });
+  }
   // 诊断：用亚太 DO 的出口去调 115 downurl，判断 590031 是不是机房 IP 造成
   if (segments[0] === "diag" && segments[1] === "115") {
     const pc = new URL(request.url).searchParams.get("pickcode") || "";
