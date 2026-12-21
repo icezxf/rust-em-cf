@@ -154,6 +154,12 @@ function systemInfo(): Response {
     // 部分国产 Emby 客户端(Yamby 系)靠 System/Info 的能力字段决定是否显示直播入口
     SupportsLiveTv: true,
     EnableLiveTvAccess: true,
+    // 标准 Emby SystemInfo 的无害元数据字段（不影响连接，补齐结构让严格客户端满意）
+    CanLaunchWebBrowser: false, CanSelfRestart: true, CanSelfUpdate: false,
+    HasImageEnhancers: false, HasUpdateAvailable: false,
+    SupportsAutoRunAtStartup: false, SupportsLocalPortConfiguration: true, SupportsWakeServer: false,
+    SystemUpdateLevel: "Release",
+    HttpsPortNumber: 443,
   });
 }
 
