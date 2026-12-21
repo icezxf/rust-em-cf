@@ -18,6 +18,7 @@ export interface LiveChannel {
   group: string;
   logo: string;
   url: string;
+  urls?: string[];   // 多M3U源合并时同一频道的多条线路（url=第一条，urls=全部）
 }
 
 export interface LiveProgram {
@@ -28,6 +29,30 @@ export interface LiveProgram {
   desc: string;
   category: string;
 }
+
+/** 合并多个源解析出的频道：同名/同 tvg-id 的频道合并为一个，线路存 urls[]。
+ *  分组/logo 取第一个非空值。 */
+export function mergeChannels(...lists: LiveChannel[][]): LiveChannel[] {
+  const out: LiveChannel[] = [];
+  const byKey = new Map<string, LiveChannel>();
+  for (const list of lists) {
+    for (const ch of list) {
+      const key = normKey(ch.id) || normKey(ch.name);
+      const exist = byKey.get(key);
+      if (exist) {
+        exist.urls = exist.urls || [exist.url];
+        if (ch.url && !exist.urls.includes(ch.url)) exist.urls.push(ch.url);
+        if (!exist.logo && ch.logo) exist.logo = ch.logo;
+        if ((!exist.group || exist.group === '未分类') && ch.group) exist.group = ch.group;
+      } else {
+        const c = { ...ch, urls: [ch.url] };
+        byKey.set(key, c); out.push(c);
+      }
+    }
+  }
+  return out;
+}
+const normKey = (v: string) => String(v || '').toLowerCase().replace(/[-\s]/g, '');
 
 /** 解析「频道名,地址」TXT 订阅（xisohi/CHINA-IPTV 等运营商源）。
  *  #genre# 行表示分组；空地址跳过；同名多线路合并为一个频道（取第一条）。
@@ -197,17 +222,25 @@ export async function webLiveTvM3u(request: Request, env: Env): Promise<Response
       return json({ error: `EPG 解析失败：${(e as Error).message}`, epgUrl }, 400);
     }
   }
-  // 默认 m3u
-  const url = String(body.url || '').trim();
-  if (url && !/^https?:\/\//i.test(url)) return json({ error: 'M3U 地址必须是 http(s) 开头' }, 400);
-  await setSetting(env, M3U_URL_KEY, url);
-  if (!url) { await setSetting(env, M3U_CACHE_KEY, '[]'); return json({ url: '', channels: 0 }); }
+  // 默认 m3u：支持多个地址（每行一个，或逗号/分号分隔），逐个解析后合并
+  const rawUrl = String(body.url || '').trim();
+  const urls = rawUrl.split(/[\n\r,;]+/).map((x) => x.trim()).filter(Boolean);
+  if (urls.some((u) => !/^https?:\/\//i.test(u))) return json({ error: 'M3U 地址必须是 http(s) 开头（多个用换行分隔）' }, 400);
+  await setSetting(env, M3U_URL_KEY, rawUrl);
+  if (!urls.length) { await setSetting(env, M3U_CACHE_KEY, '[]'); return json({ url: '', channels: 0 }); }
   try {
-    const channels = parseM3u(await fetchText(url));
+    const lists: ReturnType<typeof parseM3u>[] = [];
+    const errors: string[] = [];
+    for (const u of urls) {
+      try { lists.push(parseM3u(await fetchText(u))); }
+      catch (e) { errors.push(`${u.slice(0, 50)}: ${(e as Error).message}`); }
+    }
+    if (!lists.length) return json({ error: `所有M3U源解析失败：${errors.join('; ')}`, url: rawUrl }, 400);
+    const channels = mergeChannels(...lists);
     await setSetting(env, M3U_CACHE_KEY, JSON.stringify(channels));
-    return json({ url, channels: channels.length });
+    return json({ url: rawUrl, channels: channels.length, sources: urls.length, errors });
   } catch (e) {
-    return json({ error: `解析失败：${(e as Error).message}`, url }, 400);
+    return json({ error: `解析失败：${(e as Error).message}`, url: rawUrl }, 400);
   }
 }
 

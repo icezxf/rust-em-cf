@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0f1115">
   <meta name="color-scheme" content="dark">
   <title>Rust-Em CF · 管理端</title>
-  <link rel="stylesheet" href="/style.css?v=20261217x">
+  <link rel="stylesheet" href="/style.css?v=20261221a">
 </head>
 <body>
 
@@ -297,8 +297,8 @@
             <span class="e-count" id="livetv-count">未配置</span>
           </summary>
           <div class="livetv-row">
-            <label class="flabel" for="livetv-url">M3U</label>
-            <input id="livetv-url" placeholder="https://.../list.m3u" autocomplete="off">
+            <label class="flabel" for="livetv-url">M3U源（多个源每行一个）</label>
+            <textarea id="livetv-url" rows="3" placeholder="https://.../list.m3u&#10;https://.../另一个源.m3u" autocomplete="off"></textarea>
             <button class="btn-primary small" id="livetv-save" type="button">拉取频道</button>
           </div>
           <div class="livetv-row">
@@ -306,7 +306,7 @@
             <input id="livetv-epg" placeholder="https://.../epg.xml.gz" autocomplete="off">
             <button class="btn-primary small" id="livetv-epg-save" type="button">拉取节目</button>
           </div>
-          <p class="hint" id="livetv-state">XMLTV 格式，支持 .xml.gz</p>
+          <p class="hint" id="livetv-state">M3U/TXT 多源每行一个；节目单 XMLTV 支持 .xml.gz</p>
         </details>
 
         <details class="card admin-panel" id="set-history" data-accent="amber">
@@ -340,9 +340,9 @@
 
   <script src="/qrcode.min.js"></script>
   <!-- 唯一版本源：三个数字必须一致；改前端代码时升这里，浏览器才会重新下载 -->
-  <script>window.APP_VERSION = "20261217x";</script>
-  <script src="/dirpicker.js?v=20261217x"></script>
-  <script src="/app.js?v=20261217x"></script>
-  <script src="/scrape.js?v=20261217x"></script>
+  <script>window.APP_VERSION = "20261221a";</script>
+  <script src="/dirpicker.js?v=20261221a"></script>
+  <script src="/app.js?v=20261221a"></script>
+  <script src="/scrape.js?v=20261221a"></script>
 </body>
 </html>
