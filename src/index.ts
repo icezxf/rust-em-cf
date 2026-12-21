@@ -507,6 +507,31 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
       EndDate: programs.length ? new Date(Math.max(...programs.map((p) => p.stop))).toISOString() : new Date().toISOString(),
     });
   });
+  // 单节目详情：标准 Emby /LiveTv/Programs/{programId}。客户端点节目看简介会请求。
+  if (/^\/LiveTv\/Programs\/[^/]+$/.test(path)) {
+    const progId = decodeURIComponent(path.slice("/LiveTv/Programs/".length));
+    return edgeJson(request, ctx, user.id, 60, async () => {
+      const { loadLivePrograms, loadLiveChannels } = await import("./api/web/livetv");
+      const { programDto } = await import("./emby/livetv");
+      const programs = await loadLivePrograms(env);
+      const channels = await loadLiveChannels(env);
+      // id 格式 epg_{channelId}_{start}_{idx}：用前缀匹配重建，避免解析歧义。
+      // 依次尝试：完整 id、epg_{channel}_{start} 前缀（start 数字比较）。
+      const prefix = progId.replace(/^epg_/, "").replace(/_\d+$/, ""); // channel_start
+      const sep = prefix.lastIndexOf("_");
+      const channel = prefix.slice(0, sep);
+      const start = Number(prefix.slice(sep + 1));
+      let p = programs.find((x) => x.channelId === channel && Number(x.start) === start);
+      // 回退：通道名带横杠(CCTV-1 vs CCTV1)，用归一化匹配
+      if (!p) {
+        const norm = (v: string) => String(v).toLowerCase().replace(/[-\s]/g, "");
+        p = programs.find((x) => norm(x.channelId) === norm(channel) && Number(x.start) === start);
+      }
+      if (!p) return json({ error: "not found" }, 404);
+      const ch = channels.find((c) => c.id === p.channelId || c.name === p.channelId);
+      return json(programDto(p, ch, ch ? String(channels.indexOf(ch) + 1) : "", 0));
+    });
+  }
   if (path === "/LiveTv/Programs") return edgeJson(request, ctx, user.id, 60, async () => {
     const { loadLivePrograms, loadLiveChannels } = await import("./api/web/livetv");
     const u = new URL(request.url);
