@@ -477,23 +477,10 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
     const start = Math.max(0, Number(u.searchParams.get("startIndex")) || 0);
     const limit = Math.min(500, Number(u.searchParams.get("limit")) || 200);
     const page = list.slice(start, start + limit);
-    const iso = (t: number) => new Date(t).toISOString();
+    const { programDto } = await import("./emby/livetv");
     const items = page.map((p, i) => {
-      const ch = byId.get(p.channelId);
-      return {
-        Id: `epg_${p.channelId}_${p.start}_${i}`,
-        Name: p.title,
-        Type: "Program",
-        ChannelId: p.channelId,
-        ChannelName: ch?.name || p.channelId,
-        ChannelNumber: ch?.num || "",
-        StartDate: iso(p.start),
-        EndDate: iso(p.stop),
-        Overview: p.desc,
-        Genres: p.category ? [p.category] : [],
-        ServerId: SERVER_ID,
-        IsFolder: false,
-      };
+      const ch = channels.find((c) => c.id === p.channelId);
+      return programDto(p, ch, ch ? String(channels.indexOf(ch) + 1) : "", i);
     });
     return json({ Items: items, TotalRecordCount: list.length });
   });
@@ -724,6 +711,32 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
     return embyTrailerItem(env, segments[1], new URL(request.url).origin);
   }
 
+  // 直播频道 UUID 的 PlaybackInfo：标准返回 PlaybackInfoResponse，
+  // MediaSource 指向 /Videos/{channelUuid}/stream（302 到 M3U 真实流）。
+  {
+    const isUuid = /^[0-9a-f]{8}-/.test(segments[1] || "");
+    if (segments[0] === "Items" && segments.length === 3 && segments[2] === "PlaybackInfo" && isUuid) {
+      const { loadLiveChannels } = await import("./api/web/livetv");
+      const { channelUuid } = await import("./emby/livetv");
+      const channels = await loadLiveChannels(env);
+      const ch = channels.find((c) => channelUuid(c.id) === segments[1]);
+      if (ch) {
+        const ps = crypto.randomUUID();
+        const cid = segments[1];
+        return json({
+          MediaSources: [{
+            Id: cid, Name: ch.name, Type: "Placeholder", Protocol: "File",
+            // 标准 MediaSourceInfo：Path 指向我们的 stream 端点，客户端请求后 302 到真实 M3U
+            Path: `/Videos/${cid}/stream?PlaySessionId=${ps}`,
+            IsInfiniteStream: true, MediaStreams: [], RunTimeTicks: null,
+            SupportsDirectPlay: true, SupportsDirectStream: true, SupportsTranscoding: false,
+            Container: "m3u8", Size: null, Bitrate: 0,
+          }],
+          PlaySessionId: ps,
+        });
+      }
+    }
+  }
   if (segments[0] === "Items" && segments.length === 3 && segments[2] === "PlaybackInfo") {
     const token = tokenFromRequest(request) || "";
     const ua = request.headers.get("user-agent") || "";

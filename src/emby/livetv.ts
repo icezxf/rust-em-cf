@@ -10,22 +10,24 @@ const iso = (t: number) => new Date(t).toISOString();
 /** 频道内部id(ch_1) → 标准UUID */
 export function channelUuid(internalId: string): string { return uuidOf("channel", internalId); }
 
-/** 当前时段节目（CurrentProgram）DTO */
-function programDto(p: LiveProgram, ch?: LiveChannel, num = ""): Record<string, unknown> {
+/** 节目 DTO（对齐官方 AddInfoToProgramDto + BaseItemDto） */
+export function programDto(p: LiveProgram, ch?: LiveChannel, num = "", idx = 0): Record<string, unknown> {
   return {
-    Id: `epg_${p.channelId}_${p.start}`,
+    Id: `epg_${p.channelId}_${p.start}_${idx}`,
     Name: p.title,
-    Type: "Program",
+    Type: "Program",  // 官方 LiveTvProgram.GetClientTypeName()="Program"
     ChannelId: ch ? channelUuid(ch.id) : p.channelId,
     ChannelName: ch?.name || p.channelId,
     ChannelNumber: num,
+    ChannelPrimaryImageTag: ch?.logo ? `chlogo_${ch.id}` : undefined,
     StartDate: iso(p.start),
     EndDate: iso(p.stop),
     Overview: p.desc || "",
     Genres: p.category ? [p.category] : [],
+    MediaType: "Video",
+    IsMovie: false, IsSeries: false, IsSports: false, IsNews: false, IsKids: false, IsLive: true,
     ServerId: SERVER_ID,
     IsFolder: false,
-    MediaType: "Video",
   };
 }
 
@@ -46,8 +48,15 @@ export function channelDto(ch: LiveChannel, num: string, current?: LiveProgram):
     ChannelType: "TV",  // 标准枚举 TV/Radio；group 是分组名，不是 ChannelType
     MediaType: "Video",
     LocationType: "Remote",  // 官方 LiveTvChannel.LocationType = Remote
+    PlayAccess: "Full",  // 标准 PlayAccess 枚举 Full/None
+    EnableMediaSourceDisplay: true,  // 标准：频道允许显示媒体源
+    // 官方 LiveTvChannel.CreateSortName(): "00001.0-CCTV-1"（按频道号排序）
+    SortName: `${num.padStart(5, "0")}.0-${ch.name}`,
+    Etag: `ch_${ch.id}_${ch.logo || ""}`,  // 稳定 Etag（标准 GetEtag 的简化）
     IsFolder: false,
     // 官方 LiveTvChannel.GetMediaSources(): Placeholder MediaSource，IsInfiniteStream=true
+    // 严格对齐官方 LiveTvChannel.GetMediaSources()：只设这 7 个字段。
+    // 注意：Placeholder 不设 SupportsDirectPlay/Stream，否则客户端会直接播 Path 绕过 302。
     MediaSources: [{
       Id: cid,
       Name: ch.name,
@@ -56,9 +65,7 @@ export function channelDto(ch: LiveChannel, num: string, current?: LiveProgram):
       IsInfiniteStream: true,
       MediaStreams: [],
       Path: ch.url,
-      SupportsDirectPlay: true,
-      SupportsDirectStream: true,
-      SupportsTranscoding: false,
+      RunTimeTicks: null,
     }],
     MediaSourceCount: 1,
     ImageTags: imageTags,
@@ -96,7 +103,7 @@ export async function liveTvInfo(env: Env): Promise<Record<string, unknown>> {
     Services: channels.length > 0 ? [{
       Name: "M3U Live TV",
       HomePageUrl: "",
-      Status: "Active",
+      Status: "Ok",  // 标准枚举: Ok/Unavailable
       StatusMessage: `已加载 ${channels.length} 个频道，${programs.length} 个节目`,
       Version: "1.0",
       HasUpdateAvailable: false,
