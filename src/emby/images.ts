@@ -80,6 +80,19 @@ async function embyImageUncached(env: Env, rawId: string, type: string, index?: 
     if (meta?.kind === "facet") id = meta.name;
     if (meta?.kind === "boxset") id = `boxset_${await sha256(meta.name)}`;
   }
+  // 直播频道台标：/Items/{channelUuid 或 ch_xxx}/Images/Primary —— 从 M3U 解析的频道 logo URL 取图
+  if (id.startsWith("ch_") || /^[0-9a-f]{8}-/.test(id)) {
+    const { loadLiveChannels } = await import("../api/web/livetv");
+    const { channelUuid } = await import("./livetv");
+    const channels = await loadLiveChannels(env);
+    const ch = channels.find((c) => c.id === id) || channels.find((c) => channelUuid(c.id) === id);
+    if (ch?.logo) {
+      const raw = await fetchRemoteImage(ch.logo);
+      if (raw) return new Response(raw.body, {
+        headers: { "Content-Type": raw.headers.get("Content-Type") || "image/png", "Cache-Control": "public, max-age=86400" },
+      });
+    }
+  }
   // 演员头像走的是 /Items/person_xxx/Images/Primary（旧格式），转交演员处理逻辑。
   if (id.startsWith("person_")) {
     return embyPersonImage(env, id, ctx, userId, isAdmin);

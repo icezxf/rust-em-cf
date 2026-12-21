@@ -21,8 +21,23 @@ import { boxsetId, embyBoxSetDetail, embyBoxSetItems, embyBoxSets, embyPerson } 
 import { BASE_ITEM_NULLS, containerFromUrl, coverTag, externalUrls, facetIdOf, facetKeyOf, facetKeyOfAsync, personNameOfAsync, finalizeDtoStreams, isFolder, itemDto, itemPartCount, itemType, loadCoverMap, loadUserData, shortHash, viewDto, wantsMediaStreams } from "./shared";
 
 export async function embyItems(env: Env, url: URL, user: UserRow): Promise<Response> {
+  // 直播TV view：客户端点进 livetv 库会请求 /Users/{uid}/Items?ParentId=livetv&IncludeItemTypes=TvChannel，
+  // 标准 Emby 应返回频道列表。之前落到通用 items 查询 → 空。
+  const parentParm = url.searchParams.get("ParentId") || "";
+  const incTypesRaw = (url.searchParams.get("IncludeItemTypes") || url.searchParams.get("Type") || "").toLowerCase();
+  if (parentParm === "livetv" || incTypesRaw.includes("tvchannel")) {
+    const { liveChannelItems } = await import("./livetv");
+    let items = await liveChannelItems(env);
+    // Filters=IsFavorite：只保留收藏频道（user_data.is_favorite）
+    if (/isfavorite/i.test(url.searchParams.get("Filters") || "")) {
+      const favRows = await env.DB.prepare("SELECT item_id FROM user_data WHERE user_id=?1 AND is_favorite=1").bind(user.id).all<{ item_id: string }>();
+      const favIds = new Set(favRows.results.map((r) => r.item_id));
+      items = items.filter((i) => favIds.has(String(i.Id)));
+    }
+    return json({ Items: items, TotalRecordCount: items.length });
+  }
   // BoxSet（合集）：rust-em 用 IncludeItemTypes=BoxSet / ListItemIds=boxset_xxx
-  const incTypes = (url.searchParams.get("IncludeItemTypes") || url.searchParams.get("Type") || "").toLowerCase();
+  const incTypes = incTypesRaw;
   const listIds = url.searchParams.get("ListItemIds") || "";
   if (listIds.startsWith("boxset_")) return embyBoxSetDetail(env, listIds, user);
   // 标准 UUID boxset id：查 name_ids 确认是 boxset 再走详情
@@ -620,6 +635,18 @@ export async function embyItemDetail(env: Env, id: string, token: string, origin
     if (meta?.kind === "person") return embyPerson(env, decodedId, userId);
     if (meta?.kind === "boxset") {
       return embyBoxSetDetail(env, decodedId, { id: userId, is_admin: isAdmin ? 1 : 0 } as UserRow);
+    }
+    // 直播频道：客户端点频道走 /Users/{uid}/Items/{channelUuid} 详情，返回频道 DTO
+    const { loadLiveChannels } = await import("../api/web/livetv");
+    const { channelUuid, channelDto } = await import("./livetv");
+    const channels = await loadLiveChannels(env);
+    const chIdx = channels.findIndex((c) => channelUuid(c.id) === decodedId);
+    if (chIdx >= 0) {
+      const ch = channels[chIdx];
+      const programs = await (await import("../api/web/livetv")).loadLivePrograms(env);
+      const now = Date.now();
+      const cur = programs.find((p) => p.channelId === ch.id && p.start <= now && p.stop > now);
+      return json(channelDto(ch, String(chIdx + 1), cur));
     }
   }
   // 媒体库本身也是「条目」：客户端点库走 /Users/{uid}/Items/lib_4，

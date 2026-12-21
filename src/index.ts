@@ -7,6 +7,7 @@ import { loadToken, refreshDue115 } from "./drives/v115";
 import { scrapeGetConfig, scrapeSaveConfig, scrapeTrigger, scrapeRuns, scrapeRecords, scrapeBrowse, scrapeUpdateRecord, scrapeAccounts } from "./api/scrape";
 import { embyAuthenticate, embyBoxSetDetail, embyDeleteItem, embyDeleteItems, embyEpisodes, embyFilters, embyImage, embyItemImages, embyItemDetail, embyItems, embyVideo139, embyTrailerStream, embyTrailerItem, embyTrailerPlaybackInfo, embyExternalUrls, embyRemoteImages, embyLocalTrailers, embyLatest, embyLogout, embyPlaybackInfo, embyPlaying, embyPublicUsers, embySeasons, embySimilar, embyNextUp, embyAncestorsFull, embyCounts, embyUserRoot, embyPerson, embyPersons, embyPersonItems, embySubtitle, embyResume, embyFavorite, embyPlayed, embyHideFromResume, embySessions, embyStream, embyDownload, embyV115Video, embyUser, embyViews, edgeJson, filterFacet, searchHints, emptyResult, requireUser } from "./emby/index";
 import { webLiveTvM3u } from "./api/web/livetv";
+import { liveChannelItems, liveTvInfo } from "./emby/livetv";
 import { libraryRootGet, libraryRootSave, libraryRootBrowse, libraryRootMkdir, onedriveCredentials, onedriveTest } from "./infra/syncroot";
 import type { Env, UserRow } from "./infra/types";
 import { intParam, json, normalizeEmbyRequest, redactQuery, redactSecret, tokenFromRequest, SERVER_ID } from "./infra/util";
@@ -431,18 +432,22 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
   if (path === "/Studios" || path === "/OfficialRatings") return emptyResult();
   if (path === "/Search/Hints") return edgeJson(request, ctx, user.id, 60, () => searchHints(env, new URL(request.url), user));
   if (path === "/Items/Counts") return edgeJson(request, ctx, user.id, 60, () => embyCounts(env, new URL(request.url), user));
-  // LiveTV：频道列表（来自面板配置的 M3U，缓存在 D1）
-  if (path === "/LiveTv/Channels") return edgeJson(request, ctx, user.id, 60, async () => {
-    const { loadLiveChannels } = await import("./api/web/livetv");
-    const channels = await loadLiveChannels(env);
-    const items = channels.map((ch, i) => ({
-      Id: ch.id, Name: ch.name, Type: "Channel", ChannelType: "TV",
-      ChannelNumber: String(i + 1), MediaType: "Video", IsFolder: false,
-      ImageTags: {}, ServerId: SERVER_ID,
-      UserData: { ItemId: ch.id, Played: false, IsFavorite: false },
-    }));
+  // LiveTV：频道列表（标准 BaseItemDtoQueryResult，含 ChannelId/ChannelNumber/CurrentProgram）
+  if (path === "/LiveTv/Channels") return (async () => {
+    const items = await liveChannelItems(env);
     return json({ Items: items, TotalRecordCount: items.length });
-  });
+  })();
+  // 标准 Emby：/LiveTv/Channels/{channelId} 返回单个频道 BaseItemDto
+  if (segments[0] === "LiveTv" && segments[1] === "Channels" && segments.length === 3) {
+    return edgeJson(request, ctx, user.id, 60, async () => {
+      const { liveChannelItems } = await import("./emby/livetv");
+      const items = await liveChannelItems(env);
+      const found = items.find((i) => i.Id === decodeURIComponent(segments[2]));
+      return found ? json(found) : json({ error: "not found" }, 404);
+    });
+  }
+  // 标准 Emby：/LiveTv/Info（直播服务状态）
+  if (path === "/LiveTv/Info") return edgeJson(request, ctx, user.id, 60, async () => json(await liveTvInfo(env)));
   // LiveTV：EPG 节目单（来自 XMLTV，缓存在 D1）
   if (path === "/LiveTv/GuideInfo") return edgeJson(request, ctx, user.id, 60, async () => {
     const { loadLivePrograms } = await import("./api/web/livetv");
@@ -638,6 +643,14 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
       return json({ error: "trailer item failed", detail: String(e instanceof Error ? e.message : e).slice(0, 200) }, 500);
     }
   }
+  // 直播TV view：客户端点进 CollectionType='livetv' 的库会请求 /Users/{uid}/Items/livetv，
+  // 标准 Emby 应返回频道列表（BaseItemDtoQueryResult）。之前落到详情路由 404。
+  if (path.startsWith("/Users/") && segments.length === 4 && segments[2] === "Items" && segments[3] === "livetv") {
+    return edgeJson(request, ctx, user.id, 60, async () => {
+      const items = await liveChannelItems(env);
+      return json({ Items: items, TotalRecordCount: items.length });
+    });
+  }
   // /Users/{uid}/Items/{itemId} 详情（必须排在列表之前）
   if (path.startsWith("/Users/") && segments.length === 4 && segments[2] === "Items") {
     // 合集不是数字 id，走 itemDetail 会 Number() 成 NaN 直接 404 —— 客户端打开合集就报错
@@ -815,6 +828,27 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
     return embySubtitle(env, segments[1], segments[4], segments[2], user.id, user.is_admin === 1, fmt);
   }
 
+  // 直播频道播放：/Videos/ch_xxx/stream 或 /LiveTv/LiveStreamFiles/ch_xxx/stream.m3u8
+  // 标准 Emby 播放保持 302 直连：直接跳到 M3U 里的真实流地址（不经 Worker 中转）。
+  {
+    const liveStreamFiles = segments[0] === "LiveTv" && segments[1] === "LiveStreamFiles" && segments.length >= 3;
+    const videoStream = (segments[0] === "Videos" || segments[0] === "videos") && segments.length >= 3;
+    if (liveStreamFiles || videoStream) {
+      const liveId = decodeURIComponent(liveStreamFiles ? segments[2] : segments[1]);
+      // 普通数字 item id 直接跳过频道查询（避免播放热路径多一次 D1）
+      if (!liveStreamFiles && !/^[0-9a-f-]{8,}$/.test(liveId) && !liveId.startsWith("ch_")) {
+        // fall through to embyStream
+      } else {
+      const { loadLiveChannels } = await import("./api/web/livetv");
+      const { channelUuid } = await import("./emby/livetv");
+      const channels = await loadLiveChannels(env);
+      // 标准 UUID id 反查内部 ch_N；也兼容直接用 ch_N
+      const ch = channels.find((c) => c.id === liveId) || channels.find((c) => channelUuid(c.id) === liveId);
+      // 只有确认是直播频道才 302 到 M3U 流；普通电影/剧集 id 继续走 embyStream
+      if (ch?.url) return new Response(null, { status: 302, headers: { Location: ch.url, "Cache-Control": "no-store" } });
+      }
+    }
+  }
   if ((segments[0] === "Videos" || segments[0] === "videos") && segments.length >= 3) {
     const action = segments[2];
     const direct = action === "stream" || action === "original.mp4" || action === "original.strm"

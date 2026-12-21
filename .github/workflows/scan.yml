@@ -44,8 +44,19 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: node scripts/lib/apply-layout-env.mjs >> "$GITHUB_ENV"
+      - name: Cache node_modules
+        id: nmcache
+        uses: actions/cache@v4
+        with:
+          path: node_modules
+          key: nm-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
       - name: Install dependencies
-        run: npm ci
+        run: |
+          if [ "${{ steps.nmcache.outputs.cache-hit }}" = "true" ] && [ -d node_modules ]; then
+            echo "node_modules 命中缓存，跳过 npm ci"
+          else
+            npm ci --prefer-offline --no-audit --no-fund
+          fi
       - name: Restore 剧根文件（缺 poster/fanart/tvshow.nfo 时从 139 补回）
         continue-on-error: true
         env:

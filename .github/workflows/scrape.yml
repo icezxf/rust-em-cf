@@ -163,6 +163,12 @@ jobs:
         with:
           path: ~/.local/ffbin
           key: ffmpeg-btbn-linux64-v1
+      - name: Cache gfriends index (>100KB, weekly)
+        uses: actions/cache@v4
+        with:
+          path: /tmp/gfriends-filetree.json
+          key: gfriends-v1-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: gfriends-v1-${{ runner.os }}-
       - name: Install ffmpeg (ffprobe for mediainfo)
         run: |
           mkdir -p "$HOME/.local/ffbin"

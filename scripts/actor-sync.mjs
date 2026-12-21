@@ -89,10 +89,24 @@ function d1Exec(statements) {
 
 /** 读取数据源（URL 或本地文件） */
 async function readSource(src) {
+  // 本地缓存文件（Actions cache 持久化）：80MB 数据源不必每次下载
+  const cacheFile = process.env.ACTOR_SOURCE_CACHE || '';
   if (/^https?:\/\//i.test(src)) {
+    if (cacheFile) {
+      try {
+        const st = fs.statSync(cacheFile);
+        // 缓存 6 天内有效（数据源更新频率低）
+        if (Date.now() - st.mtimeMs < 6 * 24 * 3600 * 1000) {
+          console.log(`数据源命中本地缓存: ${cacheFile}`);
+          return fs.readFileSync(cacheFile, 'utf8');
+        }
+      } catch { /* 无缓存 */ }
+    }
     const r = await fetch(src, { signal: AbortSignal.timeout(120000) });
     if (!r.ok) throw new Error(`拉取数据源失败: ${r.status}`);
-    return await r.text();
+    const text = await r.text();
+    if (cacheFile) { try { fs.writeFileSync(cacheFile, text); } catch { /* ignore */ } }
+    return text;
   }
   return fs.readFileSync(src, 'utf8');
 }
