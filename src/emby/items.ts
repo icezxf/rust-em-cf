@@ -26,43 +26,16 @@ export async function embyItems(env: Env, url: URL, user: UserRow): Promise<Resp
   const parentParm = url.searchParams.get("ParentId") || "";
   const incTypesRaw = (url.searchParams.get("IncludeItemTypes") || url.searchParams.get("Type") || "").toLowerCase();
   const { LIVETV_VIEW_ID } = await import("./livetv");
-  if (parentParm === "livetv" || parentParm === LIVETV_VIEW_ID || incTypesRaw.includes("tvchannel") || incTypesRaw.includes("tag")) {
+  // 标准Emby：直播view没有自定义标签文件夹，IncludeItemTypes=Tag 返回空
+  if (incTypesRaw.includes("tag")) return json({ Items: [], TotalRecordCount: 0 });
+  if (parentParm === "livetv" || parentParm === LIVETV_VIEW_ID || parentParm === "630" || incTypesRaw.includes("tvchannel")) {
     const { liveChannelItems } = await import("./livetv");
-    const { loadLiveChannels } = await import("../api/web/livetv");
-    // 客户端请求 IncludeItemTypes=Tag：返回「标签文件夹」(Type=Folder)列表，
-    // 点进去后带 tags=<分组> 过滤频道。标准 BaseItemDto Folder 结构。
-    if (incTypesRaw.includes("tag") && !incTypesRaw.includes("tvchannel")) {
-      const channels = await loadLiveChannels(env);
-      const groups = [...new Set(channels.map((c) => c.group).filter(Boolean))].sort();
-      const folderItems = groups.map((g) => ({
-        Id: g, Name: g, Type: "Folder", IsFolder: true, ServerId: SERVER_ID,
-        ImageTags: {}, MediaType: "Video", ChildCount: channels.filter((c) => c.group === g).length,
-        // 供客户端点进去过滤：把分组作为 tag
-        Tags: [g],
-        UserData: { Played: false, PlayCount: 0, IsFavorite: false, Key: g, ItemId: g },
-      }));
-      return json({ Items: folderItems, TotalRecordCount: folderItems.length });
-    }
     let items = await liveChannelItems(env, user.id);
-    // Filters=IsFavorite：只保留收藏频道（user_data.is_favorite）
+    // Filters=IsFavorite：标准收藏过滤
     if (/isfavorite/i.test(url.searchParams.get("Filters") || "")) {
       const favRows = await env.DB.prepare("SELECT item_id FROM user_data WHERE user_id=?1 AND is_favorite=1").bind(user.id).all<{ item_id: string }>();
       const favIds = new Set(favRows.results.map((r) => r.item_id));
       items = items.filter((i) => favIds.has(String(i.Id)));
-    }
-    // 标准 /Items 的 tags 参数（小写复数，string 数组）按频道 Tags(分组)过滤。
-    // 多数客户端是本地过滤（拿全部频道+各自 Tags 自己筛），这里兼容服务端带 tags 参数的客户端。
-    const tagFilter = url.searchParams.get("tags") || url.searchParams.get("tag") || url.searchParams.get("genres") || url.searchParams.get("genre") || "";
-    if (tagFilter) {
-      const wanted = new Set(tagFilter.split(/[,|]/).map((x) => x.trim().toLowerCase()).filter(Boolean));
-      items = items.filter((i) => {
-        const vals = [...(Array.isArray(i.Tags) ? i.Tags : []), ...(Array.isArray(i.Genres) ? i.Genres : [])];
-        return vals.some((t) => wanted.has(String(t).toLowerCase()));
-      });
-    } else if (parentParm && parentParm !== "livetv" && parentParm !== LIVETV_VIEW_ID) {
-      // ParentId 是某个分组名（客户端点进 tag 文件夹）→ 只返回该分组频道
-      const grp = parentParm.toLowerCase();
-      items = items.filter((i) => (Array.isArray(i.Tags) ? i.Tags : []).some((t) => String(t).toLowerCase() === grp));
     }
     return json({ Items: items, TotalRecordCount: items.length });
   }
@@ -997,14 +970,11 @@ export async function filterFacet(env: Env, column: string, kind: string, url: U
   const parent = url.searchParams.get("ParentId") || "";
   // 直播TV view：标签=频道分组(央视/卫视/地方…)，类型=空。不要串到普通媒体库的 tags/genres。
   const { LIVETV_VIEW_ID } = await import("./livetv");
-  if (parent === "livetv" || parent === LIVETV_VIEW_ID) {
-    if (kind === "tag" || kind === "genre") {
-      const { loadLiveChannels } = await import("../api/web/livetv");
-      const channels = await loadLiveChannels(env);
-      const groups = [...new Set(channels.map((c) => c.group).filter(Boolean))].sort();
-      return json({ Items: groups.map((g) => ({ Name: g, Id: g })), TotalRecordCount: groups.length });
-    }
-    return json({ Items: [], TotalRecordCount: 0 }); // year/studio/rating 对直播无意义
+  if (parent === "live" || parent === "livetv" || parent === LIVETV_VIEW_ID || parent === "630") {
+    // 标准Emby 4.8实测：直播view的Tags永远是空；Genres来自EPG节目分类。
+    // 我们的EPG源(112114)没有category标签，所以Genres也为空。
+    // M3U的group(央视/卫视)不是标准概念，不能当标签/类型返回——之前返回6个分组是不符合标准的。
+    return json({ Items: [], TotalRecordCount: 0 });
   }
   let sql = `SELECT ${column} AS v FROM items WHERE ${column} IS NOT NULL AND ${column} != ''`;
   const args: unknown[] = [];
