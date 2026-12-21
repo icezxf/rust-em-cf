@@ -86,8 +86,10 @@ async function embyImageUncached(env: Env, rawId: string, type: string, index?: 
     const { channelUuid } = await import("./livetv");
     const channels = await loadLiveChannels(env);
     const ch = channels.find((c) => c.id === id) || channels.find((c) => channelUuid(c.id) === id);
-    if (ch?.logo) {
-      const raw = await fetchRemoteImage(ch.logo);
+    if (ch) {
+      // 源无 logo 时按频道名从公开台标库补（CCTV1/CCTV-1/湖南卫视 均可命中）
+      const logoUrl = ch.logo || `https://www.xn--rgv465a.top/tvlogo/${encodeURIComponent(ch.name)}.png`;
+      const raw = await fetchRemoteImage(logoUrl);
       if (raw) return new Response(raw.body, {
         headers: { "Content-Type": raw.headers.get("Content-Type") || "image/png", "Cache-Control": "public, max-age=86400" },
       });

@@ -33,7 +33,8 @@ export function programDto(p: LiveProgram, ch?: LiveChannel, num = "", idx = 0):
 
 /** 频道条目 DTO（标准 BaseItemDto） */
 export function channelDto(ch: LiveChannel, num: string, current?: LiveProgram): Record<string, unknown> {
-  const imageTags: Record<string, string> = ch.logo ? { Primary: `chlogo_${ch.id}` } : {};
+  // 台标：源有 logo 用源，无 logo 也按频道名自动生成（images.ts 会构造台标库 URL）
+  const imageTags: Record<string, string> = { Primary: `chlogo_${ch.id}` };
   // 标准 BaseItemDto.Id 是 uuid；内部 ch_1 映射到确定性 UUID（播放路由按 UUID 反查）
   const cid = channelUuid(ch.id);
   return {
@@ -70,7 +71,7 @@ export function channelDto(ch: LiveChannel, num: string, current?: LiveProgram):
     MediaSourceCount: 1,
     ImageTags: imageTags,
     // 标准：频道台标 tag（供 /Items/{id}/Images/Primary 取 logo）
-    ChannelPrimaryImageTag: ch.logo ? `chlogo_${ch.id}` : undefined,
+    ChannelPrimaryImageTag: `chlogo_${ch.id}`,
     // 当前节目（标准 Emby 有此字段，客户端节目单卡片要用）
     CurrentProgram: current ? programDto(current, ch, num) : undefined,
     ServerId: SERVER_ID,
@@ -78,9 +79,13 @@ export function channelDto(ch: LiveChannel, num: string, current?: LiveProgram):
   };
 }
 
-/** 取当前时段节目（now 在 [start,stop) 内），没有则 undefined */
-export function currentProgramOf(programs: LiveProgram[], channelId: string, now = Date.now()): LiveProgram | undefined {
-  return programs.find((p) => p.channelId === channelId && p.start <= now && p.stop > now);
+/** 取当前时段节目（now 在 [start,stop) 内），没有则 undefined。
+ *  ids 可传多个候选（内部 id + 频道名），因为 EPG 的 channel id 常是频道名（CCTV1），
+ *  而 M3U/TXT 频道的内部 id 可能是 txt_N/ch_N。规范化：去横杠、去空格、小写。 */
+const normChId = (v: string) => String(v || '').toLowerCase().replace(/[-\s]/g, '');
+export function currentProgramOf(programs: LiveProgram[], channelIds: string | string[], now = Date.now()): LiveProgram | undefined {
+  const ids = new Set((Array.isArray(channelIds) ? channelIds : [channelIds]).map(normChId).filter(Boolean));
+  return programs.find((p) => ids.has(normChId(p.channelId)) && p.start <= now && p.stop > now);
 }
 
 /** 加载频道 + 节目，构造标准频道 DTO 列表 */
@@ -90,7 +95,7 @@ export async function liveChannelItems(env: Env): Promise<Record<string, unknown
   const now = Date.now();
   return channels.map((ch, i) => {
     const num = String(i + 1);
-    return channelDto(ch, num, currentProgramOf(programs, ch.id, now));
+    return channelDto(ch, num, currentProgramOf(programs, [ch.id, ch.name], now));
   });
 }
 
