@@ -80,7 +80,12 @@ export function channelDto(ch: LiveChannel, num: string, current?: LiveProgram, 
     // 当前节目（标准 Emby 有此字段，客户端节目单卡片要用）
     CurrentProgram: current ? programDto(current, ch, num) : undefined,
     ServerId: SERVER_ID,
-    UserData: { ItemId: cid, Played: false, IsFavorite: isFavorite, Key: cid },
+    // 标准 UserItemDataDto 完整字段：客户端收藏按钮/喜欢/进度依赖这些字段存在
+    UserData: {
+      ItemId: cid, Key: cid, Played: false, IsFavorite: isFavorite,
+      PlaybackPositionTicks: 0, PlayCount: 0, Likes: false,
+      LastPlayedDate: null, PlayedPercentage: 0, Rating: null, UnplayedItemCount: 0,
+    },
   };
 }
 

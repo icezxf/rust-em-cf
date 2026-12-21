@@ -151,6 +151,9 @@ function systemInfo(): Response {
     WebSocketPortNumber: 443,
     LocalAddress: "",       // 由客户端当前连接的 host 决定，留空让它用当前地址
     WANAddress: "",
+    // 部分国产 Emby 客户端(Yamby 系)靠 System/Info 的能力字段决定是否显示直播入口
+    SupportsLiveTv: true,
+    EnableLiveTvAccess: true,
   });
 }
 
