@@ -84,12 +84,13 @@ async function embyImageUncached(env: Env, rawId: string, type: string, index?: 
     if (meta?.kind === "facet") id = meta.name;
     if (meta?.kind === "boxset") id = `boxset_${await sha256(meta.name)}`;
   }
-  // 直播频道台标：/Items/{channelUuid 或 ch_xxx}/Images/Primary —— 从 M3U 解析的频道 logo URL 取图
-  if (id.startsWith("ch_") || /^[0-9a-f]{8}-/.test(id)) {
+  // 直播频道台标：/Items/{900000+数字id}/Images/Primary —— 标准 Emby 数字频道 id
+  if (/^900\d{3}$/.test(id) || id.startsWith("ch_")) {
     const { loadLiveChannels } = await import("../api/web/livetv");
-    const { channelUuid } = await import("./livetv");
+    const { channelByPublicId } = await import("./livetv");
     const channels = await loadLiveChannels(env);
-    const ch = channels.find((c) => c.id === id) || channels.find((c) => channelUuid(c.id) === id);
+    const found = channelByPublicId(channels, id);
+    const ch = found ? found.ch : channels.find((c) => c.id === id);
     if (ch) {
       // 源无 logo 时按频道名从公开台标库补（CCTV1/CCTV-1/湖南卫视 均可命中）
       const logoUrl = ch.logo || `https://www.xn--rgv465a.top/tvlogo/${encodeURIComponent(ch.name)}.png`;

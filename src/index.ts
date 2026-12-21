@@ -435,28 +435,33 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
   if (path === "/Studios" || path === "/OfficialRatings") return emptyResult();
   if (path === "/Search/Hints") return edgeJson(request, ctx, user.id, 60, () => searchHints(env, new URL(request.url), user));
   if (path === "/Items/Counts") return edgeJson(request, ctx, user.id, 60, () => embyCounts(env, new URL(request.url), user));
-  // LiveTV：频道列表（标准 BaseItemDtoQueryResult，含 ChannelId/ChannelNumber/CurrentProgram）
-  // 必须走 edgeJson 缓存：liveChannelItems 有 3 次 D1 查询，不缓存并发请求会触发 D1 限流 → 503。
+  // LiveTV：频道列表（严格 9 字段，标准 Emby 基准）
+  // 必须走 edgeJson 缓存：liveChannelItems 有 D1 查询，不缓存并发请求会触发限流 → 503。
   if (path === "/LiveTv/Channels") return edgeJson(request, ctx, user.id, 60, async () => {
     const items = await liveChannelItems(env, user.id);
     return json({ Items: items, TotalRecordCount: items.length });
   });
-  // 标准 Emby：/LiveTv/Channels/{channelId} 返回单个频道 BaseItemDto
+  // 标准 Emby：/LiveTv/Channels/{channelId} 返回频道详情（比列表多字段）
   if (segments[0] === "LiveTv" && segments[1] === "Channels" && segments.length === 3) {
     return edgeJson(request, ctx, user.id, 60, async () => {
-      const { liveChannelItems } = await import("./emby/livetv");
-      const items = await liveChannelItems(env, user.id);
-      const found = items.find((i) => i.Id === decodeURIComponent(segments[2]));
-      return found ? json(found) : json({ error: "not found" }, 404);
+      const { loadLiveChannels } = await import("./api/web/livetv");
+      const { channelByPublicId, channelDetailDto } = await import("./emby/livetv");
+      const channels = await loadLiveChannels(env);
+      const found = channelByPublicId(channels, decodeURIComponent(segments[2]));
+      return found ? json(channelDetailDto(found.ch, found.index)) : json({ error: "not found" }, 404);
     });
   }
-  // 标准 Emby：/LiveTv/Info（直播服务状态）
+  // 标准 Emby：/LiveTv/Info（基准只有 IsEnabled + EnabledUsers，无 Services）
   if (path === "/LiveTv/Info") return edgeJson(request, ctx, user.id, 60, async () => json(await liveTvInfo(env)));
-  // 标准 Emby：TunerHosts —— 客户端据此判断服务端是否配置了直播 tuner
+  // 标准 Emby：TunerHosts（照抄基准：m3u tuner）
   if (path === "/LiveTv/TunerHosts") return edgeJson(request, ctx, user.id, 60, async () => json([{
-    Id: "m3u-tuner", Type: "m3u", Url: "", FriendlyName: "M3U Live TV",
-    DeviceId: "m3u-tuner", TunerCount: 1, Source: "m3u",
-    AllowHWTranscoding: false, AllowStreamSharing: true, EnableStreamLooping: false,
+    Id: "762ef538ed96498c942aedad6edad275",
+    Url: (await (await import("./infra/db")).getSetting(env, "livetv_m3u_url")) || "",
+    Type: "m3u", FriendlyName: "M3U",
+    SetupUrl: "configurationpage?name=m3utuner",
+    ImportFavoritesOnly: false, PreferEpgChannelImages: true, PreferEpgChannelNumbers: false,
+    AllowHWTranscoding: true, AllowMappingByNumber: false, ImportGuideData: true,
+    TunerCount: 0, DataVersion: 2,
   }]));
   if (path === "/LiveTv/TunerHosts/Types") return edgeJson(request, ctx, user.id, 60, async () => json([{ Name: "M3U", Id: "m3u" }]));
   // LiveTV：EPG 节目单（来自 XMLTV，缓存在 D1）
@@ -728,43 +733,16 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
     return embyTrailerItem(env, segments[1], new URL(request.url).origin);
   }
 
-  // 直播频道 UUID 的 PlaybackInfo：标准返回 PlaybackInfoResponse，
-  // MediaSource 指向 /Videos/{channelUuid}/stream（302 到 M3U 真实流）。
+  // 直播频道 PlaybackInfo：标准 Emby 数字 id（900000+）。
+  // MediaSource 直接给真实 m3u8 URL（Protocol=Http, Type=Default），客户端直连，不经 Worker。
   {
-    const isUuid = /^[0-9a-f]{8}-/.test(segments[1] || "");
-    if (segments[0] === "Items" && segments.length === 3 && segments[2] === "PlaybackInfo" && isUuid) {
+    const isChNum = /^900\d{3}$/.test(segments[1] || "");
+    if (segments[0] === "Items" && segments.length === 3 && segments[2] === "PlaybackInfo" && isChNum) {
       const { loadLiveChannels } = await import("./api/web/livetv");
-      const { channelUuid } = await import("./emby/livetv");
+      const { channelByPublicId, channelPlaybackInfo } = await import("./emby/livetv");
       const channels = await loadLiveChannels(env);
-      const ch = channels.find((c) => channelUuid(c.id) === segments[1]);
-      if (ch) {
-        const ps = crypto.randomUUID();
-        const cid = segments[1];
-        // 关键：PlaybackInfo 必须返回【可播放】MediaSource，不是占位符。
-        // 之前照搬官方 LiveTvChannel.GetMediaSources() 的 Placeholder(Protocol=File,相对Path)，
-        // 客户端当本地占位处理→load fail（列表展示用 Placeholder，播放不能用）。
-        // 按网盘正常播放格式：Protocol=Http / Type=Default / Path=完整URL / DirectStreamUrl / IsRemote。
-        const origin = new URL(request.url).origin;
-        const apiKey = tokenFromRequest(request) || "";
-        const streamUrl = `${origin}/Videos/${cid}/stream?PlaySessionId=${ps}${apiKey ? `&api_key=${encodeURIComponent(apiKey)}` : ""}`;
-        return json({
-          MediaSources: [{
-            Id: cid, ItemId: cid, PlaySessionId: ps,
-            Name: ch.name, Type: "Default", Protocol: "Http",
-            Path: streamUrl,
-            DirectStreamUrl: streamUrl,
-            IsRemote: true,
-            IsInfiniteStream: true, MediaStreams: [], RunTimeTicks: null,
-            SupportsDirectPlay: true, SupportsDirectStream: true, SupportsTranscoding: false,
-            SupportsProbing: true, SupportsExternalStream: false,
-            Container: "m3u8", Size: null, Bitrate: 0,
-            RequiresOpening: false, RequiresClosing: false, RequiresLooping: false,
-            ReadAtNativeFramerate: false, IgnoreDts: false, IgnoreIndex: false, GenPtsInput: false,
-            Formats: "hls",
-          }],
-          PlaySessionId: ps,
-        });
-      }
+      const found = channelByPublicId(channels, segments[1]);
+      if (found) return json(channelPlaybackInfo(found.ch, found.index));
     }
   }
   if (segments[0] === "Items" && segments.length === 3 && segments[2] === "PlaybackInfo") {
@@ -871,24 +849,19 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
     return embySubtitle(env, segments[1], segments[4], segments[2], user.id, user.is_admin === 1, fmt);
   }
 
-  // 直播频道播放：/Videos/ch_xxx/stream 或 /LiveTv/LiveStreamFiles/ch_xxx/stream.m3u8
-  // 标准 Emby 播放保持 302 直连：直接跳到 M3U 里的真实流地址（不经 Worker 中转）。
+  // 直播频道播放：标准 Emby 数字 id（900000+）。保留 302 兼容（PlaybackInfo 已直接给真实 URL）。
   {
     const liveStreamFiles = segments[0] === "LiveTv" && segments[1] === "LiveStreamFiles" && segments.length >= 3;
     const videoStream = (segments[0] === "Videos" || segments[0] === "videos") && segments.length >= 3;
     if (liveStreamFiles || videoStream) {
       const liveId = decodeURIComponent(liveStreamFiles ? segments[2] : segments[1]);
-      // 普通数字 item id 直接跳过频道查询（避免播放热路径多一次 D1）
-      if (!liveStreamFiles && !/^[0-9a-f-]{8,}$/.test(liveId) && !liveId.startsWith("ch_")) {
-        // fall through to embyStream
-      } else {
-      const { loadLiveChannels } = await import("./api/web/livetv");
-      const { channelUuid } = await import("./emby/livetv");
-      const channels = await loadLiveChannels(env);
-      // 标准 UUID id 反查内部 ch_N；也兼容直接用 ch_N
-      const ch = channels.find((c) => c.id === liveId) || channels.find((c) => channelUuid(c.id) === liveId);
-      // 只有确认是直播频道才 302 到 M3U 流；普通电影/剧集 id 继续走 embyStream
-      if (ch?.url) return new Response(null, { status: 302, headers: { Location: ch.url, "Cache-Control": "no-store" } });
+      if (/^900\d{3}$/.test(liveId) || liveId.startsWith("ch_") || liveStreamFiles) {
+        const { loadLiveChannels } = await import("./api/web/livetv");
+        const { channelByPublicId } = await import("./emby/livetv");
+        const channels = await loadLiveChannels(env);
+        const found = channelByPublicId(channels, liveId);
+        const ch = found ? found.ch : channels.find((c) => c.id === liveId);
+        if (ch?.url) return new Response(null, { status: 302, headers: { Location: ch.url, "Cache-Control": "no-store" } });
       }
     }
   }

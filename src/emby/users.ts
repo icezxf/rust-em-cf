@@ -1,4 +1,4 @@
-import { LIVETV_VIEW_ID } from "./livetv";
+import { LIVETV_VIEW_ID, LIVETV_VIEW_GUID, hex32 } from "./livetv";
 import { authenticate, createSession, createToken, deleteToken, listSessions, stopPlaying, updatePlaying, userByToken } from "../infra/db";
 import type { Env, ItemRow, LibraryRow, SessionRow, UserRow } from "../infra/types";
 import { intParam, isoDate, json, nowSec, tokenFromRequest, SERVER_ID } from "../infra/util";
@@ -97,27 +97,25 @@ export async function embyViews(env: Env, userId: string, isAdmin = false): Prom
     const k = `lib_${lib.id}`;
     return viewDto(lib, countMap.get(lib.id) ?? 0, coverMap.has(k), coverMap.get(k) || 0);
   });
-  // 直播 TV 入口：标准 Jellyfin 客户端（libraryMenu.js getUserViews）靠 /Views 里
-  // CollectionType='livetv' 的条目显示「直播 TV」入口并自动追加「节目指南」。
-  // 频道列表由 /LiveTv/Channels 提供（来自面板配置的 M3U）。
+  // 直播 TV 入口：严格对照标准 Emby 4.8 基准（/tmp/emby_std/views.json）
+  // Type="UserView"、Id="630" 数字、ParentId="1"、带 FileName/Path/32hex Guid。
   items.push({
     Name: "直播 TV",
     ServerId: SERVER_ID,
-    Id: "livetv",
-    Guid: "livetv",
-    Etag: "livetv_v1",
-    DateCreated: "0001-01-01T00:00:00.0000000Z",
-    DateModified: "0001-01-01T00:00:00.0000000Z",
+    Id: LIVETV_VIEW_ID,
+    Guid: LIVETV_VIEW_GUID,
+    Etag: hex32("livetv_etag"),
+    DateCreated: "2026-01-01T00:00:00.0000000Z",
     CanDelete: false, CanDownload: false,
-    PresentationUniqueKey: "livetv",
+    PresentationUniqueKey: hex32("livetv_presentation"),
     SortName: "直播 TV", ForcedSortName: "直播 TV",
-    ExternalUrls: [], Taglines: [], RemoteTrailers: [], ProviderIds: {},
-    IsFolder: true, ParentId: "2", Type: "CollectionFolder",
-    MediaType: "Video", CollectionType: "livetv",
-    UserData: { Played: false, PlayCount: 0, IsFavorite: false, PlaybackPositionTicks: 0, Key: "livetv", ItemId: "livetv" },
-    ChildCount: 0, DisplayPreferencesId: "livetv", ImageTags: {},
-    // 标准 Folder/CollectionFolder 字段（与普通媒体库 view 一致，严格客户端需要）
-    BackdropImageTags: [], LockData: false, LockedFields: [],
+    ExternalUrls: [], Path: "/config/metadata/views/livetv", Taglines: [], FileName: "livetv",
+    RemoteTrailers: [], ProviderIds: {},
+    IsFolder: true, ParentId: "1", Type: "UserView",
+    UserData: { PlaybackPositionTicks: 0, IsFavorite: false, Played: false },
+    ChildCount: 1, DisplayPreferencesId: hex32("livetv_display"),
+    CollectionType: "livetv", ImageTags: {},
+    BackdropImageTags: [], LockedFields: [], LockData: false,
   });
   return json({ Items: items, TotalRecordCount: items.length });
 }
@@ -455,24 +453,25 @@ export async function embyFavorite(env: Env, userId: number, itemId: string, add
 
 export async function embyFavoriteInner(env: Env, userId: number, itemId: string, add: boolean): Promise<Response> {
   const now = nowSec();
+  // 直播频道数字 id（900000+，如 900001）：不在 items 表，用 channelByPublicId 反查；
+  // 收藏写 user_data（标准 UserData 机制对频道通用）
+  if (/^\d+$/.test(itemId)) {
+    try {
+      const { loadLiveChannels } = await import("../api/web/livetv");
+      const { channelByPublicId } = await import("./livetv");
+      const channels = await loadLiveChannels(env);
+      if (channelByPublicId(channels, itemId)) {
+        await env.DB.prepare(
+          `INSERT INTO user_data (user_id, item_id, is_favorite, last_played_date) VALUES (?1, ?2, ?3, ?4)
+           ON CONFLICT(user_id, item_id) DO UPDATE SET is_favorite = excluded.is_favorite`,
+        ).bind(userId, itemId, add ? 1 : 0, String(now)).run();
+        return favoriteResponse(itemId, add);
+      }
+    } catch { /* 非频道，继续 */ }
+  }
   // 标准 UUID id：查 name_ids 判断 kind（person/boxset），写对应收藏表。
   if (/^[0-9a-f]{8}-/.test(itemId)) {
     const meta = await env.DB.prepare("SELECT kind, name FROM name_ids WHERE id = ?1").bind(itemId).first<{ kind: string; name: string }>();
-    // 直播频道 UUID：不在 name_ids，用 channelUuid 反查；收藏写 user_data（标准 UserData 机制对频道通用）
-    if (!meta) {
-      try {
-        const { loadLiveChannels } = await import("../api/web/livetv");
-        const { channelUuid } = await import("./livetv");
-        const channels = await loadLiveChannels(env);
-        if (channels.some((c) => channelUuid(c.id) === itemId)) {
-          await env.DB.prepare(
-            `INSERT INTO user_data (user_id, item_id, is_favorite, last_played_date) VALUES (?1, ?2, ?3, ?4)
-             ON CONFLICT(user_id, item_id) DO UPDATE SET is_favorite = excluded.is_favorite`,
-          ).bind(userId, itemId, add ? 1 : 0, String(now)).run();
-          return favoriteResponse(itemId, add);
-        }
-      } catch { /* 非频道，继续 */ }
-    }
     if (meta?.kind === "boxset") {
       if (add) await env.DB.prepare("INSERT OR IGNORE INTO boxset_favorites (user_id, boxset_id) VALUES (?1, ?2)").bind(userId, itemId).run();
       else await env.DB.prepare("DELETE FROM boxset_favorites WHERE user_id = ?1 AND boxset_id = ?2").bind(userId, itemId).run();

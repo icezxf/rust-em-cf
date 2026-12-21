@@ -659,34 +659,20 @@ export async function embyItemDetail(env: Env, id: string, token: string, origin
   if (decodedId.startsWith("person_")) {
     return embyPerson(env, decodedId, userId);
   }
+  // 直播频道数字 id（900000+，标准 Emby 用数字）：详情走 /Users/{uid}/Items/{id}
+  if (/^900\d{3}$/.test(decodedId)) {
+    const { loadLiveChannels } = await import("../api/web/livetv");
+    const { channelByPublicId, channelDetailDto } = await import("./livetv");
+    const channels = await loadLiveChannels(env);
+    const found = channelByPublicId(channels, decodedId);
+    if (found) return json(channelDetailDto(found.ch, found.index));
+  }
   // 标准 UUID id：查 name_ids 判断虚拟条目类型，分流到 person/boxset/facet 处理。
   if (/^[0-9a-f]{8}-/.test(decodedId)) {
     const meta = await env.DB.prepare("SELECT kind FROM name_ids WHERE id = ?1").bind(decodedId).first<{ kind: string }>();
     if (meta?.kind === "person") return embyPerson(env, decodedId, userId);
     if (meta?.kind === "boxset") {
       return embyBoxSetDetail(env, decodedId, { id: userId, is_admin: isAdmin ? 1 : 0 } as UserRow);
-    }
-    // 直播频道：客户端点频道走 /Users/{uid}/Items/{channelUuid} 详情，返回频道 DTO
-    const { loadLiveChannels } = await import("../api/web/livetv");
-    const { channelUuid, channelDto, LIVETV_VIEW_ID } = await import("./livetv");
-    // 直播TV view 本身：客户端点进 view 详情走 /Users/{uid}/Items/{viewUuid}
-    if (decodedId === LIVETV_VIEW_ID) {
-      return json({
-        Id: LIVETV_VIEW_ID, Name: "直播 TV", Type: "CollectionFolder",
-        CollectionType: "livetv", IsFolder: true, ServerId: SERVER_ID,
-        ImageTags: {}, MediaType: "Video", ChildCount: 0,
-        UserData: { Played: false, PlayCount: 0, IsFavorite: false, Key: LIVETV_VIEW_ID, ItemId: LIVETV_VIEW_ID },
-      });
-    }
-    const channels = await loadLiveChannels(env);
-    const chIdx = channels.findIndex((c) => channelUuid(c.id) === decodedId);
-    if (chIdx >= 0) {
-      const ch = channels[chIdx];
-      const programs = await (await import("../api/web/livetv")).loadLivePrograms(env);
-      const now = Date.now();
-      const cur = programs.find((p) => p.channelId === ch.id && p.start <= now && p.stop > now);
-      const fav = await env.DB.prepare("SELECT 1 AS x FROM user_data WHERE user_id=?1 AND item_id=?2 AND is_favorite=1").bind(userId, decodedId).first<{ x: number }>();
-      return json(channelDto(ch, String(chIdx + 1), cur, !!fav, userId));
     }
   }
   // 媒体库本身也是「条目」：客户端点库走 /Users/{uid}/Items/lib_4，
