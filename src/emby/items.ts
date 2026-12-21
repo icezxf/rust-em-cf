@@ -1512,13 +1512,16 @@ export async function embyViewsAsItems(env: Env, user: UserRow, _kind: string, u
   // 直播TV view：Filmly(网易爆米花)等客户端用 /Items 顶层列表(非 /Views)发现库，
   // 必须在这里也加上 livetv view，否则看不到直播入口。
   const { livetvViewDto } = await import("./users");
-  // 网易爆米花(Filmly)用顶层Items列表发现库，但它不认标准 Type=UserView 的 livetv
-  // （连标准Emby都不显示直播）。针对此端点把 livetv 伪装成 CollectionFolder 媒体库，
-  // 让它当成普通库显示；点进去 ParentId=630 仍返回频道列表。
-  // /Views 端点保持标准 UserView，不影响 Hills/Yamby。
-  const lv = livetvViewDto();
-  lv.Type = "CollectionFolder";
-  items.push(lv);
+  // 顶层Items(爆米花发现库的端点)：按标准Emby 4.8实抓的极简结构返回 livetv view。
+  // 标准该端点只给12个字段(Type=UserView/Name=电视直播)，字段多或Type不对爆米花都不显示。
+  // /Views端点(Hills/Yamby)用完整livetvViewDto，互不影响。
+  items.push({
+    Name: "电视直播", ServerId: SERVER_ID, Id: "630",
+    Guid: "bdddcb24da484d2685b471e8814455f2",
+    CanDownload: false, IsFolder: true, Type: "UserView",
+    UserData: { PlaybackPositionTicks: 0, IsFavorite: false, Played: false },
+    ChildCount: 1, CollectionType: "livetv", ImageTags: {}, BackdropImageTags: [],
+  });
   const total = items.length;
   // 分页：Filmly(网易爆米花)会按 StartIndex=0/5 分页拿库列表，不分页会导致 livetv 错位丢失。
   const start = url ? Math.max(0, intParam(url, "StartIndex", 0)) : 0;
