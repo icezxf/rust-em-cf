@@ -116,6 +116,8 @@ export async function embyViews(env: Env, userId: string, isAdmin = false): Prom
     MediaType: "Video", CollectionType: "livetv",
     UserData: { Played: false, PlayCount: 0, IsFavorite: false, PlaybackPositionTicks: 0, Key: LIVETV_VIEW_ID, ItemId: LIVETV_VIEW_ID },
     ChildCount: 0, DisplayPreferencesId: "livetv", ImageTags: {},
+    // 标准 Folder/CollectionFolder 字段（与普通媒体库 view 一致，严格客户端需要）
+    BackdropImageTags: [], LockData: false, LockedFields: [],
   });
   return json({ Items: items, TotalRecordCount: items.length });
 }
