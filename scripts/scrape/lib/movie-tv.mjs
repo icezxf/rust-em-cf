@@ -54,6 +54,8 @@ async function probeEmbeddedSub(drive, c) {
     directUrl = await drive.directUrl(fileId).catch(() => '');
     const pr = await probeAndBuild(drive, fileId, fileName, directUrl || '', pickCode, size);
     if (!pr) return { hasSub: false, hasZh: false };
+    // 缓存 mediainfo 供整理阶段复用（避免同一视频探测两次）
+    try { c._mediainfoJson = (await import('../../lib/mediainfo.mjs')).mediainfoJson(pr); } catch { /* ignore */ }
     const ms = (Array.isArray(pr.info) ? pr.info[0] : pr.info) || {};
     const streams = ms.MediaStreams || (ms.MediaSourceInfo && ms.MediaSourceInfo.MediaStreams) || [];
     const subs = streams.filter((x) => String(x.Type || '').toLowerCase() === 'subtitle');
@@ -286,7 +288,9 @@ export async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCand
                 }
                 art.episodeExt = path.extname(c.name || '') || '.mkv';
                 try {
-                  if (typeof drive.directUrl === 'function') {
+                  // 复用字幕判断阶段的探测结果（同一视频，避免重复 probe）
+                  if (c._mediainfoJson) art.episodeMediainfo = c._mediainfoJson;
+                  else if (typeof drive.directUrl === 'function') {
                     const pr = await probeAndBuild(drive, c.id, c.name);
                     if (pr) art.episodeMediainfo = (await import('../../lib/mediainfo.mjs')).mediainfoJson(pr);
                   }
