@@ -33,7 +33,8 @@ export interface LiveProgram {
 export function parseM3u(text: string): LiveChannel[] {
   const lines = String(text || '').split(/\r?\n/);
   const out: LiveChannel[] = [];
-  let pending: { name: string; group: string; logo: string; id: string } | null = null;
+  const seen = new Set<string>();   // 按 tvg-id 去重（标准 Emby：同一频道多线路合并为一个）
+  let pending: { name: string; group: string; logo: string; id: string; tvgName: string } | null = null;
   let lastGroup = '';
   const pick = (line: string, key: string): string => {
     const m = line.match(new RegExp(`${key}="([^"]*)"`, 'i'));
@@ -50,6 +51,7 @@ export function parseM3u(text: string): LiveChannel[] {
         group: pick(line, 'group-title'),
         logo: pick(line, 'tvg-logo'),
         id: pick(line, 'tvg-id'),
+        tvgName: pick(line, 'tvg-name'),
       };
       continue;
     }
@@ -60,10 +62,19 @@ export function parseM3u(text: string): LiveChannel[] {
     }
     if (line.startsWith('#')) continue;   // 其它 EXT 标签
     if (pending && /^https?:\/\//i.test(line)) {
+      const group = pending.group || lastGroup || '未分类';
+      // 跳过「更新时间」占位行（名字是日期，不是真实频道）
+      if (/更新时间|更新時|🕘/.test(group)) { pending = null; continue; }
+      // 频道名优先 tvg-name（比逗号后的显示名干净），回退 comma 名
+      const chName = pending.tvgName || pending.name || `频道 ${out.length + 1}`;
+      // 按 tvg-id 去重：同一频道只保留第一条有效线路
+      const dedupKey = pending.id || chName;
+      if (seen.has(dedupKey)) { pending = null; continue; }
+      seen.add(dedupKey);
       out.push({
-        id: pending.id || `ch_${out.length + 1}`,
-        name: pending.name || `频道 ${out.length + 1}`,
-        group: pending.group || lastGroup || '未分类',
+        id: dedupKey,
+        name: chName,
+        group,
         logo: pending.logo || '',
         url: line,
       });
