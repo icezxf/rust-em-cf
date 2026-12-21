@@ -111,7 +111,7 @@ export async function liveTvInfo(env: Env): Promise<Record<string, unknown>> {
   // 标准：EnabledUsers 列出有 EnableLiveTvAccess 权限的用户。本项目默认所有用户都有直播权限。
   let enabledUsers: string[] = [];
   try {
-    const rows = await env.DB.prepare("SELECT id FROM users").all<{ id: number }>();
+    const rows = await env.DB.prepare("SELECT id FROM users WHERE enable_live_tv = 1 OR enable_live_tv IS NULL").all<{ id: number }>();
     enabledUsers = rows.results.map((r) => String(r.id));
   } catch { /* ignore */ }
   return {

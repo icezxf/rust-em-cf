@@ -35,6 +35,7 @@ export interface UserRow {
   username: string;
   password_hash: string;
   is_admin: number;
+  enable_live_tv?: number;
 }
 
 export interface LibraryRow {

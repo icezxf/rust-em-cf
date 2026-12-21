@@ -1044,7 +1044,7 @@ export function publicUser(user: UserRow): Record<string, unknown> {
   };
 }
 
-export function policy(admin: boolean, enabledFolders: string[] = []): Record<string, unknown> {
+export function policy(admin: boolean, enabledFolders: string[] = [], enableLiveTv = true): Record<string, unknown> {
   // 与 rust-em user_policy() 完全一致（网易爆米花/Hills 等会读这些开关决定能力）
   return {
     IsAdministrator: admin,
@@ -1063,7 +1063,7 @@ export function policy(admin: boolean, enabledFolders: string[] = []): Record<st
     EnableRemoteControlOfOtherUsers: admin,
     EnableSharedDeviceControl: true,
     EnableRemoteAccess: true,
-    EnableLiveTvAccess: true,
+    EnableLiveTvAccess: enableLiveTv !== false,
     EnableLiveTvManagement: admin,
     EnableAllDevices: true,
     EnableAllChannels: true,
@@ -1085,7 +1085,7 @@ export function userDto(user: UserRow): Record<string, unknown> {
     HasConfiguredPassword: true,
     PrimaryImageTag: null,
     Configuration: {},
-    Policy: policy(user.is_admin === 1),
+    Policy: policy(user.is_admin === 1, [], user.enable_live_tv !== 0),
   };
 }
 

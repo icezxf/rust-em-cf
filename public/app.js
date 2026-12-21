@@ -1637,13 +1637,15 @@ function editUser(id, u) {
   const m = openModal("编辑用户 · " + u.username,
     '<div class="field"><label class="flabel" for="eu-name">新用户名（留空不改）</label><input id="eu-name" value="' + esc(u.username) + '"></div>' +
     '<div class="field"><label class="flabel" for="eu-pass">新密码（留空不改）</label><input id="eu-pass" type="password" autocomplete="new-password"></div>' +
-    libBox + '<p class="error" id="eu-state"></p>',
+    libBox +
+    '<div class="field"><label class="flabel"><input type="checkbox" id="eu-live" ' + (u.enableLiveTv === false ? "" : "checked") + '> 允许观看直播 TV</label></div>' +
+    '<p class="error" id="eu-state"></p>',
     '<button class="btn-primary small" id="eu-save" type="button">保存</button>');
   m.q("#eu-save").onclick = async () => {
     const st = m.q("#eu-state");
     try {
       const r = await japi("/api/users/" + id + "/edit", {
-        method: "POST", body: JSON.stringify({ username: m.q("#eu-name").value.trim(), password: m.q("#eu-pass").value.trim() }),
+        method: "POST", body: JSON.stringify({ username: m.q("#eu-name").value.trim(), password: m.q("#eu-pass").value.trim(), enableLiveTv: m.q("#eu-live").checked }),
       });
       if (r.error) { st.textContent = "失败：" + r.error; return; }
       if (!u.isAdmin) {
@@ -1667,6 +1669,7 @@ async function loadUsers() {
   box.innerHTML = list.map((u) =>
     '<div class="erow"><div class="e-head"><span class="e-name">' + esc(u.username) + '</span>' +
     '<span class="estate ' + (u.isAdmin ? "warn" : "neutral") + '">' + (u.isAdmin ? "管理员" : (u.libraryIds && u.libraryIds.length ? u.libraryIds.length + " 库" : "全库")) + '</span>' +
+    (u.enableLiveTv === false ? '<span class="estate bad">禁直播</span>' : '') +
     '</div>' +
     '<div class="e-act"><button class="btn-ghost small" data-edu="' + esc(u.id) + '" type="button">编辑</button>' +
     (u.id === 1 ? "" : '<button class="btn-danger small" data-delu="' + esc(u.id) + '" type="button">删除</button>') + '</div></div>'

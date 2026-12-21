@@ -94,8 +94,8 @@ export async function webChangePassword(request: Request, env: Env): Promise<Res
 export async function webListUsers(request: Request, env: Env): Promise<Response> {
   const admin = await requireAdmin(request, env);
   if (!admin) return json({ error: "forbidden" }, 403);
-  const users = await env.DB.prepare("SELECT id, username, is_admin FROM users ORDER BY id")
-    .all<{ id: number; username: string; is_admin: number }>();
+  const users = await env.DB.prepare("SELECT id, username, is_admin, enable_live_tv FROM users ORDER BY id")
+    .all<{ id: number; username: string; is_admin: number; enable_live_tv: number | null }>();
   const access = await env.DB.prepare("SELECT user_id, library_id FROM user_library_access")
     .all<{ user_id: number; library_id: number }>();
   const map = new Map<number, number[]>();
@@ -106,6 +106,7 @@ export async function webListUsers(request: Request, env: Env): Promise<Response
   return json({
     users: users.results.map((u) => ({
       id: u.id, username: u.username, isAdmin: u.is_admin === 1,
+      enableLiveTv: u.enable_live_tv !== 0,
       libraryIds: u.is_admin === 1 ? null : (map.get(u.id) || []),
     })),
   });
@@ -114,15 +115,15 @@ export async function webListUsers(request: Request, env: Env): Promise<Response
 export async function webCreateUser(request: Request, env: Env): Promise<Response> {
   const admin = await requireAdmin(request, env);
   if (!admin) return json({ error: "forbidden" }, 403);
-  const body = (await request.json().catch(() => ({}))) as { username?: string; password?: string; isAdmin?: boolean };
+  const body = (await request.json().catch(() => ({}))) as { username?: string; password?: string; isAdmin?: boolean; enableLiveTv?: boolean };
   const name = (body.username || "").trim();
   const pass = body.password || "";
   if (name.length < 2) return json({ error: "用户名至少 2 位" }, 400);
   if (pass.length < 4) return json({ error: "密码至少 4 位" }, 400);
   const hash = await hashUserPassword(env, pass);
   try {
-    await env.DB.prepare("INSERT INTO users (username, password_hash, is_admin) VALUES (?1, ?2, ?3)")
-      .bind(name, hash, body.isAdmin ? 1 : 0).run();
+    await env.DB.prepare("INSERT INTO users (username, password_hash, is_admin, enable_live_tv) VALUES (?1, ?2, ?3, ?4)")
+      .bind(name, hash, body.isAdmin ? 1 : 0, body.enableLiveTv === false ? 0 : 1).run();
   } catch {
     return json({ error: "用户名已存在" }, 400);
   }
@@ -1187,10 +1188,10 @@ export function actorKey(pids: Record<string, unknown>, _name: string): string {
 export async function webEditUser(request: Request, env: Env, id: number): Promise<Response> {
   const admin = await requireAdmin(request, env);
   if (!admin) return json({ error: "forbidden" }, 403);
-  const body = await request.json().catch(() => ({})) as { username?: string; password?: string };
+  const body = await request.json().catch(() => ({})) as { username?: string; password?: string; enableLiveTv?: boolean };
   const name = (body.username || "").trim();
   const pass = (body.password || "").trim();
-  if (!name && !pass) return json({ error: "没有要修改的内容" }, 400);
+  if (!name && !pass && body.enableLiveTv === undefined) return json({ error: "没有要修改的内容" }, 400);
   if (name && name.length < 2) return json({ error: "用户名至少 2 位" }, 400);
   if (pass && pass.length < 4) return json({ error: "密码至少 4 位" }, 400);
   const target = await env.DB.prepare("SELECT id FROM users WHERE id = ?1").bind(id).first<{ id: number }>();
@@ -1198,6 +1199,7 @@ export async function webEditUser(request: Request, env: Env, id: number): Promi
   if (id === 1 && name && name !== "admin") return json({ error: "主管理员用户名固定为 admin" }, 400);
   try {
     if (name) await env.DB.prepare("UPDATE users SET username = ?1 WHERE id = ?2").bind(name, id).run();
+    if (body.enableLiveTv !== undefined) await env.DB.prepare("UPDATE users SET enable_live_tv = ?1 WHERE id = ?2").bind(body.enableLiveTv ? 1 : 0, id).run();
     if (pass) {
       await updatePassword(env, id, pass);
       await env.DB.batch([

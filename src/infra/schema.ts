@@ -32,7 +32,7 @@ export const SCHEMA_STATEMENTS: string[] = [
   `CREATE TABLE IF NOT EXISTS tokens ( token TEXT PRIMARY KEY, user_id INTEGER NOT NULL, session_id TEXT NOT NULL, created_at INTEGER NOT NULL )`,
   `CREATE TABLE IF NOT EXISTS "user_data" ( user_id INTEGER NOT NULL, item_id TEXT NOT NULL, is_favorite INTEGER DEFAULT 0, play_count INTEGER DEFAULT 0, playback_position_ticks INTEGER DEFAULT 0, last_played_date TEXT, PRIMARY KEY (user_id, item_id) )`,
   `CREATE TABLE IF NOT EXISTS user_library_access ( user_id INTEGER NOT NULL, library_id INTEGER NOT NULL, PRIMARY KEY (user_id, library_id) )`,
-  `CREATE TABLE IF NOT EXISTS users ( id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL, is_admin INTEGER NOT NULL DEFAULT 0 )`,
+  `CREATE TABLE IF NOT EXISTS users ( id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL, is_admin INTEGER NOT NULL DEFAULT 0, enable_live_tv INTEGER NOT NULL DEFAULT 1 )`,
   `CREATE INDEX IF NOT EXISTS idx_items_library ON items(library_id)`,
   `CREATE INDEX IF NOT EXISTS idx_items_parent ON items(parent_id)`,
   `CREATE INDEX IF NOT EXISTS idx_items_series ON items(series_id)`,
@@ -88,6 +88,8 @@ export function ensureSchema(env: Env): Promise<void> {
     schemaReady = (async () => {
       try {
         await env.DB.batch(SCHEMA_STATEMENTS.map((s) => env.DB.prepare(s)));
+        // 兼容已有库：users 表加 enable_live_tv 列（重复列错误忽略）
+        try { await env.DB.prepare("ALTER TABLE users ADD COLUMN enable_live_tv INTEGER DEFAULT 1").run(); } catch { /* 列已存在 */ }
       } catch (e) {
         schemaReady = null;   // 允许下次重试
         throw e;

@@ -34,7 +34,7 @@ export async function authenticate(env: Env, username: string, password: string)
   await ensureAdmin(env);
 
   const row = await env.DB.prepare(
-    "SELECT id, username, password_hash, is_admin FROM users WHERE username = ?1",
+    "SELECT id, username, password_hash, is_admin, enable_live_tv FROM users WHERE username = ?1",
   ).bind(username).first<UserRow>();
 
   if (!row) {
