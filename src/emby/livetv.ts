@@ -117,11 +117,9 @@ export function channelDetailDto(ch: LiveChannel, index: number, isFavorite = fa
   };
 }
 
-/** 标准 PlaybackInfo MediaSource（照抄 /tmp/emby_std/playbackinfo.json） */
-export function channelPlaybackInfo(ch: LiveChannel, index: number) {
-  const ps = uuidOf("play-session", `${ch.id}_${Date.now()}`);
+/** 标准 MediaSource 主体（PlaybackInfo 和 LiveStreams/Open 共用） */
+function channelMediaSource(ch: LiveChannel, index: number): Record<string, unknown> {
   return {
-    MediaSources: [{
       Protocol: "Http",
       Id: hex32(`ms_${ch.id}`),
       Path: ch.url,                      // 真实 m3u8 URL，客户端直连（比 302 更直接）
@@ -152,8 +150,23 @@ export function channelPlaybackInfo(ch: LiveChannel, index: number) {
       AddApiKeyToDirectStreamUrl: false,
       ReadAtNativeFramerate: false,
       DefaultAudioStreamIndex: -1,
-    }],
-    PlaySessionId: ps,
+    };
+}
+/** 标准 PlaybackInfo（照抄 /tmp/emby_std/playbackinfo.json） */
+export function channelPlaybackInfo(ch: LiveChannel, index: number) {
+  return {
+    MediaSources: [channelMediaSource(ch, index)],
+    PlaySessionId: uuidOf("play-session", `${ch.id}_${Date.now()}`),
+  };
+}
+/** LiveStreams/Open 返回：MediaSource + LiveStreamId + Bitrate（照抄标准 Open 响应） */
+export function channelLiveStreamSource(ch: LiveChannel, index: number): Record<string, unknown> {
+  const ms = channelMediaSource(ch, index);
+  const { OpenToken: _drop, ...rest } = ms;  // 标准 Open 响应不含 OpenToken，改用 LiveStreamId
+  return {
+    ...rest,
+    LiveStreamId: `${hex32("livestream")}_${hex32("open")}_${hex32(`ms_${ch.id}`)}`,
+    Bitrate: 10000000,
   };
 }
 

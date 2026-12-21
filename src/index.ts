@@ -460,6 +460,23 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
       return json(channelDetailDto(found.ch, found.index, !!fav));
     });
   }
+  // 标准 LiveStreams/Open：CapyPlayer 等按 RequiresOpening 流程调用，
+  // 之前404导致客户端退回直连源站发 Range→Invalid byte-range response 播放失败。
+  if (path === "/LiveStreams/Open" && method === "POST") {
+    const body = (await request.json().catch(() => ({}))) as { OpenToken?: string };
+    const token = String(body.OpenToken || "");
+    // OpenToken 格式: {token}_{channelPublicId}_{msId}
+    const parts = token.split("_");
+    const channelId = parts.length >= 3 ? parts[1] : "";
+    if (!channelId) return json({ error: "invalid OpenToken" }, 400);
+    const { loadLiveChannels } = await import("./api/web/livetv");
+    const { channelByPublicId, channelLiveStreamSource } = await import("./emby/livetv");
+    const channels = await loadLiveChannels(env);
+    const found = channelByPublicId(channels, channelId);
+    if (!found) return json({ error: "not found" }, 404);
+    return json({ MediaSource: channelLiveStreamSource(found.ch, found.index) });
+  }
+  if (path === "/LiveStreams/Close" && method === "POST") return new Response(null, { status: 204 });
   // 标准 Emby：/LiveTv/Info（基准只有 IsEnabled + EnabledUsers，无 Services）
   if (path === "/LiveTv/Info") return edgeJson(request, ctx, user.id, 60, async () => json(await liveTvInfo(env)));
   // 标准 Emby：TunerHosts（照抄基准：m3u tuner）
