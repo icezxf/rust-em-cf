@@ -26,6 +26,42 @@ import {
   SUB_EXT, arg, argEq, flag, USEPLAN,
 } from './cli.mjs';
 
+/** 探测源媒体是否已有内嵌中文字幕轨（有则跳过外挂下载）。
+ *  返回 { hasSub, hasZh }：hasSub=任意字幕轨，hasZh=中文字幕轨。
+ *  电影探测文件本身；剧集目录探测首个视频文件。探测失败一律返回 false（保守：仍下载外挂）。 */
+async function probeEmbeddedSub(drive, c) {
+  try {
+    if (typeof drive?.directUrl !== 'function') return { hasSub: false, hasZh: false };
+    let fileId = null, fileName = '', directUrl = '', pickCode = '', size = 0;
+    if (c?.isDir && typeof drive.listDir === 'function') {
+      // 剧集目录：向下找第一个视频文件（最多 3 层）
+      let cur = await drive.listDir(c.handle || c.id).catch(() => []);
+      for (let d = 0; d < 3 && !fileId; d += 1) {
+        const vids = (cur || []).filter((x) => !x.isDir && SOURCE_VIDEO_EXT.has(path.extname(x.name || '').toLowerCase()));
+        if (vids.length) {
+          const v = vids[0];
+          fileId = v.id || v.fid; fileName = v.name; pickCode = v.pickcode || ''; size = Number(v.size) || 0;
+          break;
+        }
+        const sub = (cur || []).find((x) => x.isDir && (x.handle || x.id));
+        if (!sub) break;
+        cur = await drive.listDir(sub.handle || sub.id).catch(() => []);
+      }
+    } else {
+      fileId = c?.id || c?.fid; fileName = c?.name || ''; pickCode = c?.pickcode || ''; size = Number(c?.size) || 0;
+    }
+    if (!fileId) return { hasSub: false, hasZh: false };
+    directUrl = await drive.directUrl(fileId).catch(() => '');
+    const pr = await probeAndBuild(drive, fileId, fileName, directUrl || '', pickCode, size);
+    if (!pr) return { hasSub: false, hasZh: false };
+    const ms = (Array.isArray(pr.info) ? pr.info[0] : pr.info) || {};
+    const streams = ms.MediaStreams || (ms.MediaSourceInfo && ms.MediaSourceInfo.MediaStreams) || [];
+    const subs = streams.filter((x) => String(x.Type || '').toLowerCase() === 'subtitle');
+    const hasZh = subs.some((x) => /chi|zho|zh|中|chinese/i.test(String(x.Language || x.DisplayLanguage || x.Title || '')));
+    return { hasSub: subs.length > 0, hasZh };
+  } catch { return { hasSub: false, hasZh: false }; }
+}
+
 export async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCands = null) {
   const { parseName } = await import('./title.mjs');
   const { buildNfo } = await import('./nfo.mjs');
@@ -123,21 +159,28 @@ export async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCand
           namedSeasons: KIND === 'tv' ? [{ number: Number(meta.season) || 1, name: `Season ${Number(meta.season) || 1}` }] : [] });
         fs.writeFileSync(path.join(previewDir, `${String(meta.tmdbId)}.nfo`), xml);
         // 欧美外挂字幕：OpenSubtitles V3（免 key），按 imdbId 取中文字幕优先。
-        // 只在实际有媒体文件要整理时下载（preview 目录里的 NFO 不触发）；meta.subtitle 由 organize.mjs 统一写盘。
+        // 已有内嵌中文字幕则跳过（与 AV 流程同口径）；meta.subtitle 由 organize.mjs 统一写盘。
         if (meta.imdbId && pathCfg.downloadSubs !== false) {
-          try {
-            const { fetchOpenSubsV3 } = await import('./opensubtitles-v3.mjs');
-            const sub = await fetchOpenSubsV3({
-              imdbId: meta.imdbId,
-              kind: KIND === 'tv' ? 'series' : 'movie',
-              season: Number(c.season) || 1,
-              episode: Number(c.episode) || 1,
-            });
-            if (sub) {
-              meta.subtitle = sub;
-              console.log(`     · 外挂字幕（opensubtitles-v3）：${sub.ext} ${sub.lang} ${(sub.buf.length / 1024).toFixed(0)}KB`);
-            }
-          } catch (e) { console.log(`     ! 外挂字幕跳过：${(e.message || '').slice(0, 60)}`); }
+          const emb = await probeEmbeddedSub(drive, c);
+          if (emb.hasZh) {
+            console.log('     · 外挂字幕：已有内嵌中文字幕，跳过下载');
+          } else {
+            try {
+              const { fetchOpenSubsV3 } = await import('./opensubtitles-v3.mjs');
+              const sub = await fetchOpenSubsV3({
+                imdbId: meta.imdbId,
+                kind: KIND === 'tv' ? 'series' : 'movie',
+                season: Number(c.season) || 1,
+                episode: Number(c.episode) || 1,
+              });
+              if (sub) {
+                meta.subtitle = sub;
+                console.log(`     · 外挂字幕（opensubtitles-v3）：${sub.ext} ${sub.lang} ${(sub.buf.length / 1024).toFixed(0)}KB`);
+              } else {
+                console.log('     · 外挂字幕：未找到');
+              }
+            } catch (e) { console.log(`     ! 外挂字幕跳过：${(e.message || '').slice(0, 60)}`); }
+          }
         }
         // 逐条状态机：scraped / moved / failed / no_match（+ 原因 + 重试次数）
         const dbRow = { srcId: c.id, name: c.name, srcPath: pathCfg.source, meta, folderName: row.folderPreview, status: 'scraped', error: '' };
