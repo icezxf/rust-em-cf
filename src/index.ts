@@ -723,14 +723,27 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
       if (ch) {
         const ps = crypto.randomUUID();
         const cid = segments[1];
+        // 关键：PlaybackInfo 必须返回【可播放】MediaSource，不是占位符。
+        // 之前照搬官方 LiveTvChannel.GetMediaSources() 的 Placeholder(Protocol=File,相对Path)，
+        // 客户端当本地占位处理→load fail（列表展示用 Placeholder，播放不能用）。
+        // 按网盘正常播放格式：Protocol=Http / Type=Default / Path=完整URL / DirectStreamUrl / IsRemote。
+        const origin = new URL(request.url).origin;
+        const apiKey = tokenFromRequest(request) || "";
+        const streamUrl = `${origin}/Videos/${cid}/stream?PlaySessionId=${ps}${apiKey ? `&api_key=${encodeURIComponent(apiKey)}` : ""}`;
         return json({
           MediaSources: [{
-            Id: cid, Name: ch.name, Type: "Placeholder", Protocol: "File",
-            // 标准 MediaSourceInfo：Path 指向我们的 stream 端点，客户端请求后 302 到真实 M3U
-            Path: `/Videos/${cid}/stream?PlaySessionId=${ps}`,
+            Id: cid, ItemId: cid, PlaySessionId: ps,
+            Name: ch.name, Type: "Default", Protocol: "Http",
+            Path: streamUrl,
+            DirectStreamUrl: streamUrl,
+            IsRemote: true,
             IsInfiniteStream: true, MediaStreams: [], RunTimeTicks: null,
             SupportsDirectPlay: true, SupportsDirectStream: true, SupportsTranscoding: false,
+            SupportsProbing: true, SupportsExternalStream: false,
             Container: "m3u8", Size: null, Bitrate: 0,
+            RequiresOpening: false, RequiresClosing: false, RequiresLooping: false,
+            ReadAtNativeFramerate: false, IgnoreDts: false, IgnoreIndex: false, GenPtsInput: false,
+            Formats: "hls",
           }],
           PlaySessionId: ps,
         });
