@@ -660,7 +660,13 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
   // /Users/{uid}/Items -> 列表。必须严格限定 3 段：
   // 未知子路径（如 /Users/1/Items/14506/UserData）若落到这里会吐整个库（几百 KB）。
   if (path.startsWith("/Users/") && segments.length === 3 && segments[2] === "Items") {
-    return embyItems(env, new URL(request.url), user);
+    // 全局库查询(筛选面板反复请求,无ParentId)加缓存,避免并发D1限流→503。
+    // 带ParentId/筛选/收藏的精确查询不缓存,保证数据实时。
+    const u = new URL(request.url);
+    if (!u.searchParams.get("ParentId") && !u.searchParams.get("Ids") && !u.searchParams.get("Filters")) {
+      return edgeJson(request, ctx, user.id, 30, () => embyItems(env, u, user));
+    }
+    return embyItems(env, u, user);
   }
   // UserData 单独接口（部分客户端会调）
   if (path.startsWith("/Users/") && segments.length === 5 && segments[2] === "Items" && segments[4] === "UserData") {
