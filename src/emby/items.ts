@@ -26,8 +26,20 @@ export async function embyItems(env: Env, url: URL, user: UserRow): Promise<Resp
   const parentParm = url.searchParams.get("ParentId") || "";
   const incTypesRaw = (url.searchParams.get("IncludeItemTypes") || url.searchParams.get("Type") || "").toLowerCase();
   const { LIVETV_VIEW_ID } = await import("./livetv");
-  // 标准Emby：直播view没有自定义标签文件夹，IncludeItemTypes=Tag 返回空
-  if (incTypesRaw.includes("tag")) return json({ Items: [], TotalRecordCount: 0 });
+  // 标准Emby实测：/Items?ParentId=630&IncludeItemTypes=Tag 返回 Type=Tag 的条目，
+  // Hills 标签 tab 靠它显示标签列表。把 M3U 分组作为 Tag 条目返回（标准结构）。
+  if (incTypesRaw.includes("tag")) {
+    const { loadLiveChannels } = await import("../api/web/livetv");
+    const { groupTagId } = await import("./livetv");
+    const channels = await loadLiveChannels(env);
+    const groups = [...new Set(channels.map((c) => c.group).filter((g) => g && g !== '未分类'))].sort();
+    const items = groups.map((g) => ({
+      Name: g, ServerId: SERVER_ID, Id: groupTagId(g), Type: "Tag",
+      UserData: { PlaybackPositionTicks: 0, PlayCount: 0, IsFavorite: false, Played: false },
+      ImageTags: {}, BackdropImageTags: [],
+    }));
+    return json({ Items: items, TotalRecordCount: items.length });
+  }
   if (parentParm === "livetv" || parentParm === LIVETV_VIEW_ID || parentParm === "630" || incTypesRaw.includes("tvchannel")) {
     const { liveChannelItems } = await import("./livetv");
     let items = await liveChannelItems(env, user.id);
