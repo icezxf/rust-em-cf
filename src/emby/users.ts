@@ -458,6 +458,21 @@ export async function embyFavoriteInner(env: Env, userId: number, itemId: string
   // 标准 UUID id：查 name_ids 判断 kind（person/boxset），写对应收藏表。
   if (/^[0-9a-f]{8}-/.test(itemId)) {
     const meta = await env.DB.prepare("SELECT kind, name FROM name_ids WHERE id = ?1").bind(itemId).first<{ kind: string; name: string }>();
+    // 直播频道 UUID：不在 name_ids，用 channelUuid 反查；收藏写 user_data（标准 UserData 机制对频道通用）
+    if (!meta) {
+      try {
+        const { loadLiveChannels } = await import("../api/web/livetv");
+        const { channelUuid } = await import("./livetv");
+        const channels = await loadLiveChannels(env);
+        if (channels.some((c) => channelUuid(c.id) === itemId)) {
+          await env.DB.prepare(
+            `INSERT INTO user_data (user_id, item_id, is_favorite, last_played_date) VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT(user_id, item_id) DO UPDATE SET is_favorite = excluded.is_favorite`,
+          ).bind(userId, itemId, add ? 1 : 0, String(now)).run();
+          return favoriteResponse(itemId, add);
+        }
+      } catch { /* 非频道，继续 */ }
+    }
     if (meta?.kind === "boxset") {
       if (add) await env.DB.prepare("INSERT OR IGNORE INTO boxset_favorites (user_id, boxset_id) VALUES (?1, ?2)").bind(userId, itemId).run();
       else await env.DB.prepare("DELETE FROM boxset_favorites WHERE user_id = ?1 AND boxset_id = ?2").bind(userId, itemId).run();

@@ -34,7 +34,7 @@ export function programDto(p: LiveProgram, ch?: LiveChannel, num = "", idx = 0):
 }
 
 /** 频道条目 DTO（标准 BaseItemDto） */
-export function channelDto(ch: LiveChannel, num: string, current?: LiveProgram): Record<string, unknown> {
+export function channelDto(ch: LiveChannel, num: string, current?: LiveProgram, isFavorite = false, userId = 0): Record<string, unknown> {
   // 台标：源有 logo 用源，无 logo 也按频道名自动生成（images.ts 会构造台标库 URL）
   const imageTags: Record<string, string> = { Primary: `chlogo_${ch.id}` };
   // 标准 BaseItemDto.Id 是 uuid；内部 ch_1 映射到确定性 UUID（播放路由按 UUID 反查）
@@ -80,7 +80,7 @@ export function channelDto(ch: LiveChannel, num: string, current?: LiveProgram):
     // 当前节目（标准 Emby 有此字段，客户端节目单卡片要用）
     CurrentProgram: current ? programDto(current, ch, num) : undefined,
     ServerId: SERVER_ID,
-    UserData: { ItemId: cid, Played: false, IsFavorite: false, Key: cid },
+    UserData: { ItemId: cid, Played: false, IsFavorite: isFavorite, Key: cid },
   };
 }
 
@@ -94,13 +94,22 @@ export function currentProgramOf(programs: LiveProgram[], channelIds: string | s
 }
 
 /** 加载频道 + 节目，构造标准频道 DTO 列表 */
-export async function liveChannelItems(env: Env): Promise<Record<string, unknown>[]> {
+export async function liveChannelItems(env: Env, userId = 0): Promise<Record<string, unknown>[]> {
   const channels = await loadLiveChannels(env);
   const programs = await loadLivePrograms(env);
   const now = Date.now();
+  // 收藏状态：与普通 item 共用 user_data.is_favorite（item_id = 频道 UUID）
+  const favIds = new Set<string>();
+  if (userId && channels.length) {
+    try {
+      const rows = await env.DB.prepare("SELECT item_id FROM user_data WHERE user_id=?1 AND is_favorite=1").bind(userId).all<{ item_id: string }>();
+      for (const r of rows.results) favIds.add(r.item_id);
+    } catch { /* ignore */ }
+  }
   return channels.map((ch, i) => {
     const num = String(i + 1);
-    return channelDto(ch, num, currentProgramOf(programs, [ch.id, ch.name], now));
+    const cid = channelUuid(ch.id);
+    return channelDto(ch, num, currentProgramOf(programs, [ch.id, ch.name], now), favIds.has(cid), userId);
   });
 }
 

@@ -28,12 +28,19 @@ export async function embyItems(env: Env, url: URL, user: UserRow): Promise<Resp
   const { LIVETV_VIEW_ID } = await import("./livetv");
   if (parentParm === "livetv" || parentParm === LIVETV_VIEW_ID || incTypesRaw.includes("tvchannel")) {
     const { liveChannelItems } = await import("./livetv");
-    let items = await liveChannelItems(env);
+    let items = await liveChannelItems(env, user.id);
     // Filters=IsFavorite：只保留收藏频道（user_data.is_favorite）
     if (/isfavorite/i.test(url.searchParams.get("Filters") || "")) {
       const favRows = await env.DB.prepare("SELECT item_id FROM user_data WHERE user_id=?1 AND is_favorite=1").bind(user.id).all<{ item_id: string }>();
       const favIds = new Set(favRows.results.map((r) => r.item_id));
       items = items.filter((i) => favIds.has(String(i.Id)));
+    }
+    // 标准 /Items 的 tags 参数（小写复数，string 数组）按频道 Tags(分组)过滤。
+    // 多数客户端是本地过滤（拿全部频道+各自 Tags 自己筛），这里兼容服务端带 tags 参数的客户端。
+    const tagFilter = url.searchParams.get("tags") || url.searchParams.get("tag") || "";
+    if (tagFilter) {
+      const wanted = new Set(tagFilter.split(/[,|]/).map((x) => x.trim().toLowerCase()).filter(Boolean));
+      items = items.filter((i) => (Array.isArray(i.Tags) ? i.Tags : []).some((t) => wanted.has(String(t).toLowerCase())));
     }
     return json({ Items: items, TotalRecordCount: items.length });
   }
@@ -656,7 +663,8 @@ export async function embyItemDetail(env: Env, id: string, token: string, origin
       const programs = await (await import("../api/web/livetv")).loadLivePrograms(env);
       const now = Date.now();
       const cur = programs.find((p) => p.channelId === ch.id && p.start <= now && p.stop > now);
-      return json(channelDto(ch, String(chIdx + 1), cur));
+      const fav = await env.DB.prepare("SELECT 1 AS x FROM user_data WHERE user_id=?1 AND item_id=?2 AND is_favorite=1").bind(userId, decodedId).first<{ x: number }>();
+      return json(channelDto(ch, String(chIdx + 1), cur, !!fav, userId));
     }
   }
   // 媒体库本身也是「条目」：客户端点库走 /Users/{uid}/Items/lib_4，
@@ -979,6 +987,17 @@ export async function embyEpisodes(env: Env, seriesId: string, url: URL, userId 
 /** 从 items 的某个分隔字段去重生成 Emby 筛选维度（Genre/Tag/Studio/OfficialRating） */
 export async function filterFacet(env: Env, column: string, kind: string, url: URL, user?: UserRow): Promise<Response> {
   const parent = url.searchParams.get("ParentId") || "";
+  // 直播TV view：标签=频道分组(央视/卫视/地方…)，类型=空。不要串到普通媒体库的 tags/genres。
+  const { LIVETV_VIEW_ID } = await import("./livetv");
+  if (parent === "livetv" || parent === LIVETV_VIEW_ID) {
+    if (kind === "tag") {
+      const { loadLiveChannels } = await import("../api/web/livetv");
+      const channels = await loadLiveChannels(env);
+      const groups = [...new Set(channels.map((c) => c.group).filter(Boolean))].sort();
+      return json({ Items: groups.map((g) => ({ Name: g, Id: g })), TotalRecordCount: groups.length });
+    }
+    return json({ Items: [], TotalRecordCount: 0 }); // genres/year/studio/rating 对直播无意义
+  }
   let sql = `SELECT ${column} AS v FROM items WHERE ${column} IS NOT NULL AND ${column} != ''`;
   const args: unknown[] = [];
   if (parent.startsWith("lib_")) {

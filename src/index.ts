@@ -434,14 +434,14 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
   if (path === "/Items/Counts") return edgeJson(request, ctx, user.id, 60, () => embyCounts(env, new URL(request.url), user));
   // LiveTV：频道列表（标准 BaseItemDtoQueryResult，含 ChannelId/ChannelNumber/CurrentProgram）
   if (path === "/LiveTv/Channels") return (async () => {
-    const items = await liveChannelItems(env);
+    const items = await liveChannelItems(env, user.id);
     return json({ Items: items, TotalRecordCount: items.length });
   })();
   // 标准 Emby：/LiveTv/Channels/{channelId} 返回单个频道 BaseItemDto
   if (segments[0] === "LiveTv" && segments[1] === "Channels" && segments.length === 3) {
     return edgeJson(request, ctx, user.id, 60, async () => {
       const { liveChannelItems } = await import("./emby/livetv");
-      const items = await liveChannelItems(env);
+      const items = await liveChannelItems(env, user.id);
       const found = items.find((i) => i.Id === decodeURIComponent(segments[2]));
       return found ? json(found) : json({ error: "not found" }, 404);
     });
@@ -641,7 +641,7 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
   // 标准 Emby 应返回频道列表（BaseItemDtoQueryResult）。之前落到详情路由 404。
   if (path.startsWith("/Users/") && segments.length === 4 && segments[2] === "Items" && (segments[3] === "livetv" || segments[3] === (await import("./emby/livetv")).LIVETV_VIEW_ID)) {
     return edgeJson(request, ctx, user.id, 60, async () => {
-      const items = await liveChannelItems(env);
+      const items = await liveChannelItems(env, user.id);
       return json({ Items: items, TotalRecordCount: items.length });
     });
   }
