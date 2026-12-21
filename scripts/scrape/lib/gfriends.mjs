@@ -15,7 +15,9 @@ const MIRRORS = [
   'https://raw.githubusercontent.com/gfriends/gfriends/master/Filetree.json',
 ];
 const CACHE_FILE = path.join(os.tmpdir(), 'gfriends-filetree.json');
-const CACHE_TTL_MS = 7 * 24 * 3600 * 1000;   // 索引一周更新一次够了
+const CACHE_SHA_FILE = CACHE_FILE + '.sha';
+// 注意：Filetree.json 每天更新，不能用固定 TTL 缓存（会陈旧）。
+// 用 GitHub commit SHA 判断：SHA 未变才复用缓存，变了就重新下载。
 
 let avatars = null;
 let loading = null;
@@ -35,10 +37,19 @@ function buildUrl(dir, value) {
 /** 拉索引（带磁盘缓存 + 镜像回退），压平成 名字 → 头像 URL */
 async function loadIndex() {
   let raw = null;
+  let currentSha = '';
   try {
-    const st = fs.statSync(CACHE_FILE);
-    if (Date.now() - st.mtimeMs < CACHE_TTL_MS) raw = fs.readFileSync(CACHE_FILE);
-  } catch { /* 没缓存 */ }
+    const rr = await fetch('https://api.github.com/repos/gfriends/gfriends/commits?path=Filetree.json&per_page=1', {
+      headers: { Accept: 'application/vnd.github+json', ...(process.env.GITHUB_TOKEN ? { Authorization: `Bearer ${process.env.GITHUB_TOKEN}` } : {}) },
+      signal: AbortSignal.timeout(30000),
+    });
+    if (rr.ok) { const arr = await rr.json(); currentSha = Array.isArray(arr) && arr[0] ? arr[0].sha : ''; }
+  } catch { /* 查询失败 → 保守下载 */ }
+  if (currentSha) {
+    try {
+      if (fs.readFileSync(CACHE_SHA_FILE, 'utf8').trim() === currentSha) raw = fs.readFileSync(CACHE_FILE);
+    } catch { /* 无缓存 */ }
+  }
   if (!raw) {
     for (const url of MIRRORS) {
       try {
@@ -47,7 +58,10 @@ async function loadIndex() {
         const buf = Buffer.from(await r.arrayBuffer());
         if (buf.length < 1024 * 100) continue;      // 明显不对
         raw = buf;
-        try { fs.writeFileSync(CACHE_FILE, buf); } catch { /* 写不进缓存不影响 */ }
+        try {
+          fs.writeFileSync(CACHE_FILE, buf);
+          if (currentSha) fs.writeFileSync(CACHE_SHA_FILE, currentSha);
+        } catch { /* 写不进缓存不影响 */ }
         break;
       } catch { /* 换下一个镜像 */ }
     }

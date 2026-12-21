@@ -54,6 +54,7 @@ env:
   CF_D1_DATABASE_ID: ${{ secrets.CF_D1_DATABASE_ID }}
   CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
   CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+  GITHUB_TOKEN: ${{ github.token }}
   # 刮削发现 115 token 过期时，用它请求 Worker 刷新（Worker 是唯一刷新方）
   CI_REFRESH_TOKEN: ${{ secrets.CI_REFRESH_TOKEN }}
 
@@ -166,7 +167,9 @@ jobs:
       - name: Cache gfriends index (>100KB, weekly)
         uses: actions/cache@v4
         with:
-          path: /tmp/gfriends-filetree.json
+          path: |
+            /tmp/gfriends-filetree.json
+            /tmp/gfriends-filetree.json.sha
           key: gfriends-v1-${{ runner.os }}-${{ github.run_id }}
           restore-keys: gfriends-v1-${{ runner.os }}-
       - name: Install ffmpeg (ffprobe for mediainfo)

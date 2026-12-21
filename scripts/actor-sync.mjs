@@ -89,15 +89,29 @@ function d1Exec(statements) {
 
 /** 读取数据源（URL 或本地文件） */
 async function readSource(src) {
-  // 本地缓存文件（Actions cache 持久化）：80MB 数据源不必每次下载
+  // 本地缓存（Actions cache 持久化）：80MB 数据源不必每次下载。
+  // 关键：用 GitHub commit SHA 判断数据是否更新（该源每天更新），
+  // 缓存只在 SHA 未变时复用，数据更新后自动下载新版，不会陈旧。
   const cacheFile = process.env.ACTOR_SOURCE_CACHE || '';
   if (/^https?:\/\//i.test(src)) {
-    if (cacheFile) {
+    const m = String(src).match(/githubusercontent\.com\/([^/]+)\/([^/]+)\/[^/]+\/(.+)$/i);
+    let currentSha = '';
+    if (m && process.env.GITHUB_TOKEN) {
       try {
-        const st = fs.statSync(cacheFile);
-        // 缓存 6 天内有效（数据源更新频率低）
-        if (Date.now() - st.mtimeMs < 6 * 24 * 3600 * 1000) {
-          console.log(`数据源命中本地缓存: ${cacheFile}`);
+        const api = `https://api.github.com/repos/${m[1]}/${m[2]}/commits?path=${encodeURIComponent(m[3])}&per_page=1`;
+        const rr = await fetch(api, {
+          headers: { Authorization: `Bearer ${process.env.GITHUB_TOKEN}`, Accept: 'application/vnd.github+json' },
+          signal: AbortSignal.timeout(30000),
+        });
+        if (rr.ok) { const arr = await rr.json(); currentSha = Array.isArray(arr) && arr[0] ? arr[0].sha : ''; }
+      } catch { /* 查询失败 → 保守下载 */ }
+    }
+    const metaFile = cacheFile ? cacheFile + '.sha' : '';
+    if (cacheFile && currentSha) {
+      try {
+        const savedSha = fs.readFileSync(metaFile, 'utf8').trim();
+        if (savedSha === currentSha) {
+          console.log(`数据源命中缓存(sha=${currentSha.slice(0,8)}): ${cacheFile}`);
           return fs.readFileSync(cacheFile, 'utf8');
         }
       } catch { /* 无缓存 */ }
@@ -105,7 +119,12 @@ async function readSource(src) {
     const r = await fetch(src, { signal: AbortSignal.timeout(120000) });
     if (!r.ok) throw new Error(`拉取数据源失败: ${r.status}`);
     const text = await r.text();
-    if (cacheFile) { try { fs.writeFileSync(cacheFile, text); } catch { /* ignore */ } }
+    if (cacheFile) {
+      try {
+        fs.writeFileSync(cacheFile, text);
+        if (metaFile && currentSha) fs.writeFileSync(metaFile, currentSha);
+      } catch { /* ignore */ }
+    }
     return text;
   }
   return fs.readFileSync(src, 'utf8');
