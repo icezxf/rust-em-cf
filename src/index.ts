@@ -478,7 +478,10 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
     const u = new URL(request.url);
     const programs = await loadLivePrograms(env);
     const channels = await loadLiveChannels(env);
-    const byId = new Map(channels.map((c, i) => [c.id, { ...c, num: String(i + 1) }]));
+    const { normChId } = await import("./emby/livetv");
+    const byNorm = new Map(channels.map((c, i) => [normChId(c.id), { ch: c, num: String(i + 1) }]));
+    // 归一化匹配: EPG的CCTV-1 ↔ 频道的CCTV1；匹配不到再回退精确
+    const matchChannel = (epgId: string) => byNorm.get(normChId(epgId)) || channels.find((c) => c.id === epgId);
     // 时间范围过滤（客户端节目指南按天请求）
     const minS = u.searchParams.get("minStartDate") ? Date.parse(u.searchParams.get("minStartDate")!) : 0;
     const maxS = u.searchParams.get("maxStartDate") ? Date.parse(u.searchParams.get("maxStartDate")!) : 0;
@@ -495,8 +498,10 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
     const page = list.slice(start, start + limit);
     const { programDto } = await import("./emby/livetv");
     const items = page.map((p, i) => {
-      const ch = channels.find((c) => c.id === p.channelId);
-      return programDto(p, ch, ch ? String(channels.indexOf(ch) + 1) : "", i);
+      const m = matchChannel(p.channelId);
+      const ch = m && 'ch' in m ? m.ch : m;
+      const num = m && 'num' in m ? m.num : (ch ? String(channels.indexOf(ch) + 1) : "");
+      return programDto(p, ch, num, i);
     });
     return json({ Items: items, TotalRecordCount: list.length });
   });

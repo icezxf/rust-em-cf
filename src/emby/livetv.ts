@@ -128,7 +128,10 @@ export function channelPlaybackInfo(ch: LiveChannel, index: number) {
 
 /** 取当前时段节目（now 在 [start,stop) 内），没有则 undefined。
  *  ids 可传多个候选（内部 id + 频道名），规范化：去横杠、去空格、小写。 */
-const normChId = (v: string) => String(v || '').toLowerCase().replace(/[-\s]/g, '');
+/** EPG频道名归一化：去横杠/空格/大小写，提升 CCTV1↔CCTV-1↔cctv 1 匹配率 */
+export function normChId(v: string): string {
+  return String(v || '').toLowerCase().replace(/[-\s·]/g, '');
+}
 export function currentProgramOf(programs: LiveProgram[], channelIds: string | string[], now = Date.now()): LiveProgram | undefined {
   const ids = new Set((Array.isArray(channelIds) ? channelIds : [channelIds]).map(normChId).filter(Boolean));
   return programs.find((p) => ids.has(normChId(p.channelId)) && p.start <= now && p.stop > now);
