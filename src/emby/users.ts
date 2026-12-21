@@ -103,8 +103,8 @@ export async function embyViews(env: Env, userId: string, isAdmin = false): Prom
   items.push({
     Name: "直播 TV",
     ServerId: SERVER_ID,
-    Id: LIVETV_VIEW_ID,
-    Guid: LIVETV_VIEW_ID,
+    Id: "livetv",
+    Guid: "livetv",
     Etag: "livetv_v1",
     DateCreated: "0001-01-01T00:00:00.0000000Z",
     DateModified: "0001-01-01T00:00:00.0000000Z",
@@ -114,7 +114,7 @@ export async function embyViews(env: Env, userId: string, isAdmin = false): Prom
     ExternalUrls: [], Taglines: [], RemoteTrailers: [], ProviderIds: {},
     IsFolder: true, ParentId: "2", Type: "CollectionFolder",
     MediaType: "Video", CollectionType: "livetv",
-    UserData: { Played: false, PlayCount: 0, IsFavorite: false, PlaybackPositionTicks: 0, Key: LIVETV_VIEW_ID, ItemId: LIVETV_VIEW_ID },
+    UserData: { Played: false, PlayCount: 0, IsFavorite: false, PlaybackPositionTicks: 0, Key: "livetv", ItemId: "livetv" },
     ChildCount: 0, DisplayPreferencesId: "livetv", ImageTags: {},
     // 标准 Folder/CollectionFolder 字段（与普通媒体库 view 一致，严格客户端需要）
     BackdropImageTags: [], LockData: false, LockedFields: [],
