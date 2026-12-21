@@ -111,7 +111,9 @@ export async function embyViews(env: Env, userId: string, isAdmin = false): Prom
     SortName: "直播 TV", ForcedSortName: "直播 TV",
     ExternalUrls: [], Path: "/config/metadata/views/livetv", Taglines: [], FileName: "livetv",
     RemoteTrailers: [], ProviderIds: {},
-    IsFolder: true, ParentId: "1", Type: "UserView",
+    // Type=CollectionFolder 兼容 CapyPlayer 等只认媒体库文件夹的客户端；
+    // 标准Emby 4.8用UserView，但CollectionType="livetv"才是真正的直播入口判据。
+    IsFolder: true, ParentId: "1", Type: "CollectionFolder",
     UserData: { PlaybackPositionTicks: 0, IsFavorite: false, Played: false },
     ChildCount: 1, DisplayPreferencesId: hex32("livetv_display"),
     CollectionType: "livetv", ImageTags: {},
