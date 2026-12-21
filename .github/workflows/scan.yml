@@ -3,17 +3,14 @@ name: Scan Media and Deploy
 on:
   push:
     paths:
-      # 兜底：同步/刮削写出 strm 后推送会命中这里（GITHUB_TOKEN 推送不会递归触发）。
-      # 之前完全依赖上游 workflow 主动 dispatch，而那个 curl 用 `|| echo` 吞掉了失败 ——
-      # 一旦 GH_TOKEN 过期，strm 变更就静默不进 D1。
+      # 只有 strm/封面/扫描脚本变化才触发全量扫描写 D1。
+      # 之前把 src/** public/** wrangler.toml 也列进来，导致每次改代码都触发全量扫描，
+      # 一天 push 几十次就把 D1 免费版写入额度冲爆（115 授权写不进去）。
+      # Worker 部署已拆到 deploy-worker.yml，改代码不再走这里。
       - 'strm/**'
       - 'meta/covers/**'
       - 'scripts/scan-offline.mjs'
       - 'scripts/covers.mjs'
-      # 面板与 Worker 源码：改了就该重新部署（之前漏了，导致前端开关不生效）
-      - 'public/**'
-      - 'src/**'
-      - 'wrangler.toml'
   schedule:
     - cron: '17 2,14 * * *'   # UTC，约北京时间 10:17 / 22:17；高峰会延迟
   workflow_dispatch:
@@ -101,13 +98,4 @@ jobs:
             sleep 3
           done
           echo "push 最终失败"; exit 1
-      - name: Deploy Worker and static media
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: |
-          for i in 1 2 3; do
-            npx wrangler deploy && exit 0
-            echo "deploy 重试 $i"; sleep 10
-          done
           exit 1

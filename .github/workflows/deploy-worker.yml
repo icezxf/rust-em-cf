@@ -1,0 +1,52 @@
+name: Deploy Worker
+
+# 只改代码(src/public/wrangler/toml)时部署 Worker，不触发全量扫描写 D1。
+# 全量扫描(写 D1)留给 scan.yml：只 strm/** 变化 + 定时 cron 触发。
+# 之前两者合并，改一次代码就全量扫一次，一天 push 几十次冲爆 D1 写入额度。
+on:
+  push:
+    paths:
+      - 'src/**'
+      - 'public/**'
+      - 'wrangler.toml'
+      - 'wrangler.jsonc'
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-worker
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Cache node_modules
+        id: nmcache
+        uses: actions/cache@v4
+        with:
+          path: node_modules
+          key: nm-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - name: Install dependencies
+        run: |
+          if [ "${{ steps.nmcache.outputs.cache-hit }}" = "true" ] && [ -d node_modules ]; then
+            echo "node_modules 命中缓存，跳过 npm ci"
+          else
+            npm ci --prefer-offline --no-audit --no-fund
+          fi
+      - name: Selftest（纯本地，秒级）
+        run: node scripts/test-all.mjs
+      - name: Deploy Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          for i in 1 2 3; do
+            npx wrangler deploy && exit 0
+            echo "deploy 重试 $i"; sleep 10
+          done
+          echo "deploy 最终失败"; exit 1
