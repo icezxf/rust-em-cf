@@ -1548,7 +1548,9 @@ export async function embyViewsAsItems(env: Env, user: UserRow, _kind: string, u
   // 顶层Items(爆米花发现库的端点)：按标准Emby 4.8实抓的极简结构返回 livetv view。
   // 标准该端点只给12个字段(Type=UserView/Name=电视直播)，字段多或Type不对爆米花都不显示。
   // /Views端点(Hills/Yamby)用完整livetvViewDto，互不影响。
-  items.push({
+  // 放到第2位（标准Emby 4.8实测 livetv 排第2）。之前放最后，
+  // 爆米花首页只显示前几个库时 livetv 被截掉看不到入口。
+  items.splice(1, 0, {
     Name: "电视直播", ServerId: SERVER_ID, Id: "630",
     Guid: "bdddcb24da484d2685b471e8814455f2",
     CanDownload: false, IsFolder: true, Type: "UserView",
