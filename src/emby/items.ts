@@ -240,7 +240,7 @@ export async function embyItems(env: Env, url: URL, user: UserRow): Promise<Resp
     const noScope = !["PersonIds","GenreIds","Genres","TagIds","Tags","StudioIds","Studios","Years","OfficialRatings","Filters"]
       .some((k) => q.has(k));
     if (!parent && noPositiveType && notRecursive && noSearch && noScope) {
-      return embyViewsAsItems(env, user, "UserView");
+      return embyViewsAsItems(env, user, "UserView", url);
     }
   }
   // 客户端从 /Items/Root 拿 Id=root 后，会以 ParentId=root 拉下一层=媒体库列表。
@@ -250,7 +250,7 @@ export async function embyItems(env: Env, url: URL, user: UserRow): Promise<Resp
     if (!wantsVideos) {
       // 返回媒体库列表（CollectionFolder / UserView）
       const kind = /userview/i.test(incTypes) ? "UserView" : "CollectionFolder";
-      return embyViewsAsItems(env, user, kind);
+      return embyViewsAsItems(env, user, kind, url);
     }
   }
   const start = Math.max(0, intParam(url, "StartIndex", 0));
@@ -1486,7 +1486,7 @@ export async function embyUserRoot(env: Env, userId: number, isAdmin: boolean): 
 /* ---------- BoxSet（合集）列表 ---------- */
 
 /** /Items?ParentId=root 的媒体库列表（与 rust-em library_views_json 一致） */
-export async function embyViewsAsItems(env: Env, user: UserRow, _kind: string): Promise<Response> {
+export async function embyViewsAsItems(env: Env, user: UserRow, _kind: string, url?: URL): Promise<Response> {
   const libs = await allowedLibs(env, user.id, user.is_admin);
   let rows: { results: LibraryRow[] };
   if (libs === null) {
@@ -1513,7 +1513,11 @@ export async function embyViewsAsItems(env: Env, user: UserRow, _kind: string): 
   // 必须在这里也加上 livetv view，否则看不到直播入口。
   const { livetvViewDto } = await import("./users");
   items.push(livetvViewDto());
-  return json({ Items: items, TotalRecordCount: items.length });
+  const total = items.length;
+  // 分页：Filmly(网易爆米花)会按 StartIndex=0/5 分页拿库列表，不分页会导致 livetv 错位丢失。
+  const start = url ? Math.max(0, intParam(url, "StartIndex", 0)) : 0;
+  const limit = url ? Math.min(500, Math.max(1, intParam(url, "Limit", 200))) : 200;
+  return json({ Items: items.slice(start, start + limit), TotalRecordCount: total });
 }
 
 /* ============ 115 官方 API 播放（OAuth，pickcode 直链）============ */
