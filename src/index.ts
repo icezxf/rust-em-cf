@@ -632,7 +632,7 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
   }
   // 直播TV view：客户端点进 CollectionType='livetv' 的库会请求 /Users/{uid}/Items/livetv，
   // 标准 Emby 应返回频道列表（BaseItemDtoQueryResult）。之前落到详情路由 404。
-  if (path.startsWith("/Users/") && segments.length === 4 && segments[2] === "Items" && segments[3] === "livetv") {
+  if (path.startsWith("/Users/") && segments.length === 4 && segments[2] === "Items" && (segments[3] === "livetv" || segments[3] === (await import("./emby/livetv")).LIVETV_VIEW_ID)) {
     return edgeJson(request, ctx, user.id, 60, async () => {
       const items = await liveChannelItems(env);
       return json({ Items: items, TotalRecordCount: items.length });

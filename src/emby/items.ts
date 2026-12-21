@@ -25,7 +25,8 @@ export async function embyItems(env: Env, url: URL, user: UserRow): Promise<Resp
   // 标准 Emby 应返回频道列表。之前落到通用 items 查询 → 空。
   const parentParm = url.searchParams.get("ParentId") || "";
   const incTypesRaw = (url.searchParams.get("IncludeItemTypes") || url.searchParams.get("Type") || "").toLowerCase();
-  if (parentParm === "livetv" || incTypesRaw.includes("tvchannel")) {
+  const { LIVETV_VIEW_ID } = await import("./livetv");
+  if (parentParm === "livetv" || parentParm === LIVETV_VIEW_ID || incTypesRaw.includes("tvchannel")) {
     const { liveChannelItems } = await import("./livetv");
     let items = await liveChannelItems(env);
     // Filters=IsFavorite：只保留收藏频道（user_data.is_favorite）
@@ -638,7 +639,16 @@ export async function embyItemDetail(env: Env, id: string, token: string, origin
     }
     // 直播频道：客户端点频道走 /Users/{uid}/Items/{channelUuid} 详情，返回频道 DTO
     const { loadLiveChannels } = await import("../api/web/livetv");
-    const { channelUuid, channelDto } = await import("./livetv");
+    const { channelUuid, channelDto, LIVETV_VIEW_ID } = await import("./livetv");
+    // 直播TV view 本身：客户端点进 view 详情走 /Users/{uid}/Items/{viewUuid}
+    if (decodedId === LIVETV_VIEW_ID) {
+      return json({
+        Id: LIVETV_VIEW_ID, Name: "直播 TV", Type: "CollectionFolder",
+        CollectionType: "livetv", IsFolder: true, ServerId: SERVER_ID,
+        ImageTags: {}, MediaType: "Video", ChildCount: 0,
+        UserData: { Played: false, PlayCount: 0, IsFavorite: false, Key: LIVETV_VIEW_ID, ItemId: LIVETV_VIEW_ID },
+      });
+    }
     const channels = await loadLiveChannels(env);
     const chIdx = channels.findIndex((c) => channelUuid(c.id) === decodedId);
     if (chIdx >= 0) {

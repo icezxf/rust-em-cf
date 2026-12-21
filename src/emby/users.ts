@@ -1,3 +1,4 @@
+import { LIVETV_VIEW_ID } from "./livetv";
 import { authenticate, createSession, createToken, deleteToken, listSessions, stopPlaying, updatePlaying, userByToken } from "../infra/db";
 import type { Env, ItemRow, LibraryRow, SessionRow, UserRow } from "../infra/types";
 import { intParam, isoDate, json, nowSec, tokenFromRequest, SERVER_ID } from "../infra/util";
@@ -102,8 +103,8 @@ export async function embyViews(env: Env, userId: string, isAdmin = false): Prom
   items.push({
     Name: "直播 TV",
     ServerId: SERVER_ID,
-    Id: "livetv",
-    Guid: "livetv",
+    Id: LIVETV_VIEW_ID,
+    Guid: LIVETV_VIEW_ID,
     Etag: "livetv_v1",
     DateCreated: "0001-01-01T00:00:00.0000000Z",
     DateModified: "0001-01-01T00:00:00.0000000Z",
@@ -113,7 +114,7 @@ export async function embyViews(env: Env, userId: string, isAdmin = false): Prom
     ExternalUrls: [], Taglines: [], RemoteTrailers: [], ProviderIds: {},
     IsFolder: true, ParentId: "2", Type: "CollectionFolder",
     MediaType: "Video", CollectionType: "livetv",
-    UserData: { Played: false, PlayCount: 0, IsFavorite: false, PlaybackPositionTicks: 0, Key: "livetv", ItemId: "livetv" },
+    UserData: { Played: false, PlayCount: 0, IsFavorite: false, PlaybackPositionTicks: 0, Key: LIVETV_VIEW_ID, ItemId: LIVETV_VIEW_ID },
     ChildCount: 0, DisplayPreferencesId: "livetv", ImageTags: {},
   });
   return json({ Items: items, TotalRecordCount: items.length });

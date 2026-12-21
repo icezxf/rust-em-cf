@@ -9,6 +9,8 @@ import { loadLiveChannels, loadLivePrograms, type LiveChannel, type LiveProgram 
 const iso = (t: number) => new Date(t).toISOString();
 /** 频道内部id(ch_1) → 标准UUID */
 export function channelUuid(internalId: string): string { return uuidOf("channel", internalId); }
+/** 直播TV view 的标准 UUID（官方是 named view GUID，这里用确定性 UUID）*/
+export const LIVETV_VIEW_ID = uuidOf("livetv-view", "root");
 
 /** 节目 DTO（对齐官方 AddInfoToProgramDto + BaseItemDto） */
 export function programDto(p: LiveProgram, ch?: LiveChannel, num = "", idx = 0): Record<string, unknown> {
