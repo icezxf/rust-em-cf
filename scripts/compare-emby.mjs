@@ -14,8 +14,11 @@ const PASS = process.env.CMP_PASS || 'boc81838';
 const AUTH_H = { 'Content-Type': 'application/json', 'X-Emby-Authorization': 'MediaBrowser Client="compare", Device="gh", DeviceId="gh", Version="1.0"' };
 
 async function req(base, token, path, method = 'GET', body) {
-  const h = { 'User-Agent': 'emby-compare/1.0', ...AUTH_H };
+  // 登录只需要 X-Emby-Authorization；后续请求必须只带 X-Emby-Token，
+  // 两个头同时发会被 Emby 当成冲突/未认证 → 404。
+  const h = { 'User-Agent': 'emby-compare/1.0' };
   if (token) h['X-Emby-Token'] = token;
+  else Object.assign(h, AUTH_H);
   const opt = { method, headers: h, signal: AbortSignal.timeout(25000) };
   if (body !== undefined) opt.body = JSON.stringify(body);
   try {
@@ -133,8 +136,9 @@ for (const [name, stdPath, ourPath] of [
   ['频道详情(Users Items)', `/Users/${a.uid}/Items/${stdCh}`, `/Users/${b.uid}/Items/${ourCh}`],
   ['PlaybackInfo', `/Items/${stdCh}/PlaybackInfo?UserId=${a.uid}`, `/Items/${ourCh}/PlaybackInfo?UserId=${b.uid}`],
 ]) {
-  const r1 = await req(STD, a.token, stdPath, 'POST', name === 'PlaybackInfo' ? {} : undefined);
-  const r2 = await req(OUR, b.token, ourPath, 'POST', name === 'PlaybackInfo' ? {} : undefined);
+  const isPost = name === 'PlaybackInfo';
+  const r1 = await req(STD, a.token, stdPath, isPost ? 'POST' : 'GET', isPost ? {} : undefined);
+  const r2 = await req(OUR, b.token, ourPath, isPost ? 'POST' : 'GET', isPost ? {} : undefined);
   const k1 = keysOf(r1.json), k2 = keysOf(r2.json);
   const more = k2.filter(k => !k1.includes(k)), less = k1.filter(k => !k2.includes(k));
   log(`### ${name}`);
