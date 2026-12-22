@@ -826,11 +826,13 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
       const channels = await loadLiveChannels(env);
       const found = channelByPublicId(channels, segments[1]);
       if (found) {
-        // 所有客户端都走代理m3u8：源站对Range返回206会让Capy报错，代理统一返回200全量。
-        // 代理对当前源1.5秒可用；Hills/Yamby走代理也能播(分片仍直连CDN,视频字节不中转)。
-        const result = channelPlaybackInfo(found.ch, found.index, true);
-        const origin = new URL(request.url).origin;
-        (result.MediaSources[0] as Record<string, unknown>).Path = origin + String((result.MediaSources[0] as Record<string, unknown>).Path);
+        const ua = String(request.headers.get("X-Emby-Client") || request.headers.get("User-Agent") || "");
+        const useProxy = /capy/i.test(ua);
+        const result = channelPlaybackInfo(found.ch, found.index, useProxy);
+        if (useProxy) {
+          const origin = new URL(request.url).origin;
+          (result.MediaSources[0] as Record<string, unknown>).Path = origin + String((result.MediaSources[0] as Record<string, unknown>).Path);
+        }
         return json(result);
       }
     }
