@@ -546,7 +546,8 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
       }
       if (!p) return json({ error: "not found" }, 404);
       const ch = channels.find((c) => c.id === p.channelId || c.name === p.channelId);
-      return json(programDto(p, ch, ch ? String(channels.indexOf(ch) + 1) : "", 0));
+      const ci = ch ? channels.indexOf(ch) : 0;
+      return json(programDto(p, ch, ch ? String(ci + 1) : "", 0, ci));
     });
   }
   if (path === "/LiveTv/Programs") return edgeJson(request, ctx, user.id, 60, async () => {
@@ -578,8 +579,9 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
     const items = page.map((p, i) => {
       const m = matchChannel(p.channelId);
       const ch = m && 'ch' in m ? m.ch : m;
-      const num = m && 'num' in m ? m.num : (ch ? String(channels.indexOf(ch) + 1) : "");
-      return programDto(p, ch, num, i);
+      const ci = ch ? channels.indexOf(ch) : 0;
+      const num = m && 'num' in m ? m.num : (ch ? String(ci + 1) : "");
+      return programDto(p, ch, num, i, ci);
     });
     return json({ Items: items, TotalRecordCount: list.length });
   });

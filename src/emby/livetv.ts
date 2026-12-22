@@ -44,12 +44,12 @@ export function channelByPublicId(channels: LiveChannel[], publicId: string): { 
 export function logoTag(ch: LiveChannel): string { return hex32(`logo_${ch.id}`); }
 
 /** 节目 DTO —— 仅 /LiveTv/Programs 用（保持原有，标准频道列表里没有 CurrentProgram） */
-export function programDto(p: LiveProgram, ch?: LiveChannel, num = "", idx = 0): Record<string, unknown> {
+export function programDto(p: LiveProgram, ch?: LiveChannel, num = "", idx = 0, chIndex = 0): Record<string, unknown> {
   return {
     Id: `epg_${p.channelId}_${p.start}_${idx}`,
     Name: p.title,
     Type: "Program",
-    ChannelId: ch ? channelPublicId(ch, 0) : p.channelId,
+    ChannelId: ch ? channelPublicId(ch, chIndex) : p.channelId,
     ChannelName: ch?.name || p.channelId,
     ChannelNumber: num,
     StartDate: iso(p.start),
