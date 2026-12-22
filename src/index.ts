@@ -825,16 +825,7 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
       const { channelByPublicId, channelPlaybackInfo } = await import("./emby/livetv");
       const channels = await loadLiveChannels(env);
       const found = channelByPublicId(channels, segments[1]);
-      if (found) {
-        const ua = String(request.headers.get("X-Emby-Client") || request.headers.get("User-Agent") || "");
-        const useProxy = /capy/i.test(ua);
-        const result = channelPlaybackInfo(found.ch, found.index, useProxy);
-        if (useProxy) {
-          const origin = new URL(request.url).origin;
-          (result.MediaSources[0] as Record<string, unknown>).Path = origin + String((result.MediaSources[0] as Record<string, unknown>).Path);
-        }
-        return json(result);
-      }
+      if (found) return json(channelPlaybackInfo(found.ch, found.index));
     }
   }
   if (segments[0] === "Items" && segments.length === 3 && segments[2] === "PlaybackInfo") {
@@ -942,33 +933,6 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
     return embySubtitle(env, segments[1], segments[4], segments[2], user.id, user.is_admin === 1, fmt);
   }
 
-  // CapyPlayer 直播 m3u8 代理：Capy 缓存播放器对源站 Range 206 报 Invalid byte-range response。
-  // 这里 fetch 源站(跟随302)拿 m3u8，忽略 Range 返回完整200；分片改写绝对URL直连源站。
-  if (segments[0] === "LiveTv" && segments[1] === "Channels" && segments[3] === "proxy.m3u8") {
-    const liveId = decodeURIComponent(segments[2]);
-    const { loadLiveChannels } = await import("./api/web/livetv");
-    const { channelByPublicId } = await import("./emby/livetv");
-    const channels = await loadLiveChannels(env);
-    const found = /^900\d{3}$/.test(liveId) ? channelByPublicId(channels, liveId) : null;
-    const ch = found ? found.ch : channels.find((c) => c.id === liveId);
-    if (!ch?.url) return json({ error: "not found" }, 404);
-    try {
-      const r = await fetch(ch.url, { headers: { "User-Agent": "Mozilla/5.0" } });
-      let text = await r.text();
-      const base = r.url.substring(0, r.url.lastIndexOf("/") + 1);
-      text = text.split(/\r?\n/).map((line) => {
-        const t = line.trim();
-        return t && !t.startsWith("#") && !/^https?:\/\//i.test(t) ? base + t : line;
-      }).join("\n");
-      return new Response(text, {
-        status: 200,
-        headers: { "Content-Type": "application/vnd.apple.mpegurl",
-          "Cache-Control": "no-store", "Access-Control-Allow-Origin": "*" },
-      });
-    } catch (e) {
-      return json({ error: `proxy failed: ${(e as Error).message}` }, 502);
-    }
-  }
   // 直播频道播放：标准 Emby 数字 id（900000+）。保留 302 兼容（PlaybackInfo 已直接给真实 URL）。
   {
     const liveStreamFiles = segments[0] === "LiveTv" && segments[1] === "LiveStreamFiles" && segments.length >= 3;
