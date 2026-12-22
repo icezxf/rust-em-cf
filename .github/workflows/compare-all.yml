@@ -1,0 +1,25 @@
+name: Compare All Emby API
+
+# 全 API 端点对比（OpenAPI 全部 GET 端点，动态填真实 id）。只读，不写 D1。
+on:
+  workflow_dispatch:
+
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run full comparison
+        env:
+          CMP_USER: ${{ secrets.CMP_USER || 'fire' }}
+          CMP_PASS: ${{ secrets.CMP_PASS || 'boc81838' }}
+        run: node scripts/compare-all.mjs
+      - name: Upload report
+        uses: actions/upload-artifact@v4
+        with:
+          name: emby-full-compare-report
+          path: compare-report.md
