@@ -118,11 +118,11 @@ export function channelDetailDto(ch: LiveChannel, index: number, isFavorite = fa
 }
 
 /** 标准 MediaSource 主体（PlaybackInfo 和 LiveStreams/Open 共用） */
-function channelMediaSource(ch: LiveChannel, index: number): Record<string, unknown> {
+function channelMediaSource(ch: LiveChannel, index: number, useProxy = false): Record<string, unknown> {
   return {
       Protocol: "Http",
       Id: hex32(`ms_${ch.id}`),
-      Path: ch.url,                      // 真实 m3u8 URL，客户端直连（比 302 更直接）
+      Path: useProxy ? `/emby/LiveTv/Channels/${channelPublicId(ch, index)}/proxy.m3u8` : ch.url,
       Type: "Default",
       IsRemote: true,
       HasMixedProtocols: false,
@@ -153,9 +153,9 @@ function channelMediaSource(ch: LiveChannel, index: number): Record<string, unkn
     };
 }
 /** 标准 PlaybackInfo（照抄 /tmp/emby_std/playbackinfo.json） */
-export function channelPlaybackInfo(ch: LiveChannel, index: number) {
+export function channelPlaybackInfo(ch: LiveChannel, index: number, useProxy = false) {
   return {
-    MediaSources: [channelMediaSource(ch, index)],
+    MediaSources: [channelMediaSource(ch, index, useProxy)],
     PlaySessionId: uuidOf("play-session", `${ch.id}_${Date.now()}`),
   };
 }
