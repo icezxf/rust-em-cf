@@ -270,7 +270,8 @@ export async function embyItems(env: Env, url: URL, user: UserRow): Promise<Resp
   }
   // 客户端从 /Items/Root 拿 Id=root 后，会以 ParentId=root 拉下一层=媒体库列表。
   // 不处理就落到通用分支，把所有视频平铺（rust-em 同款逻辑）。
-  if (parent === "root") {
+  if (parent === "root" || parent === "2") {
+    // 标准 Emby 的 UserRootFolder Id=2，客户端拿 ParentId=2 要库列表（和 root 等价）。
     const wantsVideos = /movie|series|episode/i.test(incTypes);
     if (!wantsVideos) {
       // 返回媒体库列表（CollectionFolder / UserView）
@@ -1509,11 +1510,27 @@ export async function embyCounts(env: Env, _url: URL, user: UserRow): Promise<Re
   });
 }
 
-/** Users/{id}/Items/Root：返回媒体库列表（部分客户端用它拿根节点） */
+/** Users/{id}/Items/Root：标准 Emby 返回单个 UserRootFolder 对象（Id=2, 子项 ParentId=2 拿库列表）。 */
 export async function embyUserRoot(env: Env, userId: number, isAdmin: boolean): Promise<Response> {
+  const { hex32 } = await import("./livetv");
   const r = await embyViews(env, String(userId), isAdmin);
   const data = (await r.json()) as { Items?: unknown[] };
-  return json({ Items: data.Items || [], TotalRecordCount: (data.Items || []).length });
+  const childCount = (data.Items || []).length;
+  return json({
+    Name: "Media Folders", ServerId: SERVER_ID, Id: "2",
+    Etag: hex32("userroot_etag"),
+    DateCreated: "2026-01-01T00:00:00.0000000Z",
+    CanDelete: false, CanDownload: false,
+    PresentationUniqueKey: hex32("userroot_presentation"),
+    SortName: "Media Folders", ForcedSortName: "Media Folders",
+    ExternalUrls: [], Taglines: [], RemoteTrailers: [], ProviderIds: {},
+    IsFolder: true, LockData: false, LockedFields: [],
+    Type: "UserRootFolder", SupportsSync: true,
+    DisplayPreferencesId: hex32("userroot_display"),
+    ImageTags: {}, BackdropImageTags: [],
+    ChildCount: childCount,
+    UserData: { PlaybackPositionTicks: 0, IsFavorite: false, Played: false },
+  });
 }
 
 /* ---------- BoxSet（合集）列表 ---------- */

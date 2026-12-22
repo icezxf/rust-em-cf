@@ -495,7 +495,18 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
     return edgeJson(request, ctx, user.id, 60, async () => json({ Items: [], TotalRecordCount: 0 }));
   }
   // 纯M3U无录制/定时器，但客户端会探测这些端点：返回标准空结构，避免404
-  if (path === "/LiveTv/ListingProviders" && method === "GET") return edgeJson(request, ctx, user.id, 60, async () => json([]));
+  if (path === "/LiveTv/ListingProviders" && method === "GET") return edgeJson(request, ctx, user.id, 60, async () => {
+    const { getSetting } = await import("./infra/db");
+    const epgUrl = (await getSetting(env, "livetv_epg_url")) || "";
+    if (!epgUrl) return json([]);
+    // 标准 Emby 实测：返回已配的 xmltv provider（Id/Path/Type + 空分类数组）。
+    return json([{
+      Name: "XmlTV", SetupUrl: "configurationpage?name=xmltv",
+      Id: "f785121cd1794fc3ad97d82f1d637c9f", Type: "xmltv", Path: epgUrl,
+      EnabledTuners: [], EnableAllTuners: true,
+      NewsCategories: [], SportsCategories: [], KidsCategories: [], MovieCategories: [], ChannelMappings: [],
+    }]);
+  });
   if (path === "/LiveTv/ListingProviders/SchedulesDirect/Countries") return edgeJson(request, ctx, user.id, 3600, async () => json({}));
   if (path === "/LiveTv/Tuners/Discvover") return edgeJson(request, ctx, user.id, 60, async () => json([]));
   if (path === "/LiveTv/ChannelMappings" && method === "POST") return json({ IsManualMapping: false });
