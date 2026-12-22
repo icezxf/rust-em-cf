@@ -194,6 +194,38 @@ async function fetchText(url: string): Promise<string> {
   return await r.text();
 }
 
+/** 导出合并后的频道为标准 M3U 订阅（供其它播放器/服务器直接引用）。
+ *  每个频道每个线路一个 #EXTINF；多线路都输出，播放器可自选。
+ *  x-tvg-url 指向面板配的 EPG。无需鉴权（就是给外部播放器用的订阅地址）。 */
+export async function exportM3u(env: Env): Promise<Response> {
+  let channels: LiveChannel[] = [];
+  try { channels = JSON.parse((await getSetting(env, M3U_CACHE_KEY)) || '[]'); } catch { /* ignore */ }
+  const epgUrl = (await getSetting(env, EPG_URL_KEY)) || '';
+  const lines: string[] = [];
+  const head = epgUrl ? `#EXTM3U x-tvg-url="${epgUrl}"` : '#EXTM3U';
+  lines.push(head);
+  const esc = (v: string) => String(v || '').replace(/,/g, '，').replace(/"/g, "'");
+  for (const c of channels) {
+    const urls = (c.urls && c.urls.length ? c.urls : [c.url]).filter(Boolean);
+    const tvgId = esc(c.id || c.name);
+    const tvgName = esc(c.name);
+    const tvgLogo = c.logo ? ` tvg-logo="${esc(c.logo)}"` : '';
+    const group = c.group ? ` group-title="${esc(c.group)}"` : '';
+    for (const u of urls) {
+      lines.push(`#EXTINF:-1 tvg-id="${tvgId}" tvg-name="${tvgName}"${tvgLogo}${group},${tvgName}`);
+      lines.push(u);
+    }
+  }
+  return new Response(lines.join('\n') + '\n', {
+    headers: {
+      'Content-Type': 'application/vnd.apple.mpegurl; charset=utf-8',
+      'Content-Disposition': 'inline; filename="livetv.m3u8"',
+      'Cache-Control': 'public, max-age=300',
+      'Access-Control-Allow-Origin': '*',
+    },
+  });
+}
+
 /** 面板：GET 读地址+频道数+EPG节目数；POST 保存并拉取解析（field=m3u|epg）。 */
 export async function webLiveTvM3u(request: Request, env: Env): Promise<Response> {
   const admin = await requireAdmin(request, env);

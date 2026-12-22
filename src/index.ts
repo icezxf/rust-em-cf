@@ -1098,6 +1098,13 @@ export default {
     const url = new URL(request.url);
     const segments = url.pathname.split("/").filter(Boolean);
 
+    // 公开 M3U 订阅：把面板合并后的多源频道导出为标准 m3u，供其它播放器/服务器引用。
+    // 路径：/livetv.m3u 或 /livetv.m3u8（免鉴权）。
+    if (segments.length === 1 && /^livetv\.m3u8?$/i.test(segments[0])) {
+      const { exportM3u } = await import("./api/web/livetv");
+      return exportM3u(env);
+    }
+
     // CORS 预检（浏览器类客户端如网易爆米花 Web 版会先发 OPTIONS，不能进鉴权）
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: corsHeadersFor(request, env) });
