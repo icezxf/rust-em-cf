@@ -95,6 +95,10 @@ function log(s) { lines.push(s); console.log(s); }
 
 const a = await login(STD);
 const b = await login(OUR);
+console.log('DIAG login std token=', a.token?.slice(0, 8), 'uid=', a.uid, 'err=', a.err || 'none');
+console.log('DIAG login our token=', b.token?.slice(0, 8), 'uid=', b.uid, 'err=', b.err || 'none');
+// 登录后 token 需要短暂传播（D1 写入/边缘缓存），立即请求会 404。等 3 秒再开始。
+await new Promise(r => setTimeout(r, 3000));
 log('# Emby API 对比报告');
 log(`\n- 标准: ${STD} (uid=${a.uid}) ${a.err ? '登录失败:' + a.err : ''}`);
 log(`- 本项目: ${OUR} (uid=${b.uid}) ${b.err ? '登录失败:' + b.err : ''}`);
@@ -110,6 +114,7 @@ for (const [tpl, method] of ENDPOINTS) {
   const p2 = tpl.replaceAll('{u}', b.uid);
   const r1 = await req(STD, a.token, p1, method);
   const r2 = await req(OUR, b.token, p2, method);
+  if (tpl === 'System/Info') console.log('DIAG System/Info token=', a.token?.slice(0,8), 'std=', r1.status, r1.text?.slice(0,100), 'our=', r2.status, r2.text?.slice(0,100));
   const k1 = keysOf(r1.json), k2 = keysOf(r2.json);
   const more = k2.filter(k => !k1.includes(k));
   const less = k1.filter(k => !k2.includes(k));
