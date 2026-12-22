@@ -194,6 +194,29 @@ async function fetchText(url: string): Promise<string> {
   return await r.text();
 }
 
+/** 把 GitHub 网页链接转成 raw 原始文件链接（用户常直接复制页面地址）。 */
+function normalizeSourceUrl(u: string): string {
+  let s = String(u || '').trim();
+  try {
+    const x = new URL(s);
+    // github.com/<owner>/<repo>/blob/<branch>/<path> → raw.githubusercontent.com/<owner>/<repo>/<branch>/<path>
+    if (/^github\.com$/i.test(x.hostname)) {
+      const m = x.pathname.match(/^\/([^/]+)\/([^/]+)\/blob\/(.+)$/);
+      if (m) {
+        const [, owner, repo, rest] = m;
+        const branch = rest.split('/')[0];
+        const filePath = rest.split('/').slice(1).map((seg) => decodeURIComponent(seg)).join('/');
+        return `https://raw.githubusercontent.com/${owner}/${repo}/${branch}/${filePath}`;
+      }
+    }
+    // gist.github.com/<user>/<id> → 原始文件（取第一个 raw 链接需额外请求，这里只处理带 /raw/ 的）
+    if (/^gist\.github\.com$/i.test(x.hostname) && x.pathname.includes('/raw/')) {
+      return s.replace('gist.github.com', 'gist.githubusercontent.com');
+    }
+  } catch { /* 非完整URL，交给后续校验 */ }
+  return s;
+}
+
 /** 导出合并后的频道为标准 M3U 订阅（供其它播放器/服务器直接引用）。
  *  每个频道每个线路一个 #EXTINF；多线路都输出，播放器可自选。
  *  x-tvg-url 指向面板配的 EPG。无需鉴权（就是给外部播放器用的订阅地址）。 */
@@ -228,6 +251,12 @@ export async function exportM3u(env: Env): Promise<Response> {
 
 /** 面板：GET 读地址+频道数+EPG节目数；POST 保存并拉取解析（field=m3u|epg）。 */
 export async function webLiveTvM3u(request: Request, env: Env): Promise<Response> {
+  // D1 写入额度可能临时耗尽：保存失败不应阻断解析，只记 warning。
+  const warnings: string[] = [];
+  const safeSet = async (key: string, value: string) => {
+    try { await setSetting(env, key, value); }
+    catch (e) { warnings.push(`保存失败(D1额度?): ${(e as Error).message.slice(0, 60)}`); }
+  };
   const admin = await requireAdmin(request, env);
   if (!admin) return json({ error: 'forbidden' }, 403);
   if (request.method === 'GET') {
@@ -244,12 +273,12 @@ export async function webLiveTvM3u(request: Request, env: Env): Promise<Response
   if (field === 'epg') {
     const epgUrl = String(body.epgUrl ?? body.url ?? '').trim();
     if (epgUrl && !/^https?:\/\//i.test(epgUrl)) return json({ error: 'EPG 地址必须是 http(s) 开头' }, 400);
-    await setSetting(env, EPG_URL_KEY, epgUrl);
-    if (!epgUrl) { await setSetting(env, EPG_CACHE_KEY, '[]'); return json({ epgUrl: '', epgPrograms: 0 }); }
+    await safeSet(EPG_URL_KEY, epgUrl);
+    if (!epgUrl) { await safeSet(EPG_CACHE_KEY, '[]'); return json({ epgUrl: '', epgPrograms: 0, warnings }); }
     try {
-      const programs = parseXmltv(await fetchText(epgUrl));
-      await setSetting(env, EPG_CACHE_KEY, JSON.stringify(programs));
-      return json({ epgUrl, epgPrograms: programs.length });
+      const programs = parseXmltv(await fetchText(normalizeSourceUrl(epgUrl)));
+      await safeSet(EPG_CACHE_KEY, JSON.stringify(programs));
+      return json({ epgUrl, epgPrograms: programs.length, warnings });
     } catch (e) {
       return json({ error: `EPG 解析失败：${(e as Error).message}`, epgUrl }, 400);
     }
@@ -258,19 +287,27 @@ export async function webLiveTvM3u(request: Request, env: Env): Promise<Response
   const rawUrl = String(body.url || '').trim();
   const urls = rawUrl.split(/[\n\r,;]+/).map((x) => x.trim()).filter(Boolean);
   if (urls.some((u) => !/^https?:\/\//i.test(u))) return json({ error: 'M3U 地址必须是 http(s) 开头（多个用换行分隔）' }, 400);
-  await setSetting(env, M3U_URL_KEY, rawUrl);
-  if (!urls.length) { await setSetting(env, M3U_CACHE_KEY, '[]'); return json({ url: '', channels: 0 }); }
+  await safeSet(M3U_URL_KEY, rawUrl);
+  if (!urls.length) { await safeSet(M3U_CACHE_KEY, '[]'); return json({ url: '', channels: 0, warnings }); }
   try {
     const lists: ReturnType<typeof parseM3u>[] = [];
     const errors: string[] = [];
     for (const u of urls) {
-      try { lists.push(parseM3u(await fetchText(u))); }
+      try {
+        const text = await fetchText(normalizeSourceUrl(u));
+        // HTML 页面（网页链接/登录页）不是有效源，给明确错误而不是静默 0 频道
+        if (/^\s*<(?:!doctype html|html)/i.test(text)) {
+          errors.push(`${u.slice(0, 50)}: 返回的是网页而非原始列表，请用 raw 链接`);
+          continue;
+        }
+        lists.push(parseM3u(text));
+      }
       catch (e) { errors.push(`${u.slice(0, 50)}: ${(e as Error).message}`); }
     }
     if (!lists.length) return json({ error: `所有M3U源解析失败：${errors.join('; ')}`, url: rawUrl }, 400);
     const channels = mergeChannels(...lists);
-    await setSetting(env, M3U_CACHE_KEY, JSON.stringify(channels));
-    return json({ url: rawUrl, channels: channels.length, sources: urls.length, errors });
+    await safeSet(M3U_CACHE_KEY, JSON.stringify(channels));
+    return json({ url: rawUrl, channels: channels.length, sources: urls.length, errors, warnings });
   } catch (e) {
     return json({ error: `解析失败：${(e as Error).message}`, url: rawUrl }, 400);
   }
