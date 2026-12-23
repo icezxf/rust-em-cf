@@ -35,9 +35,12 @@ async function req(base, token, path, method = 'GET', body) {
 }
 
 async function login(base) {
-  const r = await req(base, '', '/Users/AuthenticateByName', 'POST', { Username: USER, Pw: PASS });
-  if (r.status !== 200 || !r.json?.AccessToken) return { token: '', uid: '', err: r.text || 'login failed' };
-  return { token: r.json.AccessToken, uid: r.json.SessionInfo?.UserId || '' };
+  for (let i = 0; i < 5; i++) {
+    const r = await req(base, '', '/Users/AuthenticateByName', 'POST', { Username: USER, Pw: PASS });
+    if (r.status === 200 && r.json?.AccessToken) return { token: r.json.AccessToken, uid: r.json.SessionInfo?.UserId || '' };
+    await new Promise(r => setTimeout(r, 2000));
+  }
+  return { token: '', uid: '', err: 'login failed after 5 retries' };
 }
 
 function keysOf(j) {
