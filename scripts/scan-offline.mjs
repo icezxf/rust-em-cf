@@ -185,6 +185,8 @@ async function saveSetting(key, value) {
   if (DRY) { console.log(`[dry] 跳过写入 settings.${key}`); return; }
   if (!value) return;
   try {
+    // 值未变就跳过写入，省 D1 免费额度（libSig/logicVersion/游标经常不变）
+    if (String(await readSetting(key)) === String(value)) return;
     await setSetting(key, value);
   } catch (e) { console.warn(`保存 ${key} 失败（不影响本次结果）:`, e.message); }
 }
@@ -977,15 +979,18 @@ async function scanLibrary(lib, existing) {
       const tv = keptTvPaths.get(libId);
       if (tv) for (const x of tv) union.add(x);       // Series/Season/Episode 等合成行也要保留
       if (!union.size) continue;                       // 空集合绝不删（防索引事故）
-      const list = [...union].map((x) => esc(x)).join(',');
-      // Series/Season 的 strm_path 是虚拟路径（series:xxx / season:xxx），永远不在媒体树里，
-      // 不能拿「strm_path 不在 union」当失效依据——否则整部剧被增量跳过时父级会被误删，
-      // 表现为「389 集都在、Series/Season 全没、前端按 Series 查=空库」（2026-12-19 实测）。
-      // 这两类虚拟行交给 D1 侧的 series_id 关联清理（下方 orphan 逻辑），不在这里按路径删。
-      statements.push(
-        `DELETE FROM items WHERE library_id = ${libId} AND type IN ('Episode','Movie')`
-        + ` AND strm_path NOT IN (${list})`,
+      // 只对「库里存在、但本轮树里已不存在」的路径发 DELETE（按需清理）。
+      // 之前每库无条件发一条带全部路径的长 NOT IN DELETE，即使 0 失效也占 D1 读/写预算。
+      const existing = await d1Query(
+        `SELECT strm_path FROM items WHERE library_id = ${libId} AND type IN ('Episode','Movie')`,
       );
+      const stale = (existing || []).map((r) => r.strm_path).filter((p) => p && !union.has(p));
+      for (let i = 0; i < stale.length; i += 200) {
+        const chunk = stale.slice(i, i + 200).map((x) => esc(x)).join(',');
+        if (chunk) statements.push(
+          `DELETE FROM items WHERE library_id = ${libId} AND type IN ('Episode','Movie') AND strm_path IN (${chunk})`,
+        );
+      }
       // 虚拟 Series/Season 行：只删除「同库已无任何 Episode 引用它」的孤儿
       statements.push(
         `DELETE FROM items WHERE library_id = ${libId} AND type IN ('Series','Season')`
