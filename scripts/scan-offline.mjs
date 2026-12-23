@@ -1080,11 +1080,27 @@ async function rebuildNameIds() {
       map.set(uuidOf('boxset', n), ['boxset', n]);
     }
     for (const r of pr || []) map.set(uuidOf('person', r.name), ['person', r.name]);
-    const stmts = ['DELETE FROM name_ids'];
-    for (const [id, [kind, name]] of map) {
-      stmts.push(`INSERT INTO name_ids (id,kind,name) VALUES ('${id}','${kind}','${String(name).replace(/'/g,"''")}')`);
+    // 增量 diff：只写变化的行，不再每次全删全插（之前每次写 ~2 万行，十次扫爆 D1 免费额度）。
+    const oldRows = await d1Query('SELECT id, kind, name FROM name_ids');
+    const oldMap = new Map((oldRows || []).map((r) => [r.id, r]));
+    const stmts = [];
+    // 删除已不存在的 id
+    const delIds = [...oldMap.keys()].filter((id) => !map.has(id));
+    for (let i = 0; i < delIds.length; i += 200) {
+      const chunk = delIds.slice(i, i + 200).map((id) => `'${String(id).replace(/'/g, "''")}'`).join(',');
+      if (chunk) stmts.push(`DELETE FROM name_ids WHERE id IN (${chunk})`);
     }
-    await d1Batch(stmts, { chunk: 40 });
-    console.log(`name_ids 映射表已重建：${map.size} 条`);
+    // 只插入新增或 kind/name 变化的 id
+    let ins = 0;
+    for (const [id, [kind, name]] of map) {
+      const old = oldMap.get(id);
+      const safeName = String(name).replace(/'/g, "''");
+      if (old && old.kind === kind && old.name === name) continue;
+      if (old) stmts.push(`UPDATE name_ids SET kind='${kind}', name='${safeName}' WHERE id='${id}'`);
+      else stmts.push(`INSERT INTO name_ids (id,kind,name) VALUES ('${id}','${kind}','${safeName}')`);
+      ins++;
+    }
+    if (stmts.length) await d1Batch(stmts, { chunk: 40 });
+    console.log(`name_ids 增量更新：目标 ${map.size} 条，删除 ${delIds.length}，新增/更新 ${ins}，提交 ${stmts.length} 条语句`);
   } catch (e) { console.warn('name_ids 重建失败（不影响主扫描）:', e.message); }
 }
