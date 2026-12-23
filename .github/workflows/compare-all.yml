@@ -3,6 +3,11 @@ name: Compare All Emby API
 # 全 API 端点对比（OpenAPI 全部 GET 端点，动态填真实 id）。只读，不写 D1。
 on:
   workflow_dispatch:
+    inputs:
+      std_base:
+        description: '对照组 Emby 基址（默认标准 Emby，可填 Lux）'
+        required: false
+        default: 'https://emby.ga.icefire000.eu.org/emby'
 
 jobs:
   compare:
@@ -15,6 +20,7 @@ jobs:
           node-version: '22'
       - name: Run full comparison
         env:
+          STD_BASE: ${{ inputs.std_base }}
           CMP_USER: ${{ secrets.CMP_USER || 'fire' }}
           CMP_PASS: ${{ secrets.CMP_PASS || 'boc81838' }}
         run: node scripts/compare-all.mjs

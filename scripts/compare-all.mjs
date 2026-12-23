@@ -19,9 +19,12 @@ async function req(base, token, path, method = 'GET', body) {
   catch (e) { return { status: 0, json: null, text: 'ERR ' + String(e).slice(0,60) }; }
 }
 async function login(base) {
-  const r = await req(base, '', '/Users/AuthenticateByName', 'POST', { Username: USER, Pw: PASS });
-  if (r.status !== 200 || !r.json?.AccessToken) return { token:'', uid:'', err:r.text };
-  return { token: r.json.AccessToken, uid: r.json.SessionInfo?.UserId || '' };
+  for (let i = 0; i < 5; i++) {
+    const r = await req(base, '', '/Users/AuthenticateByName', 'POST', { Username: USER, Pw: PASS });
+    if (r.status === 200 && r.json?.AccessToken) return { token: r.json.AccessToken, uid: r.json.SessionInfo?.UserId || '' };
+    await new Promise(r => setTimeout(r, 2000));
+  }
+  return { token: '', uid: '', err: 'login failed after 5 retries' };
 }
 function keysOf(j) { if (Array.isArray(j)) return j.length ? Object.keys(j[0]).sort() : []; if (j && typeof j==='object') return Object.keys(j).sort(); return []; }
 function firstId(j) { const it = j?.Items || (Array.isArray(j)?j:[]); return it[0]?.Id || ''; }
