@@ -46,8 +46,14 @@ export async function embyAuthenticate(request: Request, env: Env): Promise<Resp
   }
   const info = clientInfo(request.headers);
   await logAuth(true, `${info.client}/${info.device}`);
-  const sessionId = await createSession(env, user, info.client, info.device);
-  const token = await createToken(env, user, sessionId);
+  let sessionId: string, token: string;
+  try {
+    sessionId = await createSession(env, user, info.client, info.device);
+    token = await createToken(env, user, sessionId);
+  } catch (e) {
+    console.error("[auth] createSession/createToken 失败:", e instanceof Error ? e.message : String(e));
+    return json({ error: "session write failed", detail: String(e instanceof Error ? e.message : e).slice(0, 120) }, 503);
+  }
   return json({
     User: userDto(user),
     SessionInfo: {
