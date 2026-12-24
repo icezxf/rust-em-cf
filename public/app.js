@@ -546,6 +546,22 @@ async function loadLiveTv() {
   if (!urlEl) return;
   const d = await japi("/api/livetv/m3u");
   urlEl.value = d.url || "";
+  const subEl = $("livetv-sub");
+  const updateSub = () => {
+    if (!subEl) return;
+    subEl.value = (d.channels > 0 || (d.epgPrograms || 0) > 0) ? (location.origin + "/livetv.m3u") : "";
+  };
+  updateSub();
+  const copyBtn = $("livetv-sub-copy");
+  if (copyBtn && !copyBtn.dataset.bound) {
+    copyBtn.dataset.bound = "1";
+    copyBtn.onclick = async () => {
+      if (!subEl || !subEl.value) return;
+      try { await navigator.clipboard.writeText(subEl.value); copyBtn.textContent = "已复制"; }
+      catch { subEl.select(); document.execCommand("copy"); copyBtn.textContent = "已复制"; }
+      setTimeout(() => { copyBtn.textContent = "复制"; }, 1500);
+    };
+  }
   if (epgEl) epgEl.value = d.epgUrl || "";
   if (cntEl) cntEl.textContent = d.channels ? (d.channels + " 频道" + (d.epgPrograms ? " / " + d.epgPrograms + " 节目" : "")) : (d.epgPrograms ? d.epgPrograms + " 节目" : "未配置");
   const save = $("livetv-save");
@@ -558,6 +574,7 @@ async function loadLiveTv() {
         const r = await japi("/api/livetv/m3u", { method: "POST", body: JSON.stringify({ field: "m3u", url: urlEl.value.trim() }) });
         if (r.error) { if (st) st.textContent = "失败：" + r.error; return; }
         if (cntEl) cntEl.textContent = r.channels ? (r.channels + " 频道") : "未配置";
+        if (subEl) subEl.value = r.channels > 0 ? (location.origin + "/livetv.m3u") : "";
         if (st) st.textContent = "成功：" + r.channels + " 个频道";
       } catch (e) { if (st) st.textContent = "失败：" + e.message; }
     };
