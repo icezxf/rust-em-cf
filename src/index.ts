@@ -1115,7 +1115,7 @@ export default {
     // 路径：/livetv.m3u 或 /livetv.m3u8（免鉴权）。
     if (segments.length === 1 && /^livetv\.m3u8?$/i.test(segments[0])) {
       const { exportM3u } = await import("./api/web/livetv");
-      return exportM3u(env);
+      return exportM3u(env, request);
     }
 
     // CORS 预检（浏览器类客户端如网易爆米花 Web 版会先发 OPTIONS，不能进鉴权）

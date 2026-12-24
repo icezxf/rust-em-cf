@@ -547,11 +547,34 @@ async function loadLiveTv() {
   const d = await japi("/api/livetv/m3u");
   urlEl.value = d.url || "";
   const subEl = $("livetv-sub");
+  const subUserEl = $("livetv-sub-user"), subPassEl = $("livetv-sub-pass");
+  if (subUserEl) subUserEl.value = d.subUser || "";
+  if (subPassEl) subPassEl.value = d.subPass || "";
+  const buildSubUrl = (u, p) => {
+    const base = location.origin + "/livetv.m3u";
+    if (u || p) return base + "?username=" + encodeURIComponent(u || "") + "&password=" + encodeURIComponent(p || "");
+    return base;
+  };
   const updateSub = () => {
     if (!subEl) return;
-    subEl.value = (d.channels > 0 || (d.epgPrograms || 0) > 0) ? (location.origin + "/livetv.m3u") : "";
+    subEl.value = (d.channels > 0 || (d.epgPrograms || 0) > 0)
+      ? buildSubUrl(subUserEl ? subUserEl.value.trim() : "", subPassEl ? subPassEl.value.trim() : "")
+      : "";
   };
   updateSub();
+  const subSave = $("livetv-sub-save");
+  if (subSave && !subSave.dataset.bound) {
+    subSave.dataset.bound = "1";
+    subSave.onclick = async () => {
+      const st = $("livetv-state");
+      try {
+        const r = await japi("/api/livetv/m3u", { method: "POST", body: JSON.stringify({ field: "sub", subUser: subUserEl.value.trim(), subPass: subPassEl.value.trim() }) });
+        if (r.error) { if (st) st.textContent = "保存失败：" + r.error; return; }
+        if (st) st.textContent = (r.subUser || r.subPass) ? "订阅凭据已保存（订阅地址需带凭据访问）" : "已清除订阅凭据（订阅地址公开）";
+        updateSub();
+      } catch (e) { if (st) st.textContent = "保存失败：" + e.message; }
+    };
+  }
   const copyBtn = $("livetv-sub-copy");
   if (copyBtn && !copyBtn.dataset.bound) {
     copyBtn.dataset.bound = "1";
@@ -574,7 +597,7 @@ async function loadLiveTv() {
         const r = await japi("/api/livetv/m3u", { method: "POST", body: JSON.stringify({ field: "m3u", url: urlEl.value.trim() }) });
         if (r.error) { if (st) st.textContent = "失败：" + r.error; return; }
         if (cntEl) cntEl.textContent = r.channels ? (r.channels + " 频道") : "未配置";
-        if (subEl) subEl.value = r.channels > 0 ? (location.origin + "/livetv.m3u") : "";
+        if (subEl) subEl.value = r.channels > 0 ? buildSubUrl(subUserEl ? subUserEl.value.trim() : "", subPassEl ? subPassEl.value.trim() : "") : "";
         if (st) st.textContent = "成功：" + r.channels + " 个频道";
       } catch (e) { if (st) st.textContent = "失败：" + e.message; }
     };

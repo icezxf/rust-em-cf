@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0f1115">
   <meta name="color-scheme" content="dark">
   <title>Rust-Em CF · 管理端</title>
-  <link rel="stylesheet" href="/style.css?v=20261224a">
+  <link rel="stylesheet" href="/style.css?v=20261224b">
 </head>
 <body>
 
@@ -307,6 +307,13 @@
             <button class="btn-primary small" id="livetv-epg-save" type="button">拉取节目</button>
           </div>
           <div class="livetv-row">
+            <label class="flabel" for="livetv-sub-user">订阅用户名</label>
+            <input id="livetv-sub-user" placeholder="留空则订阅地址公开" autocomplete="off">
+            <label class="flabel" for="livetv-sub-pass">密码</label>
+            <input id="livetv-sub-pass" type="password" placeholder="订阅密码" autocomplete="off">
+            <button class="btn-primary small" id="livetv-sub-save" type="button">保存凭据</button>
+          </div>
+          <div class="livetv-row">
             <label class="flabel" for="livetv-sub">合并订阅地址</label>
             <input id="livetv-sub" readonly placeholder="拉取频道后自动生成" autocomplete="off">
             <button class="btn-ghost small" id="livetv-sub-copy" type="button">复制</button>
@@ -345,9 +352,9 @@
 
   <script src="/qrcode.min.js"></script>
   <!-- 唯一版本源：三个数字必须一致；改前端代码时升这里，浏览器才会重新下载 -->
-  <script>window.APP_VERSION = "20261224a";</script>
-  <script src="/dirpicker.js?v=20261224a"></script>
-  <script src="/app.js?v=20261224a"></script>
-  <script src="/scrape.js?v=20261224a"></script>
+  <script>window.APP_VERSION = "20261224b";</script>
+  <script src="/dirpicker.js?v=20261224b"></script>
+  <script src="/app.js?v=20261224b"></script>
+  <script src="/scrape.js?v=20261224b"></script>
 </body>
 </html>

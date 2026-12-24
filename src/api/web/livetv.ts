@@ -11,6 +11,8 @@ const M3U_URL_KEY = 'livetv_m3u_url';
 const M3U_CACHE_KEY = 'livetv_channels';
 const EPG_URL_KEY = 'livetv_epg_url';
 const EPG_CACHE_KEY = 'livetv_epg';
+const SUB_USER_KEY = 'livetv_sub_user';
+const SUB_PASS_KEY = 'livetv_sub_pass';
 
 export interface LiveChannel {
   id: string;
@@ -220,7 +222,31 @@ function normalizeSourceUrl(u: string): string {
 /** 导出合并后的频道为标准 M3U 订阅（供其它播放器/服务器直接引用）。
  *  每个频道每个线路一个 #EXTINF；多线路都输出，播放器可自选。
  *  x-tvg-url 指向面板配的 EPG。无需鉴权（就是给外部播放器用的订阅地址）。 */
-export async function exportM3u(env: Env): Promise<Response> {
+export async function exportM3u(env: Env, request?: Request): Promise<Response> {
+  // 订阅凭据（可选）：配置了用户名密码后，必须带 Basic Auth 或 ?username=&password= 才能取。
+  const subUser = (await getSetting(env, SUB_USER_KEY)) || '';
+  const subPass = (await getSetting(env, SUB_PASS_KEY)) || '';
+  if (subUser || subPass) {
+    let ok = false;
+    const u = request ? new URL(request.url) : null;
+    if (u && u.searchParams.get('username') === subUser && u.searchParams.get('password') === subPass) ok = true;
+    if (!ok && request) {
+      const auth = request.headers.get('Authorization') || '';
+      if (/^Basic\s+/i.test(auth)) {
+        try {
+          const dec = atob(auth.replace(/^Basic\s+/i, '').trim());
+          const i = dec.indexOf(':');
+          if (i >= 0 && dec.slice(0, i) === subUser && dec.slice(i + 1) === subPass) ok = true;
+        } catch { /* ignore */ }
+      }
+    }
+    if (!ok) {
+      return new Response('Unauthorized', {
+        status: 401,
+        headers: { 'WWW-Authenticate': 'Basic realm="livetv"', 'Cache-Control': 'no-store' },
+      });
+    }
+  }
   let channels: LiveChannel[] = [];
   try { channels = JSON.parse((await getSetting(env, M3U_CACHE_KEY)) || '[]'); } catch { /* ignore */ }
   const epgUrl = (await getSetting(env, EPG_URL_KEY)) || '';
@@ -267,11 +293,19 @@ export async function webLiveTvM3u(request: Request, env: Env): Promise<Response
     let count = 0, epgCount = 0;
     try { count = JSON.parse((await getSetting(env, M3U_CACHE_KEY)) || '[]').length; } catch { /* ignore */ }
     try { epgCount = JSON.parse((await getSetting(env, EPG_CACHE_KEY)) || '[]').length; } catch { /* ignore */ }
-    return json({ url, channels: count, epgUrl, epgPrograms: epgCount });
+    const subUser = (await getSetting(env, SUB_USER_KEY)) || '';
+    const subPass = (await getSetting(env, SUB_PASS_KEY)) || '';
+    return json({ url, channels: count, epgUrl, epgPrograms: epgCount, subUser, subPass });
   }
   // POST：保存地址 + 解析
   const body = (await request.json().catch(() => ({}))) as { url?: string; epgUrl?: string; field?: string };
   const field = body.field || 'm3u';
+  if (field === 'sub') {
+    const b = body as { subUser?: string; subPass?: string };
+    await safeSet(SUB_USER_KEY, String(b.subUser ?? '').trim());
+    await safeSet(SUB_PASS_KEY, String(b.subPass ?? '').trim());
+    return json({ subUser: String(b.subUser ?? '').trim(), subPass: String(b.subPass ?? '').trim(), warnings });
+  }
   if (field === 'epg') {
     const epgUrl = String(body.epgUrl ?? body.url ?? '').trim();
     if (epgUrl && !/^https?:\/\//i.test(epgUrl)) return json({ error: 'EPG 地址必须是 http(s) 开头' }, 400);
