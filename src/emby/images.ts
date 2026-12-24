@@ -300,19 +300,30 @@ export async function embyImage(env: Env, rawId: string, type: string, index?: n
       const num = Number(iid);
       if (Number.isFinite(num)) {
         const r = await env.DB.prepare(
-          "SELECT poster, fanart, logo_path, thumb_path, banner_path, stills FROM items WHERE id = ?1",
+          "SELECT poster, fanart, logo_path, thumb_path, banner_path, stills, mtime, updated_at FROM items WHERE id = ?1",
         ).bind(num).first<{
           poster: string | null; fanart: string | null; logo_path: string | null;
           thumb_path: string | null; banner_path: string | null; stills: string | null;
+          mtime: number | null; updated_at: number | null;
         }>();
         if (r) {
-          const s = `${r.poster || ""}|${r.fanart || ""}|${r.logo_path || ""}|${r.thumb_path || ""}|${r.banner_path || ""}|${r.stills || ""}`;
+          // 路径 hash 之外再加 mtime/updated_at：重新扫描或文件换版本（同一路径）时失效
+          const s = `${r.poster || ""}|${r.fanart || ""}|${r.logo_path || ""}|${r.thumb_path || ""}|${r.banner_path || ""}|${r.stills || ""}|${r.mtime || 0}|${r.updated_at || 0}`;
           let h = 0;
           for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
           artVer = Math.abs(h).toString(36);
         }
       }
     } catch { /* 查询失败就用旧键（不影响出图） */ }
+  }
+  // 直播频道台标（900xxx / ch_）：键里此前没有任何版本 → 换源/换台标后 7 天旧图。
+  // 用「保存直播源」时写入的 settings.livetv_channels_ver 当版本。
+  let chanVer = "";
+  if (/^900\d{3}$/.test(cacheId) || cacheId.startsWith("ch_")) {
+    try {
+      const cv = await env.DB.prepare("SELECT value FROM settings WHERE key = 'livetv_channels_ver'").first<{ value: string }>();
+      chanVer = cv?.value || "";
+    } catch { /* ignore */ }
   }
   // 拼接封面（genre_/tag_/boxset_/lib_）：缓存键必须带 covers.mtime 版本，
   // 否则「生成封面」重画后 Worker 仍命中旧缓存（实测 lib_26 大小还是旧图）。
@@ -336,7 +347,7 @@ export async function embyImage(env: Env, rawId: string, type: string, index?: n
   const wantThumb = String(type).toLowerCase() === "primary"
     && Boolean(size && ((size.w > 0 && size.w <= 600) || (size.h > 0 && size.h <= 600)));
   const bucket = wantThumb ? "thumb" : "full";
-  const key = `https://img-cache.internal/v7/${encodeURIComponent(`${rawId}|${type}|${index ?? ""}|u${userId}|${thumbVer}|${artVer}|cv${coverVer}|${bucket}`)}`;
+  const key = `https://img-cache.internal/v7/${encodeURIComponent(`${rawId}|${type}|${index ?? ""}|u${userId}|${thumbVer}|${artVer}|cv${coverVer}|ch${chanVer}|${bucket}`)}`;
   const cache = typeof caches !== "undefined" ? (caches as unknown as { default: Cache }).default : null;
   if (cache) {
     try {

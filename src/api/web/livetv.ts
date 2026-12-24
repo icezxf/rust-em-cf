@@ -362,10 +362,12 @@ export async function webLiveTvM3u(request: Request, env: Env): Promise<Response
   const urls = rawUrl.split(/[\n\r,;]+/).map((x) => x.trim()).filter(Boolean);
   if (urls.some((u) => !/^https?:\/\//i.test(u))) return json({ error: 'M3U 地址必须是 http(s) 开头（多个用换行分隔）' }, 400);
   await safeSet(M3U_URL_KEY, rawUrl);
-  if (!urls.length) { await safeSet(M3U_CACHE_KEY, '[]'); return json({ url: '', channels: 0, warnings }); }
+  if (!urls.length) { await safeSet(M3U_CACHE_KEY, '[]'); try { await safeSet('livetv_channels_ver', String(Date.now())); } catch { /* ignore */ } return json({ url: '', channels: 0, warnings }); }
   try {
     const lists: ReturnType<typeof parseM3u>[] = [];
     const errors: string[] = [];
+    // 频道列表保存成功 → 更新台标缓存版本（Worker 图片缓存键用它，换源/换台标即时失效）
+    const bumpChanVer = async () => { try { await safeSet('livetv_channels_ver', String(Date.now())); } catch { /* ignore */ } };
     for (const u of urls) {
       try {
         const text = await fetchText(normalizeSourceUrl(u));
@@ -381,6 +383,7 @@ export async function webLiveTvM3u(request: Request, env: Env): Promise<Response
     if (!lists.length) return json({ error: `所有M3U源解析失败：${errors.join('; ')}`, url: rawUrl }, 400);
     const channels = mergeChannels(...lists);
     await safeSet(M3U_CACHE_KEY, JSON.stringify(channels));
+    await bumpChanVer();
     return json({ url: rawUrl, channels: channels.length, sources: urls.length, errors, warnings });
   } catch (e) {
     return json({ error: `解析失败：${(e as Error).message}`, url: rawUrl }, 400);
