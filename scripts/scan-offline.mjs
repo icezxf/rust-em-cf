@@ -866,7 +866,12 @@ async function scanLibrary(lib, existing) {
   const skipLibIds = new Set();
   let forceFull = false;
   // 库配置指纹：新增/删除库、改路径/类型/驱动后，即使媒体树没变也必须重扫
-  const libSig = JSON.stringify(libraries.map((l) => [l.id, l.type, String(l.driver || ''), String(l.account || ''), String(l.root || ''), (l.paths || []).slice().sort()]));
+  // 按 id 排序后再指纹：libraries 查询是 ORDER BY sort_order,id，调整库排序/显示顺序
+  // 不应算「配置变化」→ 否则每次重排库都触发全量扫描（2026-12-24 04:08 实测一次全量
+  // 写了 ~1.4 万行 D1）。配置变化只认 id 集合+类型+驱动+根+路径。
+  const libSig = JSON.stringify(libraries
+    .map((l) => [l.id, l.type, String(l.driver || ''), String(l.account || ''), String(l.root || ''), (l.paths || []).slice().sort()])
+    .sort((a, b) => Number(a[0]) - Number(b[0])));
   const prevLibSig = await readSetting(LIBSIG_KEY);
   // prevLibSig 为空（首次/上次写失败）也算配置变化 → 强制全量，避免被 delta 跳过吞掉
   const libsChanged = !prevLibSig || prevLibSig !== libSig;
