@@ -113,8 +113,16 @@ export async function loadCoverMap(env: Env): Promise<Map<string, number>> {
   if (coverMapCache && now - coverMapCache.at < 30_000) return coverMapCache.map;
   const m = new Map<string, number>();
   try {
-    const cv = await env.DB.prepare("SELECT key, mtime FROM covers").all<{ key: string; mtime: number }>();
-    for (const r of cv.results) m.set(String(r.key), Number(r.mtime) || 0);
+    // 优先读单行快照 settings.covers_map（1 行读，替代 covers 全表 1757 行/次）。
+    // generate-covers.mjs 写完 covers 表后同步写这个快照。
+    const snap = await env.DB.prepare("SELECT value FROM settings WHERE key = 'covers_map'").first<{ value: string }>();
+    if (snap?.value) {
+      const obj = JSON.parse(snap.value) as Record<string, number>;
+      for (const k of Object.keys(obj)) m.set(k, Number(obj[k]) || 0);
+    } else {
+      const cv = await env.DB.prepare("SELECT key, mtime FROM covers").all<{ key: string; mtime: number }>();
+      for (const r of cv.results) m.set(String(r.key), Number(r.mtime) || 0);
+    }
   } catch { /* 表不存在时忽略 */ }
   coverMapCache = { at: now, map: m };
   return m;

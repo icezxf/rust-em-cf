@@ -1078,6 +1078,10 @@ export default {
     // 日志表裁剪：只在确实超过 2000 条时才发 DELETE。
     // cron 每 5 分钟一次（288 次/天），之前无条件发 2 条 DELETE → 576 条/天；
     // 先查 COUNT 再决定，未超限时 0 写入。
+    // 再限频：COUNT(*) 是整表扫描（约 3173 行/次 × 288 次/天 ≈ 91 万行读/天），
+    // 改为每天 UTC 03 点附近只跑一次，读行降到 ~6k/天。
+    const pruneNow = new Date();
+    if (pruneNow.getUTCHours() !== 3 || pruneNow.getUTCMinutes() >= 10) return;
     ctx.waitUntil((async () => {
       // 日志表按时间裁剪到 2000 条；刮削记录按 id 裁剪到 2000 条（无上限会长期累积）。
       for (const t of ["auth_log", "req_log"]) {

@@ -17,7 +17,7 @@
  * 环境：CF_D1_* / CLOUDFLARE_* + 面板媒体根（MEDIA_BACKEND/MEDIA_ROOT 或 library_root）。
  */
 import crypto from 'node:crypto';
-import { d1Query, d1Exec, d1Batch, getSetting } from './lib/d1.mjs';
+import { d1Query, d1Exec, d1Batch, getSetting, setSetting } from './lib/d1.mjs';
 import { openTreeAsync, resolveMedia } from './lib/tree.mjs';
 
 const CELL_W = 400, CELL_H = 600, QUALITY = 75;
@@ -467,6 +467,12 @@ export async function main() {
     changed++;
   }
   if (statements.length) await d1Batch(statements, { chunk: 40 });
+  // 同步写单行快照：Worker 读 1 行代替 covers 全表 1757 行/次
+  try {
+    const map = {};
+    for (const k of result.keys) map[k] = generatedSet.has(k) ? now : (prevMtime.get(String(k)) ?? now);
+    await setSetting('covers_map', JSON.stringify(map));
+  } catch { /* 快照失败不影响 covers 表 */ }
   console.log(`[covers] D1 covers 增量更新（${result.keys.length} keys，删 ${delKeys.length}，写 ${changed}）`);
   return result;
 }
