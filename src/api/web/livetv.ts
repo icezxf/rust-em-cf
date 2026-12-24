@@ -256,7 +256,11 @@ export async function exportM3u(env: Env, request?: Request): Promise<Response> 
   const esc = (v: string) => String(v || '').replace(/,/g, '，').replace(/"/g, "'");
   for (const c of channels) {
     const urls = (c.urls && c.urls.length ? c.urls : [c.url]).filter(Boolean);
-    const tvgId = esc(c.id || c.name);
+    // tvg-id 必须能对上 EPG 的 channelId（否则外部播放器拿 x-tvg-url 也匹配不到节目单）。
+    // txt 源的 id 是 txt_N（EPG 里没有这个 id），EPG 的 channelId 就是频道名（CCTV10 等）→
+    // 内部生成的 id 用频道名；m3u 源自带的 tvg-id（如 CCTV-1）保留。
+    const syntheticId = /^(?:txt|ch)_\d+$/i.test(String(c.id || ""));
+    const tvgId = esc(syntheticId ? (c.name || c.id) : (c.id || c.name));
     const tvgName = esc(c.name);
     // 与频道 DTO 台标规则一致：源无 logo 时按频道名自动补台标库地址
     const logo = c.logo || `https://www.xn--rgv465a.top/tvlogo/${encodeURIComponent(c.name)}.png`;

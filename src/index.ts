@@ -540,7 +540,7 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
     const progId = decodeURIComponent(path.slice("/LiveTv/Programs/".length));
     return edgeJson(request, ctx, user.id, 60, async () => {
       const { loadLivePrograms, loadLiveChannels } = await import("./api/web/livetv");
-      const { programDto } = await import("./emby/livetv");
+      const { programDto, normChId } = await import("./emby/livetv");
       const programs = await loadLivePrograms(env);
       const channels = await loadLiveChannels(env);
       // id 格式 epg_{channelId}_{start}_{idx}：用前缀匹配重建，避免解析歧义。
@@ -556,7 +556,8 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
         p = programs.find((x) => norm(x.channelId) === norm(channel) && Number(x.start) === start);
       }
       if (!p) return json({ error: "not found" }, 404);
-      const ch = channels.find((c) => c.id === p.channelId || c.name === p.channelId);
+      const ch = channels.find((c) => c.id === p.channelId || c.name === p.channelId)
+        || channels.find((c) => normChId(c.id) === normChId(p.channelId) || normChId(c.name) === normChId(p.channelId));
       const ci = ch ? channels.indexOf(ch) : 0;
       return json(programDto(p, ch, ch ? String(ci + 1) : "", 0, ci));
     });
@@ -567,7 +568,15 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
     const programs = await loadLivePrograms(env);
     const channels = await loadLiveChannels(env);
     const { normChId } = await import("./emby/livetv");
-    const byNorm = new Map(channels.map((c, i) => [normChId(c.id), { ch: c, num: String(i + 1) }]));
+    // txt 源的频道 id 是 txt_N，EPG 的 channelId 是 CCTV10 —— 只按 id 匹配会全部落空
+    // （表现为节目 ChannelId/ChannelName 显示成 EPG 的原始 id、ChannelNumber 为空）。
+    // 同时按 id 和 name 建索引（name 归一化后匹配）。
+    const byNorm = new Map<string, { ch: (typeof channels)[number]; num: string }>();
+    channels.forEach((c, i) => {
+      const v = { ch: c, num: String(i + 1) };
+      byNorm.set(normChId(c.id), v);
+      if (c.name) byNorm.set(normChId(c.name), v);
+    });
     // 归一化匹配: EPG的CCTV-1 ↔ 频道的CCTV1；匹配不到再回退精确
     const matchChannel = (epgId: string) => byNorm.get(normChId(epgId)) || channels.find((c) => c.id === epgId);
     // 时间范围过滤（客户端节目指南按天请求）
