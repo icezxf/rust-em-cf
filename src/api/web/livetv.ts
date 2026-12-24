@@ -263,7 +263,8 @@ export async function exportM3u(env: Env, request?: Request): Promise<Response> 
     const tvgId = esc(syntheticId ? (c.name || c.id) : (c.id || c.name));
     const tvgName = esc(c.name);
     // 与频道 DTO 台标规则一致：源无 logo 时按频道名自动补台标库地址
-    const logo = c.logo || `https://www.xn--rgv465a.top/tvlogo/${encodeURIComponent(c.name)}.png`;
+    // （主用 112114，CF 出口可达；xn--rgv465a.top 偶发 521）
+    const logo = c.logo || `https://epg.112114.xyz/logo/${encodeURIComponent(c.name)}.png`;
     const tvgLogo = ` tvg-logo="${esc(logo)}"`;
     const group = c.group ? ` group-title="${esc(c.group)}"` : '';
     for (const u of urls) {

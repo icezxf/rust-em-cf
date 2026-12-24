@@ -92,14 +92,24 @@ async function embyImageUncached(env: Env, rawId: string, type: string, index?: 
     const found = channelByPublicId(channels, id);
     const ch = found ? found.ch : channels.find((c) => c.id === id);
     if (ch) {
-      // 源无 logo 时按频道名从公开台标库补（CCTV1/CCTV-1/湖南卫视 均可命中）
-      const logoUrl = ch.logo || `https://www.xn--rgv465a.top/tvlogo/${encodeURIComponent(ch.name)}.png`;
-      const raw = await fetchRemoteImage(logoUrl);
+      // 源无 logo 时按频道名从公开台标库补（CCTV1/CCTV-1/湖南卫视 均可命中）。
+      // 主用 epg.112114.xyz/logo（CF 出口可达）；备选 xn--rgv465a.top（CF 出口偶发 521/超时）。
+      const name = encodeURIComponent(ch.name);
+      const candidates = ch.logo
+        ? [ch.logo]
+        : [`https://epg.112114.xyz/logo/${name}.png`, `https://www.xn--rgv465a.top/tvlogo/${name}.png`];
+      let raw: Response | null = null;
+      for (const u of candidates) {
+        raw = await fetchRemoteImage(u);
+        if (raw) break;
+      }
       if (raw) return new Response(raw.body, {
         headers: { "Content-Type": raw.headers.get("Content-Type") || "image/png", "Cache-Control": "public, max-age=86400" },
       });
-      // 台标库没有该频道（404）：返回 1x1 占位 PNG（200），不要落到 404 让客户端报"无效"
-      return new Response(PNG, { headers: { "Content-Type": "image/png", "Cache-Control": "no-store" } });
+      // 台标库没有该频道（404）：返回 1x1 占位 PNG（200），不要落到 404 让客户端报"无效"。
+      // 必须带 X-Img-Placeholder=1：否则 embyImage 会把占位图写进 Cache API 缓存 7 天
+      // （实测：台标源临时 521 时缓存了 1x1，之后源恢复客户端仍一直拿占位图）。
+      return new Response(PNG, { headers: { "Content-Type": "image/png", "Cache-Control": "no-store", "X-Img-Placeholder": "1" } });
     }
   }
   // 演员头像走的是 /Items/person_xxx/Images/Primary（旧格式），转交演员处理逻辑。
@@ -157,11 +167,11 @@ async function embyImageUncached(env: Env, rawId: string, type: string, index?: 
         }
       }
     }
-    return new Response(PNG, { headers: { "Content-Type": "image/png", "Cache-Control": "no-store" } });
+    return new Response(PNG, { headers: { "Content-Type": "image/png", "Cache-Control": "no-store", "X-Img-Placeholder": "1" } });
     } catch (e) {
       // 封面分支失败时给出占位图而不是 500（客户端能继续渲染列表）
       console.error("cover branch failed", e);
-      return new Response(PNG, { headers: { "Content-Type": "image/png", "Cache-Control": "no-store" } });
+      return new Response(PNG, { headers: { "Content-Type": "image/png", "Cache-Control": "no-store", "X-Img-Placeholder": "1" } });
     }
   }
   const row = await env.DB.prepare("SELECT type, poster, fanart, logo_path, thumb_path, banner_path, stills FROM items WHERE id = ?1")
@@ -326,7 +336,7 @@ export async function embyImage(env: Env, rawId: string, type: string, index?: n
   const wantThumb = String(type).toLowerCase() === "primary"
     && Boolean(size && ((size.w > 0 && size.w <= 600) || (size.h > 0 && size.h <= 600)));
   const bucket = wantThumb ? "thumb" : "full";
-  const key = `https://img-cache.internal/v6/${encodeURIComponent(`${rawId}|${type}|${index ?? ""}|u${userId}|${thumbVer}|${artVer}|cv${coverVer}|${bucket}`)}`;
+  const key = `https://img-cache.internal/v7/${encodeURIComponent(`${rawId}|${type}|${index ?? ""}|u${userId}|${thumbVer}|${artVer}|cv${coverVer}|${bucket}`)}`;
   const cache = typeof caches !== "undefined" ? (caches as unknown as { default: Cache }).default : null;
   if (cache) {
     try {
@@ -413,7 +423,7 @@ export async function embyImage(env: Env, rawId: string, type: string, index?: n
 /** /Persons/{id}/Images/{type}：演员头像（远程 URL 直接代理） */
 export async function embyPersonImage(env: Env, rawId: string, ctx?: ExecutionContext, userId = 1, isAdmin = false): Promise<Response> {
   const name = await personNameOfAsync(env, rawId);
-  const PNG_H = { "Content-Type": "image/png" };
+  const PNG_H = { "Content-Type": "image/png", "Cache-Control": "no-store", "X-Img-Placeholder": "1" };
 
   // 非管理员：只允许看"出现在其授权库作品里"的演员（与 rust-em 一致）
   if (!isAdmin) {
