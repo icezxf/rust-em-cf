@@ -61,11 +61,27 @@ export function mergeChannels(...lists: LiveChannel[][]): LiveChannel[] {
   });
   return out;
 }
-const normKey = (v: string) => String(v || '').toLowerCase().replace(/[-\s]/g, '');
+const normKey = (v: string) => String(v || '').toLowerCase().replace(/[-\s·•・()（）]/g, '');
 const CCTV_RE = /^cctv(\d+)(\+?)/i;
+/** 跨源命名差异的别名（左=新源写法，右=已有源写法）：
+ *  同一频道不同源的简称/全称（上海第一财经 ↔ 第一财经 等），按 normKey 后匹配。 */
+const CHANNEL_ALIAS: Array<[string, string]> = [
+  ['上海第一财经', '第一财经'],
+  ['江苏公共新闻', '江苏新闻'],
+  ['南京十八', '南京十八生活'],
+  ['淮安新闻综合', '淮安综合'],
+  ['宿迁新闻综合', '宿迁综合'],
+  ['赛事睛彩竞技', '睛彩竞技'],
+  ['赛事睛彩篮球', '睛彩篮球'],
+];
+function aliasName(name: string): string {
+  const k = normKey(name);
+  for (const [a, b] of CHANNEL_ALIAS) if (normKey(a) === k) return b;
+  return name;
+}
 /** 合并用频道标识：CCTV-1综合 / CCTV-1 / CCTV1 → cctv1（CCTV5+ 保留 +） */
 function chanKey(name: string): string {
-  const k = normKey(name);
+  const k = normKey(aliasName(name));
   const m = k.match(CCTV_RE);
   return m ? `cctv${m[1]}${m[2]}` : k;
 }
