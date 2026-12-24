@@ -1079,12 +1079,22 @@ export default {
     // cron 每 5 分钟一次（288 次/天），之前无条件发 2 条 DELETE → 576 条/天；
     // 先查 COUNT 再决定，未超限时 0 写入。
     ctx.waitUntil((async () => {
+      // 日志表按时间裁剪到 2000 条；刮削记录按 id 裁剪到 2000 条（无上限会长期累积）。
       for (const t of ["auth_log", "req_log"]) {
         try {
           const c = await env.DB.prepare(`SELECT COUNT(*) AS n FROM ${t}`).first<{ n: number }>();
           if (Number(c?.n || 0) <= 2000) continue;
           await env.DB.prepare(
             `DELETE FROM ${t} WHERE ts < (SELECT ts FROM ${t} ORDER BY ts DESC LIMIT 1 OFFSET 2000)`,
+          ).run();
+        } catch { /* 表不存在或裁剪失败都不影响主任务 */ }
+      }
+      for (const t of ["scrape_records", "scrape_items"]) {
+        try {
+          const c = await env.DB.prepare(`SELECT COUNT(*) AS n FROM ${t}`).first<{ n: number }>();
+          if (Number(c?.n || 0) <= 2000) continue;
+          await env.DB.prepare(
+            `DELETE FROM ${t} WHERE id < (SELECT id FROM ${t} ORDER BY id DESC LIMIT 1 OFFSET 2000)`,
           ).run();
         } catch { /* 表不存在或裁剪失败都不影响主任务 */ }
       }
