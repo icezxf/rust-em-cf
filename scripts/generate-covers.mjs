@@ -451,13 +451,23 @@ export async function main() {
   const generatedSet = new Set(result.generatedKeys || []);
   const now = Math.floor(Date.now() / 1000);
   const esc = (s) => String(s).replace(/'/g, "''");
-  const statements = ['CREATE TABLE IF NOT EXISTS covers (key TEXT PRIMARY KEY, mtime INTEGER DEFAULT 0)', 'DELETE FROM covers'];
+  // 增量 diff：只写变化的行，不再每次全删全插（之前每天 ~1758 行写入）。
+  const statements = [];
+  const targetKeys = new Set(result.keys.map(String));
+  const delKeys = [...prevMtime.keys()].filter((k) => !targetKeys.has(k));
+  for (let i = 0; i < delKeys.length; i += 200) {
+    const chunk = delKeys.slice(i, i + 200).map((k) => `'${esc(k)}'`).join(',');
+    if (chunk) statements.push(`DELETE FROM covers WHERE key IN (${chunk})`);
+  }
+  let changed = 0;
   for (const k of result.keys) {
     const mt = generatedSet.has(k) ? now : (prevMtime.get(String(k)) ?? now);
+    if (prevMtime.get(String(k)) === mt) continue;
     statements.push(`INSERT OR REPLACE INTO covers (key, mtime) VALUES ('${esc(k)}', ${mt})`);
+    changed++;
   }
-  await d1Batch(statements, { chunk: 40 });
-  console.log(`[covers] D1 covers 表已更新（${result.keys.length} keys）`);
+  if (statements.length) await d1Batch(statements, { chunk: 40 });
+  console.log(`[covers] D1 covers 增量更新（${result.keys.length} keys，删 ${delKeys.length}，写 ${changed}）`);
   return result;
 }
 

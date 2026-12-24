@@ -1075,11 +1075,14 @@ export default {
         .then((r) => console.log("[cron] 115 刷新：", JSON.stringify(r)))
         .catch((e) => console.log("[cron] 115 刷新失败：", e instanceof Error ? e.message : String(e))),
     );
-    // 日志表裁剪：auth_log 只会在「带了无效 token」时写，但没有上限，长期仍会涨。
-    // 每天留最近 2000 条即可（req_log 在写入路径里也有类似的裁剪）。
+    // 日志表裁剪：只在确实超过 2000 条时才发 DELETE。
+    // cron 每 5 分钟一次（288 次/天），之前无条件发 2 条 DELETE → 576 条/天；
+    // 先查 COUNT 再决定，未超限时 0 写入。
     ctx.waitUntil((async () => {
       for (const t of ["auth_log", "req_log"]) {
         try {
+          const c = await env.DB.prepare(`SELECT COUNT(*) AS n FROM ${t}`).first<{ n: number }>();
+          if (Number(c?.n || 0) <= 2000) continue;
           await env.DB.prepare(
             `DELETE FROM ${t} WHERE ts < (SELECT ts FROM ${t} ORDER BY ts DESC LIMIT 1 OFFSET 2000)`,
           ).run();
