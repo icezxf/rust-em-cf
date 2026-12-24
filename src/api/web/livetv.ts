@@ -232,7 +232,9 @@ export async function exportM3u(env: Env): Promise<Response> {
     const urls = (c.urls && c.urls.length ? c.urls : [c.url]).filter(Boolean);
     const tvgId = esc(c.id || c.name);
     const tvgName = esc(c.name);
-    const tvgLogo = c.logo ? ` tvg-logo="${esc(c.logo)}"` : '';
+    // 与频道 DTO 台标规则一致：源无 logo 时按频道名自动补台标库地址
+    const logo = c.logo || `https://www.xn--rgv465a.top/tvlogo/${encodeURIComponent(c.name)}.png`;
+    const tvgLogo = ` tvg-logo="${esc(logo)}"`;
     const group = c.group ? ` group-title="${esc(c.group)}"` : '';
     for (const u of urls) {
       lines.push(`#EXTINF:-1 tvg-id="${tvgId}" tvg-name="${tvgName}"${tvgLogo}${group},${tvgName}`);
