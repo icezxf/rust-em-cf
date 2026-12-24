@@ -62,7 +62,7 @@ export function mergeChannels(...lists: LiveChannel[][]): LiveChannel[] {
   return out;
 }
 const normKey = (v: string) => String(v || '').toLowerCase().replace(/[-\s·•・()（）]/g, '');
-const CCTV_RE = /^cctv(\d+)(\+?)/i;
+const CCTV_RE = /^cctv(\d+)(\+?)(.*)$/i;
 /** 跨源命名差异的别名（左=新源写法，右=已有源写法）：
  *  同一频道不同源的简称/全称（上海第一财经 ↔ 第一财经 等），按 normKey 后匹配。 */
 const CHANNEL_ALIAS: Array<[string, string]> = [
@@ -83,7 +83,10 @@ function aliasName(name: string): string {
 function chanKey(name: string): string {
   const k = normKey(aliasName(name));
   const m = k.match(CCTV_RE);
-  return m ? `cctv${m[1]}${m[2]}` : k;
+  // 后缀须为空或中文（综合/财经/体育赛事…）才归并：CCTV4K / CCTV8K 的 "k"
+  // 是频道本身的一部分，不能并进 CCTV4 / CCTV8（实测被并掉过一次）。
+  if (m && (!m[3] || /^[\u4e00-\u9fff]/.test(m[3]))) return `cctv${m[1]}${m[2]}`;
+  return k;
 }
 
 /** 解析「频道名,地址」TXT 订阅（xisohi/CHINA-IPTV 等运营商源）。
