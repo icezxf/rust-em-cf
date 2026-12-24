@@ -26,3 +26,7 @@ meta/scrape/
 # 同步状态只存在媒体树里（115/<账号>/、139/<账号>/），仓库根的旧文件不再使用
 /.sync-*-state.json
 /.sync-*-index.json
+
+# EdgeOne 部署生成物（assets/edge-functions 由部署工具生成，不入库）
+edgeone/.edgeone/assets/
+edgeone/.edgeone/edge-functions/
