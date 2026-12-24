@@ -39,7 +39,10 @@ export function mergeChannels(...lists: LiveChannel[][]): LiveChannel[] {
   const byKey = new Map<string, LiveChannel>();
   for (const list of lists) {
     for (const ch of list) {
-      const key = normKey(ch.id) || normKey(ch.name);
+      // 必须按「频道名」合并：parseTxt 给每个源的 id 都是 txt_1..N，两个 txt 源按 id
+      // 合并会按序号错配（CCTV1 吃到对方 CCTV-1综合 的线路、CCTV10 吃到别的频道），
+      // 新增频道也会因撞 id 被吞掉。CCTV-1综合 / CCTV-2财经 这类归一化成 CCTV1/2。
+      const key = chanKey(ch.name) || normKey(ch.id);
       const exist = byKey.get(key);
       if (exist) {
         exist.urls = exist.urls || [exist.url];
@@ -52,9 +55,20 @@ export function mergeChannels(...lists: LiveChannel[][]): LiveChannel[] {
       }
     }
   }
+  // 多源合并后重排内部 id（不同源 txt_1.. 撞号 → channelPublicId 也会撞，客户端按 id 反查会拿错频道）
+  out.forEach((c, i) => {
+    if (!c.id || /^(?:txt|ch)_\d+$/i.test(String(c.id))) c.id = `txt_${i + 1}`;
+  });
   return out;
 }
 const normKey = (v: string) => String(v || '').toLowerCase().replace(/[-\s]/g, '');
+const CCTV_RE = /^cctv(\d+)(\+?)/i;
+/** 合并用频道标识：CCTV-1综合 / CCTV-1 / CCTV1 → cctv1（CCTV5+ 保留 +） */
+function chanKey(name: string): string {
+  const k = normKey(name);
+  const m = k.match(CCTV_RE);
+  return m ? `cctv${m[1]}${m[2]}` : k;
+}
 
 /** 解析「频道名,地址」TXT 订阅（xisohi/CHINA-IPTV 等运营商源）。
  *  #genre# 行表示分组；空地址跳过；同名多线路合并为一个频道（取第一条）。
