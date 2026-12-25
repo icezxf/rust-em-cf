@@ -21,6 +21,8 @@ eq('无冒号', titleSearchVariants('沙丘2'), ['沙丘2']);
 eq('空标题', titleSearchVariants(''), []);
 eq('冒号在后不含副标题', titleSearchVariants('龙族：'),
   ['龙族：', '龙族']);
+// 「H黑镜」这种前缀单个拉丁字母：追加去前缀候选（实测 TMDB 搜 H黑镜 0 结果，黑镜命中）
+eq('前缀单字母去前缀', titleSearchVariants('H黑镜'), ['H黑镜', '黑镜']);
 
 if (fails.length) {
   console.log(`✗ ${fails.length} 个用例失败 / 共 ${pass + fails.length}\n`);

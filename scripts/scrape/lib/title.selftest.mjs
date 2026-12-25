@@ -2,7 +2,7 @@
  * title.mjs 命名解析自检：重点覆盖「3/4/5 对齐 QMS」的命名规则。
  * 每条断言都来自 QMS helpers/extract.go 的对应行为。
  */
-import { parseName, seasonFromName, hasExplicitSeason, extractTmdbId } from './title.mjs';
+import { parseName, seasonFromName, hasExplicitSeason, extractTmdbId, isSeasonDirName } from './title.mjs';
 
 let pass = 0, fail = 0;
 const t = (got, want, msg) => {
@@ -36,6 +36,13 @@ t(seasonFromName('第3季'), 3, '中文季号');
   t(r3.episode, 13, '中文数字十三 集号');
 }
 t(hasExplicitSeason('Show S02E01.mp4'), true, '显式季集');
+// 季目录名不能当剧名（parseName('Season 03').title === 'Season' → TMDB 搜到 Open Season 实录）
+t(isSeasonDirName('Season 03'), true, '季目录 Season 03');
+t(isSeasonDirName('Season 3'), true, '季目录 Season 3');
+t(isSeasonDirName('S2'), true, '季目录 S2');
+t(isSeasonDirName('第3季'), true, '季目录 第3季');
+t(isSeasonDirName('H黑镜'), false, '非季目录 H黑镜');
+t(parseName('H黑镜 S03E02.mkv', { kind: 'tv' }).title, 'H黑镜', '剧集文件名取 H黑镜');
 
 // ===== 3. SplitTitle 回退分段（QMS extract.go:228-241）=====
 // 「.」出现 ≥2 次且没有 ][ 堆叠 → 按 . 切段，丢掉噪声段，取标题

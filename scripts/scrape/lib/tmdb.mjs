@@ -45,11 +45,14 @@ export async function findTitleById({ apiKey, kind, id }) {
  */
 export function titleSearchVariants(title) {
   const raw = String(title || "").trim();
-  return [...new Set([
+  const out = [
     raw,
     raw.replace(/[：:]\s*/g, " ").trim(),                     // 全角/半角冒号转空格
     raw.replace(/^[^：:]+[：:]\s*/, "").trim(),               // 只取冒号后的副标题（龙族）
-  ])].filter(Boolean);
+  ];
+  // 「H黑镜」这类前缀单个拉丁字母（站名/画质标签）：直接搜 0 结果，去掉再试（→ 黑镜）
+  if (/^[A-Za-z][\u4e00-\u9fff]/.test(raw)) out.push(raw.replace(/^[A-Za-z]\s*/, "").trim());
+  return [...new Set(out)].filter(Boolean);
 }
 
 export async function findTitle({ apiKey, kind, title, year }) {

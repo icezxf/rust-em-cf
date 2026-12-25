@@ -18,7 +18,7 @@
 import path from 'node:path';
 import fs from 'node:fs';
 import { buildNames } from './lib/naming.mjs';
-import { parseName, seasonFromName, hasExplicitSeason } from './lib/title.mjs';
+import { parseName, seasonFromName, hasExplicitSeason, isSeasonDirName } from './lib/title.mjs';
 import crypto from 'node:crypto';
 import { scrapeAbs } from '../lib/paths.mjs';
 import { d1Query as d1QueryShared, q2 } from '../lib/d1.mjs';
@@ -249,7 +249,8 @@ async function collectForPlan(drive, rootHandle, kind, cap = 300) {
     if (out.length >= cap || depth > 4) return;
     let list = [];
     try { list = await drive.listDir(id); } catch { return; }
-    const dp = dirName ? parseName(dirName, { kind }) : null;
+    // 季目录名不作剧名（避免 "Season" → "Open Season"，同 movie-tv.walk）
+    const dp = dirName && !isSeasonDirName(dirName) ? parseName(dirName, { kind }) : null;
     for (const e of list) {
       if (out.length >= cap) return;
       if (e.isDir) {

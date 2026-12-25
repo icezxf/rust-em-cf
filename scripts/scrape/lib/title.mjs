@@ -322,6 +322,14 @@ export function hasExplicitSeason(name) {
   return /S\d{1,4}[.\s_-]*E[P]?\d{1,4}|Season\s*\d+|第\s*\d+\s*季|(\d{1,2})x\d{1,3}/i.test(String(name || ''));
 }
 
+/** 季目录名（`Season 03` / `S3` / `第3季`）——不能当剧名参与 TMDB 搜索。
+ *  parseName("Season 03") 会解析成 title "Season"，实测搜到 "Open Season: Call of Nature"
+ *  （2026-12-25：H黑镜 的集全被识别成 Open Season）。 */
+export function isSeasonDirName(name) {
+  const t = String(name || '').trim();
+  return /^(?:Season|S)\s*\d{1,2}\b/i.test(t) || /^第\s*\d+\s*季/.test(t);
+}
+
 function cnNum(str) {
   const map = { 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9, 十: 10 };
   if (/^\d+$/.test(str)) return Number(str);

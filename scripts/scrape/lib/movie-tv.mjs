@@ -15,7 +15,7 @@ import { showAssetEntries } from '../../lib/show-art.mjs';
 import { removeSourceDirOnce, sweepNoVideoDirs } from '../../lib/cleanup.mjs';
 import { SOURCE_VIDEO_EXT } from '../../lib/media-ext.mjs';
 import { buildNames } from './naming.mjs';
-import { parseName, seasonFromName, hasExplicitSeason } from './title.mjs';
+import { parseName, seasonFromName, hasExplicitSeason, isSeasonDirName } from './title.mjs';
 import { organizeOne } from './organize.mjs';
 import {
   downloadArtwork, ensureDir, fetchImage, mapLimit, mediaTree, probeAndBuild,
@@ -80,7 +80,9 @@ export async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCand
     if (cands.length >= limit || depth > 4) return;
     const list = await drive.listDir(id);
     // 父目录名：「片名 (年份)」这种比文件名更可靠
-    const dirParsed = dirName ? parseName(dirName, { kind: KIND }) : null;
+    // 季目录名（Season 03）不能当剧名覆盖文件名里的剧名：parseName 把它解析成
+    // title="Season" → TMDB 搜 "Season" 命中 "Open Season"（2026-12-25 实测）
+    const dirParsed = dirName && !isSeasonDirName(dirName) ? parseName(dirName, { kind: KIND }) : null;
     for (const e of list) {
       if (cands.length >= limit) return;
       if (e.isDir) {

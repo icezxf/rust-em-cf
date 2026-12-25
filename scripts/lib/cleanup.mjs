@@ -1,8 +1,6 @@
 import path from 'node:path';
 import { SOURCE_VIDEO_EXT } from '../lib/media-ext.mjs';
 
-// QMS cleanup.go 的口径：≥1G 才算「有效视频」，小体积视频（预告/样片）视为残留
-const CLEANUP_MIN_VIDEO = 1 << 30;
 // QMS cleanupMaxDeletesPerScan：单次扫描最多删 100 棵残留子树
 const CLEANUP_MAX_DELETES = 100;
 
@@ -65,9 +63,10 @@ export async function hasVideoDeep(drive, dirId, depth = 0) {
     if (e.isDir) {
       if (e.handle && await hasVideoDeep(drive, e.handle, depth + 1)) return true;
     } else if (SOURCE_VIDEO_EXT.has(path.extname(e.name).toLowerCase())) {
-      // QMS 口径：≥1G 才算有效视频；体积未知时保守当作有效视频（不删）
-      const size = Number(e.size || 0);
-      if (!size || size >= CLEANUP_MIN_VIDEO) return true;
+      // 任何视频文件都算「有视频」。曾按 QMS 口径只认 ≥1GB，<1GB 的剧集被当残留 →
+      // hasVideoDeep 返回 false → removeSourceDirOnce 把整个季目录删进回收站
+      // （2026-12-25 实测：H黑镜 Season 01/03/04/05 被删，后续集 13 条 139 整理失败）。
+      return true;
     }
   }
   return false;

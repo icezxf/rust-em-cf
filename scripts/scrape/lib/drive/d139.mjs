@@ -90,26 +90,35 @@ export async function make139Driver({ authorization, logger = console } = {}) {
       'x-yun-module-type': '100',
       'x-yun-svc-type': '1',
     };
-    // 网络抖动重试：139 偶发 fetch failed，不能让整批任务因此跳过
-    let r;
+    // 重试两类瞬时故障，不能让整批任务因此跳过：
+    //  1) 网络抖动：139 偶发 fetch failed / 超时
+    //  2) 业务瞬时错误：[04000014] 系统服务调用错误(00010014) —— 139 服务端偶发，
+    //     同一请求重试即可成功（2026-12-25 电影批 5 条 /file/list、/file/create 04000014
+    //     一次就判失败，实际重试可过）。其它业务码（如 04000010 资源不存在）不重试。
+    const TRANSIENT_CODES = new Set(['04000014']);
     let lastErr = '';
     for (let attempt = 0; attempt < 8; attempt++) {
+      let r;
       try {
         r = await fetch(`${BASE}${path}`, {
           method: 'POST', headers, body: JSON.stringify(body), signal: AbortSignal.timeout(30000),
         });
-        break;
       } catch (e) {
-        lastErr = e instanceof Error ? e.message : String(e);
-        if (attempt < 7) await new Promise((res) => setTimeout(res, 2500 * (attempt + 1)));   // 最长约 70s，抖动能扛过去
+        lastErr = `139 ${path} 网络失败: ${e instanceof Error ? e.message : String(e)}`;
+        if (attempt < 7) await new Promise((res) => setTimeout(res, 2500 * (attempt + 1)));   // 最长约 70s
+        continue;
       }
+      const text = await r.text();
+      let j;
+      try { j = JSON.parse(text); } catch { throw new Error(`139 ${path} 返回非 JSON: ${text.slice(0, 120)}`); }
+      const code = String(j.code);
+      if (code === '0000') return j.data;
+      const msg = `139 ${path} 失败 [${code}]: ${j.desc || j.message || ''}`;
+      if (!TRANSIENT_CODES.has(code)) throw new Error(msg);
+      lastErr = msg;
+      if (attempt < 7) await new Promise((res) => setTimeout(res, 2000 * (attempt + 1)));
     }
-    if (!r) throw new Error(`139 ${path} 网络失败: ${lastErr}`);
-    const text = await r.text();
-    let j = {};
-    try { j = JSON.parse(text); } catch { throw new Error(`139 ${path} 返回非 JSON: ${text.slice(0, 120)}`); }
-    if (String(j.code) !== '0000') throw new Error(`139 ${path} 失败 [${j.code}]: ${j.desc || j.message || ''}`);
-    return j.data;
+    throw new Error(lastErr || `139 ${path} 失败`);
   }
 
   /** 列出目录（自动翻页），返回统一 Entry */
