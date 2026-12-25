@@ -113,7 +113,7 @@
    * 桌面走 mousedown/mouseup，两者用 350ms 去重，不会重复触发。
    */
   // 能触发「动作」的元素：点按判定只认这些，避免误触空白/输入框
-  const ACT_SEL = "[data-edit],[data-runone],[data-del],[data-add],[data-edit-rec],[data-st]," +
+  const ACT_SEL = "[data-edit],[data-runone],[data-del],[data-enable],[data-add],[data-edit-rec],[data-st]," +
     "#sc-run,#sc-sources,#sc-rec-reload";
 
   const WATCHERS = [];        // [{ el, fn }] 逆序匹配：最后注册的最具体
@@ -514,8 +514,7 @@
           '<input id="pf-' + f + '" type="' + (spec.type === "num" ? "number" : "text") + '" value="' + val + '" placeholder="' + spec.ph + '"></div>';
       }
     }
-    html += '<div class="field chk-row"><label><input id="pf-enabled" type="checkbox"' + (p.enabled === false ? "" : " checked") + '> 启用</label></div>' +
-      '<div class="btn-row modal-actions"><button class="btn-primary small" id="pf-save" type="button">保存</button></div>';
+    html += '<div class="btn-row modal-actions"><button class="btn-primary small" id="pf-save" type="button">保存</button></div>';
     M.body.innerHTML = html;
     M.body.classList.add("form-grid");   // 宽屏两列、窄屏单列，label/输入同行
     if (!M.body.children.length) {
@@ -568,7 +567,6 @@
       }
       // 媒体库根统一用全局设置（这条路径不再覆盖）
       delete p.libraryRoot;
-      p.enabled = M.body.querySelector("#pf-enabled").checked;
       committed = true;
       M.close(); renderAll(); autoSave();
     });
@@ -643,6 +641,8 @@
       (p.dest ? '<span title="' + esc(p.dest) + '">→ ' + esc(p.dest) + '</span>' : "") + '</div>' +
       '<div class="e-act"><button class="btn-primary small" data-runone="' + idx + '" type="button">开始</button>' +
       '<button class="btn-ghost small" data-edit="' + idx + '" type="button">编辑</button>' +
+      // 启用/停用共用一个按钮：按钮文字是「点了会做什么」——当前启用显示「停用」
+      '<button class="btn-ghost small" data-enable="' + idx + '" type="button">' + (p.enabled === false ? '启用' : '停用') + '</button>' +
       '<button class="btn-danger small" data-del="' + idx + '" type="button">删除</button></div></div>';
   }
   const KIND_LABEL = (k) => ({ movie: "电影", tv: "剧集", av: "日系 AV", west: "欧美" }[k] || k);
@@ -703,6 +703,14 @@
       const pk = p.kind || "movie";
       const g = GROUPS.find((x) => x.kinds.indexOf(pk) >= 0) || GROUPS[0];
       editPath(g.kinds, i, g);
+    });
+    onTapBox(kinds, "data-enable", (b) => {
+      const i = Number(b.dataset.enable);
+      const p = cfg.paths[i];
+      if (!p) return;
+      p.enabled = p.enabled === false;   // 停用→启用 / 启用→停用
+      renderAll();
+      autoSave();
     });
     onTapBox(kinds, "data-del", async (b) => {
       const idx = Number(b.dataset.del);
