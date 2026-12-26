@@ -136,8 +136,12 @@ export function parseName(input, opts = {}) {
   }
   s = s.replace(/^\s*[A-Za-z0-9]{2,12}(组|字幕组|压制组)\s*/, " ")
        .replace(/^\s*-\s*/, " ");
-  // 4) 季集文字残留：第 N 集 / 第 N 季
-  s = s.replace(/第\s?\d+\s?[集话話]/g, " ").replace(/第\s?\d+\s?季/g, " ");
+  // 4) 季集文字残留：第 N 集 / 第 N 季 / Season N（整季目录名）
+  s = s.replace(/第\s?\d+\s?[集话話]/g, " ").replace(/第\s?\d+\s?季/g, " ")
+       .replace(/\bSeason\s*\d{1,2}\b/gi, " ");
+  // 片源分类前缀：「美剧 斯巴达克斯 亚述家族」「日剧 ...」「国产剧 ...」等，
+  // QMS finalProcess 取首段会把「美剧」当剧名（实测匹配到「假面骑士ZZZ」）。
+  s = s.replace(/^\s*(?:美剧|日剧|韩剧|国产剧|港剧|台剧|泰剧|英剧|欧美剧|日番|国漫|动漫|纪录片|综艺|电视剧|电影)\s+/, " ");
   // 5) 常见噪声词
   // 长的优先，避免 "HDR" 先匹配把 "HDR10" 拆成 "10"
   for (const w of [...QMS_EXCLUDE].filter((x) => x && x.length >= 2).sort((a, b) => b.length - a.length)) {

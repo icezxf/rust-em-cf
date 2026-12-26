@@ -43,6 +43,7 @@ t(isSeasonDirName('S2'), true, '季目录 S2');
 t(isSeasonDirName('第3季'), true, '季目录 第3季');
 t(isSeasonDirName('H黑镜'), false, '非季目录 H黑镜');
 t(parseName('H黑镜 S03E02.mkv', { kind: 'tv' }).title, 'H黑镜', '剧集文件名取 H黑镜');
+t(parseName('美剧 斯巴达克斯 亚述家族.mp4', { kind: 'tv' }).title, '斯巴达克斯 亚述家族', '片源分类前缀剥离');
 
 // ===== 3. SplitTitle 回退分段（QMS extract.go:228-241）=====
 // 「.」出现 ≥2 次且没有 ][ 堆叠 → 按 . 切段，丢掉噪声段，取标题

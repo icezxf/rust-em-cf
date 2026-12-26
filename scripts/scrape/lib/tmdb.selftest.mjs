@@ -23,6 +23,8 @@ eq('冒号在后不含副标题', titleSearchVariants('龙族：'),
   ['龙族：', '龙族']);
 // 「H黑镜」这种前缀单个拉丁字母：追加去前缀候选（实测 TMDB 搜 H黑镜 0 结果，黑镜命中）
 eq('前缀单字母去前缀', titleSearchVariants('H黑镜'), ['H黑镜', '黑镜']);
+eq('中文季号去季', titleSearchVariants('龙之家族 第三季'), ['龙之家族 第三季', '龙之家族第三季', '龙之家族']);
+eq('中文副标题去空格', titleSearchVariants('斯巴达克斯 亚述家族'), ['斯巴达克斯 亚述家族', '斯巴达克斯亚述家族']);
 
 if (fails.length) {
   console.log(`✗ ${fails.length} 个用例失败 / 共 ${pass + fails.length}\n`);

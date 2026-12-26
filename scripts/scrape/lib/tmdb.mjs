@@ -52,6 +52,13 @@ export function titleSearchVariants(title) {
   ];
   // 「H黑镜」这类前缀单个拉丁字母（站名/画质标签）：直接搜 0 结果，去掉再试（→ 黑镜）
   if (/^[A-Za-z][\u4e00-\u9fff]/.test(raw)) out.push(raw.replace(/^[A-Za-z]\s*/, "").trim());
+  // 「斯巴达克斯 亚述家族」这种官方副标题带空格：TMDB 中文名常无空格，追加去空格候选
+  const compact = raw.replace(/\s+/g, "");
+  if (compact && compact !== raw && /[\u4e00-\u9fff]/.test(compact)) out.push(compact);
+  // 中文剧名带季号（「龙之家族 第三季（2026）」→ 追加「龙之家族」，TMDB 搜带季号 0 结果）
+  const seasonTail = /(\s*(?:第\s*(?:\d+|[一二三四五六七八九十]+)\s*季|Season\s*\d{1,2}))(?=\s|$|[（(])/gi;
+  const noSeason = raw.replace(seasonTail, "").replace(/[\s（(]+$/g, "").trim();
+  if (noSeason && noSeason !== raw) out.push(noSeason);
   return [...new Set(out)].filter(Boolean);
 }
 
