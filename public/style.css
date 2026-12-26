@@ -2577,3 +2577,21 @@ section[data-page="settings"] .erow-sync .sync-acct {
   }
   .sort-sel { min-height: var(--ctrl-h); }
 }
+
+/* 刮削页顶部操作区：窄屏可换行 + 收紧数量选择器，避免整页横向滚动 */
+section[data-page="scrape"] .sec-row { flex-wrap: wrap; row-gap: var(--sp-2); }
+section[data-page="scrape"] .sec-row > .btn-row {
+  margin: 0;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  min-width: 0;
+}
+section[data-page="scrape"] #sc-limit {
+  flex: 0 0 auto;
+  width: auto;
+  min-width: 0;
+  max-width: 76px;
+  padding: 0 22px 0 8px;
+  height: var(--ctrl-h-sm);
+  font-size: var(--fs-xs);
+}
