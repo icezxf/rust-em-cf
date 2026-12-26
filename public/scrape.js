@@ -745,7 +745,7 @@
       toast("正在提交刮削任务：" + label, "info");
       try {
         await api("/api/scrape/config", { method: "POST", body: JSON.stringify({ patch: { paths: cfg.paths } }) });
-        const r = await api("/api/scrape/trigger", { method: "POST", body: JSON.stringify({ kind: p.kind || "movie", pathIds: [p.id], dryRun: false, limit: 20 }) });
+        const r = await api("/api/scrape/trigger", { method: "POST", body: JSON.stringify({ kind: p.kind || "movie", pathIds: [p.id], dryRun: false, limit: scrapeLimit() }) });
         if (st) st.textContent = "✅ 已开始刮削：" + label + "（去 Actions 看进度）";
         toast("✅ 已开始刮削：" + label + " · 去 Actions 看进度", "ok");
       } catch (e) {
@@ -794,6 +794,12 @@
     }, 400);
   }
 
+  /** 读取用户选的每条路径上限；0=不限（传 100000 给 workflow，避免空值回退默认 5/20） */
+  function scrapeLimit() {
+    const v = Number(($("sc-limit") || {}).value || 20);
+    return v > 0 ? v : 100000;
+  }
+
   async function trigger() {
     const st = $("sc-state");
     if (!cfg.paths.length) { if (st) st.textContent = "还没有刮削路径，先添加一条"; toast("还没有刮削路径", "err"); return; }
@@ -806,7 +812,7 @@
     try {
       // 先落库，避免"加了路径但没保存"导致跑了个空任务
       await api("/api/scrape/config", { method: "POST", body: JSON.stringify({ patch: { paths: cfg.paths } }) });
-      await api("/api/scrape/trigger", { method: "POST", body: JSON.stringify({ kind: "all", dryRun: false, limit: 20 }) });
+      await api("/api/scrape/trigger", { method: "POST", body: JSON.stringify({ kind: "all", dryRun: false, limit: scrapeLimit() }) });
       if (st) st.textContent = "✅ 已开始全部刮削（去 Actions 看进度）";
       toast("✅ 已开始全部刮削 · 去 Actions 看进度", "ok");
     } catch (e) { if (st) st.textContent = "触发失败：" + e.message; toast("触发失败：" + e.message, "err"); }
