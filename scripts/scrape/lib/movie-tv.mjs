@@ -106,7 +106,11 @@ export async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCand
         if (!f.ok) { console.log(`   - 跳过 ${e.name}：${f.why}`); continue; }
         let pn = parseName(e.name, { kind: KIND });
         // 目录名有年份、或文件名没有年份时，用目录名（来源已按规范建好文件夹的情况）
-        if (dirParsed && dirParsed.title && (dirParsed.year || !pn.year)) {
+        // 但「龙之家族 第三季（2026）」这种带季号的目录名压过文件名
+        // 「House of the Dragon (2022) S03E01」时，会搜「龙之家族」→ 错配幕后特辑。
+        // 文件名自带规范剧名+年份+季集时，以文件名为准（更具体、更可靠）。
+        const fileHasTitle = pn.title && pn.year && pn.season !== null && pn.episode !== null;
+        if (dirParsed && dirParsed.title && (dirParsed.year || !pn.year) && !fileHasTitle) {
           pn = { ...pn, title: dirParsed.title, year: dirParsed.year || pn.year };
         }
         if (pn.title) cands.push({ ...pn, name: e.name, id: e.id, isDir: false, size: e.size, parentId: id });

@@ -88,8 +88,13 @@ export async function findTitle({ apiKey, kind, title, year }) {
     const rYear = String(r.release_date || r.first_air_date || "").slice(0, 4);
     let s = 0;
     const qi = String(usedQuery || variants[0] || "");
-    if (name === qi) s += 100;
+    const qn = qi.replace(/[\s:：]/g, "").toLowerCase();
+    const nn = name.replace(/[\s:：]/g, "").toLowerCase();
+    if (name === qi || nn === qn) s += 100;
     else if (qi && (name.includes(qi) || qi.includes(name))) s += 60;
+    // 标题包含关系时，副标题/特辑/纪录类条目应明显低于正片（实测「龙之家族」被
+    // 「龙之家族：幕后特辑」截胡：两者都给 60，特辑靠 popularity 胜出）
+    if (qi && nn.includes(qn) && nn !== qn && /特辑|幕后|纪录|花絮|preview|special|behind/i.test(name)) s -= 60;
     if (year && rYear === String(year)) s += 40;
     else if (year && Math.abs(Number(rYear) - Number(year)) <= 1) s += 15;
     s += Math.min(20, Number(r.popularity || 0) / 10);
