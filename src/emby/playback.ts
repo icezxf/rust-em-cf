@@ -151,6 +151,19 @@ export async function resolveClientDirectLink(env: Env, row: ItemRow, clientUa: 
       const now = Date.now();
       const hitCached = directLinkCache.get(ck);
       if (hitCached && hitCached.exp > now) return hitCached.url;
+      // 跨 isolate 读详情页/PlaybackInfo 写下的 115 直链缓存：否则每换一个 isolate
+      // 详情页都要重新打一次 downurl（慢且耗额度）
+      try {
+        const cache = (caches as unknown as { default: Cache }).default;
+        const hitEdge = await cache.match(v115LinkKey(pc, ua, acct));
+        if (hitEdge) {
+          const link = await hitEdge.text();
+          if (link) {
+            directLinkCache.set(ck, { url: link, exp: now + 240 * 1000 });
+            return link;
+          }
+        }
+      } catch { /* ignore */ }
       // 只用直连解析（中转生成的直链签名绑中转侧 IP，客户端用不了）
       const link = await getDirectUrl(token, pc, ua, env.EDGEONE_RELAY || "", { env }).catch(() => "") || "";
       if (link) {
@@ -160,7 +173,7 @@ export async function resolveClientDirectLink(env: Env, row: ItemRow, clientUa: 
         // 只靠 isolate 内存会各自再解析一次 → 一次播放打 2~3 次 downurl → 额度烧穿 → 770004
         try {
           await (caches as unknown as { default: Cache }).default.put(
-            v115LinkKey(pc, ua),
+            v115LinkKey(pc, ua, acct),
             new Response(link, { headers: { "Content-Type": "text/plain", "Cache-Control": `public, max-age=${ttl}` } }),
           );
         } catch { /* 缓存失败不影响本次解析 */ }
@@ -171,15 +184,32 @@ export async function resolveClientDirectLink(env: Env, row: ItemRow, clientUa: 
       return link;
     }
     if (isOpenlistDirectUrl(src, env)) {
-      const ck = `al:${shortHash(src)}:${shortHash(clientUa)}`;
+      const ck = `al:${shortHash(src)}`;
       const now = Date.now();
       const hit = directLinkCache.get(ck);
       if (hit && hit.exp > now) return hit.url;
+      const cache = (caches as unknown as { default: Cache }).default;
+      const edgeKey = new Request(`https://play-cache.internal/direct-openlist/${shortHash(src)}`);
+      try {
+        const hitEdge = await cache.match(edgeKey);
+        if (hitEdge) {
+          const link = await hitEdge.text();
+          if (link) {
+            directLinkCache.set(ck, { url: link, exp: now + 240 * 1000 });
+            return link;
+          }
+        }
+      } catch { /* ignore */ }
       // 统一走网盘驱动（OpenList 多实例可配）
       const d = await resolveOpenList(env, src, clientUa);
       if (d) {
         const ttl = Math.max(60, Math.min(signatureTtl(d, PLAY_CACHE_DEFAULT_TTL) - 60, PLAY_CACHE_MAX_TTL));
         directLinkCache.set(ck, { url: d, exp: now + ttl * 1000 });
+        try {
+          await cache.put(edgeKey, new Response(d, {
+            headers: { "Content-Type": "text/plain", "Cache-Control": `public, max-age=${ttl}` },
+          }));
+        } catch { /* ignore */ }
         return d;
       }
     }
@@ -197,16 +227,33 @@ export async function resolveClientDirectLink(env: Env, row: ItemRow, clientUa: 
             .replace(/^strm\/(?:139\/[^/]+\/|移动\/|139\/)/i, "") // 去 驱动/账号 或旧 移动 前缀
             .replace(/\.strm$/i, "");
         }
-        const ck = `139:${shortHash(p)}:${shortHash(clientUa)}`;
+        const ck = `139:${shortHash(p)}`;
         const hit = directLinkCache.get(ck);
         if (hit && hit.exp > Date.now()) return hit.url;
         let acct139 = "default";
         try { acct139 = new URL(src).searchParams.get("acct") || accountFromPath(row.strm_path, "139") || "default"; }
         catch { acct139 = accountFromPath(row.strm_path, "139") || "default"; }
+        const cache = (caches as unknown as { default: Cache }).default;
+        const edgeKey = new Request(`https://play-cache.internal/direct139/${encodeURIComponent(acct139)}/${encodeURIComponent(p)}`);
+        try {
+          const hitEdge = await cache.match(edgeKey);
+          if (hitEdge) {
+            const link = await hitEdge.text();
+            if (link) {
+              directLinkCache.set(ck, { url: link, exp: Date.now() + 240 * 1000 });
+              return link;
+            }
+          }
+        } catch { /* ignore */ }
         const d = await resolve139(env, p, clientUa, acct139);
         if (d) {
-          // 139 直链只有 5 分钟，缓存 4 分钟
+          // 139 直链只有 5 分钟，缓存 4 分钟（内存 + Cache API 跨 isolate 共享）
           directLinkCache.set(ck, { url: d, exp: Date.now() + 240 * 1000 });
+          try {
+            await cache.put(edgeKey, new Response(d, {
+              headers: { "Content-Type": "text/plain", "Cache-Control": "public, max-age=240" },
+            }));
+          } catch { /* ignore */ }
           return d;
         }
       }
