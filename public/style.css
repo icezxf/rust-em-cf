@@ -166,7 +166,9 @@ body::before {
 img { max-width: 100%; display: block; }
 
 a { color: var(--accent); text-decoration: none; }
+.app-shell a, .main-scroll a, .side-nav a, .modal-box a { color: #b6c6ff; }
 a:hover { text-decoration: underline; }
+:where(button,a,input,select,textarea,[tabindex]):focus-visible { outline: 2px solid #b6c6ff; outline-offset: 2px; }
 
 /* 隐藏工具类：写成 .hidden.hidden 提高特异性（0,2,0），
    压过 .modal{display:grid} / .app-shell{display:flex}，同时不用 !important */
