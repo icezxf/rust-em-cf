@@ -4,7 +4,7 @@
 
 import type { Env } from "../infra/types";
 import { json, sha256 } from "../infra/util";
-import { memoize } from "../infra/memo";
+import { memoize, memoizeEdge } from "../infra/memo";
 import { allowedLibs } from "../infra/perms";
 
 
@@ -319,7 +319,7 @@ export async function embyImage(env: Env, rawId: string, type: string, index?: n
       try { iid = decodeURIComponent(iid); } catch { /* 保留原值 */ }
       const num = Number(iid);
       if (Number.isFinite(num)) {
-        const r = await memoize(`art-ver:${num}`, 15000, () => env.DB.prepare(
+        const r = await memoizeEdge(`art-ver:${num}`, 15000, () => env.DB.prepare(
           "SELECT poster, fanart, logo_path, thumb_path, banner_path, stills, mtime, updated_at FROM items WHERE id = ?1",
         ).bind(num).first<{
           poster: string | null; fanart: string | null; logo_path: string | null;
@@ -341,7 +341,7 @@ export async function embyImage(env: Env, rawId: string, type: string, index?: n
   let chanVer = "";
   if (/^900\d{3}$/.test(cacheId) || cacheId.startsWith("ch_")) {
     try {
-      const cv = await memoize("livetv-channels-ver", 15000, () =>
+      const cv = await memoizeEdge("livetv-channels-ver", 15000, () =>
         env.DB.prepare("SELECT value FROM settings WHERE key = 'livetv_channels_ver'").first<{ value: string }>());
       chanVer = cv?.value || "";
     } catch { /* ignore */ }
@@ -354,7 +354,7 @@ export async function embyImage(env: Env, rawId: string, type: string, index?: n
       let cid = cacheId;
       try { cid = decodeURIComponent(cid); } catch { /* 保留原值 */ }
       if (/^(genre|tag|boxset|lib)_/.test(cid)) {
-        const cr = await memoize(`cover-ver:${cid}`, 15000, () =>
+        const cr = await memoizeEdge(`cover-ver:${cid}`, 15000, () =>
           env.DB.prepare("SELECT mtime FROM covers WHERE key = ?1").bind(cid).first<{ mtime: number }>());
         if (cr) coverVer = String(Number(cr.mtime) || 0);
       }
@@ -397,7 +397,7 @@ export async function embyImage(env: Env, rawId: string, type: string, index?: n
       const mb = await getMediaBackend(env);
       if (mb.backend === "onedrive" && mb.root) {
         // 先查 thumbs 表确认该 id 已有缩略图（避免无意义回源）
-        const has = await memoize(`thumb-has:${rawId}`, 60000, () =>
+        const has = await memoizeEdge(`thumb-has:${rawId}`, 60000, () =>
           env.DB.prepare("SELECT 1 FROM thumbs WHERE key=?1").bind(rawId).first<{ 1: number }>());
         if (has) {
           const r = await graphBytes(env, mb.root, `thumb/${rawId}.jpg`);
@@ -465,7 +465,7 @@ export async function embyPersonImage(env: Env, rawId: string, ctx?: ExecutionCo
       if (libs !== null) {
         if (!libs.length) return new Response(PNG, { headers: PNG_H });
         const ph = libs.map(() => "?").join(",");
-        const hit = await memoize(`person-visible:${userId}:${name}`, 15000, () =>
+        const hit = await memoizeEdge(`person-visible:${userId}:${name}`, 15000, () =>
           env.DB.prepare(
             `SELECT 1 AS ok FROM items WHERE library_id IN (${ph})
                AND (actors LIKE ? OR actors LIKE ?) LIMIT 1`,

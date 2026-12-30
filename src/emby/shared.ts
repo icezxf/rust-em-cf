@@ -12,7 +12,7 @@ export function productionYearOf(row: any): number | null {
 
 import type { Env, ItemRow, LibraryRow, UserRow } from "../infra/types";
 import { isoDate, nowSec, SERVER_ID, embyDate } from "../infra/util";
-import { memoize } from "../infra/memo";
+import { memoize, memoizeEdge } from "../infra/memo";
 
 
 
@@ -562,7 +562,7 @@ export async function facetKeyOfAsync(env: Env, id: string): Promise<string> {
   const s = String(id || "");
   if (s.startsWith("fh_")) return facetKeyOf(s);
   if (!/^[0-9a-f]{8}-/.test(s)) return s;
-  return memoize(`facet-name:${s}`, 600000, async () => {
+  return memoizeEdge(`facet-name:${s}`, 600000, async () => {
     const row = await env.DB.prepare("SELECT name FROM name_ids WHERE id = ?1").bind(s).first<{ name: string }>();
     return row?.name ?? s;
   });
@@ -570,7 +570,7 @@ export async function facetKeyOfAsync(env: Env, id: string): Promise<string> {
 
 /** UUID id → { kind, name }（person/facet/boxset）。映射稳定，缓存 10 分钟。 */
 export async function nameIdMeta(env: Env, id: string): Promise<{ kind: string; name: string } | null> {
-  return memoize(`name-id-meta:${id}`, 600000, async () => {
+  return memoizeEdge(`name-id-meta:${id}`, 600000, async () => {
     return await env.DB.prepare("SELECT kind, name FROM name_ids WHERE id = ?1").bind(id)
       .first<{ kind: string; name: string }>() ?? null;
   });
@@ -585,7 +585,7 @@ export function personIdOf(name: string): string {
 export async function personNameOfAsync(env: Env, rawId: string): Promise<string> {
   const s = String(rawId || "");
   if (!/^[0-9a-f]{8}-/.test(s)) return personNameOf(s);
-  return memoize(`person-name:${s}`, 600000, async () => {
+  return memoizeEdge(`person-name:${s}`, 600000, async () => {
     const row = await env.DB.prepare("SELECT name FROM name_ids WHERE id = ?1").bind(s).first<{ name: string }>();
     return row?.name ?? s;
   });
@@ -593,7 +593,7 @@ export async function personNameOfAsync(env: Env, rawId: string): Promise<string
 
 /** 演员头像地址：先查 persons.thumb，空则从 items.actors JSON 里找。缓存 30 秒。 */
 export async function personThumbOf(env: Env, name: string, idHint = -1): Promise<string> {
-  return memoize(`person-thumb:${idHint}:${name}`, 300000, async () => {
+  return memoizeEdge(`person-thumb:${idHint}:${name}`, 300000, async () => {
     try {
       const row = await env.DB.prepare("SELECT thumb FROM persons WHERE id = ?1 OR name = ?2 LIMIT 1")
         .bind(idHint, name).first<{ thumb: string | null }>();

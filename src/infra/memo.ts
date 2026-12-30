@@ -40,3 +40,41 @@ export async function memoize<T>(key: string, ttlMs: number, load: () => Promise
   const value = await load();
   return memoSet(key, value, ttlMs);
 }
+
+/**
+ * 跨 isolate 的短 TTL 缓存（Cache API，按机房共享）。
+ * 进程内 Map 只在单个 isolate 生效；Worker 请求会被分到多个 isolate，所以
+ * 鉴权/版本/映射类查询再放一层 Cache API，冷 isolate 也能省掉一次 D1 往返。
+ * 只用于非敏感数据（name_ids 映射、图片版本、库归属、头像地址）。
+ */
+type Stored = { v: unknown; exp: number };
+export async function memoizeEdge<T>(key: string, ttlMs: number, load: () => Promise<T>): Promise<T> {
+  const mem = memoGet<T>(key);
+  if (mem !== undefined) return mem;
+  const cache = typeof caches !== "undefined" ? (caches as unknown as { default: Cache }).default : null;
+  const cacheKey = `https://memo.internal/${encodeURIComponent(key)}`;
+  if (cache) {
+    try {
+      const hit = await cache.match(cacheKey);
+      if (hit) {
+        const stored = await hit.json<Stored>();
+        if (stored && typeof stored.exp === "number" && stored.exp > Date.now()) {
+          const left = Math.min(ttlMs, stored.exp - Date.now());
+          memoSet(key, stored.v as T, Math.max(1000, left));
+          return stored.v as T;
+        }
+      }
+    } catch { /* 读缓存失败退回加载 */ }
+  }
+  const v = await load();
+  memoSet(key, v, ttlMs);
+  if (cache) {
+    try {
+      const res = new Response(JSON.stringify({ v, exp: Date.now() + ttlMs } satisfies Stored), {
+        headers: { "Content-Type": "application/json", "Cache-Control": `max-age=${Math.ceil(ttlMs / 1000)}` },
+      });
+      await cache.put(cacheKey, res);
+    } catch { /* 写缓存失败不影响结果 */ }
+  }
+  return v;
+}

@@ -1,4 +1,4 @@
-import { memoize } from "./memo";
+import { memoizeEdge } from "./memo";
 //! 用户媒体库权限：管理员可访问全部；普通用户按 user_library_access 过滤。
 
 import type { Env } from "./types";
@@ -6,7 +6,7 @@ import type { Env } from "./types";
 /** 返回 null 表示不受限（管理员）；返回数组表示只能访问这些库 */
 export async function allowedLibs(env: Env, userId: number, isAdmin: boolean | number): Promise<number[] | null> {
   if (isAdmin === 1 || isAdmin === true) return null;
-  return memoize(`allowed-libs:${userId}`, 15000, async () => {
+  return memoizeEdge(`allowed-libs:${userId}`, 15000, async () => {
     try {
       const rows = await env.DB.prepare("SELECT library_id FROM user_library_access WHERE user_id = ?1")
         .bind(userId).all<{ library_id: number }>();
@@ -37,7 +37,7 @@ export function canAccessLib(libs: number[] | null, libraryId: number): boolean 
 export async function itemLibraryId(env: Env, itemId: string | number): Promise<number | null> {
   const id = Number(itemId);
   if (!Number.isFinite(id)) return null;
-  return memoize(`item-library:${id}`, 30000, async () => {
+  return memoizeEdge(`item-library:${id}`, 30000, async () => {
     try {
       const row = await env.DB.prepare("SELECT library_id FROM items WHERE id = ?1")
         .bind(id).first<{ library_id: number }>();
