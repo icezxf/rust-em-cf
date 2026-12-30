@@ -316,6 +316,36 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
     return json(defaults);
   }
 
+  // 字幕：/Videos/{id}/Subtitles/{idx}/Stream[.ext]、/Items/{id}/Subtitles/...
+  // 网易爆米花取外挂字幕时不带 token（实测 req_log 401，CapyPlayer 带 token 200），
+  // 和图片一样做宽松鉴权：带 token 按用户权限校验，没带 token 按 IMG_AUTH 放行。
+  if ((segments[0] === "Videos" || segments[0] === "videos" || segments[0] === "Items")
+      && segments.length >= 4 && segments[2] === "Subtitles") {
+    const fmt = (segments[segments.length - 1].match(/^Stream\.(\w+)$/) || [])[1] || "";
+    const subMode = (env.IMG_AUTH || "warn").toLowerCase();
+    const subToken = tokenFromRequest(request);
+    const subViewer = subToken ? await requireUser(request, env) : null;
+    if (subMode === "enforce" && !subViewer) return json({ error: "Unauthorized" }, 401);
+    return withHeader(
+      await embySubtitle(env, segments[1], segments[3], "", subViewer?.id ?? 1, subViewer?.is_admin !== 0, fmt),
+      "X-Sub-Auth", subViewer ? "token" : "no-token");
+  }
+  // 带 source_id 的字幕路径：/Videos/{id}/{sourceId}/Subtitles/{idx}/Stream[.ext]
+  // segments = [Videos, id, sourceId, Subtitles, idx, Stream]
+  // 索引在 segments[4]，segments[5] 是 "Stream"（之前误把 Stream 当索引用，导致 404）
+  if ((segments[0] === "Videos" || segments[0] === "videos")
+      && segments.length >= 6 && segments[3] === "Subtitles") {
+    // 带上 sourceId（如 31654_cd1），多分片才能取到该分片自己的流
+    const fmt = (segments[segments.length - 1].match(/^Stream\.(\w+)$/) || [])[1] || "";
+    const subMode = (env.IMG_AUTH || "warn").toLowerCase();
+    const subToken = tokenFromRequest(request);
+    const subViewer = subToken ? await requireUser(request, env) : null;
+    if (subMode === "enforce" && !subViewer) return json({ error: "Unauthorized" }, 401);
+    return withHeader(
+      await embySubtitle(env, segments[1], segments[4], segments[2], subViewer?.id ?? 1, subViewer?.is_admin !== 0, fmt),
+      "X-Sub-Auth", subViewer ? "token" : "no-token");
+  }
+
   // 图片接口
   // 原实现【完全不鉴权】（为了 Yamby 等不带 token 取图的客户端），而 item id 是自增
   // 整数 -> 遍历 id 就能拿到所有库（含无权库）的海报。现在：
@@ -939,21 +969,7 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
     return edgeJson(request, ctx, user.id, 120, () => embyEpisodes(env, segments[1], new URL(request.url), user.id, user.is_admin === 1));
   }
 
-  // 字幕：/Videos/{id}/Subtitles/{idx}/Stream[.ext]、/Items/{id}/Subtitles/...
-  if ((segments[0] === "Videos" || segments[0] === "videos" || segments[0] === "Items")
-      && segments.length >= 4 && segments[2] === "Subtitles") {
-    const fmt = (segments[segments.length - 1].match(/^Stream\.(\w+)$/) || [])[1] || "";
-    return embySubtitle(env, segments[1], segments[3], "", user.id, user.is_admin === 1, fmt);
-  }
-  // 带 source_id 的字幕路径：/Videos/{id}/{sourceId}/Subtitles/{idx}/Stream[.ext]
-  // segments = [Videos, id, sourceId, Subtitles, idx, Stream]
-  // 索引在 segments[4]，segments[5] 是 "Stream"（之前误把 Stream 当索引用，导致 404）
-  if ((segments[0] === "Videos" || segments[0] === "videos")
-      && segments.length >= 6 && segments[3] === "Subtitles") {
-    // 带上 sourceId（如 31654_cd1），多分片才能取到该分片自己的流
-    const fmt = (segments[segments.length - 1].match(/^Stream\.(\w+)$/) || [])[1] || "";
-    return embySubtitle(env, segments[1], segments[4], segments[2], user.id, user.is_admin === 1, fmt);
-  }
+
 
   // 直播频道播放：标准 Emby 数字 id（900000+）。保留 302 兼容（PlaybackInfo 已直接给真实 URL）。
   {
