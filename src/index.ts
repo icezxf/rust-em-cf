@@ -403,8 +403,11 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
       }
       // 只有数字 id 才对应 items 表；person_/genre_/tag_/boxset_/lib_ 前缀由 embyImage 自己处理
       if (isItemImage && /^\d+$/.test(segments[1])) {
-        const libs = await allowedLibs(env, viewer.id, viewer.is_admin);
-        const libId = await itemLibraryId(env, segments[1]);
+        // 两次查询互不依赖：并行发出，少一个 D1 往返（普通用户原来串行两次）
+        const [libs, libId] = await Promise.all([
+          allowedLibs(env, viewer.id, viewer.is_admin),
+          itemLibraryId(env, segments[1]),
+        ]);
         if (libId !== null && !canAccessLib(libs, libId)) return json({ error: "Forbidden" }, 403);
       }
       return embyImage(env, imgId, segments[3], index, ctx, size, viewer.id, viewer.is_admin === 1);

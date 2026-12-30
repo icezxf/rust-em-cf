@@ -12,6 +12,7 @@ export function productionYearOf(row: any): number | null {
 
 import type { Env, ItemRow, LibraryRow, UserRow } from "../infra/types";
 import { isoDate, nowSec, SERVER_ID, embyDate } from "../infra/util";
+import { memoize } from "../infra/memo";
 
 
 
@@ -561,8 +562,18 @@ export async function facetKeyOfAsync(env: Env, id: string): Promise<string> {
   const s = String(id || "");
   if (s.startsWith("fh_")) return facetKeyOf(s);
   if (!/^[0-9a-f]{8}-/.test(s)) return s;
-  const row = await env.DB.prepare("SELECT name FROM name_ids WHERE id = ?1").bind(s).first<{ name: string }>();
-  return row?.name ?? s;
+  return memoize(`facet-name:${s}`, 600000, async () => {
+    const row = await env.DB.prepare("SELECT name FROM name_ids WHERE id = ?1").bind(s).first<{ name: string }>();
+    return row?.name ?? s;
+  });
+}
+
+/** UUID id → { kind, name }（person/facet/boxset）。映射稳定，缓存 10 分钟。 */
+export async function nameIdMeta(env: Env, id: string): Promise<{ kind: string; name: string } | null> {
+  return memoize(`name-id-meta:${id}`, 600000, async () => {
+    return await env.DB.prepare("SELECT kind, name FROM name_ids WHERE id = ?1").bind(id)
+      .first<{ kind: string; name: string }>() ?? null;
+  });
 }
 
 /** 演员 id：名字 UTF-8 hex 编码，纯 ASCII（URL-safe，符合 Emby 标准内部 id 形式）。
@@ -574,8 +585,37 @@ export function personIdOf(name: string): string {
 export async function personNameOfAsync(env: Env, rawId: string): Promise<string> {
   const s = String(rawId || "");
   if (!/^[0-9a-f]{8}-/.test(s)) return personNameOf(s);
-  const row = await env.DB.prepare("SELECT name FROM name_ids WHERE id = ?1").bind(s).first<{ name: string }>();
-  return row?.name ?? s;
+  return memoize(`person-name:${s}`, 600000, async () => {
+    const row = await env.DB.prepare("SELECT name FROM name_ids WHERE id = ?1").bind(s).first<{ name: string }>();
+    return row?.name ?? s;
+  });
+}
+
+/** 演员头像地址：先查 persons.thumb，空则从 items.actors JSON 里找。缓存 30 秒。 */
+export async function personThumbOf(env: Env, name: string, idHint = -1): Promise<string> {
+  return memoize(`person-thumb:${idHint}:${name}`, 300000, async () => {
+    try {
+      const row = await env.DB.prepare("SELECT thumb FROM persons WHERE id = ?1 OR name = ?2 LIMIT 1")
+        .bind(idHint, name).first<{ thumb: string | null }>();
+      let thumb = row?.thumb || "";
+      if (!thumb) {
+        for (const pattern of [`%"name":"${name}"%`, `%"name": "${name}"%`]) {
+          const it = await env.DB.prepare(
+            "SELECT actors FROM items WHERE actors LIKE ?1 AND actors != '' LIMIT 1",
+          ).bind(pattern).first<{ actors: string }>();
+          if (!it?.actors) continue;
+          try {
+            const arr = JSON.parse(it.actors) as { name?: string; thumb?: string }[];
+            const found = arr.find((a) => a?.name === name && a?.thumb);
+            if (found?.thumb) { thumb = found.thumb; break; }
+          } catch { /* ignore */ }
+        }
+      }
+      return thumb;
+    } catch {
+      return "";
+    }
+  });
 }
 export function personNameOf(rawId: string): string {
   let s = String(rawId || "").replace(/^person_/i, "");

@@ -1,3 +1,4 @@
+import { memoGet, memoSet, memoDelete } from "./memo";
 import { ensureSchema } from "./schema";
 import type { Env, SessionRow, UserRow } from "./types";
 import { clampIterations, hashPassword, nowSec, randomId, sha256, verifyPassword } from "./util";
@@ -75,6 +76,9 @@ export async function createToken(env: Env, user: UserRow, sessionId: string): P
 }
 
 export async function userByToken(env: Env, token: string): Promise<UserRow | null> {
+  const memoKey = `user-token:${token}`;
+  const cached = memoGet<UserRow>(memoKey);
+  if (cached) return cached;
   const row = await env.DB.prepare(
     `SELECT u.id, u.username, u.password_hash, u.is_admin
        FROM tokens t JOIN users u ON u.id = t.user_id
@@ -82,10 +86,13 @@ export async function userByToken(env: Env, token: string): Promise<UserRow | nu
   ).bind(token, nowSec() - 30 * 86400).first<UserRow>();
   // 安全修复：以前这里会在查不到时 DELETE 一次 —— 任何人拿伪造 token 都能
   // 逼 D1 写一次（放大攻击）。查不到直接返回，不在读路径上写库。
+  // 只缓存命中结果（不缓存 null，避免伪造 token 灌满缓存）；TTL 15 秒，登出时显式失效。
+  if (row) memoSet(memoKey, row, 15000);
   return row ?? null;
 }
 
 export async function deleteToken(env: Env, token: string): Promise<void> {
+  memoDelete(`user-token:${token}`);
   await env.DB.prepare("DELETE FROM tokens WHERE token = ?1").bind(token).run();
 }
 

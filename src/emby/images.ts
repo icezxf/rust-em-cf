@@ -4,6 +4,7 @@
 
 import type { Env } from "../infra/types";
 import { json, sha256 } from "../infra/util";
+import { memoize } from "../infra/memo";
 import { allowedLibs } from "../infra/perms";
 
 
@@ -11,7 +12,7 @@ import { allowedLibs } from "../infra/perms";
 
 import { boxsetId, personNameOf } from "./people";
 
-import { PNG, coverBytes, facetKeyOf, facetKeyOfAsync, personNameOfAsync, githubRaw, sniffImageMime, shortHash } from "./shared";
+import { PNG, coverBytes, facetKeyOf, facetKeyOfAsync, nameIdMeta, personNameOfAsync, personThumbOf, githubRaw, sniffImageMime, shortHash } from "./shared";
 
 /** 标准 Emby：/Items/{id}/Images 返回 ImageInfo[]（图片元数据，非二进制） */
 export async function embyItemImages(env: Env, rawId: string): Promise<Response> {
@@ -53,8 +54,18 @@ export async function embyRemoteImages(_env: Env, _id: string): Promise<Response
  * 之前只有演员头像走这套头部，海报/背景/继承图裸 fetch → javstash/stashdb 403、
  * TMDB original 404，最后都落到 1×1 占位图（用户看到空白封面）。
  */
-async function fetchRemoteImage(url: string): Promise<Response | null> {
+async function fetchRemoteImage(url: string, ctx?: ExecutionContext): Promise<Response | null> {
   const fixed = url.replace(/image\.tmdb\.org\/t\/p\/original\//i, "image.tmdb.org/t/p/w500/");
+  // 远程图片（演员头像、TMDB 海报/背景）之前每次都直接回源：同一演员出现在多部作品里
+  // 详情页会反复回源 TMDB。这里按 URL 放一份 Cache API（7 天，跨请求/跨用户复用同一张公开图）。
+  const cache = typeof caches !== "undefined" ? (caches as unknown as { default: Cache }).default : null;
+  const cacheKey = `https://img-cache.internal/remote/${encodeURIComponent(fixed)}`;
+  if (cache) {
+    try {
+      const hit = await cache.match(cacheKey);
+      if (hit) return hit;
+    } catch { /* ignore */ }
+  }
   try {
     const res = await fetch(fixed, {
       headers: {
@@ -68,6 +79,15 @@ async function fetchRemoteImage(url: string): Promise<Response | null> {
     // 200 text/html（no-js 页面），如果当图片吐给客户端，客户端会报 '<!DOCTYPE html>...no-js'。
     const ct = res.headers.get("content-type") || "";
     if (!res.ok || !/^image\//i.test(ct)) return null;
+    if (cache && ctx) {
+      try {
+        const h = new Headers();
+        h.set("Content-Type", ct);
+        h.set("Cache-Control", "public, max-age=604800");
+        const copy = new Response(res.clone().body, { status: 200, headers: h });
+        ctx.waitUntil(cache.put(cacheKey, copy).catch(() => {}));
+      } catch { /* 写缓存失败不影响本次响应 */ }
+    }
     return res;
   } catch { return null; }
 }
@@ -78,7 +98,7 @@ async function embyImageUncached(env: Env, rawId: string, type: string, index?: 
   try { id = decodeURIComponent(rawId); } catch { /* 保留原值 */ }
   // 标准 UUID id：先查 name_ids 判断虚拟条目类型（person/facet/boxset），转交对应处理。
   if (/^[0-9a-f]{8}-/.test(id)) {
-    const meta = await env.DB.prepare("SELECT kind, name FROM name_ids WHERE id = ?1").bind(id).first<{ kind: string; name: string }>();
+    const meta = await nameIdMeta(env, id);
     if (meta?.kind === "person") return embyPersonImage(env, id, ctx, userId, isAdmin);
     // facet: name 就是 genre_xxx/tag_xxx 规范 key；boxset: 封面按旧 key boxset_<sha256(name)> 生成。
     if (meta?.kind === "facet") id = meta.name;
@@ -100,7 +120,7 @@ async function embyImageUncached(env: Env, rawId: string, type: string, index?: 
         : [`https://epg.112114.xyz/logo/${name}.png`, `https://www.xn--rgv465a.top/tvlogo/${name}.png`];
       let raw: Response | null = null;
       for (const u of candidates) {
-        raw = await fetchRemoteImage(u);
+        raw = await fetchRemoteImage(u, ctx);
         if (raw) break;
       }
       if (raw) return new Response(raw.body, {
@@ -207,7 +227,7 @@ async function embyImageUncached(env: Env, rawId: string, type: string, index?: 
           : t === "logo" ? se.logo_path
           : se.thumb_path;
         if (inherit) {
-          const raw = /^https?:\/\//i.test(inherit) ? await fetchRemoteImage(inherit) : await githubRaw(inherit, env, ctx);
+          const raw = /^https?:\/\//i.test(inherit) ? await fetchRemoteImage(inherit, ctx) : await githubRaw(inherit, env, ctx);
           if (raw) {
             return new Response(raw.body, {
               headers: {
@@ -223,7 +243,7 @@ async function embyImageUncached(env: Env, rawId: string, type: string, index?: 
   if (path) {
     try {
       if (/^https?:\/\//i.test(path)) {
-        const response = await fetchRemoteImage(path);
+        const response = await fetchRemoteImage(path, ctx);
         if (response) {
           return new Response(response.body, {
             headers: { "Content-Type": response.headers.get("Content-Type") || "image/jpeg", "Cache-Control": "public, max-age=3600" },
@@ -269,7 +289,7 @@ export async function embyImage(env: Env, rawId: string, type: string, index?: n
   // 换头像/重画封面后仍命中旧缓存）。与 embyImageUncached 的解析保持一致。
   let cacheId = rawId;
   if (/^[0-9a-f]{8}-/.test(rawId)) {
-    const meta = await env.DB.prepare("SELECT kind, name FROM name_ids WHERE id = ?1").bind(rawId).first<{ kind: string; name: string }>();
+    const meta = await nameIdMeta(env, rawId);
     if (meta?.kind === "person") cacheId = `person_${meta.name}`;
     else if (meta?.kind === "facet") cacheId = meta.name;
     else if (meta?.kind === "boxset") cacheId = `boxset_${await sha256(meta.name)}`;
@@ -280,10 +300,10 @@ export async function embyImage(env: Env, rawId: string, type: string, index?: n
   if (cacheId.startsWith("person_")) {
     try {
       const nm = decodeURIComponent(cacheId.slice(7));
-      const row = await env.DB.prepare("SELECT thumb FROM persons WHERE name=?1 LIMIT 1").bind(nm).first<{ thumb: string | null }>();
-      if (row?.thumb) {
+      const thumb = await personThumbOf(env, nm);
+      if (thumb) {
         let h = 0;
-        for (let i = 0; i < row.thumb.length; i++) h = (h * 31 + row.thumb.charCodeAt(i)) | 0;
+        for (let i = 0; i < thumb.length; i++) h = (h * 31 + thumb.charCodeAt(i)) | 0;
         thumbVer = Math.abs(h).toString(36);
       }
     } catch { /* 查不到就不加版本，仍按旧键 */ }
@@ -299,13 +319,13 @@ export async function embyImage(env: Env, rawId: string, type: string, index?: n
       try { iid = decodeURIComponent(iid); } catch { /* 保留原值 */ }
       const num = Number(iid);
       if (Number.isFinite(num)) {
-        const r = await env.DB.prepare(
+        const r = await memoize(`art-ver:${num}`, 15000, () => env.DB.prepare(
           "SELECT poster, fanart, logo_path, thumb_path, banner_path, stills, mtime, updated_at FROM items WHERE id = ?1",
         ).bind(num).first<{
           poster: string | null; fanart: string | null; logo_path: string | null;
           thumb_path: string | null; banner_path: string | null; stills: string | null;
           mtime: number | null; updated_at: number | null;
-        }>();
+        }>());
         if (r) {
           // 路径 hash 之外再加 mtime/updated_at：重新扫描或文件换版本（同一路径）时失效
           const s = `${r.poster || ""}|${r.fanart || ""}|${r.logo_path || ""}|${r.thumb_path || ""}|${r.banner_path || ""}|${r.stills || ""}|${r.mtime || 0}|${r.updated_at || 0}`;
@@ -321,7 +341,8 @@ export async function embyImage(env: Env, rawId: string, type: string, index?: n
   let chanVer = "";
   if (/^900\d{3}$/.test(cacheId) || cacheId.startsWith("ch_")) {
     try {
-      const cv = await env.DB.prepare("SELECT value FROM settings WHERE key = 'livetv_channels_ver'").first<{ value: string }>();
+      const cv = await memoize("livetv-channels-ver", 15000, () =>
+        env.DB.prepare("SELECT value FROM settings WHERE key = 'livetv_channels_ver'").first<{ value: string }>());
       chanVer = cv?.value || "";
     } catch { /* ignore */ }
   }
@@ -333,8 +354,8 @@ export async function embyImage(env: Env, rawId: string, type: string, index?: n
       let cid = cacheId;
       try { cid = decodeURIComponent(cid); } catch { /* 保留原值 */ }
       if (/^(genre|tag|boxset|lib)_/.test(cid)) {
-        const cr = await env.DB.prepare("SELECT mtime FROM covers WHERE key = ?1").bind(cid)
-          .first<{ mtime: number }>();
+        const cr = await memoize(`cover-ver:${cid}`, 15000, () =>
+          env.DB.prepare("SELECT mtime FROM covers WHERE key = ?1").bind(cid).first<{ mtime: number }>());
         if (cr) coverVer = String(Number(cr.mtime) || 0);
       }
     } catch { /* 查询失败就用旧键 */ }
@@ -376,7 +397,8 @@ export async function embyImage(env: Env, rawId: string, type: string, index?: n
       const mb = await getMediaBackend(env);
       if (mb.backend === "onedrive" && mb.root) {
         // 先查 thumbs 表确认该 id 已有缩略图（避免无意义回源）
-        const has = await env.DB.prepare("SELECT 1 FROM thumbs WHERE key=?1").bind(rawId).first<{ 1: number }>();
+        const has = await memoize(`thumb-has:${rawId}`, 60000, () =>
+          env.DB.prepare("SELECT 1 FROM thumbs WHERE key=?1").bind(rawId).first<{ 1: number }>());
         if (has) {
           const r = await graphBytes(env, mb.root, `thumb/${rawId}.jpg`);
           if (r && r.ok) {
@@ -443,39 +465,24 @@ export async function embyPersonImage(env: Env, rawId: string, ctx?: ExecutionCo
       if (libs !== null) {
         if (!libs.length) return new Response(PNG, { headers: PNG_H });
         const ph = libs.map(() => "?").join(",");
-        const hit = await env.DB.prepare(
-          `SELECT 1 AS ok FROM items WHERE library_id IN (${ph})
-             AND (actors LIKE ? OR actors LIKE ?) LIMIT 1`,
-        ).bind(...libs, `%"name":"${name}"%`, `%"name": "${name}"%`).first<{ ok: number }>();
+        const hit = await memoize(`person-visible:${userId}:${name}`, 15000, () =>
+          env.DB.prepare(
+            `SELECT 1 AS ok FROM items WHERE library_id IN (${ph})
+               AND (actors LIKE ? OR actors LIKE ?) LIMIT 1`,
+          ).bind(...libs, `%"name":"${name}"%`, `%"name": "${name}"%`).first<{ ok: number }>());
         if (!hit?.ok) return new Response(PNG, { headers: PNG_H });
       }
     } catch { /* 校验失败不阻塞 */ }
   }
 
-  const row = await env.DB.prepare("SELECT thumb FROM persons WHERE id = ?1 OR name = ?2 LIMIT 1")
-    .bind(Number(rawId) || -1, name).first<{ thumb: string | null }>();
-  let thumb = row?.thumb || "";
-
-  // 与 rust-em 一致：persons.thumb 为空时，从 items.actors JSON 里找该演员的 thumb
-  if (!thumb) {
-    for (const pattern of [`%"name":"${name}"%`, `%"name": "${name}"%`]) {
-      const it = await env.DB.prepare(
-        "SELECT actors FROM items WHERE actors LIKE ?1 AND actors != '' LIMIT 1",
-      ).bind(pattern).first<{ actors: string }>();
-      if (!it?.actors) continue;
-      try {
-        const arr = JSON.parse(it.actors) as { name?: string; thumb?: string }[];
-        const found = arr.find((a) => a?.name === name && a?.thumb);
-        if (found?.thumb) { thumb = found.thumb; break; }
-      } catch { /* ignore */ }
-    }
-  }
+  // 头像地址（persons.thumb → items.actors 兜底）已带 30 秒内存缓存
+  const thumb = await personThumbOf(env, name, Number(rawId) || -1);
 
   if (thumb && /^https?:\/\//i.test(thumb)) {
     // 统一走 fetchRemoteImage：TMDB original→w500 + 浏览器 UA/Referer
     // （javstash/stashdb 拦 CF 默认 UA，裸 fetch 会 403）
     try {
-      const res = await fetchRemoteImage(thumb);
+      const res = await fetchRemoteImage(thumb, ctx);
       if (res) {
         return new Response(res.body, {
           headers: { "Content-Type": res.headers.get("Content-Type") || "image/jpeg", "Cache-Control": "public, max-age=604800" },
