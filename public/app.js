@@ -257,10 +257,22 @@ function askConfirm(title, text) {
 }
 
 /** 把文本渲染成二维码：优先 qrcode.min.js 的 SVG，失败退化成可复制链接 */
-function renderQr(boxId, text) {
+function loadQrcode() {
+  return new Promise((resolve, reject) => {
+    if (window.QRCode) return resolve(window.QRCode);
+    const tag = document.createElement("script");
+    tag.src = "/qrcode.min.js";
+    tag.onload = () => resolve(window.QRCode);
+    tag.onerror = reject;
+    document.head.appendChild(tag);
+  });
+}
+async function renderQr(boxId, text) {
+  try { await loadQrcode(); } catch { /* renderQr 内已有复制链接兜底 */ }
   const box = $(boxId);
   if (!box) return;
   box.innerHTML = "";
+
   const showLink = (why) => {
     box.innerHTML =
       '<div class="hint">二维码生成失败' + (why ? "：" + esc(String(why).slice(0, 60)) : "") + '，请复制链接扫码：</div>' +

@@ -1,3 +1,25 @@
-# 面板脚本一律不缓存：边缘曾按 URL 缓存旧 app.js，导致「新页面 + 旧脚本」
+# 版本化静态资源可长缓存；HTML 用 ETag/条件请求，避免「新页面 + 旧脚本」
+/index.html
+  Cache-Control: no-cache, must-revalidate
+
+/style.css?v=*
+  Cache-Control: public, max-age=31536000, immutable
+
+/app.js?v=*
+  Cache-Control: public, max-age=31536000, immutable
+
+/scrape.js?v=*
+  Cache-Control: public, max-age=31536000, immutable
+
+/dirpicker.js?v=*
+  Cache-Control: public, max-age=31536000, immutable
+
+/qrcode.min.js
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
+/favicon.*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
 /*
-  Cache-Control: no-store, must-revalidate
+  Cache-Control: no-cache, must-revalidate
+
