@@ -1342,17 +1342,6 @@ pre {
   padding: var(--sp-1) var(--sp-2);
 }
 .actor-cam { right: 8px; top: 8px; }
-.actor-src {
-  position: absolute;
-  right: 8px; top: 8px;
-  z-index: 2;
-  padding: 2px 6px;
-  border-radius: var(--r-pill);
-  background: var(--scrim-strong);
-  color: var(--text-dim);
-  font-size: var(--fs-xs);
-  line-height: 1.2;
-}
 .actor-dot { left: 8px; top: 8px; background: var(--ok); width: 8px; height: 8px; padding: 0; }
 .actor-check {
   /* 必须 absolute：.actor-cam/.actor-dot 共用块里带了 position:absolute，但这个选择器
