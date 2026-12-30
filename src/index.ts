@@ -720,11 +720,13 @@ async function handleEmby(request: Request, env: Env, rawSegments: string[], ctx
     return edgeJson(request, ctx, t.id, 60, () => embyViews(env, String(t.id), t.is_admin === 1));
   }
   if (path.startsWith("/Users/") && path.endsWith("/Items/Latest")) {
-    return embyLatest(env, new URL(request.url), user);
+    // 首页「最近添加」是高频轮询（实测 3 天 135 次、每次 0.3~0.4s 的 D1 列表查询）。
+    // 15 秒边缘缓存足够新：列表只按更新时间排序，不反映播放进度。
+    return edgeJson(request, ctx, user.id, 15, () => embyLatest(env, new URL(request.url), user));
   }
   // 标准 Emby：/Items/Latest（无 UserId 前缀）全局最近添加，必须在 Items 详情路由之前。
   if (path === "/Items/Latest") {
-    return embyLatest(env, new URL(request.url), user);
+    return edgeJson(request, ctx, user.id, 15, () => embyLatest(env, new URL(request.url), user));
   }
   if (path.startsWith("/Users/") && path.endsWith("/Items/Resume")) {
     const t = await resolveTargetUser(env, segments, user);
