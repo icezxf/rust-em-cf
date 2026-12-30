@@ -2489,17 +2489,21 @@ function bindEvents() {
     if (el) el.onkeydown = (e) => { if (e.key === "Enter") login(); };
   });
 
+  // 筛选面板打开时贴到吸顶工具栏下方（工具栏可能已在滚动后吸顶），
+  // 并按剩余视口高度限制面板高度，保证「完成/重置」始终可点。
+  const positionFilterPanel = (panel, btn) => {
+    const bar = btn.closest(".toolbar");
+    const bottom = bar ? bar.getBoundingClientRect().bottom : btn.getBoundingClientRect().bottom;
+    const top = Math.max(0, Math.round(bottom + 4));
+    panel.style.setProperty("--fp-top", top + "px");
+    panel.style.setProperty("--fp-max", Math.max(160, Math.round(window.innerHeight - top - 16)) + "px");
+  };
   ["m", "t"].forEach((p) => {
     const fbtn = $(p + "-filter");
     if (fbtn) fbtn.onclick = () => {
       const panel = $(p + "-fpanel");
       const opening = panel.classList.contains("hidden");
-      if (opening) {
-        // 面板从筛选按钮下方展开（按钮在顶部，面板也跟到顶部才顺手）
-        const bar = fbtn.closest(".toolbar");
-        const bottom = bar ? bar.getBoundingClientRect().bottom : fbtn.getBoundingClientRect().bottom;
-        panel.style.setProperty("--fp-top", Math.max(0, Math.round(bottom + 4)) + "px");
-      }
+      if (opening) positionFilterPanel(panel, fbtn);
       hidden(panel, !opening);
     };
     const fdone = $(p + "f-done");
@@ -2521,7 +2525,12 @@ function bindEvents() {
   const asort = $("actors-sort");
   if (asort) asort.onchange = applyActorFilters;
   const af = $("actors-filter");
-  if (af) af.onclick = () => hidden($("actor-filter-panel"), !$("actor-filter-panel").classList.contains("hidden"));
+  if (af) af.onclick = () => {
+    const panel = $("actor-filter-panel");
+    const opening = panel.classList.contains("hidden");
+    if (opening) positionFilterPanel(panel, af);
+    hidden(panel, !opening);
+  };
   const afdone = $("fp-done");
   if (afdone) afdone.onclick = () => hidden($("actor-filter-panel"), true);
   const afreset = $("fp-reset");

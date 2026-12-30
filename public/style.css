@@ -751,6 +751,14 @@ select {
 
 /* ---------- 筛选面板 ---------- */
 .filter-panel {
+  /* 打开时固定在吸顶工具栏下方：滚动到列表深处再点「筛选」也能直接看到并操作，
+     不用先滚回页面顶部。--fp-top 由 app.js 在打开时按工具栏实际底边测量写入。 */
+  position: sticky;
+  top: var(--fp-top, calc(var(--nav-h) + 64px));
+  z-index: var(--z-sticky);
+  max-height: var(--fp-max, min(70dvh, 560px));
+  overflow: auto;
+  overscroll-behavior: contain;
   margin: var(--sp-2) 0 var(--sp-4);
   padding: var(--sp-4);
   background: var(--surface);
