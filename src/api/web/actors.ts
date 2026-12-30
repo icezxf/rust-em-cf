@@ -335,7 +335,7 @@ export async function webGfriendPreview(request: Request, url: URL): Promise<Res
     } catch { /* ignore */ }
   }
   try {
-    const r = await fetch(encodeURI(target.toString()), {
+    const r = await fetch(target.toString(), {
       headers: { "User-Agent": "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120.0.0.0 Mobile Safari/537.36", "Accept": "image/*" },
       signal: AbortSignal.timeout(15000),
     });
