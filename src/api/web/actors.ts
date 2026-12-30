@@ -5,6 +5,7 @@ import type { Env } from "../../infra/types";
 import { json } from "../../infra/util";
 import { dispatchWorkflow } from "../../infra/github";
 import { requireUser, requireAdmin, shardOf, shortTag, actorKey, ACTOR_EM_RAW, GFRIENDS_RAW } from "../web";
+import { memoDeleteEdge } from "../../infra/memo";
 
 export async function webActors(request: Request, env: Env, url: URL): Promise<Response> {
   if (!await requireAdmin(request, env)) return json({ error: "unauthorized" }, 401);
@@ -265,12 +266,17 @@ export async function webActorSetAvatar(request: Request, env: Env): Promise<Res
   if (!name || !/^https?:\/\//i.test(img)) return json({ error: "参数不合法" }, 400);
 
   const p = await env.DB.prepare(
-    "SELECT id, provider_ids FROM persons WHERE lower(trim(name)) = lower(trim(?1)) LIMIT 1",
-  ).bind(name).first<{ id: number; provider_ids: string | null }>();
+    "SELECT id, name, provider_ids FROM persons WHERE lower(trim(name)) = lower(trim(?1)) LIMIT 1",
+  ).bind(name).first<{ id: number; name: string; provider_ids: string | null }>();
   if (!p) return json({ error: "演员不在 persons 表里，先刷新一次数据" }, 404);
 
   // 1) 本地立即生效，不用等 actor-em 的流水线
   await env.DB.prepare("UPDATE persons SET thumb = ?1 WHERE id = ?2").bind(img, p.id).run();
+  // 清掉头像地址缓存，否则 embyImage 还会用旧 thumb 计算版本键，最长 5 分钟看不到新头像
+  for (const nm of new Set([p.name, name])) {
+    await memoDeleteEdge(`person-thumb:-1:${nm}`);
+    await memoDeleteEdge(`person-thumb:${p.id}:${nm}`);
+  }
 
   // 2) 同步回 actor-em：派发 avatar-pick，由那边的 workflow 写 choices + 应用到两套库 + 重建页面
   let pids: Record<string, unknown> = {};

@@ -1222,20 +1222,29 @@ async function openActor(name) {
   m.q("#actor-avatar-close").onclick = () => hidden(m.q("#actor-avatar-panel"), true);
 }
 
-function bumpActorTileThumb(name, url) {
+function actorImgUrl(name, w, v) {
+  // 始终走站内图片接口（Worker 服务端取图 + 缓存），不要直接把 raw.githubusercontent.com
+  // 等外部地址写进 <img src>：国内浏览器加载不了，会触发“加载失败”兜底。
+  return "/emby/Items/person_" + encodeURIComponent(name) + "/Images/Primary?maxWidth=" + w + "&v=" + encodeURIComponent(v);
+}
+function bumpActorTileThumb(name) {
   const a = actorsMap.get(name);
-  if (a) { a.hasThumb = true; a.thumbTag = "n" + Date.now().toString(36); }
+  const v = "n" + Date.now().toString(36);
+  if (a) { a.hasThumb = true; a.thumbTag = v; }
   const box = $("actor-grid");
   if (!box) return;
+  const src = actorImgUrl(name, 240, v);
   box.querySelectorAll(".actor-tile").forEach((el) => {
     if (el.dataset.aname !== name) return;
     const img = el.querySelector(".actor-photo img");
-    if (img) img.src = url;
+    if (img) img.src = src;
     else {
       const no = el.querySelector(".actor-photo .noimg");
-      if (no) no.outerHTML = '<img src="' + esc(url) + '" alt="">';
+      if (no) no.outerHTML = '<img src="' + esc(src) + '" alt="">';
     }
   });
+  const hero = $("actor-hero-photo");
+  if (hero) { hero.removeAttribute("data-fb"); hero.src = actorImgUrl(name, 500, v); }
 }
 
 async function setActorAvatar(name, url, stateEl) {
@@ -1260,12 +1269,9 @@ async function setActorAvatar(name, url, stateEl) {
     img.alt = "";
     wrap.prepend(img);
   }
-  if (img) {
-    img.removeAttribute("data-fb");
-    img.src = url + (url.indexOf("?") >= 0 ? "&" : "?") + "t=" + Date.now();
-  }
+  if (img) { img.removeAttribute("data-fb"); img.src = actorImgUrl(name, 500, "n" + Date.now().toString(36)); }
   // 详情页已改成干净卡片，不再用头像当背景（旧的背景设置去掉，避免看着像"背景变了头像没变"）
-  bumpActorTileThumb(name, url);
+  bumpActorTileThumb(name);
   toast("头像已更新", "ok");
 }
 

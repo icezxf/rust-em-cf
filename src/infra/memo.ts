@@ -78,3 +78,12 @@ export async function memoizeEdge<T>(key: string, ttlMs: number, load: () => Pro
   }
   return v;
 }
+
+/** 删除内存 + Cache API 的缓存条目（例如换头像后立刻失效旧的 persons.thumb 地址缓存）。 */
+export async function memoDeleteEdge(key: string): Promise<void> {
+  memoDelete(key);
+  const cache = typeof caches !== "undefined" ? (caches as unknown as { default: Cache }).default : null;
+  if (cache) {
+    try { await cache.delete(`https://memo.internal/${encodeURIComponent(key)}`); } catch { /* ignore */ }
+  }
+}
