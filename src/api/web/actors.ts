@@ -198,7 +198,7 @@ export async function webActorAvatars(request: Request, env: Env, url: URL): Pro
     { site: "StashDB", dir: "avatars_stash", id: String(pids.StashDB ?? "").trim() },
   ].filter((x) => x.id);
 
-  const candidates: { site: string; url: string }[] = [];
+  const candidates: { site: string; url: string; preview?: string }[] = [];
   const seen = new Set<string>();
   for (const src of sources) {
     try {
@@ -230,7 +230,9 @@ export async function webActorAvatars(request: Request, env: Env, url: URL): Pro
       for (const u of data[nm] || []) {
         if (!u || !/^https?:\/\//i.test(u) || seen.has(u)) continue;
         seen.add(u);
-        candidates.push({ site: "gfriends", url: u });
+        // 浏览器可能访问不了 raw.githubusercontent.com（尤其国内网络），
+        // 预览走同源代理；点选时仍把真实 URL 存进 persons.thumb。
+        candidates.push({ site: "gfriends", url: u, preview: "/api/gfriend-preview?u=" + encodeURIComponent(u) });
       }
     } catch { /* 单个来源失败不阻塞 */ }
   }
@@ -312,3 +314,43 @@ export async function webActorsRefresh(request: Request, env: Env): Promise<Resp
 }
 
 /* ============ 管理员编辑用户 ============ */
+
+const GFRIENDS_CONTENT_PREFIX = "https://raw.githubusercontent.com/gfriends/gfriends/master/Content/";
+
+/** GET /api/gfriend-preview?u=<gfriends raw url>：同源代理 gfriends 公开头像（浏览器打不开 GitHub raw 时用）。 */
+export async function webGfriendPreview(request: Request, url: URL): Promise<Response> {
+  const raw = url.searchParams.get("u") || "";
+  let target: URL;
+  try { target = new URL(raw); } catch { return new Response("bad url", { status: 400 }); }
+  if (target.protocol !== "https:" || target.hostname !== "raw.githubusercontent.com"
+    || !target.pathname.startsWith("/gfriends/gfriends/master/Content/")) {
+    return new Response("not allowed", { status: 400 });
+  }
+  const key = `https://gfriend-preview.internal/${encodeURIComponent(raw)}`;
+  const cache = typeof caches !== "undefined" ? (caches as unknown as { default: Cache }).default : null;
+  if (cache) {
+    try {
+      const hit = await cache.match(key);
+      if (hit) return hit;
+    } catch { /* ignore */ }
+  }
+  try {
+    const r = await fetch(encodeURI(target.toString()), {
+      headers: { "User-Agent": "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120.0.0.0 Mobile Safari/537.36", "Accept": "image/*" },
+      signal: AbortSignal.timeout(15000),
+    });
+    const ct = r.headers.get("Content-Type") || "";
+    if (!r.ok || !/^image\//i.test(ct)) return new Response("not found", { status: 404 });
+    const buf = await r.arrayBuffer();
+    const headers = new Headers({
+      "Content-Type": ct,
+      "Cache-Control": "public, max-age=604800",
+      "X-Avatar-Preview": "gfriends",
+    });
+    const resp = new Response(buf, { status: 200, headers });
+    if (cache) { try { await cache.put(key, new Response(buf, { status: 200, headers })); } catch { /* ignore */ } }
+    return resp;
+  } catch {
+    return new Response("upstream failed", { status: 502 });
+  }
+}

@@ -15,7 +15,7 @@ import { allowedLibs, canAccessLib, itemLibraryId } from "./infra/perms";
 import { webMedia, webRepoList, webConfig, webItems, webItemSource, webLibraries, webHistory, webCreateLibrary, webUpdateLibrary, webDeleteLibrary, webTrigger, webLogin, webChangePassword, webListUsers, webCreateUser, webDeleteUser, webSetUserLibraries, webDebug, webPlayLog, webPlayCheck, webSyncDirs, webSyncDirsSave, webEditUser, webHome, webAuthLog, webGhBlob, webReqLog, ciAuthorized, webNotify139, webNotify139Token } from "./api/web";
 import { webV115AuthStart, webV115AuthPoll, webV115Apps, webV115Status, webV115Refresh, webV115Clear, webV115Browse, webV115Raw } from "./api/web/v115";
 import { webDriveAccounts, webDrive139Auth, webDrive139Debug, webDrive139Browse, webDrive139QrStart, webDrive139QrPoll, webDrive139Refresh, webCi139Proxy, webOpenListAccounts, webOpenListBrowse } from "./api/web/drives";
-import { webActors, webActorDetail, webActorAvatars, webActorSetAvatar, webActorsRefresh } from "./api/web/actors";
+import { webActors, webActorDetail, webActorAvatars, webActorSetAvatar, webActorsRefresh, webGfriendPreview } from "./api/web/actors";
 
 
 const WORKER_VERSION = "p0-security-20261202";
@@ -1007,6 +1007,8 @@ async function handleWeb(request: Request, env: Env, segments: string[]): Promis
   const method = request.method;
   const path = `/${segments.join("/")}`;
   if (path === "/api/login" && method === "POST") return webLogin(request, env);
+  // 公开的 gfriends 头像预览代理（候选图来自 raw.githubusercontent.com，浏览器可能访问不了）
+  if (path === "/api/gfriend-preview" && method === "GET") return webGfriendPreview(request, new URL(request.url));
   if (path === "/api/drive/openlist/browse") return webOpenListBrowse(request, env, new URL(request.url));
   // 旧路径保留兼容（前端已切到新路径）
   if (path === "/api/alist/browse") return webOpenListBrowse(request, env, new URL(request.url));

@@ -1286,7 +1286,7 @@ async function pickActorAvatar(name) {
   }
   if (st) st.textContent = cands.length + " 张候选 · 点一张设为头像";
   grid.innerHTML = cands.map((c, i) =>
-    '<div class="avatar-cand" data-i="' + i + '"><img src="' + esc(c.url) + '" loading="lazy" alt="">' +
+    '<div class="avatar-cand" data-i="' + i + '"><img src="' + esc(c.preview || c.url) + '" loading="lazy" alt="">' +
     '<span class="avatar-cand-site">' + esc(c.site) + '</span></div>').join("");
   grid.querySelectorAll(".avatar-cand").forEach((el) => {
     el.onclick = () => setActorAvatar(name, cands[Number(el.dataset.i)].url, st).catch((e) => toast(e.message, "err"));
@@ -1308,7 +1308,7 @@ async function openAvatarPicker(name) {
     }
     if (st) st.textContent = cands.length + " 张候选 · 点一张设为头像";
     grid.innerHTML = cands.map((c, i) =>
-      '<div class="avatar-cand" data-i="' + i + '"><img src="' + esc(c.url) + '" loading="lazy" alt="">' +
+      '<div class="avatar-cand" data-i="' + i + '"><img src="' + esc(c.preview || c.url) + '" loading="lazy" alt="">' +
       '<span class="avatar-cand-site">' + esc(c.site) + '</span></div>').join("");
     grid.querySelectorAll(".avatar-cand").forEach((el) => {
       el.onclick = () => setActorAvatar(name, cands[Number(el.dataset.i)].url, st)
