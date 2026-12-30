@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0f1115">
   <meta name="color-scheme" content="dark">
   <title>Rust-Em CF · 管理端</title>
-  <link rel="stylesheet" href="/style.css?v=20261230d">
+  <link rel="stylesheet" href="/style.css?v=20261230e">
 </head>
 <body>
 
@@ -127,6 +127,14 @@
             <button id="fp-done" class="btn-primary small" type="button">完成</button>
           </div>
         </div>
+        <details class="card admin-panel" data-accent="violet">
+          <summary>演员数据管理</summary>
+          <div class="btn-row">
+            <button id="actors-reload" class="btn-ghost small" type="button">重新载入</button>
+            <button id="actors-refresh-all" class="btn-ghost small" type="button">全部刷新</button>
+          </div>
+          <div id="actors-state" class="hint">重新载入：按最新数据重画列表；全部刷新：触发 actor-em 全量刷新（跑完再点重新载入）。点「选择」可只刷新勾选的人。</div>
+        </details>
         <div id="actor-selbar" class="selbar hidden">
           <span id="actor-selcount" class="hint">已选 0 位</span>
           <button id="actor-sel-page" class="btn-ghost small" type="button">选中本页</button>
@@ -136,14 +144,6 @@
         </div>
         <div id="actor-grid" class="actor-grid"></div>
         <div id="actor-more-wrap" class="center hidden"><button id="actor-more" class="btn-ghost" type="button">加载更多</button></div>
-        <details class="card admin-panel" data-accent="violet">
-          <summary>演员数据管理</summary>
-          <div class="btn-row">
-            <button id="actors-reload" class="btn-ghost small" type="button">重新载入</button>
-            <button id="actors-refresh-all" class="btn-ghost small" type="button">全部刷新</button>
-          </div>
-          <div id="actors-state" class="hint">点「选择」勾选演员后，只刷新勾选的那些。</div>
-        </details>
       </section>
 
       <!-- 设置页 -->
@@ -357,9 +357,9 @@
   </div>
 
   <!-- 唯一版本源：三个数字必须一致；改前端代码时升这里，浏览器才会重新下载 -->
-  <script>window.APP_VERSION = "20261230d";</script>
-  <script src="/dirpicker.js?v=20261230d"></script>
-  <script src="/app.js?v=20261230d"></script>
+  <script>window.APP_VERSION = "20261230e";</script>
+  <script src="/dirpicker.js?v=20261230e"></script>
+  <script src="/app.js?v=20261230e"></script>
 </body>
 </html>
 
