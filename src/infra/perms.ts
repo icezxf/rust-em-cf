@@ -37,7 +37,7 @@ export function canAccessLib(libs: number[] | null, libraryId: number): boolean 
 export async function itemLibraryId(env: Env, itemId: string | number): Promise<number | null> {
   const id = Number(itemId);
   if (!Number.isFinite(id)) return null;
-  return memoizeEdge(`item-library:${id}`, 30000, async () => {
+  return memoizeEdge(`item-library:${id}`, 60000, async () => {
     try {
       const row = await env.DB.prepare("SELECT library_id FROM items WHERE id = ?1")
         .bind(id).first<{ library_id: number }>();

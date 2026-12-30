@@ -766,56 +766,85 @@ export async function embyItemDetail(env: Env, id: string, token: string, origin
       UserData: { PlaybackPositionTicks: 0, PlayCount: 0, IsFavorite: false, Played: false, PlayedPercentage: 0, UnplayedItemCount: exact, Key: decodedId, ItemId: decodedId },
     });
   }
-  const row = await env.DB.prepare("SELECT * FROM items WHERE id = ?1").bind(Number(id)).first<ItemRow>();
+  // 详情页原来串行查 4~5 次 D1（条目、user_data、子项计数、未看数、父剧继承字段）。
+  // D1 单次往返约 200ms，这里合成一条 JOIN/子查询，一次拿齐。
+  type DetailRow = ItemRow & {
+    _ud_play_count?: number | null; _ud_is_favorite?: number | null;
+    _ud_playback_position_ticks?: number | null; _ud_last_played_date?: string | null;
+    _season_count?: number; _episode_count?: number; _episode_unplayed?: number;
+    _parent_episode_count?: number; _parent_episode_unplayed?: number;
+    _series_fanart?: string | null; _series_logo_path?: string | null; _series_poster?: string | null;
+    _series_thumb_path?: string | null; _series_genres?: string | null; _series_studios?: string | null;
+    _series_mpaa?: string | null; _series_tmdb_id?: string | null;
+  };
+  const row = await env.DB.prepare(
+    `SELECT i.*,
+       ud.play_count AS _ud_play_count, ud.is_favorite AS _ud_is_favorite,
+       ud.playback_position_ticks AS _ud_playback_position_ticks, ud.last_played_date AS _ud_last_played_date,
+       (SELECT COUNT(*) FROM items c WHERE c.series_id = i.id AND c.type='Season') AS _season_count,
+       (SELECT COUNT(*) FROM items c WHERE c.series_id = i.id AND c.type='Episode') AS _episode_count,
+       (SELECT COUNT(*) FROM items e
+          LEFT JOIN user_data eu ON eu.item_id = CAST(e.id AS TEXT) AND eu.user_id = ?2
+         WHERE e.type='Episode' AND e.series_id = i.id AND IFNULL(eu.play_count, 0) = 0) AS _episode_unplayed,
+       (SELECT COUNT(*) FROM items c WHERE c.parent_id = i.id AND c.type='Episode') AS _parent_episode_count,
+       (SELECT COUNT(*) FROM items e
+          LEFT JOIN user_data eu ON eu.item_id = CAST(e.id AS TEXT) AND eu.user_id = ?2
+         WHERE e.type='Episode' AND e.parent_id = i.id AND IFNULL(eu.play_count, 0) = 0) AS _parent_episode_unplayed,
+       s.fanart AS _series_fanart, s.logo_path AS _series_logo_path, s.poster AS _series_poster,
+       s.thumb_path AS _series_thumb_path, s.genres AS _series_genres, s.studios AS _series_studios,
+       s.mpaa AS _series_mpaa, s.tmdb_id AS _series_tmdb_id
+     FROM items i
+     LEFT JOIN user_data ud ON ud.item_id = CAST(i.id AS TEXT) AND ud.user_id = ?2
+     LEFT JOIN items s ON s.id = i.series_id
+     WHERE i.id = ?1`,
+  ).bind(Number(id), userId).first<DetailRow>();
   if (!row) return json({ error: "not found" }, 404);
   const libs = await allowedLibs(env, userId, isAdmin);
   if (libs !== null && !libs.includes(Number(row.library_id))) {
     return json({ error: "not found" }, 404);
   }
-  const udMap = await loadUserData(env, [row.id], userId);
+  const ud = (row._ud_play_count == null && row._ud_is_favorite == null
+    && row._ud_playback_position_ticks == null && row._ud_last_played_date == null)
+    ? undefined
+    : {
+      playCount: Number(row._ud_play_count) || 0,
+      isFavorite: Number(row._ud_is_favorite) || 0,
+      positionTicks: Number(row._ud_playback_position_ticks) || 0,
+      lastPlayed: (() => {
+        const ts = row._ud_last_played_date ? Number(row._ud_last_played_date) : 0;
+        return Number.isFinite(ts) && ts > 0 ? ts : null;
+      })(),
+    };
   // 详情接口默认带上条目级流信息（客户端详情页要显示编码/HDR；
   // 列表接口仍按 Fields=MediaStreams 控制，避免列表变大）
-  const dto = itemDto(row, udMap.get(String(row.id)), { streams: true });
+  const dto = itemDto(row, ud, { streams: true });
   const t = itemType(row.type);
   // Series/Season 补上子项统计，客户端用来显示季数/集数
   if (t === "Series") {
-    const c = await env.DB.prepare(
-      "SELECT (SELECT COUNT(*) FROM items WHERE series_id = ?1 AND type='Season') AS seasons, (SELECT COUNT(*) FROM items WHERE series_id = ?1 AND type='Episode') AS eps",
-    ).bind(row.id).first<{ seasons: number; eps: number }>();
-    dto.SeasonCount = c?.seasons ?? 0;
-    dto.ChildCount = c?.seasons ?? 0;
-    dto.RecursiveItemCount = c?.eps ?? 0;
+    const seasons = Number(row._season_count) || 0;
+    const eps = Number(row._episode_count) || 0;
+    dto.SeasonCount = seasons;
+    dto.ChildCount = seasons;
+    dto.RecursiveItemCount = eps;
     // 详情页也要给 UserData.UnplayedItemCount（标准 Emby 位置，客户端据此显示角标/继续观看）
-    const un = await env.DB.prepare(
-      `SELECT COUNT(*) AS n FROM items e
-         LEFT JOIN user_data ud ON ud.item_id = CAST(e.id AS TEXT) AND ud.user_id = ?2
-        WHERE e.type='Episode' AND e.series_id = ?1 AND IFNULL(ud.play_count,0) = 0`,
-    ).bind(row.id, userId).first<{ n: number }>();
     const u = (dto.UserData || {}) as Record<string, unknown>;
-    const unplayedCount = Number(un?.n) || 0;
+    const unplayedCount = Number(row._episode_unplayed) || 0;
     u.UnplayedItemCount = unplayedCount;
     // 只有「确实有子集」时才从子集推导 Played；无子集（空剧/断链/未刮到集）时
     // unplayed=0 会让 Played 恒为 true，且客户端「标记未观看」级联到 0 个子集无效 →
     // 表现为「莫名已观看、点都点不掉」。这种情况保留 itemDto 基于自身 play_count 的判定。
-    const hasChildren = (Number(c?.seasons) || 0) > 0 || (Number(c?.eps) || 0) > 0;
-    if (hasChildren) u.Played = unplayedCount === 0;
+    if (seasons > 0 || eps > 0) u.Played = unplayedCount === 0;
     dto.UserData = u;
     dto.UnplayedItemCount = unplayedCount;
   } else if (t === "Season") {
-    const c = await env.DB.prepare("SELECT COUNT(*) AS eps FROM items WHERE parent_id = ?1 AND type='Episode'")
-      .bind(row.id).first<{ eps: number }>();
-    dto.ChildCount = c?.eps ?? 0;
-    dto.RecursiveItemCount = c?.eps ?? 0;
-    const un = await env.DB.prepare(
-      `SELECT COUNT(*) AS n FROM items e
-         LEFT JOIN user_data ud ON ud.item_id = CAST(e.id AS TEXT) AND ud.user_id = ?2
-        WHERE e.type='Episode' AND e.parent_id = ?1 AND IFNULL(ud.play_count,0) = 0`,
-    ).bind(row.id, userId).first<{ n: number }>();
+    const eps = Number(row._parent_episode_count) || 0;
+    dto.ChildCount = eps;
+    dto.RecursiveItemCount = eps;
     const u = (dto.UserData || {}) as Record<string, unknown>;
-    const unplayedCount = Number(un?.n) || 0;
+    const unplayedCount = Number(row._parent_episode_unplayed) || 0;
     u.UnplayedItemCount = unplayedCount;
     // 同 Series：空季（无集）时不能因 unplayed=0 就判已看，否则「点不掉」。
-    if ((Number(c?.eps) || 0) > 0) u.Played = unplayedCount === 0;
+    if (eps > 0) u.Played = unplayedCount === 0;
     dto.UserData = u;
     dto.UnplayedItemCount = unplayedCount;
   }
@@ -825,14 +854,21 @@ export async function embyItemDetail(env: Env, id: string, token: string, origin
   if (t === "Season" || t === "Episode") {
     const sid = Number(row.series_id) || 0;
     if (sid) {
-      const se = await env.DB.prepare(
-        "SELECT fanart, logo_path, poster, thumb_path, genres, studios, mpaa, tmdb_id FROM items WHERE id = ?1",
-      ).bind(sid).first<{
-        fanart: string | null; logo_path: string | null; poster: string | null;
-        thumb_path: string | null;
-        genres: string | null; studios: string | null; mpaa: string | null;
-        tmdb_id: string | null;
-      }>();
+      // 父剧字段已在上面那条主查询的 LEFT JOIN 里取回，不再单独查一次
+      const se = row._series_fanart == null && row._series_logo_path == null && row._series_poster == null
+        && row._series_thumb_path == null && row._series_genres == null && row._series_studios == null
+        && row._series_mpaa == null && row._series_tmdb_id == null
+        ? null
+        : {
+          fanart: row._series_fanart ?? null,
+          logo_path: row._series_logo_path ?? null,
+          poster: row._series_poster ?? null,
+          thumb_path: row._series_thumb_path ?? null,
+          genres: row._series_genres ?? null,
+          studios: row._series_studios ?? null,
+          mpaa: row._series_mpaa ?? null,
+          tmdb_id: row._series_tmdb_id ?? null,
+        };
       // 背景：标准 Emby 对 Season 与 Episode 都继承父剧背景（ParentBackdropImageTags）。
       // 之前只给 Season 是误判，真正根因是 PIAR 写死 0.667（已修）。
       const seriesBackdrop = se?.fanart ? [`backdrop_${sid}_${shortHash(se.fanart)}`] : [];

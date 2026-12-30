@@ -1145,6 +1145,15 @@ export default {
     const url = new URL(request.url);
     const segments = url.pathname.split("/").filter(Boolean);
 
+    // D1 读复制（read replication）开启后，只有用 withSession() 执行的查询才会走就近副本。
+    // 每个请求一个 session：同一请求里写后读保持顺序一致；不支持时原样走主库。
+    try {
+      const db = env.DB as unknown as { withSession?: () => unknown };
+      if (typeof db.withSession === "function") {
+        env = { ...env, DB: db.withSession() as unknown as Env["DB"] };
+      }
+    } catch { /* ignore */ }
+
     // 公开 M3U 订阅：把面板合并后的多源频道导出为标准 m3u，供其它播放器/服务器引用。
     // 路径：/livetv.m3u 或 /livetv.m3u8（免鉴权）。
     if (segments.length === 1 && /^livetv\.m3u8?$/i.test(segments[0])) {

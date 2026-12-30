@@ -319,7 +319,7 @@ export async function embyImage(env: Env, rawId: string, type: string, index?: n
       try { iid = decodeURIComponent(iid); } catch { /* 保留原值 */ }
       const num = Number(iid);
       if (Number.isFinite(num)) {
-        const r = await memoizeEdge(`art-ver:${num}`, 15000, () => env.DB.prepare(
+        const r = await memoizeEdge(`art-ver:${num}`, 60000, () => env.DB.prepare(
           "SELECT poster, fanart, logo_path, thumb_path, banner_path, stills, mtime, updated_at FROM items WHERE id = ?1",
         ).bind(num).first<{
           poster: string | null; fanart: string | null; logo_path: string | null;
@@ -341,7 +341,7 @@ export async function embyImage(env: Env, rawId: string, type: string, index?: n
   let chanVer = "";
   if (/^900\d{3}$/.test(cacheId) || cacheId.startsWith("ch_")) {
     try {
-      const cv = await memoizeEdge("livetv-channels-ver", 15000, () =>
+      const cv = await memoizeEdge("livetv-channels-ver", 60000, () =>
         env.DB.prepare("SELECT value FROM settings WHERE key = 'livetv_channels_ver'").first<{ value: string }>());
       chanVer = cv?.value || "";
     } catch { /* ignore */ }
@@ -354,7 +354,7 @@ export async function embyImage(env: Env, rawId: string, type: string, index?: n
       let cid = cacheId;
       try { cid = decodeURIComponent(cid); } catch { /* 保留原值 */ }
       if (/^(genre|tag|boxset|lib)_/.test(cid)) {
-        const cr = await memoizeEdge(`cover-ver:${cid}`, 15000, () =>
+        const cr = await memoizeEdge(`cover-ver:${cid}`, 60000, () =>
           env.DB.prepare("SELECT mtime FROM covers WHERE key = ?1").bind(cid).first<{ mtime: number }>());
         if (cr) coverVer = String(Number(cr.mtime) || 0);
       }
@@ -368,7 +368,10 @@ export async function embyImage(env: Env, rawId: string, type: string, index?: n
   const wantThumb = String(type).toLowerCase() === "primary"
     && Boolean(size && ((size.w > 0 && size.w <= 600) || (size.h > 0 && size.h <= 600)));
   const bucket = wantThumb ? "thumb" : "full";
-  const key = `https://img-cache.internal/v7/${encodeURIComponent(`${rawId}|${type}|${index ?? ""}|u${userId}|${thumbVer}|${artVer}|cv${coverVer}|ch${chanVer}|${bucket}`)}`;
+  // 图片字节与用户无关：权限已在进入 embyImage 之前校验，缓存键不再带 userId，
+  // 让同一台机器上的多个用户/客户端共享同一张缓存图（原来 u1/u2/无 token 各存一份，
+  // 首次进入详情页会重复回源）。
+  const key = `https://img-cache.internal/v8/${encodeURIComponent(`${rawId}|${type}|${index ?? ""}|${thumbVer}|${artVer}|cv${coverVer}|ch${chanVer}|${bucket}`)}`;
   const cache = typeof caches !== "undefined" ? (caches as unknown as { default: Cache }).default : null;
   if (cache) {
     try {
@@ -397,7 +400,7 @@ export async function embyImage(env: Env, rawId: string, type: string, index?: n
       const mb = await getMediaBackend(env);
       if (mb.backend === "onedrive" && mb.root) {
         // 先查 thumbs 表确认该 id 已有缩略图（避免无意义回源）
-        const has = await memoizeEdge(`thumb-has:${rawId}`, 60000, () =>
+        const has = await memoizeEdge(`thumb-has:${rawId}`, 300000, () =>
           env.DB.prepare("SELECT 1 FROM thumbs WHERE key=?1").bind(rawId).first<{ 1: number }>());
         if (has) {
           const r = await graphBytes(env, mb.root, `thumb/${rawId}.jpg`);
