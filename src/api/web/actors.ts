@@ -48,7 +48,7 @@ export async function webActors(request: Request, env: Env, url: URL): Promise<R
     }
   }
   const persons = await env.DB.prepare(
-    "SELECT id, name, overview, birthday, deathday, birthplace, thumb, gender, tmdb_id, imdb_id, production_year, height_cm, weight_kg, measurements, cup_size, known_for_department FROM persons",
+    "SELECT id, name, overview, birthday, deathday, birthplace, thumb, gender, tmdb_id, imdb_id, production_year, height_cm, weight_kg, measurements, cup_size, known_for_department, provider_ids FROM persons",
   ).all<Record<string, unknown>>().then((r) => r.results);
   const byName = new Map<string, Record<string, unknown>>();
   for (const p of persons) byName.set(String(p.name).toLowerCase().trim(), p);
@@ -56,6 +56,14 @@ export async function webActors(request: Request, env: Env, url: URL): Promise<R
   const hasProfile = (p: Record<string, unknown> | undefined) =>
     !!(p && (p.overview || p.birthday || p.birthplace || Number(p.height_cm) > 0 || p.measurements));
   const hasProvider = (p: Record<string, unknown> | undefined) => !!(p && (p.tmdb_id || p.imdb_id));
+  // actor-em 数据表里的演员：provider_ids 带 JavStash/StashDB/TPDB；其余为普通演员
+  const hasActorEm = (p: Record<string, unknown> | undefined) => {
+    if (!p?.provider_ids) return false;
+    try {
+      const ids = JSON.parse(String(p.provider_ids)) as Record<string, unknown>;
+      return Boolean(ids.JavStash || ids.StashDB || ids.TPDB);
+    } catch { return false; }
+  };
   const items = [...names].sort((a, b) => a.localeCompare(b, "zh")).map((name) => {
     const p = byName.get(name.toLowerCase().trim());
     return {
@@ -64,6 +72,7 @@ export async function webActors(request: Request, env: Env, url: URL): Promise<R
       personId: p?.id || null,
       hasProfile: hasProfile(p),
       hasProvider: hasProvider(p),
+      actorEm: hasActorEm(p),
       hasThumb: !!(p?.thumb),
       thumbTag: p?.thumb ? shortTag(String(p.thumb)) : "",
       overview: String(p?.overview || "").slice(0, 100),
@@ -84,6 +93,7 @@ export async function webActors(request: Request, env: Env, url: URL): Promise<R
     total: items.length,
     withProfile: items.filter((x) => x.hasProfile).length,
     withProvider: items.filter((x) => x.hasProvider).length,
+    withActorEm: items.filter((x) => x.actorEm).length,
     withThumb: items.filter((x) => x.hasThumb).length,
     items,
   });

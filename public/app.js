@@ -1056,6 +1056,7 @@ let actorsMap = new Map();
 let fpLib = 0;
 let fpAvatar = "";
 let fpProfile = "";
+let fpSource = "";
 let actorShown = 0;
 let actorSelectMode = false;
 const actorSel = new Set();
@@ -1095,10 +1096,11 @@ function renderActorFilters() {
   fpChips("fp-libs", [{ value: "0", label: "全部" }].concat(libs.map((l) => ({ value: String(l.id), label: l.name }))), String(fpLib), (v) => { fpLib = Number(v); renderActorFilters(); applyActorFilters(); });
   fpChips("fp-avatar", [{ value: "", label: "全部" }, { value: "yes", label: "有头像" }, { value: "no", label: "无头像" }], fpAvatar, (v) => { fpAvatar = v; renderActorFilters(); applyActorFilters(); });
   fpChips("fp-profile", [{ value: "", label: "全部" }, { value: "yes", label: "有档案" }, { value: "no", label: "无档案" }], fpProfile, (v) => { fpProfile = v; renderActorFilters(); applyActorFilters(); });
+  fpChips("fp-source", [{ value: "", label: "全部" }, { value: "normal", label: "普通演员" }, { value: "em", label: "actor-em 数据" }], fpSource, (v) => { fpSource = v; renderActorFilters(); applyActorFilters(); });
 }
 
 function actorFilterCount() {
-  return (fpLib ? 1 : 0) + (fpAvatar ? 1 : 0) + (fpProfile ? 1 : 0);
+  return (fpLib ? 1 : 0) + (fpAvatar ? 1 : 0) + (fpProfile ? 1 : 0) + (fpSource ? 1 : 0);
 }
 
 function applyActorFilters() {
@@ -1111,6 +1113,8 @@ function applyActorFilters() {
     if (fpAvatar === "no" && a.hasThumb) return false;
     if (fpProfile === "yes" && !a.hasProfile) return false;
     if (fpProfile === "no" && a.hasProfile) return false;
+    if (fpSource === "em" && !a.actorEm) return false;
+    if (fpSource === "normal" && a.actorEm) return false;
     return true;
   });
   if (sort === "works") actorsView.sort((a, b) => (b.workCount || 0) - (a.workCount || 0) || String(a.name).localeCompare(String(b.name), "zh"));
@@ -1137,6 +1141,7 @@ function actorCardHtml(a) {
   return '<div class="actor-tile ' + (on ? "selected" : "") + '" data-aname="' + esc(a.name) + '">' +
     '<div class="actor-photo">' +
     (t ? '<img src="' + esc(t) + '" loading="lazy" alt="' + esc(a.name) + '">' : '<div class="noimg">无头像</div>') +
+    (a.actorEm ? '<span class="actor-src" title="来自 actor-em 数据表">actor</span>' : "") +
     (a.workCount ? '<span class="actor-works">' + esc(a.workCount) + '</span>' : "") +
     (st === "profile" ? "" : '<span class="actor-dot ' + (st === "thumb" ? "warn" : "bad") + '" title="' +
         (st === "thumb" ? "只有头像，缺档案" : "缺少头像与档案") + '"></span>') +
@@ -2534,7 +2539,7 @@ function bindEvents() {
   const afdone = $("fp-done");
   if (afdone) afdone.onclick = () => hidden($("actor-filter-panel"), true);
   const afreset = $("fp-reset");
-  if (afreset) afreset.onclick = () => { fpLib = 0; fpAvatar = ""; fpProfile = ""; renderActorFilters(); applyActorFilters(); };
+  if (afreset) afreset.onclick = () => { fpLib = 0; fpAvatar = ""; fpProfile = ""; fpSource = ""; renderActorFilters(); applyActorFilters(); };
   const asel = $("actors-select");
   if (asel) asel.onclick = () => setActorSelectMode(!actorSelectMode);
   const amore = $("actor-more");
