@@ -1,5 +1,5 @@
 name: rust_em_app
-description: "Rust-Em CF 管理端独立 Flutter App（WebView 壳，隐藏电影/剧集导航）。"
+description: "Rust-Em CF 管理端 Android App：服务器地址/账号登录，随后用 WebView 进入演员页。"
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.0.0+1
+version: 1.1.0+2
 
 environment:
   sdk: ^3.12.0
@@ -32,6 +32,7 @@ dependencies:
     sdk: flutter
 
   webview_flutter: ^4.14.1
+  shared_preferences: ^2.5.6
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^1.0.8

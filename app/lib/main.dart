@@ -1,5 +1,10 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 void main() {
@@ -24,35 +29,373 @@ class RustEmApp extends StatelessWidget {
         ),
         useMaterial3: true,
       ),
-      home: const WebAdminPage(),
+      home: const RootPage(),
+    );
+  }
+}
+
+/// 记住服务器地址、登录 token 和管理员用户名。
+class RootPage extends StatefulWidget {
+  const RootPage({super.key});
+
+  @override
+  State<RootPage> createState() => _RootPageState();
+}
+
+class _RootPageState extends State<RootPage> {
+  final SharedPreferencesAsync _prefs = SharedPreferencesAsync();
+  bool _loading = true;
+  String _server = '';
+  String _token = '';
+  String _username = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _restoreSession();
+  }
+
+  Future<void> _restoreSession() async {
+    final server = await _prefs.getString('server') ?? '';
+    final token = await _prefs.getString('token') ?? '';
+    final username = await _prefs.getString('username') ?? '';
+    if (!mounted) return;
+    setState(() {
+      _server = server;
+      _token = token;
+      _username = username;
+      _loading = false;
+    });
+  }
+
+  Future<void> _onLoggedIn(String server, String token, String username) async {
+    await _prefs.setString('server', server);
+    await _prefs.setString('token', token);
+    await _prefs.setString('username', username);
+    if (!mounted) return;
+    setState(() {
+      _server = server;
+      _token = token;
+      _username = username;
+    });
+  }
+
+  Future<void> _onLogout() async {
+    await _prefs.remove('token');
+    if (!mounted) return;
+    setState(() {
+      _token = '';
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_loading) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+    if (_token.isNotEmpty && _server.isNotEmpty) {
+      return WebAdminPage(
+        server: _server,
+        token: _token,
+        onLogout: _onLogout,
+      );
+    }
+    return LoginPage(
+      initialServer: _server,
+      initialUsername: _username,
+      onLoggedIn: _onLoggedIn,
+    );
+  }
+}
+
+class _LoginError implements Exception {
+  const _LoginError(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+class LoginPage extends StatefulWidget {
+  const LoginPage({
+    super.key,
+    required this.initialServer,
+    required this.initialUsername,
+    required this.onLoggedIn,
+  });
+
+  final String initialServer;
+  final String initialUsername;
+  final Future<void> Function(String server, String token, String username) onLoggedIn;
+
+  @override
+  State<LoginPage> createState() => _LoginPageState();
+}
+
+class _LoginPageState extends State<LoginPage> {
+  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
+  late final TextEditingController _serverController;
+  late final TextEditingController _usernameController;
+  final TextEditingController _passwordController = TextEditingController();
+  bool _busy = false;
+  bool _obscure = true;
+  String _error = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _serverController = TextEditingController(text: widget.initialServer);
+    _usernameController = TextEditingController(text: widget.initialUsername);
+  }
+
+  @override
+  void dispose() {
+    _serverController.dispose();
+    _usernameController.dispose();
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  /// 允许用户输入 `host`、`host:port` 或完整 URL；没写协议默认 https。
+  String? _normalizeServer(String input) {
+    var s = input.trim();
+    if (s.isEmpty) return null;
+    if (!RegExp(r'^[a-zA-Z][a-zA-Z0-9+.-]*://').hasMatch(s)) {
+      s = 'https://$s';
+    }
+    final uri = Uri.tryParse(s);
+    if (uri == null || uri.host.isEmpty) return null;
+    if (uri.scheme != 'http' && uri.scheme != 'https') return null;
+    final port = uri.hasPort ? ':${uri.port}' : '';
+    return '${uri.scheme}://${uri.host}$port';
+  }
+
+  Future<({String token, String username})> _login(
+    String server,
+    String username,
+    String password,
+  ) async {
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
+    try {
+      final request = await client
+          .postUrl(Uri.parse('$server/api/login'))
+          .timeout(const Duration(seconds: 20));
+      request.headers.contentType = ContentType.json;
+      request.headers.set(HttpHeaders.acceptHeader, 'application/json');
+      request.write(jsonEncode({'username': username, 'password': password}));
+      final response = await request.close().timeout(const Duration(seconds: 20));
+      final body = await response
+          .transform(utf8.decoder)
+          .join()
+          .timeout(const Duration(seconds: 20));
+
+      Map<String, dynamic> data = {};
+      try {
+        final decoded = jsonDecode(body);
+        if (decoded is Map<String, dynamic>) data = decoded;
+      } catch (_) {
+        // 服务端返回了 HTML 错误页 / 非 JSON，下面按 HTTP 状态报更友好的错。
+      }
+
+      if (response.statusCode != 200) {
+        final msg = (data['error'] ?? data['message'] ?? '').toString();
+        throw _LoginError(msg.isNotEmpty ? msg : '登录失败（HTTP ${response.statusCode}）');
+      }
+      final token = data['token'];
+      final user = data['user'];
+      if (token is! String || token.isEmpty || user is! Map || user['isAdmin'] != true) {
+        throw const _LoginError('仅管理员账号可以登录');
+      }
+      return (token: token, username: (user['username'] ?? username).toString());
+    } on SocketException {
+      throw const _LoginError('连接失败，请检查服务器地址和网络');
+    } on TimeoutException {
+      throw const _LoginError('连接超时，请检查服务器地址和网络');
+    } on HandshakeException {
+      throw const _LoginError('HTTPS 证书校验失败，请检查服务器地址');
+    } on HttpException catch (e) {
+      throw _LoginError('网络错误：${e.message}');
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  Future<void> _submit() async {
+    if (_busy) return;
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+    final server = _normalizeServer(_serverController.text);
+    if (server == null) return;
+    setState(() {
+      _busy = true;
+      _error = '';
+    });
+    try {
+      final result = await _login(
+        server,
+        _usernameController.text.trim(),
+        _passwordController.text,
+      );
+      if (!mounted) return;
+      await widget.onLoggedIn(server, result.token, result.username);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e is _LoginError ? e.message : '登录失败：$e';
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: Form(
+                key: _formKey,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Icon(Icons.play_circle_fill_rounded, size: 56, color: Color(0xFF38BDF8)),
+                    const SizedBox(height: 12),
+                    Text(
+                      'Rust-Em 管理',
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      '连接你的 Rust-Em CF 服务器',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
+                    ),
+                    const SizedBox(height: 28),
+                    TextFormField(
+                      controller: _serverController,
+                      keyboardType: TextInputType.url,
+                      autocorrect: false,
+                      textInputAction: TextInputAction.next,
+                      decoration: const InputDecoration(
+                        labelText: '服务器地址',
+                        hintText: 'https://your-server.example.com',
+                        prefixIcon: Icon(Icons.dns_outlined),
+                        border: OutlineInputBorder(),
+                        helperText: '不带协议时默认 https://',
+                      ),
+                      validator: (v) => _normalizeServer(v ?? '') == null ? '请输入有效的服务器地址' : null,
+                    ),
+                    const SizedBox(height: 16),
+                    TextFormField(
+                      controller: _usernameController,
+                      textInputAction: TextInputAction.next,
+                      decoration: const InputDecoration(
+                        labelText: '用户名',
+                        prefixIcon: Icon(Icons.person_outline),
+                        border: OutlineInputBorder(),
+                      ),
+                      validator: (v) => (v ?? '').trim().isEmpty ? '请输入用户名' : null,
+                    ),
+                    const SizedBox(height: 16),
+                    TextFormField(
+                      controller: _passwordController,
+                      obscureText: _obscure,
+                      onFieldSubmitted: (_) => _submit(),
+                      decoration: InputDecoration(
+                        labelText: '密码',
+                        prefixIcon: const Icon(Icons.lock_outline),
+                        border: const OutlineInputBorder(),
+                        suffixIcon: IconButton(
+                          onPressed: () => setState(() => _obscure = !_obscure),
+                          icon: Icon(_obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+                        ),
+                      ),
+                      validator: (v) => (v ?? '').isEmpty ? '请输入密码' : null,
+                    ),
+                    if (_error.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      Text(
+                        _error,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: theme.colorScheme.error, fontSize: 13),
+                      ),
+                    ],
+                    const SizedBox(height: 20),
+                    FilledButton(
+                      onPressed: _busy ? null : _submit,
+                      style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+                      child: _busy
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Text('登录'),
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      '使用管理端的用户名和密码；仅管理员账号可登录。',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: theme.colorScheme.onSurfaceVariant, fontSize: 12),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
 
 class WebAdminPage extends StatefulWidget {
-  const WebAdminPage({super.key});
+  const WebAdminPage({
+    super.key,
+    required this.server,
+    required this.token,
+    required this.onLogout,
+  });
+
+  final String server;
+  final String token;
+  final Future<void> Function() onLogout;
 
   @override
   State<WebAdminPage> createState() => _WebAdminPageState();
 }
 
 class _WebAdminPageState extends State<WebAdminPage> {
-  /// 直接在网页地址上带 #actors：网页端登录后会按 hash 打开演员页。
-  static const String _homeUrl = 'https://re.icefire000.eu.org/#actors';
   static const Color _bg = Color(0xFF0F1115);
 
   late final WebViewController _controller;
+  late final Uri _serverUri;
+  late final String _homeUrl;
   int _progress = 0;
   bool _loading = true;
   bool _failed = false;
+  bool _sessionSynced = false;
   String _error = '';
 
   @override
   void initState() {
     super.initState();
+    _serverUri = Uri.parse(widget.server);
+    _homeUrl = '${widget.server}/#actors';
     _controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setBackgroundColor(_bg);
+      ..setBackgroundColor(_bg)
+      ..addJavaScriptChannel('AppBridge', onMessageReceived: _onJsMessage);
     _controller.setNavigationDelegate(
       NavigationDelegate(
         onProgress: (int progress) {
@@ -76,10 +419,17 @@ class _WebAdminPageState extends State<WebAdminPage> {
               _loading = false;
             });
           }
+          final uri = Uri.tryParse(url);
+          if (uri == null || !_sameServer(uri)) return;
+          if (!_sessionSynced) {
+            _sessionSynced = true;
+            await _injectWebToken();
+            await _controller.reload();
+            return;
+          }
           await _injectAppTweaks();
         },
         onWebResourceError: (WebResourceError error) {
-          // 只对主页面报错，子资源（图片等）失败仍由网页自己兜底。
           if (error.isForMainFrame == false) return;
           if (!mounted) return;
           setState(() {
@@ -90,9 +440,7 @@ class _WebAdminPageState extends State<WebAdminPage> {
         onNavigationRequest: (NavigationRequest request) {
           final uri = Uri.tryParse(request.url);
           if (uri == null) return NavigationDecision.prevent;
-          if (uri.scheme == 'http' || uri.scheme == 'https') {
-            return NavigationDecision.navigate;
-          }
+          if (_sameServer(uri)) return NavigationDecision.navigate;
           return NavigationDecision.prevent;
         },
       ),
@@ -100,9 +448,33 @@ class _WebAdminPageState extends State<WebAdminPage> {
     _controller.loadRequest(Uri.parse(_homeUrl));
   }
 
-  /// App 独立于网页源码：不改网页，只在 App 的 WebView 里注入 CSS/JS。
-  /// - 隐藏底部/侧边栏的「电影」「剧集」入口
-  /// - 登录后若仍落在电影/剧集页，自动切到演员页
+  bool _sameServer(Uri uri) {
+    return uri.scheme == _serverUri.scheme
+        && uri.host == _serverUri.host
+        && uri.port == _serverUri.port;
+  }
+
+  void _onJsMessage(JavaScriptMessage message) {
+    if (message.message == 'webLogout') {
+      widget.onLogout();
+    }
+  }
+
+  /// 原生登录拿到 token 后，注入网页的 localStorage；网页自己的登录态
+  /// 存在 `cfem_token`。注入后 reload 一次，网页端就会按 hash 直接进入演员页。
+  Future<void> _injectWebToken() async {
+    try {
+      await _controller.runJavaScript(
+        'localStorage.setItem("cfem_token", ${jsonEncode(widget.token)});',
+      );
+    } catch (_) {
+      // ignore; 下面 reload 后网页仍会显示自己的登录页，由 logout 观察器处理。
+    }
+  }
+
+  /// App 独立于网页源码：只在 WebView 里注入 CSS/JS，不改网页。
+  /// - 隐藏电影/剧集入口
+  /// - 网页端自己登出/会话失效时，通知 Flutter 回到原生登录页
   Future<void> _injectAppTweaks() async {
     try {
       await _controller.runJavaScript(r'''
@@ -116,15 +488,38 @@ class _WebAdminPageState extends State<WebAdminPage> {
   }
   style.textContent = css;
 
-  var current = document.querySelector('section[data-page].visible');
-  if (current && (current.dataset.page === 'movies' || current.dataset.page === 'tvshows')
-      && typeof window.switchPage === 'function') {
-    window.switchPage('actors');
+  var login = document.getElementById('login');
+  var app = document.getElementById('app');
+  function loginVisible() {
+    return !!(login && !login.classList.contains('hidden'));
   }
+  function notifyLogout() {
+    if (window.__dshAppLogoutNotified) return;
+    window.__dshAppLogoutNotified = true;
+    try {
+      if (window.AppBridge && window.AppBridge.postMessage) {
+        window.AppBridge.postMessage('webLogout');
+      }
+    } catch (e) {}
+  }
+  if (loginVisible()) {
+    notifyLogout();
+    return;
+  }
+  if (window.__dshAppWatch) return;
+  window.__dshAppWatch = true;
+  var obs = new MutationObserver(function () {
+    if (loginVisible()) {
+      obs.disconnect();
+      notifyLogout();
+    }
+  });
+  if (login) obs.observe(login, { attributes: true, attributeFilter: ['class', 'style'] });
+  if (app) obs.observe(app, { attributes: true, attributeFilter: ['class', 'style'] });
 })();
 ''');
     } catch (_) {
-      // 网页还没登录/还没初始化时注入失败，下次 onPageFinished 会再试。
+      // 网页还没初始化完时下次 onPageFinished 会再注入。
     }
   }
 
@@ -142,6 +537,7 @@ class _WebAdminPageState extends State<WebAdminPage> {
       _error = '';
       _loading = true;
       _progress = 0;
+      _sessionSynced = false;
     });
     _controller.loadRequest(Uri.parse(_homeUrl));
   }
