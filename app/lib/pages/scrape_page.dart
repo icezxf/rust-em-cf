@@ -1251,7 +1251,8 @@ class _RecordDialogState extends State<_RecordDialog> {
     super.initState();
     _title = TextEditingController(text: (widget.record['title'] ?? '').toString());
     _year = TextEditingController(text: (widget.record['year'] ?? '').toString());
-    _kind = (widget.record['kind'] ?? 'movie').toString();
+    final k = (widget.record['kind'] ?? 'movie').toString();
+    _kind = _kinds.any((e) => e.$1 == k) ? k : 'movie';
   }
 
   @override

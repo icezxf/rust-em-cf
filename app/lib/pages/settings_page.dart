@@ -563,11 +563,10 @@ class _LibraryDialogState extends State<_LibraryDialog> {
     super.initState();
     final l = widget.lib ?? const <String, dynamic>{};
     _name = TextEditingController(text: (l['name'] ?? '').toString());
-    _type = (l['type'] ?? 'movies').toString();
-    _driver = (l['driver'] ?? '').toString();
-    if (_driver == 'onedrive') _driver = 'onedrive';
-    if (_driver == '139') _driver = '139';
-    if (_driver == 'openlist') _driver = 'openlist';
+    final t = (l['type'] ?? 'movies').toString();
+    _type = (t == 'movies' || t == 'tvshows') ? t : 'movies';
+    final drv = (l['driver'] ?? '').toString();
+    _driver = const ['onedrive', '139', 'openlist'].contains(drv) ? drv : '';
     final paths = (l['repoPaths'] as List?)?.map((e) => e.toString()).toList() ??
         ((l['repoFullPath'] ?? '').toString().isNotEmpty ? [l['repoFullPath'].toString()] : <String>[]);
     _repoPaths = TextEditingController(text: paths.join('\n'));
