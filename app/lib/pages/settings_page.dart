@@ -768,11 +768,11 @@ class _UsersPanelState extends State<_UsersPanel> {
           const FormFieldSpec('password', '新密码（留空不改）', obscure: true),
         ]);
     if (pw == null) return;
+    var value = u['enableLiveTv'] == true;
     final liveTv = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setS) {
-          var value = u['enableLiveTv'] == true;
           return AlertDialog(
             backgroundColor: kPanel,
             title: const Text('直播权限', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),

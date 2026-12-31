@@ -605,6 +605,7 @@ class _ActorsPageState extends State<ActorsPage> {
                         : RefreshIndicator(
                             onRefresh: _load,
                             child: CustomScrollView(
+                              physics: const AlwaysScrollableScrollPhysics(),
                               slivers: [
                                 SliverPadding(
                                   padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
@@ -789,6 +790,7 @@ class _ActorDetailPageState extends State<ActorDetailPage> {
               : RefreshIndicator(
                   onRefresh: _load,
                   child: ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
                     padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
                     children: [
                       Row(

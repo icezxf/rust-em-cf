@@ -437,14 +437,13 @@ class _DrivesPanelState extends State<DrivesPanel> {
       apps = const [('100197303', 'OpenList'), ('100197847', 'MoviePilot-115'), ('100195313', 'CloudDrive'), ('100195125', '媒体播放器')];
     }
     if (!mounted) return;
+    final accountCtrl = TextEditingController(text: prefill);
     var account = prefill;
     var appId = apps.isNotEmpty ? apps.first.$1 : '100197303';
     final go = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setS) {
-          final ctrl = TextEditingController(text: account);
-          ctrl.selection = TextSelection.collapsed(offset: ctrl.text.length);
           return AlertDialog(
             backgroundColor: kPanel,
             title: const Text('115 扫码授权', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
@@ -455,16 +454,17 @@ class _DrivesPanelState extends State<DrivesPanel> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   TextField(
-                    controller: ctrl,
+                    controller: accountCtrl,
                     onChanged: (v) => account = v,
                     decoration: const InputDecoration(labelText: '账号名（必填）', hintText: '用于区分多个 115 账号'),
                   ),
                   const SizedBox(height: 10),
                   DropdownButtonFormField<String>(
+                    key: ValueKey(appId),
                     initialValue: appId,
                     decoration: const InputDecoration(labelText: '115 开放平台应用'),
                     items: apps.map((a) => DropdownMenuItem(value: a.$1, child: Text('${a.$2}（${a.$1}）', style: const TextStyle(fontSize: 12)))).toList(),
-                    onChanged: (v) => appId = v ?? appId,
+                    onChanged: (v) => setS(() => appId = v ?? appId),
                   ),
                   const SizedBox(height: 8),
                   const Text('选一个你在 115 开放平台创建的应用扫码；应用需具备文件读取/直链权限。',
@@ -480,6 +480,7 @@ class _DrivesPanelState extends State<DrivesPanel> {
         },
       ),
     );
+    accountCtrl.dispose();
     if (go != true) return;
     final clean = account.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '');
     if (clean.isEmpty) {

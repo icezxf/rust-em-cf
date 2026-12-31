@@ -564,6 +564,7 @@ class _ScrapePageState extends State<ScrapePage> {
                     await _loadRecords();
                   },
                   child: CustomScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(),
                     slivers: [
                       SliverPadding(
                         padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
