@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -315,15 +317,16 @@ Future<T?> guard<T>(
   String? failPrefix,
 }) async {
   NavigatorState? nav;
-  var dialogOpen = false;
+  DialogRoute<void>? route;
   if (loading != null) {
-    dialogOpen = true;
-    showDialog<void>(
+    nav = Navigator.of(context, rootNavigator: true);
+    route = DialogRoute<void>(
       context: context,
       barrierDismissible: false,
-      builder: (ctx) {
-        nav = Navigator.of(ctx);
-        return AlertDialog(
+      barrierColor: Colors.black54,
+      builder: (_) => PopScope(
+        canPop: false,
+        child: AlertDialog(
           backgroundColor: kPanel,
           content: Row(
             children: [
@@ -332,15 +335,21 @@ Future<T?> guard<T>(
               Expanded(child: Text(loading)),
             ],
           ),
-        );
-      },
+        ),
+      ),
     );
-    await Future<void>.delayed(Duration.zero);
+    unawaited(nav.push(route));
   }
   void closeDialog() {
-    if (dialogOpen && nav != null) {
-      dialogOpen = false;
-      nav!.pop();
+    final r = route;
+    if (r == null) return;
+    route = null;
+    try {
+      if (nav != null && r.isActive) {
+        nav.removeRoute(r);
+      }
+    } catch (_) {
+      // 页面已经销毁，路由随之清理。
     }
   }
 

@@ -480,7 +480,6 @@ class _DrivesPanelState extends State<DrivesPanel> {
         },
       ),
     );
-    accountCtrl.dispose();
     if (go != true) return;
     final clean = account.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '');
     if (clean.isEmpty) {

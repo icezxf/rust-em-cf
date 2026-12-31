@@ -744,7 +744,12 @@ class _ActorDetailPageState extends State<ActorDetailPage> {
   Future<void> _openUrl(String url) async {
     final uri = Uri.tryParse(url);
     if (uri == null) return;
-    final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    var ok = false;
+    try {
+      ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      ok = false;
+    }
     if (!ok && mounted) toast(context, '无法打开链接', error: true);
   }
 
@@ -989,9 +994,9 @@ class _AvatarPickerState extends State<_AvatarPicker> {
 
   String _previewUrl(Map<String, dynamic> c) {
     final p = (c['preview'] ?? '').toString();
-    if (p.isEmpty) return (c['url'] ?? '').toString();
-    if (p.startsWith('http')) return p;
-    return widget.api.imageUrl(p);
+    final raw = p.isEmpty ? (c['url'] ?? '').toString() : (p.startsWith('http') ? p : widget.api.imageUrl(p));
+    if (!raw.startsWith('http://') && !raw.startsWith('https://')) return '';
+    return raw;
   }
 
   @override
@@ -1066,15 +1071,21 @@ class _AvatarPickerState extends State<_AvatarPicker> {
                                             child: SizedBox(
                                               width: 52,
                                               height: 70,
-                                              child: Image.network(
-                                                _previewUrl(c),
-                                                fit: BoxFit.cover,
-                                                errorBuilder: (_, __, ___) => Container(
-                                                  color: kPanel,
-                                                  alignment: Alignment.center,
-                                                  child: const Icon(Icons.broken_image_outlined, size: 20, color: kMuted),
-                                                ),
-                                              ),
+                                              child: _previewUrl(c).isEmpty
+                                                  ? Container(
+                                                      color: kPanel,
+                                                      alignment: Alignment.center,
+                                                      child: const Icon(Icons.broken_image_outlined, size: 20, color: kMuted),
+                                                    )
+                                                  : Image.network(
+                                                      _previewUrl(c),
+                                                      fit: BoxFit.cover,
+                                                      errorBuilder: (_, __, ___) => Container(
+                                                        color: kPanel,
+                                                        alignment: Alignment.center,
+                                                        child: const Icon(Icons.broken_image_outlined, size: 20, color: kMuted),
+                                                      ),
+                                                    ),
                                             ),
                                           ),
                                           const SizedBox(width: 10),

@@ -785,7 +785,7 @@ class _UsersPanelState extends State<_UsersPanel> {
               },
             ),
             actions: [
-              TextButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('取消')),
+              TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('取消')),
               FilledButton(onPressed: () => Navigator.of(ctx).pop(value), child: const Text('保存')),
             ],
           );
