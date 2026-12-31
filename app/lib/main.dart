@@ -468,8 +468,7 @@ class _WebAdminPageState extends State<WebAdminPage> {
           if (uri == null || !_sameServer(uri)) return;
           if (!_sessionSynced) {
             _sessionSynced = true;
-            await _injectWebToken();
-            await _controller.reload();
+            await _injectWebTokenAndReload();
             return;
           }
           await _injectAppTweaks();
@@ -497,9 +496,9 @@ class _WebAdminPageState extends State<WebAdminPage> {
   }
 
   bool _sameServer(Uri uri) {
-    return uri.scheme == _serverUri.scheme
-        && uri.host == _serverUri.host
-        && uri.port == _serverUri.port;
+    // 允许 http→https 之类的同主机重定向；只拦截跳到其它网站。
+    return (uri.scheme == 'http' || uri.scheme == 'https')
+        && uri.host.toLowerCase() == _serverUri.host.toLowerCase();
   }
 
   void _onJsMessage(JavaScriptMessage message) {
@@ -509,14 +508,17 @@ class _WebAdminPageState extends State<WebAdminPage> {
   }
 
   /// 原生登录拿到 token 后，注入网页的 localStorage；网页自己的登录态
-  /// 存在 `cfem_token`。注入后 reload 一次，网页端就会按 hash 直接进入演员页。
-  Future<void> _injectWebToken() async {
+  /// 存在 `cfem_token`。在同一个 JS 脚本里 setItem 后立即 location.reload()，
+  /// 保证顺序（避免 Dart 侧 setItem 还没真正执行就 reload 的竞态）。
+  Future<void> _injectWebTokenAndReload() async {
     try {
       await _controller.runJavaScript(
-        'localStorage.setItem("cfem_token", ${jsonEncode(widget.token)});',
+        'localStorage.setItem("cfem_token", ${jsonEncode(widget.token)}); window.location.reload();',
       );
     } catch (_) {
-      // ignore; 下面 reload 后网页仍会显示自己的登录页，由 logout 观察器处理。
+      // 注入失败时退回一次 Dart reload；随后若网页仍停在登录页，
+      // 有密码时会走 _scheduleWebLoginFallback 兜底。
+      try { await _controller.reload(); } catch (_) {}
     }
   }
 
