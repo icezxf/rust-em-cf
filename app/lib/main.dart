@@ -48,6 +48,7 @@ class _RootPageState extends State<RootPage> {
   String _server = '';
   String _token = '';
   String _username = '';
+  String _password = '';
 
   @override
   void initState() {
@@ -57,8 +58,15 @@ class _RootPageState extends State<RootPage> {
 
   Future<void> _restoreSession() async {
     final server = await _prefs.getString('server') ?? '';
-    final token = await _prefs.getString('token') ?? '';
+    var token = await _prefs.getString('token') ?? '';
     final username = await _prefs.getString('username') ?? '';
+    if (token.isNotEmpty && server.isNotEmpty) {
+      final valid = await _validateSession(server, token);
+      if (valid == false) {
+        token = '';
+        await _prefs.remove('token');
+      }
+    }
     if (!mounted) return;
     setState(() {
       _server = server;
@@ -68,7 +76,36 @@ class _RootPageState extends State<RootPage> {
     });
   }
 
-  Future<void> _onLoggedIn(String server, String token, String username) async {
+  /// 启动时先用 token 请求 /api/config 校验；网络暂时不可用返回 null，
+  /// 只清除明确 401/403 的会话，避免弱网把用户踢回登录页。
+  Future<bool?> _validateSession(String server, String token) async {
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
+    try {
+      final request = await client
+          .getUrl(Uri.parse('$server/api/config'))
+          .timeout(const Duration(seconds: 20));
+      request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
+      request.headers.set(HttpHeaders.acceptHeader, 'application/json');
+      final response = await request.close().timeout(const Duration(seconds: 20));
+      final body = await response
+          .transform(utf8.decoder)
+          .join()
+          .timeout(const Duration(seconds: 20));
+      if (response.statusCode == 401 || response.statusCode == 403) return false;
+      if (response.statusCode != 200) return null;
+      final decoded = jsonDecode(body);
+      if (decoded is Map && decoded['user'] is Map) {
+        return (decoded['user'] as Map)['isAdmin'] == true;
+      }
+      return null;
+    } catch (_) {
+      return null;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  Future<void> _onLoggedIn(String server, String token, String username, String password) async {
     await _prefs.setString('server', server);
     await _prefs.setString('token', token);
     await _prefs.setString('username', username);
@@ -77,6 +114,7 @@ class _RootPageState extends State<RootPage> {
       _server = server;
       _token = token;
       _username = username;
+      _password = password; // 只放内存，不写盘
     });
   }
 
@@ -85,6 +123,7 @@ class _RootPageState extends State<RootPage> {
     if (!mounted) return;
     setState(() {
       _token = '';
+      _password = '';
     });
   }
 
@@ -97,6 +136,8 @@ class _RootPageState extends State<RootPage> {
       return WebAdminPage(
         server: _server,
         token: _token,
+        username: _username,
+        password: _password,
         onLogout: _onLogout,
       );
     }
@@ -127,7 +168,7 @@ class LoginPage extends StatefulWidget {
 
   final String initialServer;
   final String initialUsername;
-  final Future<void> Function(String server, String token, String username) onLoggedIn;
+  final Future<void> Function(String server, String token, String username, String password) onLoggedIn;
 
   @override
   State<LoginPage> createState() => _LoginPageState();
@@ -237,7 +278,7 @@ class _LoginPageState extends State<LoginPage> {
         _passwordController.text,
       );
       if (!mounted) return;
-      await widget.onLoggedIn(server, result.token, result.username);
+      await widget.onLoggedIn(server, result.token, result.username, _passwordController.text);
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -364,11 +405,15 @@ class WebAdminPage extends StatefulWidget {
     super.key,
     required this.server,
     required this.token,
+    required this.username,
+    required this.password,
     required this.onLogout,
   });
 
   final String server;
   final String token;
+  final String username;
+  final String password;
   final Future<void> Function() onLogout;
 
   @override
@@ -428,6 +473,9 @@ class _WebAdminPageState extends State<WebAdminPage> {
             return;
           }
           await _injectAppTweaks();
+          if (widget.password.isNotEmpty) {
+            await _scheduleWebLoginFallback();
+          }
         },
         onWebResourceError: (WebResourceError error) {
           if (error.isForMainFrame == false) return;
@@ -502,26 +550,17 @@ class _WebAdminPageState extends State<WebAdminPage> {
       }
     } catch (e) {}
   }
-  // 网页启动时会先显示登录页，异步 /api/config 校验通过后才隐藏；
-  // 不能一看到登录页就通知原生登出，否则正常登录也会被弹回登录页。
+  // 网页启动时登录页先显示，异步 /api/config 校验通过后才隐藏；
+  // 只有「网页主界面已经出现过（登录页隐藏过）」之后，再出现登录页才算真的登出。
   if (window.__dshAppWatch) return;
   window.__dshAppWatch = true;
-  var timer = null;
-  function scheduleCheck() {
-    if (timer) clearTimeout(timer);
-    if (!loginVisible()) return;
-    timer = setTimeout(function () {
-      if (loginVisible()) notifyLogout();
-    }, 4000);
-  }
-  if (loginVisible()) scheduleCheck();
+  var appShown = !loginVisible();
   var obs = new MutationObserver(function () {
     if (!loginVisible()) {
-      if (timer) clearTimeout(timer);
-      timer = null;
+      appShown = true;
       return;
     }
-    scheduleCheck();
+    if (appShown) notifyLogout();
   });
   if (login) obs.observe(login, { attributes: true, attributeFilter: ['class', 'style'] });
   if (app) obs.observe(app, { attributes: true, attributeFilter: ['class', 'style'] });
@@ -529,6 +568,41 @@ class _WebAdminPageState extends State<WebAdminPage> {
 ''');
     } catch (_) {
       // 网页还没初始化完时下次 onPageFinished 会再注入。
+    }
+  }
+
+  /// 兜底：如果 localStorage 注入因 WebView 时序没生效，网页仍停在登录页，
+  /// 就用原生登录时拿到的同一组账号密码自动填一次网页登录表单。
+  /// 密码只在内存里，不落盘；只在本次登录后的 WebView 中执行。
+  Future<void> _scheduleWebLoginFallback() async {
+    final userJs = jsonEncode(widget.username);
+    final passJs = jsonEncode(widget.password);
+    try {
+      final script = r'''
+(function () {
+  if (window.__dshAppWebLoginScheduled) return;
+  window.__dshAppWebLoginScheduled = true;
+  var login = document.getElementById('login');
+  function loginVisible() {
+    return !!(login && !login.classList.contains('hidden'));
+  }
+  if (!loginVisible()) return;
+  setTimeout(function () {
+    if (!loginVisible() || window.__dshAppWebLoginTried) return;
+    var u = document.getElementById('username');
+    var p = document.getElementById('password');
+    var b = document.getElementById('login-btn');
+    if (!u || !p || !b) return;
+    window.__dshAppWebLoginTried = true;
+    u.value = __DART_USER__;
+    p.value = __DART_PASS__;
+    b.click();
+  }, 1500);
+})();
+'''.replaceAll('__DART_USER__', userJs).replaceAll('__DART_PASS__', passJs);
+      await _controller.runJavaScript(script);
+    } catch (_) {
+      // ignore
     }
   }
 
