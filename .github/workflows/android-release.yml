@@ -39,14 +39,14 @@ jobs:
       - name: Analyze
         run: flutter analyze
 
-      - name: Build release APK
-        run: flutter build apk --release
+      - name: Build release APK (split per ABI)
+        run: flutter build apk --release --split-per-abi
 
-      - name: Upload APK artifact
+      - name: Upload APK artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: rust-em-admin-apk
-          path: app/build/app/outputs/flutter-apk/app-release.apk
+          name: rust-em-admin-apks
+          path: app/build/app/outputs/flutter-apk/app-*-release.apk
 
       - name: Publish GitHub Release
         env:
@@ -55,14 +55,15 @@ jobs:
           set -e
           VERSION=$(grep '^version:' pubspec.yaml | sed 's/version:[[:space:]]*//; s/+.*//')
           TAG="app-v${VERSION}"
-          APK="build/app/outputs/flutter-apk/app-release.apk"
-          ASSET="rust-em-admin-${TAG}.apk"
-          cp "$APK" "$ASSET"
-          NOTES="自动构建：${GITHUB_SHA}。默认进入演员页，隐藏电影/剧集导航。"
+          NOTES="自动构建：${GITHUB_SHA}。按 ABI 分包（arm64-v8a 适合绝大多数手机）。默认进入演员页，隐藏电影/剧集导航。"
+          for APK in build/app/outputs/flutter-apk/app-*-release.apk; do
+            ABI=$(basename "$APK" | sed 's/^app-//; s/-release\.apk$//')
+            cp "$APK" "rust-em-admin-${TAG}-${ABI}.apk"
+          done
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$ASSET" --clobber
+            gh release upload "$TAG" rust-em-admin-${TAG}-*.apk --clobber
             gh release edit "$TAG" --title "Rust-Em 管理 ${TAG}" --notes "$NOTES" --latest
           else
-            gh release create "$TAG" "$ASSET" --target "$GITHUB_SHA" \
+            gh release create "$TAG" rust-em-admin-${TAG}-*.apk --target "$GITHUB_SHA" \
               --title "Rust-Em 管理 ${TAG}" --notes "$NOTES" --latest
           fi
