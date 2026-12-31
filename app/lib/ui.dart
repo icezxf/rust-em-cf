@@ -1,0 +1,388 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import 'api.dart';
+
+import 'main.dart' show kAccent, kDanger, kMuted, kPanel, kPanel2;
+
+void toast(BuildContext context, String msg, {bool error = false}) {
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  if (messenger == null) return;
+  messenger
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(
+      content: Text(msg),
+      backgroundColor: error ? const Color(0xFF5B1F1F) : null,
+      duration: Duration(seconds: error ? 5 : 3),
+    ));
+}
+
+Future<bool> confirmDialog(
+  BuildContext context, {
+  required String title,
+  required String message,
+  String confirmLabel = '确定',
+  bool danger = false,
+}) async {
+  final res = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      backgroundColor: kPanel,
+      surfaceTintColor: Colors.transparent,
+      title: Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+      content: Text(message, style: const TextStyle(color: Color(0xFFCBD5E1))),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(ctx).pop(false),
+          child: const Text('取消'),
+        ),
+        FilledButton(
+          style: danger
+              ? FilledButton.styleFrom(backgroundColor: kDanger, foregroundColor: Colors.white)
+              : null,
+          onPressed: () => Navigator.of(ctx).pop(true),
+          child: Text(confirmLabel),
+        ),
+      ],
+    ),
+  );
+  return res == true;
+}
+
+/// 简单单行输入弹窗。
+Future<String?> promptDialog(
+  BuildContext context, {
+  required String title,
+  String label = '',
+  String initial = '',
+  String hint = '',
+  String confirmLabel = '确定',
+  bool obscure = false,
+  TextInputType? keyboardType,
+}) async {
+  final controller = TextEditingController(text: initial);
+  final res = await showDialog<String>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      backgroundColor: kPanel,
+      surfaceTintColor: Colors.transparent,
+      title: Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+      content: SizedBox(
+        width: 360,
+        child: TextField(
+          controller: controller,
+          autofocus: true,
+          obscureText: obscure,
+          keyboardType: keyboardType,
+          decoration: InputDecoration(labelText: label, hintText: hint),
+          onSubmitted: (v) => Navigator.of(ctx).pop(v),
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('取消')),
+        FilledButton(onPressed: () => Navigator.of(ctx).pop(controller.text), child: Text(confirmLabel)),
+      ],
+    ),
+  );
+  controller.dispose();
+  return res;
+}
+
+/// 通用“信息/错误提示”小卡片。
+class NoticeCard extends StatelessWidget {
+  const NoticeCard(this.message, {super.key, this.tone = 'info'});
+
+  final String message;
+  final String tone;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = switch (tone) {
+      'error' => kDanger,
+      'ok' => const Color(0xFF4ADE80),
+      'warn' => const Color(0xFFFBBF24),
+      _ => kAccent,
+    };
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
+      ),
+      child: Text(message, style: TextStyle(color: color, fontSize: 13)),
+    );
+  }
+}
+
+class EmptyHint extends StatelessWidget {
+  const EmptyHint(this.text, {super.key, this.icon = Icons.inbox_outlined, this.action});
+
+  final String text;
+  final IconData icon;
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 40, color: kMuted),
+            const SizedBox(height: 10),
+            Text(text, textAlign: TextAlign.center, style: const TextStyle(color: kMuted)),
+            if (action != null) ...[const SizedBox(height: 14), action!],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class Panel extends StatelessWidget {
+  const Panel({super.key, required this.child, this.padding = const EdgeInsets.all(12), this.color = kPanel});
+
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: padding,
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFF262C36)),
+      ),
+      child: child,
+    );
+  }
+}
+
+class SectionTitle extends StatelessWidget {
+  const SectionTitle(this.title, {super.key, this.sub, this.trailing});
+
+  final String title;
+  final String? sub;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 14, 4, 8),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+                if (sub != null) ...[
+                  const SizedBox(height: 2),
+                  Text(sub!, style: const TextStyle(fontSize: 12, color: kMuted)),
+                ],
+              ],
+            ),
+          ),
+          if (trailing != null) trailing!,
+        ],
+      ),
+    );
+  }
+}
+
+/// 可点击的小标签（筛选/属性）。
+class Chip2 extends StatelessWidget {
+  const Chip2(this.label, {super.key, this.selected = false, this.onTap, this.icon});
+
+  final String label;
+  final bool selected;
+  final VoidCallback? onTap;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final bg = selected ? kAccent.withValues(alpha: 0.18) : kPanel2;
+    final fg = selected ? kAccent : const Color(0xFFCBD5E1);
+    return Material(
+      color: bg,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(999),
+        side: BorderSide(color: selected ? kAccent.withValues(alpha: 0.5) : const Color(0xFF2C333E)),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(999),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[Icon(icon, size: 13, color: fg), const SizedBox(width: 4)],
+              Text(label, style: TextStyle(fontSize: 12, color: fg, fontWeight: selected ? FontWeight.w700 : FontWeight.w500)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 列表项（设置页/文件浏览通用）。
+class TileBtn extends StatelessWidget {
+  const TileBtn({
+    super.key,
+    required this.title,
+    this.sub,
+    this.leading,
+    this.trailing,
+    this.onTap,
+    this.badge,
+  });
+
+  final String title;
+  final String? sub;
+  final Widget? leading;
+  final Widget? trailing;
+  final VoidCallback? onTap;
+  final String? badge;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(10),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+        child: Row(
+          children: [
+            if (leading != null) ...[leading!, const SizedBox(width: 10)],
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                      ),
+                      if (badge != null) ...[const SizedBox(width: 6), _Badge(badge!)],
+                    ],
+                  ),
+                  if (sub != null && sub!.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(sub!, maxLines: 2, overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 12, color: kMuted)),
+                  ],
+                ],
+              ),
+            ),
+            if (trailing != null) trailing!,
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Badge extends StatelessWidget {
+  const _Badge(this.text);
+  final String text;
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+      decoration: BoxDecoration(
+        color: kAccent.withValues(alpha: 0.15),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Text(text, style: const TextStyle(fontSize: 11, color: kAccent)),
+    );
+  }
+}
+
+/// 让 `Future` 执行期间显示 loading 提示并在完成后关闭；失败 toast 并返回 null。
+Future<T?> guard<T>(
+  BuildContext context,
+  Future<T> Function() action, {
+  String? loading,
+  String? failPrefix,
+}) async {
+  NavigatorState? nav;
+  var dialogOpen = false;
+  if (loading != null) {
+    dialogOpen = true;
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) {
+        nav = Navigator.of(ctx);
+        return AlertDialog(
+          backgroundColor: kPanel,
+          content: Row(
+            children: [
+              const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2)),
+              const SizedBox(width: 16),
+              Expanded(child: Text(loading)),
+            ],
+          ),
+        );
+      },
+    );
+    await Future<void>.delayed(Duration.zero);
+  }
+  void closeDialog() {
+    if (dialogOpen && nav != null) {
+      dialogOpen = false;
+      nav!.pop();
+    }
+  }
+
+  try {
+    return await action();
+  } catch (e) {
+    closeDialog();
+    if (context.mounted) {
+      toast(context, '${failPrefix ?? ''}${e.toString()}', error: true);
+    }
+    return null;
+  } finally {
+    closeDialog();
+  }
+}
+
+Future<void> copyText(BuildContext context, String text, {String label = '已复制'}) async {
+  await Clipboard.setData(ClipboardData(text: text));
+  if (context.mounted) toast(context, label);
+}
+
+/// 触发 Actions 动作（POST /api/trigger）。
+Future<void> triggerAction(
+  BuildContext context,
+  ApiClient api,
+  String action, {
+  String? confirmTitle,
+  String? confirmMessage,
+  String okMessage = '',
+}) async {
+  if (confirmTitle != null) {
+    final ok = await confirmDialog(context,
+        title: confirmTitle, message: confirmMessage ?? '', confirmLabel: '继续');
+    if (!ok) return;
+  }
+  final res = await guard(
+    context,
+    () => api.post('/api/trigger', body: {'action': action}, bodyErrorIsFailure: true),
+    loading: '正在触发…',
+    failPrefix: '触发失败：',
+  );
+  if (res != null && context.mounted) {
+    toast(context, okMessage.isNotEmpty ? okMessage : '已触发：$action');
+  }
+}
