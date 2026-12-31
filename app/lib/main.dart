@@ -502,17 +502,26 @@ class _WebAdminPageState extends State<WebAdminPage> {
       }
     } catch (e) {}
   }
-  if (loginVisible()) {
-    notifyLogout();
-    return;
-  }
+  // 网页启动时会先显示登录页，异步 /api/config 校验通过后才隐藏；
+  // 不能一看到登录页就通知原生登出，否则正常登录也会被弹回登录页。
   if (window.__dshAppWatch) return;
   window.__dshAppWatch = true;
+  var timer = null;
+  function scheduleCheck() {
+    if (timer) clearTimeout(timer);
+    if (!loginVisible()) return;
+    timer = setTimeout(function () {
+      if (loginVisible()) notifyLogout();
+    }, 4000);
+  }
+  if (loginVisible()) scheduleCheck();
   var obs = new MutationObserver(function () {
-    if (loginVisible()) {
-      obs.disconnect();
-      notifyLogout();
+    if (!loginVisible()) {
+      if (timer) clearTimeout(timer);
+      timer = null;
+      return;
     }
+    scheduleCheck();
   });
   if (login) obs.observe(login, { attributes: true, attributeFilter: ['class', 'style'] });
   if (app) obs.observe(app, { attributes: true, attributeFilter: ['class', 'style'] });
