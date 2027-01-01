@@ -379,8 +379,8 @@ class _ScrapePageState extends State<ScrapePage> {
         foregroundColor: color,
         disabledForegroundColor: kMuted,
         backgroundColor: primary ? kAccent.withValues(alpha: 0.14) : null,
-        minimumSize: const Size(0, 30),
-        padding: const EdgeInsets.symmetric(horizontal: 10),
+        minimumSize: const Size(0, 36),
+        padding: const EdgeInsets.symmetric(horizontal: 12),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         visualDensity: VisualDensity.compact,
         textStyle: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
@@ -469,13 +469,14 @@ class _ScrapePageState extends State<ScrapePage> {
       _ => kMuted,
     };
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: color.withValues(alpha: 0.35)),
+        border: Border.all(color: color.withValues(alpha: 0.4)),
       ),
-      child: Text(label, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: color)),
+      child: Text(label,
+          style: TextStyle(fontSize: 12, height: 1.2, fontWeight: FontWeight.w600, color: color)),
     );
   }
 

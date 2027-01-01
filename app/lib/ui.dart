@@ -116,7 +116,7 @@ class NoticeCard extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.10),
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(color: color.withValues(alpha: 0.35)),
       ),
       child: Text(message, style: TextStyle(color: color, fontSize: 14.5)),
@@ -270,11 +270,11 @@ class Chip2 extends StatelessWidget {
         borderRadius: BorderRadius.circular(999),
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6.5),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (icon != null) ...[Icon(icon, size: 13, color: fg), const SizedBox(width: 4)],
+              if (icon != null) ...[Icon(icon, size: 15, color: fg), const SizedBox(width: 5)],
               Text(label,
                   style: TextStyle(
                     fontSize: 13.5,
@@ -356,12 +356,15 @@ class _Badge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: kAccent.withValues(alpha: 0.15),
-        borderRadius: BorderRadius.circular(6),
+        color: kAccent.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: kAccent.withValues(alpha: 0.28)),
       ),
-      child: Text(text, style: const TextStyle(fontSize: 12.5, color: kAccent)),
+      child: Text(text,
+          style: const TextStyle(
+            fontSize: 12, height: 1.2, fontWeight: FontWeight.w600, color: kAccent)),
     );
   }
 }
@@ -557,8 +560,8 @@ class HeaderButton extends StatelessWidget {
       style: TextButton.styleFrom(
         foregroundColor: color,
         disabledForegroundColor: kMuted,
-        minimumSize: const Size(0, 34),
-        padding: const EdgeInsets.symmetric(horizontal: 8),
+        minimumSize: const Size(0, 36),
+        padding: const EdgeInsets.symmetric(horizontal: 9),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         visualDensity: VisualDensity.compact,
         textStyle: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
