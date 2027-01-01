@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import '../api.dart';
-import '../main.dart' show kAccent, kDanger, kMuted, kPanel, kPanel2;
+import '../main.dart';
 import '../ui.dart';
 import 'settings_drives.dart';
 
@@ -303,7 +303,7 @@ class _DebugPanelState extends State<_DebugPanel> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Icon(c['ok'] == true ? Icons.check_circle : Icons.error,
-                        size: 15, color: c['ok'] == true ? const Color(0xFF4ADE80) : kDanger),
+                        size: 15, color: c['ok'] == true ? kOk : kDanger),
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text.rich(
@@ -323,7 +323,7 @@ class _DebugPanelState extends State<_DebugPanel> {
                 padding: const EdgeInsets.only(top: 4, bottom: 4),
                 child: Text(
                   d1.entries.map((e) => '${_d1Label(e.key.toString())} ${e.value}').join(' · '),
-                  style: const TextStyle(fontSize: 12, color: Color(0xFFCBD5E1)),
+                  style: const TextStyle(fontSize: 12, color: kInk2),
                 ),
               ),
             Text('生成时间：${fmtTime(d['generatedAt'])}', style: const TextStyle(fontSize: 11, color: kMuted)),

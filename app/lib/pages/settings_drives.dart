@@ -4,7 +4,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 
 import '../api.dart';
-import '../main.dart' show kAccent, kDanger, kMuted, kPanel, kPanel2;
+import '../main.dart';
 import '../ui.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
@@ -228,8 +228,8 @@ class _QrDialogState extends State<QrDialog> {
   @override
   Widget build(BuildContext context) {
     final Color color = switch (_state) {
-      'success' => const Color(0xFF4ADE80),
-      'expired' => const Color(0xFFFBBF24),
+      'success' => kOk,
+      'expired' => kWarn,
       'failed' => kDanger,
       _ => kAccent,
     };
@@ -755,7 +755,7 @@ class _DrivesPanelState extends State<DrivesPanel> {
             Expanded(
               child: Text(_odConfigured ? (_odUser.isEmpty ? '已配置' : _odUser) : '未配置',
                   maxLines: 1, overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 12, color: _odConfigured ? const Color(0xFF4ADE80) : kMuted)),
+                  style: TextStyle(fontSize: 12, color: _odConfigured ? kOk : kMuted)),
             ),
             HeaderButton('编辑', onPressed: _editOneDrive, primary: true),
           ],
@@ -1345,7 +1345,7 @@ class _SyncPanelState extends State<SyncPanel> {
           ],
           child: const Padding(
             padding: EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-            child: Text('更多⋯', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFFCBD5E1))),
+            child: Text('更多⋯', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: kInk2)),
           ),
         ),
       ],
@@ -1646,7 +1646,7 @@ class _RootBrowserState extends State<_RootBrowser> {
                                 final e = _entries[i];
                                 return ListTile(
                                   dense: true,
-                                  leading: const Icon(Icons.folder, size: 20, color: Color(0xFFFBBF24)),
+                                  leading: const Icon(Icons.folder, size: 20, color: kWarn),
                                   title: Text(e['name']?.toString() ?? '', style: const TextStyle(fontSize: 13)),
                                   trailing: const Icon(Icons.chevron_right, size: 18, color: kMuted),
                                   onTap: () {

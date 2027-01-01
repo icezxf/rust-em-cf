@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../api.dart';
-import '../main.dart' show kAccent, kMuted, kPanel, kPanel2;
+import '../main.dart';
 import '../ui.dart';
 
 class ActorsPage extends StatefulWidget {
@@ -363,7 +363,10 @@ class _ActorsPageState extends State<ActorsPage> {
     final works = a['workCount'];
     return Material(
       color: kPanel,
-      borderRadius: BorderRadius.circular(12),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: const BorderSide(color: kBorder),
+      ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () {
@@ -395,7 +398,7 @@ class _ActorsPageState extends State<ActorsPage> {
                           border: Border.all(color: Colors.white70, width: 1.5),
                         ),
                         child: selected
-                            ? const Icon(Icons.check, size: 16, color: Color(0xFF0B1220))
+                            ? const Icon(Icons.check, size: 16, color: kAccentInk)
                             : null,
                       ),
                     ),
@@ -403,23 +406,23 @@ class _ActorsPageState extends State<ActorsPage> {
                     const Positioned(
                       left: 6,
                       top: 6,
-                      child: Icon(Icons.verified, size: 14, color: Color(0xFF7DD3FC), shadows: [Shadow(blurRadius: 4, color: Colors.black)]),
+                      child: Icon(Icons.verified, size: 14, color: kAccent, shadows: [Shadow(blurRadius: 4, color: Colors.black)]),
                     ),
                 ],
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(8, 7, 8, 8),
+              padding: const EdgeInsets.fromLTRB(9, 7, 9, 8),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-                  const SizedBox(height: 2),
+                      style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: kInk)),
+                  const SizedBox(height: 1.5),
                   Text('${works ?? 0} 部作品',
-                      style: const TextStyle(fontSize: 11, color: kMuted)),
+                      style: const TextStyle(fontSize: 10.5, color: kMuted)),
                 ],
               ),
             ),
@@ -472,17 +475,18 @@ class _ActorsPageState extends State<ActorsPage> {
                       PopupMenuItem(value: 'birthday', child: Text('按生日')),
                     ],
                     child: Container(
-                      height: 40,
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      height: 44,
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
                       decoration: BoxDecoration(
                         color: kPanel2,
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: kBorder),
                       ),
                       child: Row(
                         children: [
                           Text(
                             switch (_sort) { 'name' => '姓名', 'birthday' => '生日', _ => '作品' },
-                            style: const TextStyle(fontSize: 12),
+                            style: const TextStyle(fontSize: 12, color: kInk2, fontWeight: FontWeight.w600),
                           ),
                           const Icon(Icons.arrow_drop_down, size: 18, color: kMuted),
                         ],
@@ -824,7 +828,7 @@ class _ActorDetailPageState extends State<ActorDetailPage> {
                                 ],
                                 const SizedBox(height: 8),
                                 if (_metaLine().isNotEmpty)
-                                  Text(_metaLine(), style: const TextStyle(fontSize: 12, color: Color(0xFFCBD5E1), height: 1.5)),
+                                  Text(_metaLine(), style: const TextStyle(fontSize: 12, color: kInk2, height: 1.5)),
                                 const SizedBox(height: 8),
                                 Wrap(
                                   spacing: 6,
@@ -844,7 +848,7 @@ class _ActorDetailPageState extends State<ActorDetailPage> {
                         const SectionTitle('简介'),
                         Panel(
                           padding: const EdgeInsets.all(12),
-                          child: Text(d['overview'].toString(), style: const TextStyle(fontSize: 13, height: 1.6, color: Color(0xFFCBD5E1))),
+                          child: Text(d['overview'].toString(), style: const TextStyle(fontSize: 13, height: 1.6, color: kInk2)),
                         ),
                       ],
                       if (tags.isNotEmpty) ...[
@@ -863,7 +867,7 @@ class _ActorDetailPageState extends State<ActorDetailPage> {
                           children: links
                               .map((l) => ActionChip(
                                     backgroundColor: kPanel2,
-                                    side: const BorderSide(color: Color(0xFF2C333E)),
+                                    side: const BorderSide(color: kBorder),
                                     label: Text(l['name']?.toString() ?? '链接', style: const TextStyle(fontSize: 12)),
                                     avatar: const Icon(Icons.open_in_new, size: 14, color: kMuted),
                                     onPressed: () => _openUrl((l['url'] ?? '').toString()),

@@ -1,0 +1,230 @@
+import 'package:flutter/material.dart';
+
+// ---------------------------------------------------------------------------
+// 设计 token（深色，运营/管理工具方向：低饱和底色 + 单一冷青强调色 + 克制的描边）
+// ---------------------------------------------------------------------------
+const kBg = Color(0xFF0B0E14);
+const kPanel = Color(0xFF131923);
+const kPanel2 = Color(0xFF1A2231);
+const kBorder = Color(0xFF222C3C);
+const kAccent = Color(0xFF4CC3F7);
+const kAccentInk = Color(0xFF03141D); // 强调色上的深色文字
+const kInk = Color(0xFFE6EDF7);
+const kInk2 = Color(0xFFB9C6D8);
+const kMuted = Color(0xFF8795AA);
+const kDanger = Color(0xFFFF7B7B);
+const kOk = Color(0xFF58D6A5);
+const kWarn = Color(0xFFF2B45C);
+
+ThemeData buildTheme() {
+  final scheme = ColorScheme.fromSeed(
+    seedColor: kAccent,
+    brightness: Brightness.dark,
+  ).copyWith(
+    primary: kAccent,
+    onPrimary: kAccentInk,
+    secondary: kAccent,
+    surface: kPanel,
+    onSurface: kInk,
+    onSurfaceVariant: kMuted,
+    outline: kBorder,
+    outlineVariant: kBorder,
+    error: kDanger,
+  );
+  final base = ThemeData(
+    brightness: Brightness.dark,
+    useMaterial3: true,
+    scaffoldBackgroundColor: kBg,
+    colorScheme: scheme,
+  );
+  final text = base.textTheme.apply(bodyColor: kInk, displayColor: kInk).copyWith(
+        bodyLarge: const TextStyle(fontSize: 15, height: 1.45, color: kInk),
+        bodyMedium: const TextStyle(fontSize: 13.5, height: 1.45, color: kInk),
+        bodySmall: const TextStyle(fontSize: 12, height: 1.4, color: kMuted),
+        titleLarge: const TextStyle(
+            fontSize: 20, fontWeight: FontWeight.w800, letterSpacing: -0.2, color: kInk),
+        titleMedium:
+            const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: kInk),
+        titleSmall:
+            const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: kInk),
+        labelLarge: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+        labelMedium:
+            const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: kInk2),
+        labelSmall: const TextStyle(fontSize: 11.5, color: kMuted),
+      );
+
+  OutlineInputBorder inputBorder([Color color = kBorder, double width = 1]) =>
+      OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide(color: color, width: width),
+      );
+
+  return base.copyWith(
+    textTheme: text,
+    appBarTheme: const AppBarTheme(
+      backgroundColor: kBg,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      scrolledUnderElevation: 0,
+      centerTitle: false,
+      titleTextStyle: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: kInk),
+      iconTheme: IconThemeData(color: kInk),
+    ),
+    cardTheme: const CardThemeData(
+      color: kPanel,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      margin: EdgeInsets.zero,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.all(Radius.circular(16)),
+        side: BorderSide(color: kBorder),
+      ),
+    ),
+    inputDecorationTheme: InputDecorationTheme(
+      filled: true,
+      fillColor: kPanel2,
+      isDense: true,
+      hintStyle: const TextStyle(fontSize: 13.5, color: kMuted),
+      prefixIconColor: kMuted,
+      suffixIconColor: kMuted,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+      border: inputBorder(),
+      enabledBorder: inputBorder(),
+      disabledBorder: inputBorder(kBorder.withValues(alpha: 0.5)),
+      focusedBorder: inputBorder(kAccent, 1.4),
+      errorBorder: inputBorder(kDanger),
+      focusedErrorBorder: inputBorder(kDanger, 1.4),
+      labelStyle: const TextStyle(color: kMuted, fontSize: 13),
+      floatingLabelStyle: const TextStyle(color: kAccent, fontSize: 13),
+      helperStyle: const TextStyle(color: kMuted, fontSize: 11.5),
+      helperMaxLines: 2,
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        backgroundColor: kAccent,
+        foregroundColor: kAccentInk,
+        disabledBackgroundColor: kPanel2,
+        disabledForegroundColor: kMuted,
+        minimumSize: const Size(0, 44),
+        padding: const EdgeInsets.symmetric(horizontal: 18),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        foregroundColor: kInk,
+        side: const BorderSide(color: kBorder),
+        minimumSize: const Size(0, 44),
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        textStyle: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        foregroundColor: kAccent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        textStyle: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+      ),
+    ),
+    popupMenuTheme: PopupMenuThemeData(
+      color: kPanel2,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: const BorderSide(color: kBorder),
+      ),
+      textStyle: const TextStyle(fontSize: 13.5, color: kInk),
+    ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: kPanel,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: const BorderSide(color: kBorder),
+      ),
+      titleTextStyle:
+          const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: kInk),
+      contentTextStyle: const TextStyle(fontSize: 13.5, color: kInk2),
+    ),
+    bottomSheetTheme: const BottomSheetThemeData(
+      backgroundColor: kPanel,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        side: BorderSide(color: kBorder),
+      ),
+    ),
+    snackBarTheme: SnackBarThemeData(
+      behavior: SnackBarBehavior.floating,
+      backgroundColor: kPanel2,
+      contentTextStyle:
+          const TextStyle(color: kInk, fontSize: 13, fontWeight: FontWeight.w500),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: const BorderSide(color: kBorder),
+      ),
+      insetPadding: const EdgeInsets.fromLTRB(16, 0, 16, 76),
+    ),
+    dividerTheme: const DividerThemeData(color: kBorder, space: 1, thickness: 1),
+    progressIndicatorTheme:
+        const ProgressIndicatorThemeData(color: kAccent),
+    switchTheme: SwitchThemeData(
+      thumbColor: WidgetStateProperty.resolveWith(
+        (s) => s.contains(WidgetState.selected) ? kAccentInk : const Color(0xFF9AA7B8),
+      ),
+      trackColor: WidgetStateProperty.resolveWith(
+        (s) => s.contains(WidgetState.selected) ? kAccent : kPanel2,
+      ),
+      trackOutlineColor: WidgetStateProperty.resolveWith(
+        (s) => s.contains(WidgetState.selected) ? kAccent : kBorder,
+      ),
+    ),
+    checkboxTheme: CheckboxThemeData(
+      fillColor: WidgetStateProperty.resolveWith(
+        (s) => s.contains(WidgetState.selected) ? kAccent : Colors.transparent,
+      ),
+      checkColor: const WidgetStatePropertyAll(kAccentInk),
+      side: const BorderSide(color: kMuted, width: 1.4),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
+    ),
+    navigationBarTheme: NavigationBarThemeData(
+      backgroundColor: kPanel,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      height: 64,
+      indicatorColor: kAccent.withValues(alpha: 0.14),
+      indicatorShape:
+          RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+      labelTextStyle: WidgetStateProperty.resolveWith(
+        (s) => TextStyle(
+          fontSize: 11.5,
+          fontWeight: s.contains(WidgetState.selected) ? FontWeight.w700 : FontWeight.w500,
+          color: s.contains(WidgetState.selected) ? kAccent : kMuted,
+        ),
+      ),
+      iconTheme: WidgetStateProperty.resolveWith(
+        (s) => IconThemeData(
+          size: 23,
+          color: s.contains(WidgetState.selected) ? kAccent : kMuted,
+        ),
+      ),
+    ),
+    tooltipTheme: TooltipThemeData(
+      decoration: BoxDecoration(
+        color: kPanel2,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: kBorder),
+      ),
+      textStyle: const TextStyle(fontSize: 12, color: kInk),
+    ),
+    listTileTheme: const ListTileThemeData(
+      textColor: kInk,
+      iconColor: kMuted,
+      dense: true,
+    ),
+  );
+}

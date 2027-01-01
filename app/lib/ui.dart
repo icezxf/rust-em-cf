@@ -5,7 +5,7 @@ import 'package:flutter/services.dart';
 
 import 'api.dart';
 
-import 'main.dart' show kAccent, kDanger, kMuted, kPanel, kPanel2;
+import 'main.dart';
 
 void toast(BuildContext context, String msg, {bool error = false}) {
   final messenger = ScaffoldMessenger.maybeOf(context);
@@ -14,7 +14,11 @@ void toast(BuildContext context, String msg, {bool error = false}) {
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(
       content: Text(msg),
-      backgroundColor: error ? const Color(0xFF5B1F1F) : null,
+      backgroundColor: error ? const Color(0xFF3A1A20) : null,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: error ? kDanger.withValues(alpha: 0.45) : kBorder),
+      ),
       duration: Duration(seconds: error ? 5 : 3),
     ));
 }
@@ -32,7 +36,7 @@ Future<bool> confirmDialog(
       backgroundColor: kPanel,
       surfaceTintColor: Colors.transparent,
       title: Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
-      content: Text(message, style: const TextStyle(color: Color(0xFFCBD5E1))),
+      content: Text(message, style: const TextStyle(color: kInk2)),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(ctx).pop(false),
@@ -101,8 +105,8 @@ class NoticeCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = switch (tone) {
       'error' => kDanger,
-      'ok' => const Color(0xFF4ADE80),
-      'warn' => const Color(0xFFFBBF24),
+      'ok' => kOk,
+      'warn' => kWarn,
       _ => kAccent,
     };
     return Container(
@@ -133,9 +137,18 @@ class EmptyHint extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 40, color: kMuted),
-            const SizedBox(height: 10),
-            Text(text, textAlign: TextAlign.center, style: const TextStyle(color: kMuted)),
+            Container(
+              width: 56,
+              height: 56,
+              decoration: BoxDecoration(
+                color: kPanel2,
+                shape: BoxShape.circle,
+                border: Border.all(color: kBorder),
+              ),
+              child: Icon(icon, size: 26, color: kMuted),
+            ),
+            const SizedBox(height: 12),
+            Text(text, textAlign: TextAlign.center, style: const TextStyle(color: kMuted, fontSize: 12.5)),
             if (action != null) ...[const SizedBox(height: 14), action!],
           ],
         ),
@@ -158,8 +171,8 @@ class Panel extends StatelessWidget {
       padding: padding,
       decoration: BoxDecoration(
         color: color,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFF262C36)),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: kBorder),
       ),
       child: child,
     );
@@ -176,14 +189,23 @@ class SectionTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 14, 4, 8),
+      padding: const EdgeInsets.fromLTRB(2, 16, 2, 8),
       child: Row(
         children: [
+          Container(
+            width: 3,
+            height: 14,
+            margin: const EdgeInsets.only(right: 8),
+            decoration: BoxDecoration(
+              color: kAccent,
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+                Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: kInk)),
                 if (sub != null) ...[
                   const SizedBox(height: 2),
                   Text(sub!, style: const TextStyle(fontSize: 12, color: kMuted)),
@@ -209,24 +231,30 @@ class Chip2 extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bg = selected ? kAccent.withValues(alpha: 0.18) : kPanel2;
-    final fg = selected ? kAccent : const Color(0xFFCBD5E1);
+    final bg = selected ? kAccent.withValues(alpha: 0.16) : kPanel2;
+    final fg = selected ? kAccent : kInk2;
     return Material(
       color: bg,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(999),
-        side: BorderSide(color: selected ? kAccent.withValues(alpha: 0.5) : const Color(0xFF2C333E)),
+        side: BorderSide(color: selected ? kAccent.withValues(alpha: 0.45) : kBorder),
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(999),
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               if (icon != null) ...[Icon(icon, size: 13, color: fg), const SizedBox(width: 4)],
-              Text(label, style: TextStyle(fontSize: 12, color: fg, fontWeight: selected ? FontWeight.w700 : FontWeight.w500)),
+              Text(label,
+                  style: TextStyle(
+                    fontSize: 12,
+                    height: 1.2,
+                    color: fg,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  )),
             ],
           ),
         ),
@@ -432,26 +460,34 @@ class _SettingsCardState extends State<SettingsCard> {
       child: Container(
         decoration: BoxDecoration(
           color: kPanel,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: const Color(0xFF262C36)),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: kBorder),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             InkWell(
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(16),
               onTap: widget.expandable ? () => setState(() => _open = !_open) : null,
               child: Padding(
-                padding: EdgeInsets.fromLTRB(12, 10, 8, widget.expandable ? (open ? 4 : 10) : 0),
+                padding: EdgeInsets.fromLTRB(12, 9, 8, widget.expandable ? (open ? 4 : 9) : 2),
                 child: Row(
                   children: [
-                    Icon(widget.icon, size: 19, color: kMuted),
-                    const SizedBox(width: 8),
+                    Container(
+                      width: 26,
+                      height: 26,
+                      decoration: BoxDecoration(
+                        color: kAccent.withValues(alpha: 0.10),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Icon(widget.icon, size: 15, color: kAccent),
+                    ),
+                    const SizedBox(width: 10),
                     Expanded(
                       child: Text(widget.title,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+                          style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: kInk)),
                     ),
                     ...widget.actions,
                     if (widget.expandable)
@@ -487,7 +523,7 @@ class HeaderButton extends StatelessWidget {
         ? kDanger
         : primary
             ? kAccent
-            : const Color(0xFFCBD5E1);
+            : kInk2;
     return TextButton(
       onPressed: onPressed,
       style: TextButton.styleFrom(

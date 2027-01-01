@@ -8,89 +8,13 @@ import 'api.dart';
 import 'pages/actors_page.dart';
 import 'pages/scrape_page.dart';
 import 'pages/settings_page.dart';
+import 'theme.dart';
 
-const kBg = Color(0xFF0F1115);
-const kPanel = Color(0xFF181C23);
-const kPanel2 = Color(0xFF20252E);
-const kAccent = Color(0xFF38BDF8);
-const kMuted = Color(0xFF8B98AB);
-const kDanger = Color(0xFFF87171);
+export 'theme.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   runApp(const RustEmApp());
-}
-
-ThemeData buildTheme() {
-  final base = ThemeData(
-    brightness: Brightness.dark,
-    scaffoldBackgroundColor: kBg,
-    colorScheme: ColorScheme.fromSeed(
-      seedColor: kAccent,
-      brightness: Brightness.dark,
-    ),
-    useMaterial3: true,
-  );
-  return base.copyWith(
-    appBarTheme: const AppBarTheme(
-      backgroundColor: Color(0xFF12161C),
-      surfaceTintColor: Colors.transparent,
-      elevation: 0,
-      centerTitle: false,
-      titleTextStyle: TextStyle(
-        fontSize: 17,
-        fontWeight: FontWeight.w700,
-        color: Colors.white,
-      ),
-    ),
-    cardTheme: const CardThemeData(
-      color: kPanel,
-      surfaceTintColor: Colors.transparent,
-      elevation: 0,
-      margin: EdgeInsets.zero,
-    ),
-    inputDecorationTheme: const InputDecorationTheme(
-      filled: true,
-      fillColor: kPanel2,
-      isDense: true,
-      border: OutlineInputBorder(
-        borderSide: BorderSide.none,
-        borderRadius: BorderRadius.all(Radius.circular(10)),
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderSide: BorderSide.none,
-        borderRadius: BorderRadius.all(Radius.circular(10)),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderSide: BorderSide(color: kAccent),
-        borderRadius: BorderRadius.all(Radius.circular(10)),
-      ),
-    ),
-    dividerTheme: const DividerThemeData(color: Color(0xFF262C36), space: 1),
-    snackBarTheme: const SnackBarThemeData(
-      behavior: SnackBarBehavior.floating,
-      backgroundColor: Color(0xFF2A313C),
-      contentTextStyle: TextStyle(color: Colors.white),
-    ),
-    navigationBarTheme: NavigationBarThemeData(
-      backgroundColor: const Color(0xFF12161C),
-      indicatorColor: kAccent.withValues(alpha: 0.18),
-      labelTextStyle: WidgetStateProperty.resolveWith(
-        (states) => TextStyle(
-          fontSize: 12,
-          fontWeight: states.contains(WidgetState.selected)
-              ? FontWeight.w700
-              : FontWeight.w500,
-          color: states.contains(WidgetState.selected) ? kAccent : kMuted,
-        ),
-      ),
-      iconTheme: WidgetStateProperty.resolveWith(
-        (states) => IconThemeData(
-          color: states.contains(WidgetState.selected) ? kAccent : kMuted,
-        ),
-      ),
-    ),
-  );
 }
 
 class RustEmApp extends StatelessWidget {
@@ -271,7 +195,11 @@ class _MainShellState extends State<MainShell> {
           ),
         ],
       ),
-      bottomNavigationBar: NavigationBar(
+      bottomNavigationBar: DecoratedBox(
+        decoration: const BoxDecoration(
+          border: Border(top: BorderSide(color: kBorder)),
+        ),
+        child: NavigationBar(
         selectedIndex: _tab,
         onDestinationSelected: (i) => setState(() => _tab = i),
         height: 64,
@@ -292,6 +220,7 @@ class _MainShellState extends State<MainShell> {
             label: '设置',
           ),
         ],
+        ),
       ),
     );
   }
@@ -366,12 +295,20 @@ class _LoginPageState extends State<LoginPage> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return Scaffold(
-      body: SafeArea(
+      body: Container(
+        decoration: BoxDecoration(
+          gradient: RadialGradient(
+            center: const Alignment(0, -1.15),
+            radius: 1.2,
+            colors: [kAccent.withValues(alpha: 0.16), kBg],
+            stops: const [0, 0.62],
+          ),
+        ),
+        child: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.fromLTRB(24, 28, 24, 32),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 420),
               child: Form(
@@ -379,22 +316,35 @@ class _LoginPageState extends State<LoginPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Icon(Icons.play_circle_fill_rounded,
-                        size: 56, color: kAccent),
-                    const SizedBox(height: 12),
-                    Text(
+                    Center(
+                      child: Container(
+                        width: 68,
+                        height: 68,
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [kAccent.withValues(alpha: 0.22), kAccent.withValues(alpha: 0.05)],
+                          ),
+                          borderRadius: BorderRadius.circular(22),
+                          border: Border.all(color: kAccent.withValues(alpha: 0.32)),
+                        ),
+                        child: const Icon(Icons.play_circle_fill_rounded, size: 38, color: kAccent),
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    const Text(
                       'Rust-Em 管理',
                       textAlign: TextAlign.center,
-                      style: theme.textTheme.headlineSmall
-                          ?.copyWith(fontWeight: FontWeight.w700),
+                      style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, letterSpacing: -0.3, color: kInk),
                     ),
                     const SizedBox(height: 6),
                     const Text(
                       '连接你的 Rust-Em CF 服务器',
                       textAlign: TextAlign.center,
-                      style: TextStyle(color: kMuted),
+                      style: TextStyle(color: kMuted, fontSize: 13),
                     ),
-                    const SizedBox(height: 28),
+                    const SizedBox(height: 30),
                     TextFormField(
                       controller: _serverController,
                       keyboardType: TextInputType.url,
@@ -409,7 +359,7 @@ class _LoginPageState extends State<LoginPage> {
                       validator: (v) =>
                           normalizeServer(v ?? '') == null ? '请输入有效的服务器地址' : null,
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 12),
                     TextFormField(
                       controller: _usernameController,
                       autocorrect: false,
@@ -421,7 +371,7 @@ class _LoginPageState extends State<LoginPage> {
                       validator: (v) =>
                           (v ?? '').trim().isEmpty ? '请输入用户名' : null,
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 12),
                     TextFormField(
                       controller: _passwordController,
                       obscureText: _obscure,
@@ -447,10 +397,10 @@ class _LoginPageState extends State<LoginPage> {
                         padding: const EdgeInsets.symmetric(
                             horizontal: 12, vertical: 10),
                         decoration: BoxDecoration(
-                          color: kDanger.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(10),
+                          color: kDanger.withValues(alpha: 0.10),
+                          borderRadius: BorderRadius.circular(12),
                           border: Border.all(
-                              color: kDanger.withValues(alpha: 0.4)),
+                              color: kDanger.withValues(alpha: 0.38)),
                         ),
                         child: Row(
                           children: [
@@ -459,7 +409,7 @@ class _LoginPageState extends State<LoginPage> {
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(_error,
-                                  style: const TextStyle(color: kDanger)),
+                                  style: const TextStyle(color: kDanger, fontSize: 12.5)),
                             ),
                           ],
                         ),
@@ -467,17 +417,19 @@ class _LoginPageState extends State<LoginPage> {
                     ],
                     const SizedBox(height: 22),
                     SizedBox(
-                      height: 48,
+                      height: 50,
                       child: FilledButton(
                         onPressed: _busy ? null : _submit,
+                        style: FilledButton.styleFrom(
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                        ),
                         child: _busy
                             ? const SizedBox(
                                 width: 20,
                                 height: 20,
                                 child: CircularProgressIndicator(strokeWidth: 2),
                               )
-                            : const Text('登录',
-                                style: TextStyle(fontWeight: FontWeight.w700)),
+                            : const Text('登录', style: TextStyle(fontSize: 15)),
                       ),
                     ),
                     const SizedBox(height: 14),
@@ -491,6 +443,7 @@ class _LoginPageState extends State<LoginPage> {
               ),
             ),
           ),
+        ),
         ),
       ),
     );

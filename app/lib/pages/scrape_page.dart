@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../api.dart';
-import '../main.dart' show kAccent, kDanger, kMuted, kPanel, kPanel2;
+import '../main.dart';
 import '../ui.dart';
 
 const _kinds = [
@@ -372,7 +372,7 @@ class _ScrapePageState extends State<ScrapePage> {
   }
 
   Widget _miniButton(String label, VoidCallback? onTap, {bool primary = false, bool danger = false}) {
-    final color = danger ? kDanger : (primary ? kAccent : const Color(0xFFCBD5E1));
+    final color = danger ? kDanger : (primary ? kAccent : kInk2);
     return TextButton(
       onPressed: onTap,
       style: TextButton.styleFrom(
@@ -405,11 +405,20 @@ class _ScrapePageState extends State<ScrapePage> {
           children: [
             Row(
               children: [
+                Container(
+                  width: 6,
+                  height: 6,
+                  margin: const EdgeInsets.only(right: 7),
+                  decoration: BoxDecoration(
+                    color: enabled ? kAccent : kMuted,
+                    shape: BoxShape.circle,
+                  ),
+                ),
                 Expanded(
                   child: Text(name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: enabled ? Colors.white : kMuted)),
+                      style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: enabled ? kInk : kMuted)),
                 ),
                 const SizedBox(width: 6),
                 Flexible(
@@ -450,9 +459,28 @@ class _ScrapePageState extends State<ScrapePage> {
     return 0;
   }
 
+  /// 记录状态小胶囊：不同状态用不同语义色，不只靠文字。
+  Widget _statusPill(String status) {
+    final label = _statusLabels[status] ?? status;
+    final color = switch (status) {
+      'failed' || 'no_match' => kDanger,
+      'pending' || 'incomplete' => kWarn,
+      'scraped' || 'moved' => kOk,
+      _ => kMuted,
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
+      ),
+      child: Text(label, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: color)),
+    );
+  }
+
   Widget _recordCard(Map<String, dynamic> r) {
     final status = (r['status'] ?? '').toString();
-    final failed = status == 'failed' || status == 'no_match';
     final meta = [
       if ((r['code'] ?? '').toString().isNotEmpty) r['code'].toString(),
       if ((r['year'] ?? '').toString().isNotEmpty) r['year'].toString(),
@@ -479,14 +507,14 @@ class _ScrapePageState extends State<ScrapePage> {
                         ),
                       ),
                       const SizedBox(width: 6),
-                      Chip2(_statusLabels[status] ?? status, selected: failed, onTap: null),
+                      _statusPill(status),
                     ],
                   ),
                   if (meta.isNotEmpty)
                     Text(meta, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, color: kMuted)),
                   if ((r['missing'] ?? '').toString().isNotEmpty)
                     Text('缺：${r['missing']}', maxLines: 1, overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 11, color: Color(0xFFFBBF24))),
+                        style: const TextStyle(fontSize: 11, color: kWarn)),
                   if ((r['message'] ?? '').toString().isNotEmpty)
                     Text(r['message'].toString(),
                         maxLines: 1, overflow: TextOverflow.ellipsis,
@@ -537,13 +565,17 @@ class _ScrapePageState extends State<ScrapePage> {
                                         ),
                                     ],
                                     child: Container(
-                                      height: 40,
+                                      height: 44,
                                       padding: const EdgeInsets.symmetric(horizontal: 10),
-                                      decoration: BoxDecoration(color: kPanel2, borderRadius: BorderRadius.circular(10)),
+                                      decoration: BoxDecoration(
+                                        color: kPanel2,
+                                        borderRadius: BorderRadius.circular(12),
+                                        border: Border.all(color: kBorder),
+                                      ),
                                       child: Row(
                                         children: [
                                           Text(_limit == 0 ? '不限' : '$_limit 条',
-                                              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                                              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: kInk2)),
                                           const Icon(Icons.arrow_drop_down, size: 18, color: kMuted),
                                         ],
                                       ),
@@ -555,7 +587,7 @@ class _ScrapePageState extends State<ScrapePage> {
                                       onPressed: _runAll,
                                       icon: const Icon(Icons.auto_fix_high, size: 18),
                                       label: const Text('开始刮削', style: TextStyle(fontWeight: FontWeight.w700)),
-                                      style: FilledButton.styleFrom(minimumSize: const Size(0, 40)),
+                                      style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
                                     ),
                                   ),
                                   IconButton(
@@ -586,12 +618,12 @@ class _ScrapePageState extends State<ScrapePage> {
                                 const Padding(
                                   padding: EdgeInsets.only(top: 6),
                                   child: Text('服务端尚未配置 GH_TOKEN，无法触发 Actions。',
-                                      style: TextStyle(fontSize: 11.5, color: Color(0xFFFBBF24))),
+                                      style: TextStyle(fontSize: 11.5, color: kWarn)),
                                 ),
                               if (_state.isNotEmpty)
                                 Padding(
                                   padding: const EdgeInsets.only(top: 6),
-                                  child: Text(_state, style: const TextStyle(fontSize: 11.5, color: Color(0xFF4ADE80))),
+                                  child: Text(_state, style: const TextStyle(fontSize: 11.5, color: kOk)),
                                 ),
                               const SizedBox(height: 8),
                             ],
@@ -1440,7 +1472,7 @@ class DirBrowserState extends State<DirBrowser> {
                                 final e = _entries[i];
                                 return ListTile(
                                   dense: true,
-                                  leading: const Icon(Icons.folder, size: 20, color: Color(0xFFFBBF24)),
+                                  leading: const Icon(Icons.folder, size: 20, color: kWarn),
                                   title: Text(e['name']?.toString() ?? '', style: const TextStyle(fontSize: 13)),
                                   trailing: const Icon(Icons.chevron_right, size: 18, color: kMuted),
                                   onTap: () => _enter(e),
