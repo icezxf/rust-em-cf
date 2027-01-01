@@ -620,7 +620,7 @@ class _ActorsPageState extends State<ActorsPage> {
                                   padding: const EdgeInsets.symmetric(horizontal: 12),
                                   sliver: SliverGrid(
                                     gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                                      maxCrossAxisExtent: 116,
+                                      maxCrossAxisExtent: 135,
                                       mainAxisSpacing: 10,
                                       crossAxisSpacing: 10,
                                       childAspectRatio: 0.72,
