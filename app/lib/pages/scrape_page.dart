@@ -504,31 +504,9 @@ class _ScrapePageState extends State<ScrapePage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('刮削'),
-        actions: [
-          IconButton(
-            tooltip: '数据源配置',
-            onPressed: _loading ? null : _editSources,
-            icon: const Icon(Icons.tune),
-          ),
-          PopupMenuButton<String>(
-            tooltip: '更多',
-            onSelected: (v) {
-              if (v == 'runopts') _editRunOptions();
-              if (v == 'reload') {
-                _loadConfig();
-                _loadRecords();
-              }
-            },
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: 'runopts', child: Text('运行设置（QPS/并发）')),
-              PopupMenuItem(value: 'reload', child: Text('重新载入')),
-            ],
-          ),
-        ],
-      ),
-      body: _loading
+      body: SafeArea(
+        bottom: false,
+        child: _loading
           ? const Center(child: CircularProgressIndicator())
           : _error.isNotEmpty
               ? EmptyHint('加载失败：$_error', icon: Icons.error_outline, action: FilledButton(onPressed: _loadConfig, child: const Text('重试')))
@@ -579,6 +557,28 @@ class _ScrapePageState extends State<ScrapePage> {
                                       label: const Text('开始刮削', style: TextStyle(fontWeight: FontWeight.w700)),
                                       style: FilledButton.styleFrom(minimumSize: const Size(0, 40)),
                                     ),
+                                  ),
+                                  IconButton(
+                                    tooltip: '数据源配置',
+                                    visualDensity: VisualDensity.compact,
+                                    onPressed: _editSources,
+                                    icon: const Icon(Icons.tune, size: 21, color: kMuted),
+                                  ),
+                                  PopupMenuButton<String>(
+                                    tooltip: '更多',
+                                    padding: EdgeInsets.zero,
+                                    icon: const Icon(Icons.more_vert, size: 21, color: kMuted),
+                                    onSelected: (v) {
+                                      if (v == 'runopts') _editRunOptions();
+                                      if (v == 'reload') {
+                                        _loadConfig();
+                                        _loadRecords();
+                                      }
+                                    },
+                                    itemBuilder: (_) => const [
+                                      PopupMenuItem(value: 'runopts', child: Text('运行设置（QPS/并发）')),
+                                      PopupMenuItem(value: 'reload', child: Text('重新载入')),
+                                    ],
                                   ),
                                 ],
                               ),
@@ -730,6 +730,7 @@ class _ScrapePageState extends State<ScrapePage> {
                     ],
                   ),
                 ),
+        ),
     );
   }
 }

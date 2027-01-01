@@ -20,6 +20,31 @@ String fmtTime(dynamic v) {
   return '${dt.year}-${_two(dt.month)}-${_two(dt.day)} ${_two(dt.hour)}:${_two(dt.minute)}';
 }
 
+/// 相对时间（刚刚 / N 分钟前 / N 小时前 / N 天前 / 具体时间）。
+String relTime(dynamic v) {
+  if (v == null) return '';
+  int? ms;
+  if (v is num) {
+    final n = v.toInt();
+    if (n <= 0) return '';
+    ms = n > 100000000000 ? n : n * 1000;
+  } else {
+    final dt = DateTime.tryParse(v.toString());
+    if (dt == null) return v.toString();
+    ms = dt.millisecondsSinceEpoch;
+  }
+  final diff = DateTime.now().millisecondsSinceEpoch - ms;
+  if (diff < 0) return fmtTime(v);
+  final minutes = diff ~/ 60000;
+  if (minutes < 1) return '刚刚';
+  if (minutes < 60) return '$minutes 分钟前';
+  final hours = minutes ~/ 60;
+  if (hours < 24) return '$hours 小时前';
+  final days = hours ~/ 24;
+  if (days < 30) return '$days 天前';
+  return fmtTime(v);
+}
+
 class FormFieldSpec {
   const FormFieldSpec(
     this.key,
@@ -169,41 +194,30 @@ class SettingsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('设置'),
-        actions: [
-          IconButton(tooltip: '退出登录', onPressed: () => _logout(context), icon: const Icon(Icons.logout)),
-        ],
-      ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(12, 8, 12, 28),
-        children: [
-          Panel(
-            child: Row(
-              children: [
-                const CircleAvatar(
-                  radius: 20,
-                  backgroundColor: kPanel2,
-                  child: Icon(Icons.admin_panel_settings_outlined, color: kAccent, size: 22),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(username.isEmpty ? '管理员' : username,
-                          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-                      const SizedBox(height: 2),
-                      Text(server, maxLines: 1, overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 12, color: kMuted)),
-                    ],
+      body: SafeArea(
+        bottom: false,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 28),
+          children: [
+            Panel(
+              padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
+              child: Row(
+                children: [
+                  const Icon(Icons.admin_panel_settings_outlined, color: kAccent, size: 20),
+                  const SizedBox(width: 8),
+                  Text(username.isEmpty ? '管理员' : username,
+                      maxLines: 1, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700)),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(server,
+                        maxLines: 1, overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 11.5, color: kMuted)),
                   ),
-                ),
-                OutlinedButton(onPressed: () => _logout(context), child: const Text('退出')),
-              ],
+                  HeaderButton('退出', onPressed: () => _logout(context), danger: true),
+                ],
+              ),
             ),
-          ),
-          const SizedBox(height: 10),
+            const SizedBox(height: 8),
           _DebugPanel(api: api),
           DrivesPanel(api: api),
           SyncPanel(api: api),
@@ -212,7 +226,8 @@ class SettingsPage extends StatelessWidget {
           _UsersPanel(api: api, me: username, onSessionLost: onSessionLost),
           _LiveTvPanel(api: api),
           _HistoryPanel(api: api),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -638,6 +653,7 @@ class _UsersPanelState extends State<_UsersPanel> {
   bool _loading = true;
   String _error = '';
   List<Map<String, dynamic>> _users = [];
+  Map<int, String> _libNames = {};
 
   @override
   void initState() {
@@ -652,9 +668,17 @@ class _UsersPanelState extends State<_UsersPanel> {
     });
     try {
       final data = await widget.api.get('/api/users');
+      final libData = await widget.api.get('/api/libraries').catchError((_) => <String, dynamic>{});
       final map = data is Map ? data : const {};
+      final libNames = <int, String>{};
+      if (libData is Map) {
+        for (final l in (libData['libraries'] as List?) ?? const []) {
+          if (l is Map) libNames[(l['id'] as num).toInt()] = (l['name'] ?? '').toString();
+        }
+      }
       if (!mounted) return;
       setState(() {
+        _libNames = libNames;
         _users = ((map['users'] as List?) ?? const [])
             .whereType<Map>()
             .map((e) => Map<String, dynamic>.from(e))
@@ -826,6 +850,50 @@ class _UsersPanelState extends State<_UsersPanel> {
     }
   }
 
+  /// 每个用户一行：用户名 + 角色 + 媒体库列表。
+  Widget _userRow(Map<String, dynamic> u) {
+    final isAdmin = u['isAdmin'] == true;
+    final ids = ((u['libraryIds'] as List?) ?? const []).map((e) => (e as num).toInt()).toList();
+    final libs = ids.isEmpty
+        ? '全部媒体库'
+        : ids.map((i) => _libNames[i] ?? '#$i').join('、');
+    return InkWell(
+      borderRadius: BorderRadius.circular(10),
+      onTap: () => _edit(u),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 9),
+        child: Row(
+          children: [
+            Icon(isAdmin ? Icons.shield_outlined : Icons.person_outline, size: 18, color: kMuted),
+            const SizedBox(width: 8),
+            Text(u['username']?.toString() ?? '',
+                maxLines: 1, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text('${isAdmin ? '管理员' : '普通用户'} · $libs',
+                  maxLines: 1, overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 11.5, color: kMuted)),
+            ),
+            PopupMenuButton<String>(
+              icon: const Icon(Icons.more_vert, size: 20, color: kMuted),
+              padding: EdgeInsets.zero,
+              onSelected: (v) {
+                if (v == 'edit') _edit(u);
+                if (v == 'libs') _libraries(u);
+                if (v == 'delete') _delete(u);
+              },
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: 'edit', child: Text('编辑')),
+                PopupMenuItem(value: 'libs', child: Text('媒体库权限')),
+                PopupMenuItem(value: 'delete', child: Text('删除')),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return SettingsCard(
@@ -844,30 +912,7 @@ class _UsersPanelState extends State<_UsersPanel> {
               child: Text('还没有用户', style: TextStyle(color: kMuted, fontSize: 12)),
             )
           else
-            for (final u in _users)
-              TileBtn(
-                padding: EdgeInsets.zero,
-                leading: Icon(u['isAdmin'] == true ? Icons.shield_outlined : Icons.person_outline, size: 18, color: kMuted),
-                title: u['username']?.toString() ?? '',
-                sub: u['isAdmin'] == true
-                    ? '管理员'
-                    : ((u['libraryIds'] as List?)?.isNotEmpty == true
-                        ? '${(u['libraryIds'] as List).length} 个媒体库'
-                        : '全部媒体库'),
-                trailing: PopupMenuButton<String>(
-                  icon: const Icon(Icons.more_vert, size: 20, color: kMuted),
-                  onSelected: (v) {
-                    if (v == 'edit') _edit(u);
-                    if (v == 'libs') _libraries(u);
-                    if (v == 'delete') _delete(u);
-                  },
-                  itemBuilder: (_) => const [
-                    PopupMenuItem(value: 'edit', child: Text('编辑')),
-                    PopupMenuItem(value: 'libs', child: Text('媒体库权限')),
-                    PopupMenuItem(value: 'delete', child: Text('删除')),
-                  ],
-                ),
-              ),
+            for (final u in _users) _userRow(u),
         ],
       ),
     );
@@ -1072,6 +1117,7 @@ class _HistoryPanelState extends State<_HistoryPanel> {
   String _error = '';
   int _days = 7;
   Map<String, dynamic> _data = {};
+  final Set<String> _openUsers = {};
 
   @override
   void initState() {
@@ -1098,6 +1144,100 @@ class _HistoryPanelState extends State<_HistoryPanel> {
         _error = e.toString();
       });
     }
+  }
+
+  /// 每个用户一个可展开行：标题=名字+次数+时长+最近时间，展开=该用户的播放记录。
+  Widget _userHistory(Map<dynamic, dynamic> u, List<Map<dynamic, dynamic>> recent) {
+    final name = (u['name'] ?? '').toString();
+    final open = _openUsers.contains(name);
+    final mine = recent.where((r) => (r['user'] ?? '').toString() == name).toList();
+    return Container(
+      margin: const EdgeInsets.only(bottom: 6),
+      decoration: BoxDecoration(
+        color: kPanel2,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          InkWell(
+            borderRadius: BorderRadius.circular(10),
+            onTap: () => setState(() {
+              if (!_openUsers.add(name)) _openUsers.remove(name);
+            }),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(10, 6, 6, 6),
+              child: Row(
+                children: [
+                  const Icon(Icons.person_outline, size: 18, color: kMuted),
+                  const SizedBox(width: 6),
+                  Text(name, maxLines: 1, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      '${u['plays'] ?? 0} 次 · ${u['minutes'] ?? 0} 分钟 · ${relTime(u['lastAt'])}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 11, color: kMuted),
+                    ),
+                  ),
+                  Icon(open ? Icons.expand_less : Icons.expand_more, size: 20, color: kMuted),
+                ],
+              ),
+            ),
+          ),
+          if (open)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
+              child: mine.isEmpty
+                  ? const Text('暂无记录', style: TextStyle(fontSize: 11.5, color: kMuted))
+                  : Column(
+                      children: [
+                        for (final r in mine) ...[
+                          const Divider(height: 10),
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text((r['item'] ?? '#${r['itemId']}').toString(),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      [
+                                        '实看 ${r['minutes'] ?? 0} 分钟',
+                                        '看到 ${r['positionMinutes'] ?? 0} 分',
+                                        relTime(r['at']),
+                                        if ([r['client'], r['device']].where((e) => e != null && e.toString().isNotEmpty).isNotEmpty)
+                                          [r['client'], r['device']]
+                                              .where((e) => e != null && e.toString().isNotEmpty)
+                                              .join(' / '),
+                                      ].join(' · '),
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(fontSize: 11, color: kMuted),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              if (r['completed'] == true)
+                                const Padding(
+                                  padding: EdgeInsets.only(left: 6),
+                                  child: Chip2('已看完'),
+                                ),
+                            ],
+                          ),
+                        ],
+                      ],
+                    ),
+            ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -1132,35 +1272,14 @@ class _HistoryPanelState extends State<_HistoryPanel> {
           if (_error.isNotEmpty) NoticeCard(_error, tone: 'error'),
           if (_loading)
             const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator()))
-          else ...[
-            for (final u in users)
-              TileBtn(
-                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-                leading: const Icon(Icons.person_outline, size: 18, color: kMuted),
-                title: u['name']?.toString() ?? '',
-                sub: '${u['plays'] ?? 0} 次 · ${u['minutes'] ?? 0} 分钟 · 最近 ${fmtTime(u['lastAt'])}',
-              ),
-            if (users.isNotEmpty) const Divider(height: 16),
-            if (recent.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 8),
-                child: Text('这段时间没有播放记录', textAlign: TextAlign.center, style: TextStyle(color: kMuted, fontSize: 12)),
-              )
-            else
-              for (final r in recent)
-                TileBtn(
-                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
-                  leading: const Icon(Icons.play_circle_outline, size: 18, color: kMuted),
-                  title: (r['item'] is Map ? (r['item'] as Map)['title'] : r['item'])?.toString() ?? '未知条目',
-                  sub: [
-                    if ((r['user'] ?? '').toString().isNotEmpty) r['user'].toString(),
-                    if ((r['positionMinutes'] ?? 0).toString() != '0') '看到 ${r['positionMinutes']} 分钟',
-                    '${r['minutes'] ?? 0} 分钟',
-                    fmtTime(r['at']),
-                    if ((r['client'] ?? '').toString().isNotEmpty) r['client'].toString(),
-                  ].join(' · '),
-                ),
-          ],
+          else if (users.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Text('近 $_days 天没有播放记录',
+                  textAlign: TextAlign.center, style: const TextStyle(color: kMuted, fontSize: 12)),
+            )
+          else
+            for (final u in users) _userHistory(u, recent),
         ],
       ),
     );

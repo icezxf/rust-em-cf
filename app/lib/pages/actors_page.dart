@@ -30,7 +30,6 @@ class _ActorsPageState extends State<ActorsPage> {
   int _visible = 120;
   bool _selecting = false;
   final Set<String> _selected = {};
-  String _busyState = '';
 
   ApiClient get api => widget.api;
 
@@ -71,7 +70,6 @@ class _ActorsPageState extends State<ActorsPage> {
         _loading = false;
         _visible = 120;
         _selected.removeWhere((n) => !items.any((a) => a['name'].toString() == n));
-        _busyState = '共 ${items.length} 位演员';
       });
     } catch (e) {
       if (!mounted) return;
@@ -437,126 +435,114 @@ class _ActorsPageState extends State<ActorsPage> {
     final shown = items.take(_visible).toList();
     final hasMore = items.length > _visible;
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('演员'),
-        actions: [
-          IconButton(
-            tooltip: '刷新演员数据',
-            onPressed: _busyState == '加载中…' ? null : _load,
-            icon: const Icon(Icons.refresh),
-          ),
-          PopupMenuButton<String>(
-            tooltip: '更多',
-            onSelected: (v) async {
-              if (v == 'select') {
-                setState(() {
-                  _selecting = !_selecting;
-                  if (!_selecting) _selected.clear();
-                });
-              } else if (v == 'inc') {
-                setState(() => _busyState = '提交中…');
-                await _refreshActors(mode: 'incremental');
-                if (mounted) setState(() => _busyState = '共 ${_all.length} 位演员');
-              } else if (v == 'full') {
-                final ok = await confirmDialog(context,
-                    title: '全部刷新',
-                    message: '重新全量刮削所有演员的档案？该操作可能耗时较长。',
-                    confirmLabel: '全量刷新');
-                if (ok) {
-                  setState(() => _busyState = '提交中…');
-                  await _refreshActors(mode: 'full');
-                  if (mounted) setState(() => _busyState = '共 ${_all.length} 位演员');
-                }
-              }
-            },
-            itemBuilder: (_) => [
-              PopupMenuItem(
-                value: 'select',
-                child: Text(_selecting ? '退出选择模式' : '选择演员'),
-              ),
-              const PopupMenuItem(value: 'inc', child: Text('全部刷新（增量）')),
-              const PopupMenuItem(value: 'full', child: Text('全部刷新（全量）')),
-            ],
-          ),
-        ],
-      ),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
-            child: Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    onChanged: (v) {
-                      _debounce?.cancel();
-                      _debounce = Timer(const Duration(milliseconds: 200), () {
-                        if (mounted) {
-                          setState(() {
-                            _q = v;
-                            _visible = 120;
-                          });
-                        }
-                      });
-                    },
-                    decoration: const InputDecoration(
-                      hintText: '搜索演员姓名',
-                      prefixIcon: Icon(Icons.search, size: 20),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                PopupMenuButton<String>(
-                  initialValue: _sort,
-                  onSelected: (v) => setState(() => _sort = v),
-                  itemBuilder: (_) => const [
-                    PopupMenuItem(value: 'works', child: Text('按作品数')),
-                    PopupMenuItem(value: 'name', child: Text('按姓名')),
-                    PopupMenuItem(value: 'birthday', child: Text('按生日')),
-                  ],
-                  child: Container(
-                    height: 42,
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    decoration: BoxDecoration(
-                      color: kPanel2,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.sort, size: 18, color: kMuted),
-                        const SizedBox(width: 4),
-                        Text(
-                          switch (_sort) { 'name' => '姓名', 'birthday' => '生日', _ => '作品' },
-                          style: const TextStyle(fontSize: 12),
-                        ),
-                        const Icon(Icons.arrow_drop_down, size: 18, color: kMuted),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 4),
-                Stack(
-                  children: [
-                    IconButton(
-                      tooltip: '筛选',
-                      onPressed: _showFilters,
-                      icon: const Icon(Icons.filter_list, size: 22),
-                    ),
-                    if (_libFilter.isNotEmpty || _avatarFilter.isNotEmpty || _profileFilter.isNotEmpty)
-                      Positioned(
-                        right: 8,
-                        top: 8,
-                        child: Container(
-                          width: 8,
-                          height: 8,
-                          decoration: const BoxDecoration(color: kAccent, shape: BoxShape.circle),
-                        ),
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 6, 6),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      onChanged: (v) {
+                        _debounce?.cancel();
+                        _debounce = Timer(const Duration(milliseconds: 200), () {
+                          if (mounted) {
+                            setState(() {
+                              _q = v;
+                              _visible = 120;
+                            });
+                          }
+                        });
+                      },
+                      decoration: const InputDecoration(
+                        hintText: '搜索演员姓名',
+                        prefixIcon: Icon(Icons.search, size: 20),
                       ),
-                  ],
-                ),
-              ],
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  PopupMenuButton<String>(
+                    initialValue: _sort,
+                    onSelected: (v) => setState(() => _sort = v),
+                    itemBuilder: (_) => const [
+                      PopupMenuItem(value: 'works', child: Text('按作品数')),
+                      PopupMenuItem(value: 'name', child: Text('按姓名')),
+                      PopupMenuItem(value: 'birthday', child: Text('按生日')),
+                    ],
+                    child: Container(
+                      height: 40,
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      decoration: BoxDecoration(
+                        color: kPanel2,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Row(
+                        children: [
+                          Text(
+                            switch (_sort) { 'name' => '姓名', 'birthday' => '生日', _ => '作品' },
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                          const Icon(Icons.arrow_drop_down, size: 18, color: kMuted),
+                        ],
+                      ),
+                    ),
+                  ),
+                  Stack(
+                    children: [
+                      IconButton(
+                        tooltip: '筛选',
+                        visualDensity: VisualDensity.compact,
+                        onPressed: _showFilters,
+                        icon: const Icon(Icons.filter_list, size: 22),
+                      ),
+                      if (_libFilter.isNotEmpty || _avatarFilter.isNotEmpty || _profileFilter.isNotEmpty)
+                        Positioned(
+                          right: 8,
+                          top: 8,
+                          child: Container(
+                            width: 8,
+                            height: 8,
+                            decoration: const BoxDecoration(color: kAccent, shape: BoxShape.circle),
+                          ),
+                        ),
+                    ],
+                  ),
+                  PopupMenuButton<String>(
+                    tooltip: '更多',
+                    icon: const Icon(Icons.more_vert, size: 22, color: kMuted),
+                    onSelected: (v) async {
+                      if (v == 'select') {
+                        setState(() {
+                          _selecting = !_selecting;
+                          if (!_selecting) _selected.clear();
+                        });
+                      } else if (v == 'reload') {
+                        _load();
+                      } else if (v == 'inc') {
+                        await _refreshActors(mode: 'incremental');
+                      } else if (v == 'full') {
+                        final ok = await confirmDialog(context,
+                            title: '全部刷新',
+                            message: '重新全量刮削所有演员的档案？该操作可能耗时较长。',
+                            confirmLabel: '全量刷新');
+                        if (ok) await _refreshActors(mode: 'full');
+                      }
+                    },
+                    itemBuilder: (_) => [
+                      PopupMenuItem(
+                        value: 'select',
+                        child: Text(_selecting ? '退出选择模式' : '选择演员'),
+                      ),
+                      const PopupMenuItem(value: 'reload', child: Text('重新载入')),
+                      const PopupMenuItem(value: 'inc', child: Text('全部刷新（增量）')),
+                      const PopupMenuItem(value: 'full', child: Text('全部刷新（全量）')),
+                    ],
+                  ),
+                ],
+              ),
             ),
-          ),
           if (_selecting)
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
@@ -658,7 +644,8 @@ class _ActorsPageState extends State<ActorsPage> {
                             ),
                           ),
           ),
-        ],
+          ],
+        ),
       ),
     );
   }
