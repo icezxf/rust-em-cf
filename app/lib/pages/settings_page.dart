@@ -151,7 +151,7 @@ class _FormDialogState extends State<_FormDialog> {
               if (widget.note.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 6),
-                  child: Text(widget.note, style: const TextStyle(fontSize: 12, color: kMuted)),
+                  child: Text(widget.note, style: const TextStyle(fontSize: 12.5, color: kMuted)),
                 ),
             ],
           ),
@@ -293,7 +293,7 @@ class _DebugPanelState extends State<_DebugPanel> {
           if (summary is Map)
             Text(
               (summary['text'] ?? (summary['healthy'] == true ? '系统健康' : '发现问题')).toString(),
-              style: const TextStyle(fontSize: 12, color: kMuted),
+              style: const TextStyle(fontSize: 12.5, color: kMuted),
             ),
           if (d != null) ...[
             const SizedBox(height: 6),
@@ -311,7 +311,7 @@ class _DebugPanelState extends State<_DebugPanel> {
                         TextSpan(children: [
                           TextSpan(text: c['name']?.toString() ?? '', style: const TextStyle(fontWeight: FontWeight.w600)),
                           if ((c['detail'] ?? '').toString().isNotEmpty)
-                            TextSpan(text: '  ${c['detail']}', style: const TextStyle(color: kMuted, fontSize: 11)),
+                            TextSpan(text: '  ${c['detail']}', style: const TextStyle(color: kMuted, fontSize: 11.5)),
                         ]),
                         style: const TextStyle(fontSize: 12.5, height: 1.35),
                       ),
@@ -324,10 +324,10 @@ class _DebugPanelState extends State<_DebugPanel> {
                 padding: const EdgeInsets.only(top: 4, bottom: 4),
                 child: Text(
                   d1.entries.map((e) => '${_d1Label(e.key.toString())} ${e.value}').join(' · '),
-                  style: const TextStyle(fontSize: 12, color: kInk2),
+                  style: const TextStyle(fontSize: 12.5, color: kInk2),
                 ),
               ),
-            Text('生成时间：${fmtTime(d['generatedAt'])}', style: const TextStyle(fontSize: 11, color: kMuted)),
+            Text('生成时间：${fmtTime(d['generatedAt'])}', style: const TextStyle(fontSize: 11.5, color: kMuted)),
           ],
         ],
       ),
@@ -505,7 +505,7 @@ class _LibrariesPanelState extends State<_LibrariesPanel> {
           else if (_libs.isEmpty)
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 6),
-              child: Text('还没有媒体库', style: TextStyle(color: kMuted, fontSize: 12)),
+              child: Text('还没有媒体库', style: TextStyle(color: kMuted, fontSize: 12.5)),
             )
           else
             for (final lib in _libs) _libRow(lib),
@@ -607,7 +607,7 @@ class _LibraryDialogState extends State<_LibraryDialog> {
               ),
               const SizedBox(height: 8),
               const Text('修改仓库路径/驱动会清空已有条目，需要重新扫描。',
-                  style: TextStyle(fontSize: 12, color: kMuted)),
+                  style: TextStyle(fontSize: 12.5, color: kMuted)),
             ],
           ),
         ),
@@ -647,7 +647,7 @@ class _ImagesPanel extends StatelessWidget {
       actions: [
         const Padding(
           padding: EdgeInsets.only(right: 4),
-          child: Text('每日 03:00 自动生成', style: TextStyle(fontSize: 11, color: kMuted)),
+          child: Text('每日 03:00 自动生成', style: TextStyle(fontSize: 11.5, color: kMuted)),
         ),
         HeaderButton('全部生成', onPressed: () => triggerAction(context, api, 'covers', okMessage: '已触发封面生成'), primary: true),
       ],
@@ -754,7 +754,7 @@ class _UsersPanelState extends State<_UsersPanel> {
             title: const Text('直播权限', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
             content: SwitchListTile(
               contentPadding: EdgeInsets.zero,
-              title: const Text('允许使用直播 TV', style: TextStyle(fontSize: 13)),
+              title: const Text('允许使用直播 TV', style: TextStyle(fontSize: 13.5)),
               value: value,
               onChanged: (v) {
                 setS(() => value = v);
@@ -820,13 +820,13 @@ class _UsersPanelState extends State<_UsersPanel> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('不勾选任何库 = 可以访问全部媒体库。', style: TextStyle(fontSize: 12, color: kMuted)),
+                    const Text('不勾选任何库 = 可以访问全部媒体库。', style: TextStyle(fontSize: 12.5, color: kMuted)),
                     const SizedBox(height: 8),
                     for (final l in libs)
                       CheckboxListTile(
                         contentPadding: EdgeInsets.zero,
                         dense: true,
-                        title: Text(l['name']?.toString() ?? '', style: const TextStyle(fontSize: 13)),
+                        title: Text(l['name']?.toString() ?? '', style: const TextStyle(fontSize: 13.5)),
                         value: ids.contains(l['id']),
                         onChanged: (v) => setS(() {
                           if (v == true) {
@@ -932,7 +932,7 @@ class _UsersPanelState extends State<_UsersPanel> {
           else if (_users.isEmpty)
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 6),
-              child: Text('还没有用户', style: TextStyle(color: kMuted, fontSize: 12)),
+              child: Text('还没有用户', style: TextStyle(color: kMuted, fontSize: 12.5)),
             )
           else
             for (final u in _users) _userRow(u),
@@ -1029,7 +1029,7 @@ class _LiveTvPanelState extends State<_LiveTvPanel> {
             _loading
                 ? '读取中…'
                 : '${_data['channels'] ?? 0} 频道 · ${_data['epgPrograms'] ?? 0} 节目',
-            style: const TextStyle(fontSize: 11, color: kMuted),
+            style: const TextStyle(fontSize: 11.5, color: kMuted),
           ),
         ),
       ],
@@ -1052,11 +1052,11 @@ class _LiveTvPanelState extends State<_LiveTvPanel> {
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                       child: Row(
                         children: [
-                          const Text('订阅地址', style: TextStyle(fontSize: 12, color: kMuted)),
+                          const Text('订阅地址', style: TextStyle(fontSize: 12.5, color: kMuted)),
                           const SizedBox(width: 8),
                           Expanded(
                             child: SelectableText(_subscribeUrl,
-                                maxLines: 2, style: const TextStyle(fontSize: 12)),
+                                maxLines: 2, style: const TextStyle(fontSize: 12.5)),
                           ),
                           IconButton(
                             tooltip: '复制订阅地址',
@@ -1194,14 +1194,14 @@ class _HistoryPanelState extends State<_HistoryPanel> {
                 children: [
                   const Icon(Icons.person_outline, size: 18, color: kMuted),
                   const SizedBox(width: 6),
-                  Text(name, maxLines: 1, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+                  Text(name, maxLines: 1, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700)),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       '${u['plays'] ?? 0} 次 · ${u['minutes'] ?? 0} 分钟 · ${relTime(u['lastAt'])}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 11, color: kMuted),
+                      style: const TextStyle(fontSize: 11.5, color: kMuted),
                     ),
                   ),
                   Icon(open ? Icons.expand_less : Icons.expand_more, size: 20, color: kMuted),
@@ -1242,7 +1242,7 @@ class _HistoryPanelState extends State<_HistoryPanel> {
                                       ].join(' · '),
                                       maxLines: 2,
                                       overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(fontSize: 11, color: kMuted),
+                                      style: const TextStyle(fontSize: 11.5, color: kMuted),
                                     ),
                                   ],
                                 ),
@@ -1289,7 +1289,7 @@ class _HistoryPanelState extends State<_HistoryPanel> {
                 ),
               const Spacer(),
               Text('${total['plays'] ?? 0} 次 · ${total['minutes'] ?? 0} 分钟',
-                  style: const TextStyle(fontSize: 11, color: kMuted)),
+                  style: const TextStyle(fontSize: 11.5, color: kMuted)),
             ],
           ),
           if (_error.isNotEmpty) NoticeCard(_error, tone: 'error'),
@@ -1299,7 +1299,7 @@ class _HistoryPanelState extends State<_HistoryPanel> {
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
               child: Text('近 $_days 天没有播放记录',
-                  textAlign: TextAlign.center, style: const TextStyle(color: kMuted, fontSize: 12)),
+                  textAlign: TextAlign.center, style: const TextStyle(color: kMuted, fontSize: 12.5)),
             )
           else
             for (final u in users) _userHistory(u, recent),

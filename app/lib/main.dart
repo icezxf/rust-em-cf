@@ -350,7 +350,7 @@ class _LoginPageState extends State<LoginPage> {
                     const Text(
                       '连接你的 Rust-Em CF 服务器',
                       textAlign: TextAlign.center,
-                      style: TextStyle(color: kMuted, fontSize: 13),
+                      style: TextStyle(color: kMuted, fontSize: 13.5),
                     ),
                     const SizedBox(height: 30),
                     TextFormField(
@@ -444,7 +444,7 @@ class _LoginPageState extends State<LoginPage> {
                     const Text(
                       '仅管理员账号可登录管理端；密码不会保存在设备上。',
                       textAlign: TextAlign.center,
-                      style: TextStyle(color: kMuted, fontSize: 12),
+                      style: TextStyle(color: kMuted, fontSize: 12.5),
                     ),
                   ],
                 ),

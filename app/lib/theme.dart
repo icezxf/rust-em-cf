@@ -4,14 +4,15 @@ import 'package:flutter/material.dart';
 // 设计 token（深色，运营/管理工具方向：低饱和底色 + 单一冷青强调色 + 克制的描边）
 // ---------------------------------------------------------------------------
 const kBg = Color(0xFF0B0E14);
-const kPanel = Color(0xFF131923);
-const kPanel2 = Color(0xFF1A2231);
-const kBorder = Color(0xFF222C3C);
+const kPanel = Color(0xFF131A24);
+const kPanel2 = Color(0xFF1B2433);
+const kBorder = Color(0xFF243040);
+const kBorderStrong = Color(0xFF303D50);
 const kAccent = Color(0xFF4CC3F7);
 const kAccentInk = Color(0xFF03141D); // 强调色上的深色文字
 const kInk = Color(0xFFE6EDF7);
 const kInk2 = Color(0xFFB9C6D8);
-const kMuted = Color(0xFF8795AA);
+const kMuted = Color(0xFF8B99AE);
 const kDanger = Color(0xFFFF7B7B);
 const kOk = Color(0xFF58D6A5);
 const kWarn = Color(0xFFF2B45C);
@@ -40,20 +41,20 @@ ThemeData buildTheme() {
   final text = base.textTheme.apply(bodyColor: kInk, displayColor: kInk).copyWith(
         bodyLarge: const TextStyle(fontSize: 15, height: 1.45, color: kInk),
         bodyMedium: const TextStyle(fontSize: 13.5, height: 1.45, color: kInk),
-        bodySmall: const TextStyle(fontSize: 12, height: 1.4, color: kMuted),
+        bodySmall: const TextStyle(fontSize: 12.5, height: 1.4, color: kMuted),
         titleLarge: const TextStyle(
             fontSize: 20, fontWeight: FontWeight.w800, letterSpacing: -0.2, color: kInk),
         titleMedium:
             const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: kInk),
         titleSmall:
             const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: kInk),
-        labelLarge: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+        labelLarge: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700),
         labelMedium:
             const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: kInk2),
         labelSmall: const TextStyle(fontSize: 11.5, color: kMuted),
       );
 
-  OutlineInputBorder inputBorder([Color color = kBorder, double width = 1]) =>
+  OutlineInputBorder inputBorder([Color color = kBorderStrong, double width = 1]) =>
       OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
         borderSide: BorderSide(color: color, width: width),
@@ -90,12 +91,12 @@ ThemeData buildTheme() {
       contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
       border: inputBorder(),
       enabledBorder: inputBorder(),
-      disabledBorder: inputBorder(kBorder.withValues(alpha: 0.5)),
+      disabledBorder: inputBorder(kBorder),
       focusedBorder: inputBorder(kAccent, 1.4),
       errorBorder: inputBorder(kDanger),
       focusedErrorBorder: inputBorder(kDanger, 1.4),
-      labelStyle: const TextStyle(color: kMuted, fontSize: 13),
-      floatingLabelStyle: const TextStyle(color: kAccent, fontSize: 13),
+      labelStyle: const TextStyle(color: kMuted, fontSize: 13.5),
+      floatingLabelStyle: const TextStyle(color: kAccent, fontSize: 13.5),
       helperStyle: const TextStyle(color: kMuted, fontSize: 11.5),
       helperMaxLines: 2,
     ),
@@ -108,13 +109,13 @@ ThemeData buildTheme() {
         minimumSize: const Size(0, 44),
         padding: const EdgeInsets.symmetric(horizontal: 18),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+        textStyle: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         foregroundColor: kInk,
-        side: const BorderSide(color: kBorder),
+        side: const BorderSide(color: kBorderStrong),
         minimumSize: const Size(0, 44),
         padding: const EdgeInsets.symmetric(horizontal: 16),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -161,7 +162,7 @@ ThemeData buildTheme() {
       behavior: SnackBarBehavior.floating,
       backgroundColor: kPanel2,
       contentTextStyle:
-          const TextStyle(color: kInk, fontSize: 13, fontWeight: FontWeight.w500),
+          const TextStyle(color: kInk, fontSize: 13.5, fontWeight: FontWeight.w500),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
         side: const BorderSide(color: kBorder),
@@ -219,7 +220,7 @@ ThemeData buildTheme() {
         borderRadius: BorderRadius.circular(8),
         border: Border.all(color: kBorder),
       ),
-      textStyle: const TextStyle(fontSize: 12, color: kInk),
+      textStyle: const TextStyle(fontSize: 12.5, color: kInk),
     ),
     listTileTheme: const ListTileThemeData(
       textColor: kInk,

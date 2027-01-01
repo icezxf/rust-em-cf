@@ -36,7 +36,7 @@ Future<bool> confirmDialog(
       scrollable: true,
       backgroundColor: kPanel,
       surfaceTintColor: Colors.transparent,
-      title: Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+      title: Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
       content: Text(message, style: const TextStyle(color: kInk2)),
       actions: [
         TextButton(
@@ -74,7 +74,7 @@ Future<String?> promptDialog(
       scrollable: true,
       backgroundColor: kPanel,
       surfaceTintColor: Colors.transparent,
-      title: Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+      title: Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
       content: SizedBox(
         width: 360,
         child: TextField(
@@ -119,7 +119,7 @@ class NoticeCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(10),
         border: Border.all(color: color.withValues(alpha: 0.35)),
       ),
-      child: Text(message, style: TextStyle(color: color, fontSize: 13)),
+      child: Text(message, style: TextStyle(color: color, fontSize: 13.5)),
     );
   }
 }
@@ -207,10 +207,10 @@ class SectionTitle extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: kInk)),
+                Text(title, style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: kInk)),
                 if (sub != null) ...[
                   const SizedBox(height: 2),
-                  Text(sub!, style: const TextStyle(fontSize: 12, color: kMuted)),
+                  Text(sub!, style: const TextStyle(fontSize: 12.5, color: kMuted)),
                 ],
               ],
             ),
@@ -239,7 +239,7 @@ class Chip2 extends StatelessWidget {
       color: bg,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(999),
-        side: BorderSide(color: selected ? kAccent.withValues(alpha: 0.45) : kBorder),
+        side: BorderSide(color: selected ? kAccent.withValues(alpha: 0.5) : kBorderStrong),
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(999),
@@ -252,7 +252,7 @@ class Chip2 extends StatelessWidget {
               if (icon != null) ...[Icon(icon, size: 13, color: fg), const SizedBox(width: 4)],
               Text(label,
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: 12.5,
                     height: 1.2,
                     color: fg,
                     fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
@@ -304,7 +304,7 @@ class TileBtn extends StatelessWidget {
                     children: [
                       Flexible(
                         child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                            style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600)),
                       ),
                       if (badge != null) ...[const SizedBox(width: 6), _Badge(badge!)],
                     ],
@@ -312,7 +312,7 @@ class TileBtn extends StatelessWidget {
                   if (sub != null && sub!.isNotEmpty) ...[
                     const SizedBox(height: 2),
                     Text(sub!, maxLines: 2, overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 12, color: kMuted)),
+                        style: const TextStyle(fontSize: 12.5, color: kMuted)),
                   ],
                 ],
               ),
@@ -336,7 +336,7 @@ class _Badge extends StatelessWidget {
         color: kAccent.withValues(alpha: 0.15),
         borderRadius: BorderRadius.circular(6),
       ),
-      child: Text(text, style: const TextStyle(fontSize: 11, color: kAccent)),
+      child: Text(text, style: const TextStyle(fontSize: 11.5, color: kAccent)),
     );
   }
 }
