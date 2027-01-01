@@ -33,6 +33,7 @@ Future<bool> confirmDialog(
   final res = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
+      scrollable: true,
       backgroundColor: kPanel,
       surfaceTintColor: Colors.transparent,
       title: Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
@@ -70,6 +71,7 @@ Future<String?> promptDialog(
   final res = await showDialog<String>(
     context: context,
     builder: (ctx) => AlertDialog(
+      scrollable: true,
       backgroundColor: kPanel,
       surfaceTintColor: Colors.transparent,
       title: Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
@@ -357,6 +359,7 @@ Future<T?> guard<T>(
       builder: (_) => PopScope(
         canPop: false,
         child: AlertDialog(
+      scrollable: true,
           backgroundColor: kPanel,
           content: Row(
             children: [

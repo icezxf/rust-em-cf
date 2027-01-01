@@ -619,11 +619,11 @@ class _ActorsPageState extends State<ActorsPage> {
                                 SliverPadding(
                                   padding: const EdgeInsets.symmetric(horizontal: 12),
                                   sliver: SliverGrid(
-                                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                                      crossAxisCount: 3,
+                                    gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                                      maxCrossAxisExtent: 116,
                                       mainAxisSpacing: 10,
                                       crossAxisSpacing: 10,
-                                      childAspectRatio: 0.70,
+                                      childAspectRatio: 0.72,
                                     ),
                                     delegate: SliverChildBuilderDelegate(
                                       (ctx, i) => _card(shown[i]),
@@ -995,6 +995,7 @@ class _AvatarPickerState extends State<_AvatarPicker> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
+      scrollable: true,
       backgroundColor: kPanel,
       surfaceTintColor: Colors.transparent,
       titlePadding: const EdgeInsets.fromLTRB(20, 16, 12, 0),

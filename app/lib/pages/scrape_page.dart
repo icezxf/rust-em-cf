@@ -922,6 +922,7 @@ class _PathEditorDialogState extends State<_PathEditorDialog> {
     final accountValue = (_p['account'] ?? '').toString();
     final accountNames = _accounts.map((a) => a['name'].toString()).toList();
     return AlertDialog(
+      scrollable: true,
       backgroundColor: kPanel,
       surfaceTintColor: Colors.transparent,
       title: Text(widget.path.containsKey('source') && (widget.path['name'] ?? '').toString().isNotEmpty ? '编辑路径' : '添加路径',
@@ -1091,6 +1092,7 @@ class _SourcesDialogState extends State<_SourcesDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
+      scrollable: true,
       backgroundColor: kPanel,
       surfaceTintColor: Colors.transparent,
       title: const Text('数据源配置', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
@@ -1210,6 +1212,7 @@ class _RunOptionsDialogState extends State<_RunOptionsDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
+      scrollable: true,
       backgroundColor: kPanel,
       surfaceTintColor: Colors.transparent,
       title: const Text('运行设置', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
@@ -1287,6 +1290,7 @@ class _RecordDialogState extends State<_RecordDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
+      scrollable: true,
       backgroundColor: kPanel,
       surfaceTintColor: Colors.transparent,
       title: const Text('修正识别结果', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
@@ -1424,6 +1428,7 @@ class DirBrowserState extends State<DirBrowser> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
+      scrollable: true,
       backgroundColor: kPanel,
       surfaceTintColor: Colors.transparent,
       titlePadding: const EdgeInsets.fromLTRB(20, 16, 12, 0),

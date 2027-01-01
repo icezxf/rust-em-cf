@@ -57,6 +57,7 @@ Future<void> _showCredentials(BuildContext context, ApiClient api, String driver
   await showDialog<void>(
     context: context,
     builder: (ctx) => AlertDialog(
+      scrollable: true,
       backgroundColor: kPanel,
       title: Text('凭据 · $name', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
       content: SizedBox(
@@ -234,6 +235,7 @@ class _QrDialogState extends State<QrDialog> {
       _ => kAccent,
     };
     return AlertDialog(
+      scrollable: true,
       backgroundColor: kPanel,
       surfaceTintColor: Colors.transparent,
       titlePadding: const EdgeInsets.fromLTRB(20, 16, 12, 0),
@@ -431,6 +433,7 @@ class _DrivesPanelState extends State<DrivesPanel> {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setS) {
           return AlertDialog(
+      scrollable: true,
             backgroundColor: kPanel,
             title: const Text('115 扫码授权', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
             content: SizedBox(
@@ -921,6 +924,7 @@ class _OneDriveDialogState extends State<_OneDriveDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
+      scrollable: true,
       backgroundColor: kPanel,
       surfaceTintColor: Colors.transparent,
       title: const Text('OneDrive 凭据', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
@@ -1002,6 +1006,7 @@ class _OpenListDialogState extends State<_OpenListDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
+      scrollable: true,
       backgroundColor: kPanel,
       surfaceTintColor: Colors.transparent,
       title: Text(widget.item == null ? '添加 OpenList 实例' : '编辑 OpenList 实例',
@@ -1169,6 +1174,7 @@ class _SyncPanelState extends State<SyncPanel> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setS) => AlertDialog(
+      scrollable: true,
           backgroundColor: kPanel,
           title: const Text('媒体库根', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
           content: SizedBox(
@@ -1257,6 +1263,7 @@ class _SyncPanelState extends State<SyncPanel> {
       await showDialog<void>(
         context: context,
         builder: (ctx) => AlertDialog(
+      scrollable: true,
           backgroundColor: kPanel,
           title: const Text('添加同步账号', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
           content: Text(anyAccount ? '所有已授权的账号都已经在同步目录里了。' : '还没有已授权的网盘账号。先去「网盘驱动」里授权：115 / 移动云盘 139 / OpenList。',
@@ -1602,6 +1609,7 @@ class _RootBrowserState extends State<_RootBrowser> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
+      scrollable: true,
       backgroundColor: kPanel,
       surfaceTintColor: Colors.transparent,
       titlePadding: const EdgeInsets.fromLTRB(20, 16, 12, 0),

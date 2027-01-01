@@ -119,6 +119,7 @@ class _FormDialogState extends State<_FormDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
+      scrollable: true,
       backgroundColor: kPanel,
       surfaceTintColor: Colors.transparent,
       title: Text(widget.title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
@@ -559,6 +560,7 @@ class _LibraryDialogState extends State<_LibraryDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
+      scrollable: true,
       backgroundColor: kPanel,
       surfaceTintColor: Colors.transparent,
       title: Text(widget.lib == null ? '添加媒体库' : '编辑媒体库',
@@ -747,6 +749,7 @@ class _UsersPanelState extends State<_UsersPanel> {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setS) {
           return AlertDialog(
+      scrollable: true,
             backgroundColor: kPanel,
             title: const Text('直播权限', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
             content: SwitchListTile(
@@ -807,6 +810,7 @@ class _UsersPanelState extends State<_UsersPanel> {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setS) {
           return AlertDialog(
+      scrollable: true,
             backgroundColor: kPanel,
             title: Text('媒体库权限 · ${u['username']}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
             content: SizedBox(
@@ -1330,6 +1334,7 @@ class _MultiLineFormDialogState extends State<_MultiLineFormDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
+      scrollable: true,
       backgroundColor: kPanel,
       surfaceTintColor: Colors.transparent,
       title: Text(widget.title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),

@@ -178,21 +178,29 @@ class _MainShellState extends State<MainShell> {
     );
   }
 
+  /// 手机铺满；平板/横屏时内容居中并限制宽度，避免一行拉得过长。
+  Widget _page(Widget child) => Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 760),
+          child: child,
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       body: IndexedStack(
         index: _tab,
         children: [
-          ActorsPage(api: _api),
-          ScrapePage(api: _api),
-          SettingsPage(
+          _page(ActorsPage(api: _api)),
+          _page(ScrapePage(api: _api)),
+          _page(SettingsPage(
             api: _api,
             username: widget.username,
             server: widget.server,
             onLogout: widget.onLogout,
             onSessionLost: widget.onSessionLost,
-          ),
+          )),
         ],
       ),
       bottomNavigationBar: DecoratedBox(
