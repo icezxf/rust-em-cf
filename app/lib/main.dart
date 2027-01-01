@@ -344,13 +344,13 @@ class _LoginPageState extends State<LoginPage> {
                     const Text(
                       'Rust-Em 管理',
                       textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, letterSpacing: -0.3, color: kInk),
+                      style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, letterSpacing: -0.3, color: kInk),
                     ),
                     const SizedBox(height: 6),
                     const Text(
                       '连接你的 Rust-Em CF 服务器',
                       textAlign: TextAlign.center,
-                      style: TextStyle(color: kMuted, fontSize: 13.5),
+                      style: TextStyle(color: kMuted, fontSize: 14.5),
                     ),
                     const SizedBox(height: 30),
                     TextFormField(
@@ -417,7 +417,7 @@ class _LoginPageState extends State<LoginPage> {
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(_error,
-                                  style: const TextStyle(color: kDanger, fontSize: 12.5)),
+                                  style: const TextStyle(color: kDanger, fontSize: 13.5)),
                             ),
                           ],
                         ),
@@ -437,14 +437,14 @@ class _LoginPageState extends State<LoginPage> {
                                 height: 20,
                                 child: CircularProgressIndicator(strokeWidth: 2),
                               )
-                            : const Text('登录', style: TextStyle(fontSize: 15)),
+                            : const Text('登录', style: TextStyle(fontSize: 16)),
                       ),
                     ),
                     const SizedBox(height: 14),
                     const Text(
                       '仅管理员账号可登录管理端；密码不会保存在设备上。',
                       textAlign: TextAlign.center,
-                      style: TextStyle(color: kMuted, fontSize: 12.5),
+                      style: TextStyle(color: kMuted, fontSize: 13.5),
                     ),
                   ],
                 ),

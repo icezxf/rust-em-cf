@@ -383,7 +383,7 @@ class _ScrapePageState extends State<ScrapePage> {
         padding: const EdgeInsets.symmetric(horizontal: 10),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         visualDensity: VisualDensity.compact,
-        textStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+        textStyle: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
       ),
       child: Text(label),
     );
@@ -418,7 +418,7 @@ class _ScrapePageState extends State<ScrapePage> {
                   child: Text(name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: enabled ? kInk : kMuted)),
+                      style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: enabled ? kInk : kMuted)),
                 ),
                 const SizedBox(width: 6),
                 Flexible(
@@ -426,14 +426,14 @@ class _ScrapePageState extends State<ScrapePage> {
                     '${_kindLabel(p['kind']?.toString())} · $driverLabel${account.isNotEmpty ? ' / $account' : ''}${enabled ? '' : ' · 已停用'}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 11.5, color: kMuted),
+                    style: const TextStyle(fontSize: 12.5, color: kMuted),
                   ),
                 ),
               ],
             ),
             const SizedBox(height: 2),
             Text('${source.isEmpty ? '(未填来源)' : source}${dest.isNotEmpty ? ' → $dest' : ''}',
-                maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11.5, color: kMuted)),
+                maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, color: kMuted)),
             Row(
               children: [
                 _miniButton('开始', enabled ? () => _runPath(p) : null, primary: true),
@@ -475,7 +475,7 @@ class _ScrapePageState extends State<ScrapePage> {
         borderRadius: BorderRadius.circular(999),
         border: Border.all(color: color.withValues(alpha: 0.35)),
       ),
-      child: Text(label, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: color)),
+      child: Text(label, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: color)),
     );
   }
 
@@ -503,7 +503,7 @@ class _ScrapePageState extends State<ScrapePage> {
                           (r['title'] ?? r['src_name'] ?? r['code'] ?? '').toString(),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+                          style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600),
                         ),
                       ),
                       const SizedBox(width: 6),
@@ -511,14 +511,14 @@ class _ScrapePageState extends State<ScrapePage> {
                     ],
                   ),
                   if (meta.isNotEmpty)
-                    Text(meta, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11.5, color: kMuted)),
+                    Text(meta, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, color: kMuted)),
                   if ((r['missing'] ?? '').toString().isNotEmpty)
                     Text('缺：${r['missing']}', maxLines: 1, overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 11.5, color: kWarn)),
+                        style: const TextStyle(fontSize: 12.5, color: kWarn)),
                   if ((r['message'] ?? '').toString().isNotEmpty)
                     Text(r['message'].toString(),
                         maxLines: 1, overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 11.5, color: kMuted)),
+                        style: const TextStyle(fontSize: 12.5, color: kMuted)),
                 ],
               ),
             ),
@@ -575,7 +575,7 @@ class _ScrapePageState extends State<ScrapePage> {
                                       child: Row(
                                         children: [
                                           Text(_limit == 0 ? '不限' : '$_limit 条',
-                                              style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: kInk2)),
+                                              style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: kInk2)),
                                           const Icon(Icons.arrow_drop_down, size: 18, color: kMuted),
                                         ],
                                       ),
@@ -618,12 +618,12 @@ class _ScrapePageState extends State<ScrapePage> {
                                 const Padding(
                                   padding: EdgeInsets.only(top: 6),
                                   child: Text('服务端尚未配置 GH_TOKEN，无法触发 Actions。',
-                                      style: TextStyle(fontSize: 11.5, color: kWarn)),
+                                      style: TextStyle(fontSize: 12.5, color: kWarn)),
                                 ),
                               if (_state.isNotEmpty)
                                 Padding(
                                   padding: const EdgeInsets.only(top: 6),
-                                  child: Text(_state, style: const TextStyle(fontSize: 11.5, color: kOk)),
+                                  child: Text(_state, style: const TextStyle(fontSize: 12.5, color: kOk)),
                                 ),
                               const SizedBox(height: 8),
                             ],
@@ -646,10 +646,10 @@ class _ScrapePageState extends State<ScrapePage> {
                                   children: [
                                     Icon(g.$3, size: 18, color: kMuted),
                                     const SizedBox(width: 8),
-                                    Text(g.$2, style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700)),
+                                    Text(g.$2, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700)),
                                     const SizedBox(width: 6),
                                     Text('${_paths.where((p) => _groupOf(p['kind']?.toString() ?? 'movie') == g.$1).length}',
-                                        style: const TextStyle(fontSize: 12.5, color: kMuted)),
+                                        style: const TextStyle(fontSize: 13.5, color: kMuted)),
                                   ],
                                 ),
                                 children: [
@@ -674,7 +674,7 @@ class _ScrapePageState extends State<ScrapePage> {
                         sliver: SliverToBoxAdapter(
                           child: Row(
                             children: [
-                              const Text('刮削记录', style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700)),
+                              const Text('刮削记录', style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700)),
                               const Spacer(),
                               IconButton(
                                 tooltip: '刷新记录',
@@ -744,7 +744,7 @@ class _ScrapePageState extends State<ScrapePage> {
                             child: Text(
                               _recordsNote.isNotEmpty ? _recordsNote : '还没有记录（跑一次刮削后这里会出现）',
                               textAlign: TextAlign.center,
-                              style: const TextStyle(color: kMuted, fontSize: 12.5),
+                              style: const TextStyle(color: kMuted, fontSize: 13.5),
                             ),
                           ),
                         )
@@ -872,7 +872,7 @@ class _PathEditorDialogState extends State<_PathEditorDialog> {
       padding: const EdgeInsets.only(bottom: 4),
       child: Row(
         children: [
-          Expanded(child: Text(label, style: const TextStyle(fontSize: 13.5))),
+          Expanded(child: Text(label, style: const TextStyle(fontSize: 14.5))),
           Switch(value: value, onChanged: (v) => setState(() => _p[key] = v)),
         ],
       ),
@@ -885,11 +885,11 @@ class _PathEditorDialogState extends State<_PathEditorDialog> {
       padding: const EdgeInsets.only(bottom: 10),
       child: Row(
         children: [
-          Expanded(child: Text(label, style: const TextStyle(fontSize: 13.5))),
+          Expanded(child: Text(label, style: const TextStyle(fontSize: 14.5))),
           DropdownButton<String>(
             value: options.any((o) => o.$1 == value) ? value : options.first.$1,
             underline: const SizedBox.shrink(),
-            items: options.map((o) => DropdownMenuItem(value: o.$1, child: Text(o.$2, style: const TextStyle(fontSize: 13.5)))).toList(),
+            items: options.map((o) => DropdownMenuItem(value: o.$1, child: Text(o.$2, style: const TextStyle(fontSize: 14.5)))).toList(),
             onChanged: (v) => setState(() => _p[key] = v),
           ),
         ],
@@ -926,7 +926,7 @@ class _PathEditorDialogState extends State<_PathEditorDialog> {
       backgroundColor: kPanel,
       surfaceTintColor: Colors.transparent,
       title: Text(widget.path.containsKey('source') && (widget.path['name'] ?? '').toString().isNotEmpty ? '编辑路径' : '添加路径',
-          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
       contentPadding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
       content: SizedBox(
         width: 460,
@@ -942,12 +942,12 @@ class _PathEditorDialogState extends State<_PathEditorDialog> {
                 child: Row(
                   children: [
                     Expanded(
-                      child: Text('网盘驱动', style: const TextStyle(fontSize: 13.5)),
+                      child: Text('网盘驱动', style: const TextStyle(fontSize: 14.5)),
                     ),
                     DropdownButton<String>(
                       value: driverValue,
                       underline: const SizedBox.shrink(),
-                      items: _drivers.map((d) => DropdownMenuItem(value: d.$1, child: Text(d.$2, style: const TextStyle(fontSize: 13.5)))).toList(),
+                      items: _drivers.map((d) => DropdownMenuItem(value: d.$1, child: Text(d.$2, style: const TextStyle(fontSize: 14.5)))).toList(),
                       onChanged: (v) {
                         setState(() {
                           _p['driver'] = v;
@@ -964,7 +964,7 @@ class _PathEditorDialogState extends State<_PathEditorDialog> {
                 padding: const EdgeInsets.only(bottom: 10),
                 child: Row(
                   children: [
-                    const Expanded(child: Text('账号', style: TextStyle(fontSize: 13.5))),
+                    const Expanded(child: Text('账号', style: TextStyle(fontSize: 14.5))),
                     if (_accountsLoading)
                       const Padding(
                         padding: EdgeInsets.only(right: 8),
@@ -973,10 +973,10 @@ class _PathEditorDialogState extends State<_PathEditorDialog> {
                     if (accountNames.isNotEmpty)
                       DropdownButton<String>(
                         value: accountNames.contains(accountValue) ? accountValue : null,
-                        hint: const Text('选择账号', style: TextStyle(fontSize: 13.5)),
+                        hint: const Text('选择账号', style: TextStyle(fontSize: 14.5)),
                         underline: const SizedBox.shrink(),
                         items: accountNames
-                            .map((n) => DropdownMenuItem(value: n, child: Text(n, style: const TextStyle(fontSize: 13.5))))
+                            .map((n) => DropdownMenuItem(value: n, child: Text(n, style: const TextStyle(fontSize: 14.5))))
                             .toList(),
                         onChanged: (v) => setState(() => _p['account'] = v),
                       )
@@ -1095,7 +1095,7 @@ class _SourcesDialogState extends State<_SourcesDialog> {
       scrollable: true,
       backgroundColor: kPanel,
       surfaceTintColor: Colors.transparent,
-      title: const Text('数据源配置', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+      title: const Text('数据源配置', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
       contentPadding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
       content: SizedBox(
         width: 460,
@@ -1105,7 +1105,7 @@ class _SourcesDialogState extends State<_SourcesDialog> {
             mainAxisSize: MainAxisSize.min,
             children: [
               const Text('密钥留空表示不修改；各数据源只在对应类型的路径里使用。',
-                  style: TextStyle(fontSize: 12.5, color: kMuted)),
+                  style: TextStyle(fontSize: 13.5, color: kMuted)),
               const SizedBox(height: 8),
               for (final e in _sourceSpecs.entries) ...[
                 Container(
@@ -1122,7 +1122,7 @@ class _SourcesDialogState extends State<_SourcesDialog> {
                         children: [
                           Expanded(
                             child: Text(e.value.label,
-                                style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700)),
+                                style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700)),
                           ),
                           if (e.value.toggle)
                             Switch(
@@ -1134,7 +1134,7 @@ class _SourcesDialogState extends State<_SourcesDialog> {
                       if (e.value.note.isNotEmpty)
                         Padding(
                           padding: const EdgeInsets.only(bottom: 6),
-                          child: Text(e.value.note, style: const TextStyle(fontSize: 11.5, color: kMuted)),
+                          child: Text(e.value.note, style: const TextStyle(fontSize: 12.5, color: kMuted)),
                         ),
                       for (final f in e.value.fields.where((f) => !f.$4))
                         Padding(
@@ -1145,7 +1145,7 @@ class _SourcesDialogState extends State<_SourcesDialog> {
                           ),
                         ),
                       if (!e.value.fields.any((f) => !f.$4) && !e.value.toggle)
-                        const Text('无需配置', style: TextStyle(fontSize: 11.5, color: kMuted)),
+                        const Text('无需配置', style: TextStyle(fontSize: 12.5, color: kMuted)),
                     ],
                   ),
                 ),
@@ -1215,7 +1215,7 @@ class _RunOptionsDialogState extends State<_RunOptionsDialog> {
       scrollable: true,
       backgroundColor: kPanel,
       surfaceTintColor: Colors.transparent,
-      title: const Text('运行设置', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+      title: const Text('运行设置', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
       content: SizedBox(
         width: 360,
         child: Column(
@@ -1241,7 +1241,7 @@ class _RunOptionsDialogState extends State<_RunOptionsDialog> {
             const SizedBox(height: 6),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
-              title: const Text('默认 dryRun（只识别不整理）', style: TextStyle(fontSize: 13.5)),
+              title: const Text('默认 dryRun（只识别不整理）', style: TextStyle(fontSize: 14.5)),
               value: _dryRun,
               onChanged: (v) => setState(() => _dryRun = v),
             ),
@@ -1293,7 +1293,7 @@ class _RecordDialogState extends State<_RecordDialog> {
       scrollable: true,
       backgroundColor: kPanel,
       surfaceTintColor: Colors.transparent,
-      title: const Text('修正识别结果', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+      title: const Text('修正识别结果', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
       content: SizedBox(
         width: 380,
         child: Column(
@@ -1315,7 +1315,7 @@ class _RecordDialogState extends State<_RecordDialog> {
             ),
             const SizedBox(height: 8),
             const Text('保存后会重置为「待处理」，下次运行按修正后的信息重跑。',
-                style: TextStyle(fontSize: 12.5, color: kMuted)),
+                style: TextStyle(fontSize: 13.5, color: kMuted)),
           ],
         ),
       ),
@@ -1434,7 +1434,7 @@ class DirBrowserState extends State<DirBrowser> {
       titlePadding: const EdgeInsets.fromLTRB(20, 16, 12, 0),
       title: Row(
         children: [
-          const Expanded(child: Text('选择目录', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700))),
+          const Expanded(child: Text('选择目录', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700))),
           IconButton(onPressed: () => Navigator.of(context).pop(), icon: const Icon(Icons.close)),
         ],
       ),
@@ -1455,7 +1455,7 @@ class DirBrowserState extends State<DirBrowser> {
                 Expanded(
                   child: Text(_path.isEmpty ? '/' : _path,
                       maxLines: 1, overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 12.5, color: kMuted)),
+                      style: const TextStyle(fontSize: 13.5, color: kMuted)),
                 ),
                 TextButton(
                   onPressed: () => Navigator.of(context).pop(_path.isEmpty ? '/' : _path),
@@ -1478,7 +1478,7 @@ class DirBrowserState extends State<DirBrowser> {
                                 return ListTile(
                                   dense: true,
                                   leading: const Icon(Icons.folder, size: 20, color: kWarn),
-                                  title: Text(e['name']?.toString() ?? '', style: const TextStyle(fontSize: 13.5)),
+                                  title: Text(e['name']?.toString() ?? '', style: const TextStyle(fontSize: 14.5)),
                                   trailing: const Icon(Icons.chevron_right, size: 18, color: kMuted),
                                   onTap: () => _enter(e),
                                 );

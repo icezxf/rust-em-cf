@@ -184,7 +184,7 @@ class _ActorsPageState extends State<ActorsPage> {
           children: [
             ListTile(
               title: Text(name, style: const TextStyle(fontWeight: FontWeight.w700)),
-              subtitle: const Text('长按菜单', style: TextStyle(color: kMuted, fontSize: 12.5)),
+              subtitle: const Text('长按菜单', style: TextStyle(color: kMuted, fontSize: 13.5)),
             ),
             const Divider(),
             ListTile(
@@ -247,7 +247,7 @@ class _ActorsPageState extends State<ActorsPage> {
               children: [
                 Padding(
                   padding: const EdgeInsets.fromLTRB(0, 10, 0, 6),
-                  child: Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
+                  child: Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5)),
                 ),
                 Wrap(
                   spacing: 8,
@@ -271,7 +271,7 @@ class _ActorsPageState extends State<ActorsPage> {
                   children: [
                     Row(
                       children: [
-                        const Text('筛选', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                        const Text('筛选', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
                         const Spacer(),
                         TextButton(
                           onPressed: () {
@@ -293,7 +293,7 @@ class _ActorsPageState extends State<ActorsPage> {
                     if (_libraries.isNotEmpty) ...[
                       const Padding(
                         padding: EdgeInsets.fromLTRB(0, 10, 0, 6),
-                        child: Text('媒体库', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
+                        child: Text('媒体库', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5)),
                       ),
                       Wrap(
                         spacing: 8,
@@ -314,7 +314,7 @@ class _ActorsPageState extends State<ActorsPage> {
                         (v) => _profileFilter = v),
                     const SizedBox(height: 8),
                     const Text('筛选条件在切页后仍保留；每页最多显示 120 条。',
-                        style: TextStyle(color: kMuted, fontSize: 12.5)),
+                        style: TextStyle(color: kMuted, fontSize: 13.5)),
                   ],
                 ),
               ),
@@ -352,7 +352,7 @@ class _ActorsPageState extends State<ActorsPage> {
       alignment: Alignment.center,
       child: Text(
         name.isEmpty ? '?' : name.substring(0, 1),
-        style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w700, color: kMuted),
+        style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w700, color: kMuted),
       ),
     );
   }
@@ -419,10 +419,10 @@ class _ActorsPageState extends State<ActorsPage> {
                   Text(name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: kInk)),
+                      style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: kInk)),
                   const SizedBox(height: 1.5),
                   Text('${works ?? 0} 部作品',
-                      style: const TextStyle(fontSize: 10.5, color: kMuted)),
+                      style: const TextStyle(fontSize: 11.5, color: kMuted)),
                 ],
               ),
             ),
@@ -486,7 +486,7 @@ class _ActorsPageState extends State<ActorsPage> {
                         children: [
                           Text(
                             switch (_sort) { 'name' => '姓名', 'birthday' => '生日', _ => '作品' },
-                            style: const TextStyle(fontSize: 12.5, color: kInk2, fontWeight: FontWeight.w600),
+                            style: const TextStyle(fontSize: 13.5, color: kInk2, fontWeight: FontWeight.w600),
                           ),
                           const Icon(Icons.arrow_drop_down, size: 18, color: kMuted),
                         ],
@@ -552,7 +552,7 @@ class _ActorsPageState extends State<ActorsPage> {
               padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
               child: Row(
                 children: [
-                  Text('已选 ${_selected.length}', style: const TextStyle(color: kAccent, fontSize: 13.5, fontWeight: FontWeight.w700)),
+                  Text('已选 ${_selected.length}', style: const TextStyle(color: kAccent, fontSize: 14.5, fontWeight: FontWeight.w700)),
                   const Spacer(),
                   TextButton(
                     onPressed: _selected.isEmpty ? null : () => _selectPage(shown),
@@ -577,7 +577,7 @@ class _ActorsPageState extends State<ActorsPage> {
               child: Align(
                 alignment: Alignment.centerLeft,
                 child: Text('刷新仅提交所选演员的姓名（最多 400 个）',
-                    style: const TextStyle(color: kMuted, fontSize: 11.5)),
+                    style: const TextStyle(color: kMuted, fontSize: 12.5)),
               ),
             ),
           Expanded(
@@ -605,7 +605,7 @@ class _ActorsPageState extends State<ActorsPage> {
                                     child: Row(
                                       children: [
                                         Text('共 ${items.length} 位演员',
-                                            style: const TextStyle(fontSize: 12.5, color: kMuted)),
+                                            style: const TextStyle(fontSize: 13.5, color: kMuted)),
                                         const Spacer(),
                                         if (_selected.isNotEmpty && !_selecting)
                                           TextButton(
@@ -821,14 +821,14 @@ class _ActorDetailPageState extends State<ActorDetailPage> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(widget.name, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                                Text(widget.name, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
                                 if ((d['originalTitle'] ?? '').toString().isNotEmpty) ...[
                                   const SizedBox(height: 2),
-                                  Text(d['originalTitle'].toString(), style: const TextStyle(color: kMuted, fontSize: 12.5)),
+                                  Text(d['originalTitle'].toString(), style: const TextStyle(color: kMuted, fontSize: 13.5)),
                                 ],
                                 const SizedBox(height: 8),
                                 if (_metaLine().isNotEmpty)
-                                  Text(_metaLine(), style: const TextStyle(fontSize: 12.5, color: kInk2, height: 1.5)),
+                                  Text(_metaLine(), style: const TextStyle(fontSize: 13.5, color: kInk2, height: 1.5)),
                                 const SizedBox(height: 8),
                                 Wrap(
                                   spacing: 6,
@@ -848,7 +848,7 @@ class _ActorDetailPageState extends State<ActorDetailPage> {
                         const SectionTitle('简介'),
                         Panel(
                           padding: const EdgeInsets.all(12),
-                          child: Text(d['overview'].toString(), style: const TextStyle(fontSize: 13.5, height: 1.6, color: kInk2)),
+                          child: Text(d['overview'].toString(), style: const TextStyle(fontSize: 14.5, height: 1.6, color: kInk2)),
                         ),
                       ],
                       if (tags.isNotEmpty) ...[
@@ -868,7 +868,7 @@ class _ActorDetailPageState extends State<ActorDetailPage> {
                               .map((l) => ActionChip(
                                     backgroundColor: kPanel2,
                                     side: const BorderSide(color: kBorder),
-                                    label: Text(l['name']?.toString() ?? '链接', style: const TextStyle(fontSize: 12.5)),
+                                    label: Text(l['name']?.toString() ?? '链接', style: const TextStyle(fontSize: 13.5)),
                                     avatar: const Icon(Icons.open_in_new, size: 14, color: kMuted),
                                     onPressed: () => _openUrl((l['url'] ?? '').toString()),
                                   ))
@@ -905,7 +905,7 @@ class _ActorDetailPageState extends State<ActorDetailPage> {
                                       children: [
                                         Text(w['title']?.toString() ?? '(无标题)',
                                             maxLines: 2, overflow: TextOverflow.ellipsis,
-                                            style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+                                            style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600)),
                                         const SizedBox(height: 3),
                                         Text(
                                           [
@@ -913,7 +913,7 @@ class _ActorDetailPageState extends State<ActorDetailPage> {
                                             if ((w['type'] ?? '').toString().isNotEmpty) '${w['type']}',
                                             if (((w['rating'] as num?) ?? 0) > 0) '★ ${w['rating']}',
                                           ].join(' · '),
-                                          style: const TextStyle(fontSize: 11.5, color: kMuted),
+                                          style: const TextStyle(fontSize: 12.5, color: kMuted),
                                         ),
                                       ],
                                     ),
@@ -1003,7 +1003,7 @@ class _AvatarPickerState extends State<_AvatarPicker> {
         children: [
           Expanded(
             child: Text('换头像 · ${widget.name}',
-                overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
           ),
           IconButton(onPressed: () => Navigator.of(context).pop(), icon: const Icon(Icons.close)),
         ],
@@ -1034,7 +1034,7 @@ class _AvatarPickerState extends State<_AvatarPicker> {
                 child: Align(
                   alignment: Alignment.centerLeft,
                   child: Text('当前：$_current', maxLines: 1, overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 11.5, color: kMuted)),
+                      style: const TextStyle(fontSize: 12.5, color: kMuted)),
                 ),
               ),
             const SizedBox(height: 8),
@@ -1088,11 +1088,11 @@ class _AvatarPickerState extends State<_AvatarPicker> {
                                               crossAxisAlignment: CrossAxisAlignment.start,
                                               children: [
                                                 Text(c['site']?.toString() ?? '候选',
-                                                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
+                                                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5)),
                                                 const SizedBox(height: 3),
                                                 Text(c['url']?.toString() ?? '',
                                                     maxLines: 2, overflow: TextOverflow.ellipsis,
-                                                    style: const TextStyle(fontSize: 11.5, color: kMuted)),
+                                                    style: const TextStyle(fontSize: 12.5, color: kMuted)),
                                               ],
                                             ),
                                           ),

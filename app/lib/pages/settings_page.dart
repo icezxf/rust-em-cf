@@ -122,7 +122,7 @@ class _FormDialogState extends State<_FormDialog> {
       scrollable: true,
       backgroundColor: kPanel,
       surfaceTintColor: Colors.transparent,
-      title: Text(widget.title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+      title: Text(widget.title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
       contentPadding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
       content: SizedBox(
         width: 420,
@@ -151,7 +151,7 @@ class _FormDialogState extends State<_FormDialog> {
               if (widget.note.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 6),
-                  child: Text(widget.note, style: const TextStyle(fontSize: 12.5, color: kMuted)),
+                  child: Text(widget.note, style: const TextStyle(fontSize: 13.5, color: kMuted)),
                 ),
             ],
           ),
@@ -207,12 +207,12 @@ class SettingsPage extends StatelessWidget {
                   const Icon(Icons.admin_panel_settings_outlined, color: kAccent, size: 20),
                   const SizedBox(width: 8),
                   Text(username.isEmpty ? '管理员' : username,
-                      maxLines: 1, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700)),
+                      maxLines: 1, style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700)),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(server,
                         maxLines: 1, overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 11.5, color: kMuted)),
+                        style: const TextStyle(fontSize: 12.5, color: kMuted)),
                   ),
                   HeaderButton('退出', onPressed: () => _logout(context), danger: true),
                 ],
@@ -293,7 +293,7 @@ class _DebugPanelState extends State<_DebugPanel> {
           if (summary is Map)
             Text(
               (summary['text'] ?? (summary['healthy'] == true ? '系统健康' : '发现问题')).toString(),
-              style: const TextStyle(fontSize: 12.5, color: kMuted),
+              style: const TextStyle(fontSize: 13.5, color: kMuted),
             ),
           if (d != null) ...[
             const SizedBox(height: 6),
@@ -311,9 +311,9 @@ class _DebugPanelState extends State<_DebugPanel> {
                         TextSpan(children: [
                           TextSpan(text: c['name']?.toString() ?? '', style: const TextStyle(fontWeight: FontWeight.w600)),
                           if ((c['detail'] ?? '').toString().isNotEmpty)
-                            TextSpan(text: '  ${c['detail']}', style: const TextStyle(color: kMuted, fontSize: 11.5)),
+                            TextSpan(text: '  ${c['detail']}', style: const TextStyle(color: kMuted, fontSize: 12.5)),
                         ]),
-                        style: const TextStyle(fontSize: 12.5, height: 1.35),
+                        style: const TextStyle(fontSize: 13.5, height: 1.35),
                       ),
                     ),
                   ],
@@ -324,10 +324,10 @@ class _DebugPanelState extends State<_DebugPanel> {
                 padding: const EdgeInsets.only(top: 4, bottom: 4),
                 child: Text(
                   d1.entries.map((e) => '${_d1Label(e.key.toString())} ${e.value}').join(' · '),
-                  style: const TextStyle(fontSize: 12.5, color: kInk2),
+                  style: const TextStyle(fontSize: 13.5, color: kInk2),
                 ),
               ),
-            Text('生成时间：${fmtTime(d['generatedAt'])}', style: const TextStyle(fontSize: 11.5, color: kMuted)),
+            Text('生成时间：${fmtTime(d['generatedAt'])}', style: const TextStyle(fontSize: 12.5, color: kMuted)),
           ],
         ],
       ),
@@ -450,22 +450,22 @@ class _LibrariesPanelState extends State<_LibrariesPanel> {
       '${lib['itemCount'] ?? 0} 条',
       if ((lib['root'] ?? '').toString().isNotEmpty) '${lib['driver'] ?? ''}/${lib['root']}',
     ].join(' · ');
-    return InkWell(
-      borderRadius: BorderRadius.circular(10),
-      onTap: () => _edit(lib),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 9),
-        child: Row(
+    return RowCard(
+      child: InkWell(
+        onTap: () => _edit(lib),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          child: Row(
           children: [
             const Icon(Icons.video_library_outlined, size: 18, color: kMuted),
             const SizedBox(width: 8),
             Text(lib['name']?.toString() ?? '',
-                maxLines: 1, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+                maxLines: 1, style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600)),
             const SizedBox(width: 8),
             Expanded(
               child: Text(meta,
                   maxLines: 1, overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 11.5, color: kMuted)),
+                  style: const TextStyle(fontSize: 12.5, color: kMuted)),
             ),
             PopupMenuButton<String>(
               icon: const Icon(Icons.more_vert, size: 20, color: kMuted),
@@ -474,12 +474,13 @@ class _LibrariesPanelState extends State<_LibrariesPanel> {
                 if (v == 'edit') _edit(lib);
                 if (v == 'delete') _delete(lib);
               },
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: 'edit', child: Text('编辑')),
-                PopupMenuItem(value: 'delete', child: Text('删除')),
-              ],
-            ),
-          ],
+                itemBuilder: (_) => const [
+                  PopupMenuItem(value: 'edit', child: Text('编辑')),
+                  PopupMenuItem(value: 'delete', child: Text('删除')),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -505,7 +506,7 @@ class _LibrariesPanelState extends State<_LibrariesPanel> {
           else if (_libs.isEmpty)
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 6),
-              child: Text('还没有媒体库', style: TextStyle(color: kMuted, fontSize: 12.5)),
+              child: Text('还没有媒体库', style: TextStyle(color: kMuted, fontSize: 13.5)),
             )
           else
             for (final lib in _libs) _libRow(lib),
@@ -564,7 +565,7 @@ class _LibraryDialogState extends State<_LibraryDialog> {
       backgroundColor: kPanel,
       surfaceTintColor: Colors.transparent,
       title: Text(widget.lib == null ? '添加媒体库' : '编辑媒体库',
-          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
       content: SizedBox(
         width: 420,
         child: SingleChildScrollView(
@@ -607,7 +608,7 @@ class _LibraryDialogState extends State<_LibraryDialog> {
               ),
               const SizedBox(height: 8),
               const Text('修改仓库路径/驱动会清空已有条目，需要重新扫描。',
-                  style: TextStyle(fontSize: 12.5, color: kMuted)),
+                  style: TextStyle(fontSize: 13.5, color: kMuted)),
             ],
           ),
         ),
@@ -647,7 +648,7 @@ class _ImagesPanel extends StatelessWidget {
       actions: [
         const Padding(
           padding: EdgeInsets.only(right: 4),
-          child: Text('每日 03:00 自动生成', style: TextStyle(fontSize: 11.5, color: kMuted)),
+          child: Text('每日 03:00 自动生成', style: TextStyle(fontSize: 12.5, color: kMuted)),
         ),
         HeaderButton('全部生成', onPressed: () => triggerAction(context, api, 'covers', okMessage: '已触发封面生成'), primary: true),
       ],
@@ -751,10 +752,10 @@ class _UsersPanelState extends State<_UsersPanel> {
           return AlertDialog(
       scrollable: true,
             backgroundColor: kPanel,
-            title: const Text('直播权限', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+            title: const Text('直播权限', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
             content: SwitchListTile(
               contentPadding: EdgeInsets.zero,
-              title: const Text('允许使用直播 TV', style: TextStyle(fontSize: 13.5)),
+              title: const Text('允许使用直播 TV', style: TextStyle(fontSize: 14.5)),
               value: value,
               onChanged: (v) {
                 setS(() => value = v);
@@ -812,7 +813,7 @@ class _UsersPanelState extends State<_UsersPanel> {
           return AlertDialog(
       scrollable: true,
             backgroundColor: kPanel,
-            title: Text('媒体库权限 · ${u['username']}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+            title: Text('媒体库权限 · ${u['username']}', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
             content: SizedBox(
               width: 360,
               child: SingleChildScrollView(
@@ -820,13 +821,13 @@ class _UsersPanelState extends State<_UsersPanel> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('不勾选任何库 = 可以访问全部媒体库。', style: TextStyle(fontSize: 12.5, color: kMuted)),
+                    const Text('不勾选任何库 = 可以访问全部媒体库。', style: TextStyle(fontSize: 13.5, color: kMuted)),
                     const SizedBox(height: 8),
                     for (final l in libs)
                       CheckboxListTile(
                         contentPadding: EdgeInsets.zero,
                         dense: true,
-                        title: Text(l['name']?.toString() ?? '', style: const TextStyle(fontSize: 13.5)),
+                        title: Text(l['name']?.toString() ?? '', style: const TextStyle(fontSize: 14.5)),
                         value: ids.contains(l['id']),
                         onChanged: (v) => setS(() {
                           if (v == true) {
@@ -880,22 +881,22 @@ class _UsersPanelState extends State<_UsersPanel> {
     final libs = ids.isEmpty
         ? '全部媒体库'
         : ids.map((i) => _libNames[i] ?? '#$i').join('、');
-    return InkWell(
-      borderRadius: BorderRadius.circular(10),
-      onTap: () => _edit(u),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 9),
-        child: Row(
+    return RowCard(
+      child: InkWell(
+        onTap: () => _edit(u),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          child: Row(
           children: [
             Icon(isAdmin ? Icons.shield_outlined : Icons.person_outline, size: 18, color: kMuted),
             const SizedBox(width: 8),
             Text(u['username']?.toString() ?? '',
-                maxLines: 1, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+                maxLines: 1, style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600)),
             const SizedBox(width: 8),
             Expanded(
               child: Text('${isAdmin ? '管理员' : '普通用户'} · $libs',
                   maxLines: 1, overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 11.5, color: kMuted)),
+                  style: const TextStyle(fontSize: 12.5, color: kMuted)),
             ),
             PopupMenuButton<String>(
               icon: const Icon(Icons.more_vert, size: 20, color: kMuted),
@@ -905,13 +906,14 @@ class _UsersPanelState extends State<_UsersPanel> {
                 if (v == 'libs') _libraries(u);
                 if (v == 'delete') _delete(u);
               },
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: 'edit', child: Text('编辑')),
-                PopupMenuItem(value: 'libs', child: Text('媒体库权限')),
-                PopupMenuItem(value: 'delete', child: Text('删除')),
-              ],
-            ),
-          ],
+                itemBuilder: (_) => const [
+                  PopupMenuItem(value: 'edit', child: Text('编辑')),
+                  PopupMenuItem(value: 'libs', child: Text('媒体库权限')),
+                  PopupMenuItem(value: 'delete', child: Text('删除')),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -932,7 +934,7 @@ class _UsersPanelState extends State<_UsersPanel> {
           else if (_users.isEmpty)
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 6),
-              child: Text('还没有用户', style: TextStyle(color: kMuted, fontSize: 12.5)),
+              child: Text('还没有用户', style: TextStyle(color: kMuted, fontSize: 13.5)),
             )
           else
             for (final u in _users) _userRow(u),
@@ -1029,7 +1031,7 @@ class _LiveTvPanelState extends State<_LiveTvPanel> {
             _loading
                 ? '读取中…'
                 : '${_data['channels'] ?? 0} 频道 · ${_data['epgPrograms'] ?? 0} 节目',
-            style: const TextStyle(fontSize: 11.5, color: kMuted),
+            style: const TextStyle(fontSize: 12.5, color: kMuted),
           ),
         ),
       ],
@@ -1052,11 +1054,11 @@ class _LiveTvPanelState extends State<_LiveTvPanel> {
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                       child: Row(
                         children: [
-                          const Text('订阅地址', style: TextStyle(fontSize: 12.5, color: kMuted)),
+                          const Text('订阅地址', style: TextStyle(fontSize: 13.5, color: kMuted)),
                           const SizedBox(width: 8),
                           Expanded(
                             child: SelectableText(_subscribeUrl,
-                                maxLines: 2, style: const TextStyle(fontSize: 12.5)),
+                                maxLines: 2, style: const TextStyle(fontSize: 13.5)),
                           ),
                           IconButton(
                             tooltip: '复制订阅地址',
@@ -1068,8 +1070,9 @@ class _LiveTvPanelState extends State<_LiveTvPanel> {
                       ),
                     ),
                     const SizedBox(height: 6),
-                    TileBtn(
-                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+                    RowCard(
+                    child: TileBtn(
+                      padding: const EdgeInsets.fromLTRB(10, 5, 4, 5),
                       title: 'M3U 直播源',
                       sub: (_data['url'] ?? '').toString().isEmpty ? '未配置' : _data['url'].toString().replaceAll('\n', ' '),
                       trailing: const Icon(Icons.edit_outlined, size: 18, color: kMuted),
@@ -1085,8 +1088,10 @@ class _LiveTvPanelState extends State<_LiveTvPanel> {
                         if (res != null) await _save({'field': 'm3u', 'url': res['value']}, '已保存并解析');
                       },
                     ),
-                    TileBtn(
-                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+                    ),
+                    RowCard(
+                    child: TileBtn(
+                      padding: const EdgeInsets.fromLTRB(10, 5, 4, 5),
                       title: 'EPG 节目单',
                       sub: (_data['epgUrl'] ?? '').toString().isEmpty ? '未配置' : _data['epgUrl'].toString(),
                       trailing: const Icon(Icons.edit_outlined, size: 18, color: kMuted),
@@ -1098,8 +1103,10 @@ class _LiveTvPanelState extends State<_LiveTvPanel> {
                         if (res != null) await _save({'field': 'epg', 'epgUrl': res['epgUrl']}, '已保存并解析');
                       },
                     ),
-                    TileBtn(
-                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+                    ),
+                    RowCard(
+                    child: TileBtn(
+                      padding: const EdgeInsets.fromLTRB(10, 5, 4, 5),
                       title: '订阅用户名 / 密码',
                       sub: '${(_data['subUser'] ?? '').toString().isEmpty ? '未设置' : _data['subUser']} / ${(_data['subPass'] ?? '').toString().isEmpty ? '未设置' : '********'}',
                       trailing: const Icon(Icons.edit_outlined, size: 18, color: kMuted),
@@ -1112,6 +1119,7 @@ class _LiveTvPanelState extends State<_LiveTvPanel> {
                           await _save({'field': 'sub', 'subUser': res['subUser'], 'subPass': res['subPass']}, '已保存');
                         }
                       },
+                    ),
                     ),
                     Align(
                       alignment: Alignment.centerLeft,
@@ -1178,7 +1186,8 @@ class _HistoryPanelState extends State<_HistoryPanel> {
       margin: const EdgeInsets.only(bottom: 6),
       decoration: BoxDecoration(
         color: kPanel2,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: kBorder),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1194,14 +1203,14 @@ class _HistoryPanelState extends State<_HistoryPanel> {
                 children: [
                   const Icon(Icons.person_outline, size: 18, color: kMuted),
                   const SizedBox(width: 6),
-                  Text(name, maxLines: 1, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700)),
+                  Text(name, maxLines: 1, style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700)),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       '${u['plays'] ?? 0} 次 · ${u['minutes'] ?? 0} 分钟 · ${relTime(u['lastAt'])}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 11.5, color: kMuted),
+                      style: const TextStyle(fontSize: 12.5, color: kMuted),
                     ),
                   ),
                   Icon(open ? Icons.expand_less : Icons.expand_more, size: 20, color: kMuted),
@@ -1213,7 +1222,7 @@ class _HistoryPanelState extends State<_HistoryPanel> {
             Padding(
               padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
               child: mine.isEmpty
-                  ? const Text('暂无记录', style: TextStyle(fontSize: 11.5, color: kMuted))
+                  ? const Text('暂无记录', style: TextStyle(fontSize: 12.5, color: kMuted))
                   : Column(
                       children: [
                         for (final r in mine) ...[
@@ -1228,7 +1237,7 @@ class _HistoryPanelState extends State<_HistoryPanel> {
                                     Text((r['item'] ?? '#${r['itemId']}').toString(),
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
+                                        style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
                                     const SizedBox(height: 2),
                                     Text(
                                       [
@@ -1242,7 +1251,7 @@ class _HistoryPanelState extends State<_HistoryPanel> {
                                       ].join(' · '),
                                       maxLines: 2,
                                       overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(fontSize: 11.5, color: kMuted),
+                                      style: const TextStyle(fontSize: 12.5, color: kMuted),
                                     ),
                                   ],
                                 ),
@@ -1289,7 +1298,7 @@ class _HistoryPanelState extends State<_HistoryPanel> {
                 ),
               const Spacer(),
               Text('${total['plays'] ?? 0} 次 · ${total['minutes'] ?? 0} 分钟',
-                  style: const TextStyle(fontSize: 11.5, color: kMuted)),
+                  style: const TextStyle(fontSize: 12.5, color: kMuted)),
             ],
           ),
           if (_error.isNotEmpty) NoticeCard(_error, tone: 'error'),
@@ -1299,7 +1308,7 @@ class _HistoryPanelState extends State<_HistoryPanel> {
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
               child: Text('近 $_days 天没有播放记录',
-                  textAlign: TextAlign.center, style: const TextStyle(color: kMuted, fontSize: 12.5)),
+                  textAlign: TextAlign.center, style: const TextStyle(color: kMuted, fontSize: 13.5)),
             )
           else
             for (final u in users) _userHistory(u, recent),
@@ -1337,7 +1346,7 @@ class _MultiLineFormDialogState extends State<_MultiLineFormDialog> {
       scrollable: true,
       backgroundColor: kPanel,
       surfaceTintColor: Colors.transparent,
-      title: Text(widget.title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+      title: Text(widget.title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
       content: SizedBox(
         width: 420,
         child: TextField(

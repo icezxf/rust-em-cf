@@ -39,19 +39,19 @@ ThemeData buildTheme() {
     colorScheme: scheme,
   );
   final text = base.textTheme.apply(bodyColor: kInk, displayColor: kInk).copyWith(
-        bodyLarge: const TextStyle(fontSize: 15, height: 1.45, color: kInk),
-        bodyMedium: const TextStyle(fontSize: 13.5, height: 1.45, color: kInk),
-        bodySmall: const TextStyle(fontSize: 12.5, height: 1.4, color: kMuted),
+        bodyLarge: const TextStyle(fontSize: 16, height: 1.45, color: kInk),
+        bodyMedium: const TextStyle(fontSize: 14.5, height: 1.45, color: kInk),
+        bodySmall: const TextStyle(fontSize: 13.5, height: 1.4, color: kMuted),
         titleLarge: const TextStyle(
-            fontSize: 20, fontWeight: FontWeight.w800, letterSpacing: -0.2, color: kInk),
+            fontSize: 22, fontWeight: FontWeight.w800, letterSpacing: -0.2, color: kInk),
         titleMedium:
-            const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: kInk),
+            const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: kInk),
         titleSmall:
-            const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: kInk),
-        labelLarge: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700),
+            const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: kInk),
+        labelLarge: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700),
         labelMedium:
-            const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: kInk2),
-        labelSmall: const TextStyle(fontSize: 11.5, color: kMuted),
+            const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: kInk2),
+        labelSmall: const TextStyle(fontSize: 12.5, color: kMuted),
       );
 
   OutlineInputBorder inputBorder([Color color = kBorderStrong, double width = 1]) =>
@@ -68,7 +68,7 @@ ThemeData buildTheme() {
       elevation: 0,
       scrolledUnderElevation: 0,
       centerTitle: false,
-      titleTextStyle: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: kInk),
+      titleTextStyle: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: kInk),
       iconTheme: IconThemeData(color: kInk),
     ),
     cardTheme: const CardThemeData(
@@ -85,7 +85,7 @@ ThemeData buildTheme() {
       filled: true,
       fillColor: kPanel2,
       isDense: true,
-      hintStyle: const TextStyle(fontSize: 13.5, color: kMuted),
+      hintStyle: const TextStyle(fontSize: 14.5, color: kMuted),
       prefixIconColor: kMuted,
       suffixIconColor: kMuted,
       contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
@@ -95,9 +95,9 @@ ThemeData buildTheme() {
       focusedBorder: inputBorder(kAccent, 1.4),
       errorBorder: inputBorder(kDanger),
       focusedErrorBorder: inputBorder(kDanger, 1.4),
-      labelStyle: const TextStyle(color: kMuted, fontSize: 13.5),
-      floatingLabelStyle: const TextStyle(color: kAccent, fontSize: 13.5),
-      helperStyle: const TextStyle(color: kMuted, fontSize: 11.5),
+      labelStyle: const TextStyle(color: kMuted, fontSize: 14.5),
+      floatingLabelStyle: const TextStyle(color: kAccent, fontSize: 14.5),
+      helperStyle: const TextStyle(color: kMuted, fontSize: 12.5),
       helperMaxLines: 2,
     ),
     filledButtonTheme: FilledButtonThemeData(
@@ -109,7 +109,7 @@ ThemeData buildTheme() {
         minimumSize: const Size(0, 44),
         padding: const EdgeInsets.symmetric(horizontal: 18),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        textStyle: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700),
+        textStyle: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
@@ -119,14 +119,14 @@ ThemeData buildTheme() {
         minimumSize: const Size(0, 44),
         padding: const EdgeInsets.symmetric(horizontal: 16),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        textStyle: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+        textStyle: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600),
       ),
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
         foregroundColor: kAccent,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        textStyle: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+        textStyle: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600),
       ),
     ),
     popupMenuTheme: PopupMenuThemeData(
@@ -137,7 +137,7 @@ ThemeData buildTheme() {
         borderRadius: BorderRadius.circular(14),
         side: const BorderSide(color: kBorder),
       ),
-      textStyle: const TextStyle(fontSize: 13.5, color: kInk),
+      textStyle: const TextStyle(fontSize: 14.5, color: kInk),
     ),
     dialogTheme: DialogThemeData(
       backgroundColor: kPanel,
@@ -147,8 +147,8 @@ ThemeData buildTheme() {
         side: const BorderSide(color: kBorder),
       ),
       titleTextStyle:
-          const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: kInk),
-      contentTextStyle: const TextStyle(fontSize: 13.5, color: kInk2),
+          const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: kInk),
+      contentTextStyle: const TextStyle(fontSize: 14.5, color: kInk2),
     ),
     bottomSheetTheme: const BottomSheetThemeData(
       backgroundColor: kPanel,
@@ -162,7 +162,7 @@ ThemeData buildTheme() {
       behavior: SnackBarBehavior.floating,
       backgroundColor: kPanel2,
       contentTextStyle:
-          const TextStyle(color: kInk, fontSize: 13.5, fontWeight: FontWeight.w500),
+          const TextStyle(color: kInk, fontSize: 14.5, fontWeight: FontWeight.w500),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
         side: const BorderSide(color: kBorder),
@@ -202,7 +202,7 @@ ThemeData buildTheme() {
       labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
       labelTextStyle: WidgetStateProperty.resolveWith(
         (s) => TextStyle(
-          fontSize: 11.5,
+          fontSize: 12.5,
           fontWeight: s.contains(WidgetState.selected) ? FontWeight.w700 : FontWeight.w500,
           color: s.contains(WidgetState.selected) ? kAccent : kMuted,
         ),
@@ -220,7 +220,7 @@ ThemeData buildTheme() {
         borderRadius: BorderRadius.circular(8),
         border: Border.all(color: kBorder),
       ),
-      textStyle: const TextStyle(fontSize: 12.5, color: kInk),
+      textStyle: const TextStyle(fontSize: 13.5, color: kInk),
     ),
     listTileTheme: const ListTileThemeData(
       textColor: kInk,

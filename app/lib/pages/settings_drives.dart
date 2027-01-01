@@ -59,12 +59,12 @@ Future<void> _showCredentials(BuildContext context, ApiClient api, String driver
     builder: (ctx) => AlertDialog(
       scrollable: true,
       backgroundColor: kPanel,
-      title: Text('凭据 · $name', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+      title: Text('凭据 · $name', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
       content: SizedBox(
         width: 420,
         height: 280,
         child: SingleChildScrollView(
-          child: SelectableText(pretty, style: const TextStyle(fontSize: 12.5, fontFamily: 'monospace')),
+          child: SelectableText(pretty, style: const TextStyle(fontSize: 13.5, fontFamily: 'monospace')),
         ),
       ),
       actions: [
@@ -243,7 +243,7 @@ class _QrDialogState extends State<QrDialog> {
         children: [
           Expanded(
             child: Text(widget.title,
-                overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
           ),
           IconButton(onPressed: () => Navigator.of(context).pop(false), icon: const Icon(Icons.close)),
         ],
@@ -259,7 +259,7 @@ class _QrDialogState extends State<QrDialog> {
               child: _QrImage(code: widget.code),
             ),
             const SizedBox(height: 12),
-            Text(_message, textAlign: TextAlign.center, style: TextStyle(fontSize: 13.5, color: color)),
+            Text(_message, textAlign: TextAlign.center, style: TextStyle(fontSize: 14.5, color: color)),
             const SizedBox(height: 10),
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
@@ -435,7 +435,7 @@ class _DrivesPanelState extends State<DrivesPanel> {
           return AlertDialog(
       scrollable: true,
             backgroundColor: kPanel,
-            title: const Text('115 扫码授权', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+            title: const Text('115 扫码授权', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
             content: SizedBox(
               width: 380,
               child: Column(
@@ -452,12 +452,12 @@ class _DrivesPanelState extends State<DrivesPanel> {
                     key: ValueKey(appId),
                     initialValue: appId,
                     decoration: const InputDecoration(labelText: '115 开放平台应用'),
-                    items: apps.map((a) => DropdownMenuItem(value: a.$1, child: Text('${a.$2}（${a.$1}）', style: const TextStyle(fontSize: 12.5)))).toList(),
+                    items: apps.map((a) => DropdownMenuItem(value: a.$1, child: Text('${a.$2}（${a.$1}）', style: const TextStyle(fontSize: 13.5)))).toList(),
                     onChanged: (v) => setS(() => appId = v ?? appId),
                   ),
                   const SizedBox(height: 8),
                   const Text('选一个你在 115 开放平台创建的应用扫码；应用需具备文件读取/直链权限。',
-                      style: TextStyle(fontSize: 11.5, color: kMuted)),
+                      style: TextStyle(fontSize: 12.5, color: kMuted)),
                 ],
               ),
             ),
@@ -723,16 +723,19 @@ class _DrivesPanelState extends State<DrivesPanel> {
     bool canRefresh = true,
     VoidCallback? onTap,
   }) {
-    return TileBtn(
-      leading: const Icon(Icons.cloud_outlined, size: 18, color: kMuted),
-      title: name,
-      sub: sub,
-      badge: badge.isEmpty ? null : badge,
-      onTap: onTap,
-      trailing: IconButton(
-        tooltip: '更多',
-        onPressed: () => _accountMenu(driver, name, canRefresh: canRefresh),
-        icon: const Icon(Icons.more_vert, size: 20, color: kMuted),
+    return RowCard(
+      child: TileBtn(
+        padding: const EdgeInsets.fromLTRB(10, 5, 4, 5),
+        leading: const Icon(Icons.cloud_outlined, size: 18, color: kMuted),
+        title: name,
+        sub: sub,
+        badge: badge.isEmpty ? null : badge,
+        onTap: onTap,
+        trailing: IconButton(
+          tooltip: '更多',
+          onPressed: () => _accountMenu(driver, name, canRefresh: canRefresh),
+          icon: const Icon(Icons.more_vert, size: 20, color: kMuted),
+        ),
       ),
     );
   }
@@ -749,25 +752,30 @@ class _DrivesPanelState extends State<DrivesPanel> {
       children: [
         if (_error.isNotEmpty) ...[NoticeCard(_error, tone: 'warn'), const SizedBox(height: 8)],
         // OneDrive（只有一份凭据：一行显示状态，编辑/测试在弹窗里）
-        Row(
-          children: [
-            const Icon(Icons.cloud_circle, size: 18, color: kMuted),
-            const SizedBox(width: 8),
-            const Text('OneDrive', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700)),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(_odConfigured ? (_odUser.isEmpty ? '已配置' : _odUser) : '未配置',
-                  maxLines: 1, overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 12.5, color: _odConfigured ? kOk : kMuted)),
+        RowCard(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(10, 2, 2, 2),
+            child: Row(
+              children: [
+                const Icon(Icons.cloud_circle, size: 18, color: kMuted),
+                const SizedBox(width: 8),
+                const Text('OneDrive', style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700)),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(_odConfigured ? (_odUser.isEmpty ? '已配置' : _odUser) : '未配置',
+                      maxLines: 1, overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 13.5, color: _odConfigured ? kOk : kMuted)),
+                ),
+                HeaderButton('编辑', onPressed: _editOneDrive, primary: true),
+              ],
             ),
-            HeaderButton('编辑', onPressed: _editOneDrive, primary: true),
-          ],
+          ),
         ),
         const Divider(height: 14),
         // 115
         Row(
           children: [
-            const Expanded(child: Text('115 云盘', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700))),
+            const Expanded(child: Text('115 云盘', style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700))),
             TextButton.icon(
               onPressed: () => _add115(),
               icon: const Icon(Icons.add, size: 16),
@@ -778,7 +786,7 @@ class _DrivesPanelState extends State<DrivesPanel> {
         if (_v115.isEmpty)
           const Padding(
             padding: EdgeInsets.only(bottom: 6),
-            child: Text('还没有账号，点「+ 添加」扫码授权', style: TextStyle(fontSize: 12.5, color: kMuted)),
+            child: Text('还没有账号，点「+ 添加」扫码授权', style: TextStyle(fontSize: 13.5, color: kMuted)),
           )
         else
           for (final a in _v115)
@@ -795,7 +803,7 @@ class _DrivesPanelState extends State<DrivesPanel> {
         // 139
         Row(
           children: [
-            const Expanded(child: Text('移动云盘 139', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700))),
+            const Expanded(child: Text('移动云盘 139', style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700))),
             TextButton.icon(
               onPressed: _add139,
               icon: const Icon(Icons.add, size: 16),
@@ -806,7 +814,7 @@ class _DrivesPanelState extends State<DrivesPanel> {
         if (_d139.isEmpty)
           const Padding(
             padding: EdgeInsets.only(bottom: 6),
-            child: Text('还没有账号，点「+ 添加」扫码授权', style: TextStyle(fontSize: 12.5, color: kMuted)),
+            child: Text('还没有账号，点「+ 添加」扫码授权', style: TextStyle(fontSize: 13.5, color: kMuted)),
           )
         else
           for (final a in _d139)
@@ -820,7 +828,7 @@ class _DrivesPanelState extends State<DrivesPanel> {
         // OpenList
         Row(
           children: [
-            const Expanded(child: Text('OpenList', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700))),
+            const Expanded(child: Text('OpenList', style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700))),
             TextButton.icon(
               onPressed: () => _openlistEdit(),
               icon: const Icon(Icons.add, size: 16),
@@ -831,24 +839,27 @@ class _DrivesPanelState extends State<DrivesPanel> {
         if (_openlist.isEmpty)
           const Padding(
             padding: EdgeInsets.only(bottom: 6),
-            child: Text('还没有 OpenList 实例', style: TextStyle(fontSize: 12.5, color: kMuted)),
+            child: Text('还没有 OpenList 实例', style: TextStyle(fontSize: 13.5, color: kMuted)),
           )
         else
           for (final a in _openlist)
-            TileBtn(
-              leading: const Icon(Icons.storage_outlined, size: 18, color: kMuted),
-              title: (a['name'] ?? '').toString(),
-              sub: (a['address'] ?? '').toString(),
-              trailing: PopupMenuButton<String>(
-                icon: const Icon(Icons.more_vert, size: 20, color: kMuted),
-                onSelected: (v) {
-                  if (v == 'edit') _openlistEdit(a);
-                  if (v == 'delete') _openlistDelete(a);
-                },
-                itemBuilder: (_) => const [
-                  PopupMenuItem(value: 'edit', child: Text('编辑')),
-                  PopupMenuItem(value: 'delete', child: Text('删除')),
-                ],
+            RowCard(
+              child: TileBtn(
+                padding: const EdgeInsets.fromLTRB(10, 5, 4, 5),
+                leading: const Icon(Icons.storage_outlined, size: 18, color: kMuted),
+                title: (a['name'] ?? '').toString(),
+                sub: (a['address'] ?? '').toString(),
+                trailing: PopupMenuButton<String>(
+                  icon: const Icon(Icons.more_vert, size: 20, color: kMuted),
+                  onSelected: (v) {
+                    if (v == 'edit') _openlistEdit(a);
+                    if (v == 'delete') _openlistDelete(a);
+                  },
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(value: 'edit', child: Text('编辑')),
+                    PopupMenuItem(value: 'delete', child: Text('删除')),
+                  ],
+                ),
               ),
             ),
       ],
@@ -927,7 +938,7 @@ class _OneDriveDialogState extends State<_OneDriveDialog> {
       scrollable: true,
       backgroundColor: kPanel,
       surfaceTintColor: Colors.transparent,
-      title: const Text('OneDrive 凭据', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+      title: const Text('OneDrive 凭据', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
       content: SizedBox(
         width: 420,
         child: SingleChildScrollView(
@@ -947,7 +958,7 @@ class _OneDriveDialogState extends State<_OneDriveDialog> {
               TextField(controller: _user, decoration: const InputDecoration(labelText: '邮箱 / 用户')),
               const SizedBox(height: 8),
               const Text('在 Azure 应用注册里创建应用并授予 Files.ReadWrite.All、offline_access 权限。',
-                  style: TextStyle(fontSize: 11.5, color: kMuted)),
+                  style: TextStyle(fontSize: 12.5, color: kMuted)),
             ],
           ),
         ),
@@ -1010,7 +1021,7 @@ class _OpenListDialogState extends State<_OpenListDialog> {
       backgroundColor: kPanel,
       surfaceTintColor: Colors.transparent,
       title: Text(widget.item == null ? '添加 OpenList 实例' : '编辑 OpenList 实例',
-          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
       content: SizedBox(
         width: 420,
         child: SingleChildScrollView(
@@ -1176,7 +1187,7 @@ class _SyncPanelState extends State<SyncPanel> {
         builder: (ctx, setS) => AlertDialog(
       scrollable: true,
           backgroundColor: kPanel,
-          title: const Text('媒体库根', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+          title: const Text('媒体库根', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
           content: SizedBox(
             width: 420,
             child: Column(
@@ -1219,7 +1230,7 @@ class _SyncPanelState extends State<SyncPanel> {
                 ),
                 const SizedBox(height: 6),
                 const Text('仓库目录已不再是可选媒体库根（旧配置仍可读取，保存会被拒绝）。请选 OneDrive / 139 / OpenList。',
-                    style: TextStyle(fontSize: 11.5, color: kMuted)),
+                    style: TextStyle(fontSize: 12.5, color: kMuted)),
               ],
             ),
           ),
@@ -1265,9 +1276,9 @@ class _SyncPanelState extends State<SyncPanel> {
         builder: (ctx) => AlertDialog(
       scrollable: true,
           backgroundColor: kPanel,
-          title: const Text('添加同步账号', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+          title: const Text('添加同步账号', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
           content: Text(anyAccount ? '所有已授权的账号都已经在同步目录里了。' : '还没有已授权的网盘账号。先去「网盘驱动」里授权：115 / 移动云盘 139 / OpenList。',
-              style: const TextStyle(fontSize: 13.5)),
+              style: const TextStyle(fontSize: 14.5)),
           actions: [FilledButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('知道了'))],
         ),
       );
@@ -1277,12 +1288,12 @@ class _SyncPanelState extends State<SyncPanel> {
       context: context,
       builder: (ctx) => SimpleDialog(
         backgroundColor: kPanel,
-        title: const Text('添加同步账号', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+        title: const Text('添加同步账号', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
         children: [
           for (final o in options)
             SimpleDialogOption(
               onPressed: () => Navigator.of(ctx).pop(o),
-              child: Text('${_driverKeys[o.$1] ?? o.$1} · ${o.$2}${o.$3.isEmpty ? '' : '（${o.$3}）'}', style: const TextStyle(fontSize: 13.5)),
+              child: Text('${_driverKeys[o.$1] ?? o.$1} · ${o.$2}${o.$3.isEmpty ? '' : '（${o.$3}）'}', style: const TextStyle(fontSize: 14.5)),
             ),
           SimpleDialogOption(
             onPressed: () => Navigator.of(ctx).pop(),
@@ -1352,7 +1363,7 @@ class _SyncPanelState extends State<SyncPanel> {
           ],
           child: const Padding(
             padding: EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-            child: Text('更多⋯', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: kInk2)),
+            child: Text('更多⋯', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: kInk2)),
           ),
         ),
       ],
@@ -1364,15 +1375,16 @@ class _SyncPanelState extends State<SyncPanel> {
         if (_error.isNotEmpty) ...[NoticeCard(_error, tone: 'warn'), const SizedBox(height: 8)],
         // 媒体根（一行）
         Panel(
+          color: kPanel2,
           padding: const EdgeInsets.fromLTRB(10, 4, 4, 4),
           child: Row(
             children: [
-              const Text('媒体根', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+              const Text('媒体根', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700)),
               const SizedBox(width: 8),
               Expanded(
                 child: Text('${_backendLabel(_rootBackend)} / ${_root.isEmpty ? '(未设置)' : _root}',
                     maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 12.5, color: kMuted)),
+                    style: const TextStyle(fontSize: 13.5, color: kMuted)),
               ),
               HeaderButton('修改', onPressed: _editRoot, primary: true),
             ],
@@ -1382,7 +1394,7 @@ class _SyncPanelState extends State<SyncPanel> {
         // 同步目录
         Row(
           children: [
-            const Expanded(child: Text('同步目录', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700))),
+            const Expanded(child: Text('同步目录', style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700))),
             TextButton.icon(
               onPressed: _addAccount,
               icon: const Icon(Icons.add, size: 16),
@@ -1404,7 +1416,7 @@ class _SyncPanelState extends State<SyncPanel> {
             return const Padding(
               padding: EdgeInsets.symmetric(vertical: 8),
               child: Text('还没有同步账号：点「添加账号」从网盘驱动里选一个已授权的账号。',
-                  style: TextStyle(fontSize: 12.5, color: kMuted)),
+                  style: TextStyle(fontSize: 13.5, color: kMuted)),
             );
           }
           final children = <Widget>[];
@@ -1414,13 +1426,14 @@ class _SyncPanelState extends State<SyncPanel> {
               final entry = entries[i];
               final dirs = ((entry['dirs'] as List?) ?? const []).cast<String>();
               children.add(Panel(
+                color: kPanel2,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
                       children: [
                         Text('${_driverKeys[key] ?? key} · ${entry['name']}',
-                            style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700)),
+                            style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700)),
                         const Spacer(),
                         IconButton(
                           tooltip: '移除账号',
@@ -1433,7 +1446,7 @@ class _SyncPanelState extends State<SyncPanel> {
                     if (dirs.isEmpty)
                       const Padding(
                         padding: EdgeInsets.only(bottom: 6),
-                        child: Text('未选目录 → 不同步', style: TextStyle(fontSize: 12.5, color: kMuted)),
+                        child: Text('未选目录 → 不同步', style: TextStyle(fontSize: 13.5, color: kMuted)),
                       )
                     else
                       Wrap(
@@ -1442,7 +1455,7 @@ class _SyncPanelState extends State<SyncPanel> {
                         children: [
                           for (final d in dirs)
                             InputChip(
-                              label: Text(d, style: const TextStyle(fontSize: 11.5)),
+                              label: Text(d, style: const TextStyle(fontSize: 12.5)),
                               backgroundColor: kPanel2,
                               onDeleted: () => setState(() => dirs.remove(d)),
                             ),
@@ -1493,31 +1506,31 @@ class _SyncPanelState extends State<SyncPanel> {
         // 通知同步
         Row(
           children: [
-            const Expanded(child: Text('通知同步（bili-sync-up → 139）', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700))),
+            const Expanded(child: Text('通知同步（bili-sync-up → 139）', style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700))),
             TextButton(onPressed: _regenToken, child: const Text('重新生成')),
           ],
         ),
         const SizedBox(height: 4),
         const Text('bili-sync-up 的「推送通知」选 Webhook：URL 填下方地址，自定义 Headers 填 {"X-CI-Token":"<Token>"}。任意通知都会触发一次 139 增量同步（115 不动）。',
-            style: TextStyle(fontSize: 11.5, color: kMuted)),
+            style: TextStyle(fontSize: 12.5, color: kMuted)),
         const SizedBox(height: 8),
         Panel(
           color: kPanel2,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text('Webhook URL', style: TextStyle(fontSize: 11.5, color: kMuted)),
+              const Text('Webhook URL', style: TextStyle(fontSize: 12.5, color: kMuted)),
               const SizedBox(height: 2),
-              SelectableText(_notifyUrl, style: const TextStyle(fontSize: 12.5)),
+              SelectableText(_notifyUrl, style: const TextStyle(fontSize: 13.5)),
               const SizedBox(height: 8),
               Row(
                 children: [
-                  const Text('Token', style: TextStyle(fontSize: 11.5, color: kMuted)),
+                  const Text('Token', style: TextStyle(fontSize: 12.5, color: kMuted)),
                   const SizedBox(width: 8),
                   Expanded(
                     child: SelectableText(
                       _notifyToken.isEmpty ? '(未生成)' : '${_notifyToken.substring(0, 6)}…${_notifyToken.substring(_notifyToken.length - 4)}',
-                      style: const TextStyle(fontSize: 12.5),
+                      style: const TextStyle(fontSize: 13.5),
                     ),
                   ),
                   TextButton(onPressed: () => copyText(context, _notifyToken, label: 'Token 已复制'), child: const Text('复制 Token')),
@@ -1615,7 +1628,7 @@ class _RootBrowserState extends State<_RootBrowser> {
       titlePadding: const EdgeInsets.fromLTRB(20, 16, 12, 0),
       title: Row(
         children: [
-          const Expanded(child: Text('选择目录', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700))),
+          const Expanded(child: Text('选择目录', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700))),
           IconButton(onPressed: () => Navigator.of(context).pop(), icon: const Icon(Icons.close)),
         ],
       ),
@@ -1632,7 +1645,7 @@ class _RootBrowserState extends State<_RootBrowser> {
                 Expanded(
                   child: Text(_path.isEmpty || _path == '.' ? '/' : _path,
                       maxLines: 1, overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 12.5, color: kMuted)),
+                      style: const TextStyle(fontSize: 13.5, color: kMuted)),
                 ),
                 TextButton(
                   onPressed: () => Navigator.of(context).pop(_path),
@@ -1655,7 +1668,7 @@ class _RootBrowserState extends State<_RootBrowser> {
                                 return ListTile(
                                   dense: true,
                                   leading: const Icon(Icons.folder, size: 20, color: kWarn),
-                                  title: Text(e['name']?.toString() ?? '', style: const TextStyle(fontSize: 13.5)),
+                                  title: Text(e['name']?.toString() ?? '', style: const TextStyle(fontSize: 14.5)),
                                   trailing: const Icon(Icons.chevron_right, size: 18, color: kMuted),
                                   onTap: () {
                                     _path = (e['path'] ?? _path).toString();
