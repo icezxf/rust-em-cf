@@ -27,11 +27,11 @@ import {
 } from './cli.mjs';
 
 /** 探测源媒体是否已有内嵌中文字幕轨（有则跳过外挂下载）。
- *  返回 { hasSub, hasZh }：hasSub=任意字幕轨，hasZh=中文字幕轨。
- *  电影探测文件本身；剧集目录探测首个视频文件。探测失败一律返回 false（保守：仍下载外挂）。 */
+ *  返回 { hasSub, hasZh, labels, probed }：probed=false 表示探测失败（无直链/无 ffprobe）。
+ *  电影探测文件本身；剧集目录探测首个视频文件（按集判断在下面的逐集循环里做）。 */
 async function probeEmbeddedSub(drive, c) {
   try {
-    if (typeof drive?.directUrl !== 'function') return { hasSub: false, hasZh: false };
+    if (typeof drive?.directUrl !== 'function') return { hasSub: false, hasZh: false, labels: [], probed: false };
     let fileId = null, fileName = '', directUrl = '', pickCode = '', size = 0;
     if (c?.isDir && typeof drive.listDir === 'function') {
       // 剧集目录：向下找第一个视频文件（最多 3 层）
@@ -50,18 +50,33 @@ async function probeEmbeddedSub(drive, c) {
     } else {
       fileId = c?.id || c?.fid; fileName = c?.name || ''; pickCode = c?.pickcode || ''; size = Number(c?.size) || 0;
     }
-    if (!fileId) return { hasSub: false, hasZh: false };
+    if (!fileId) return { hasSub: false, hasZh: false, labels: [], probed: false };
     directUrl = await drive.directUrl(fileId).catch(() => '');
     const pr = await probeAndBuild(drive, fileId, fileName, directUrl || '', pickCode, size);
-    if (!pr) return { hasSub: false, hasZh: false };
+    if (!pr) return { hasSub: false, hasZh: false, labels: [], probed: false };
+    const mi = await import('../../lib/mediainfo.mjs');
     // 缓存 mediainfo 供整理阶段复用（避免同一视频探测两次）
-    try { c._mediainfoJson = (await import('../../lib/mediainfo.mjs')).mediainfoJson(pr); } catch { /* ignore */ }
-    const ms = (Array.isArray(pr.info) ? pr.info[0] : pr.info) || {};
-    const streams = ms.MediaStreams || (ms.MediaSourceInfo && ms.MediaSourceInfo.MediaStreams) || [];
-    const subs = streams.filter((x) => String(x.Type || '').toLowerCase() === 'subtitle');
-    const hasZh = subs.some((x) => /chi|zho|zh|中|chinese/i.test(String(x.Language || x.DisplayLanguage || x.Title || '')));
-    return { hasSub: subs.length > 0, hasZh };
-  } catch { return { hasSub: false, hasZh: false }; }
+    try { c._mediainfoJson = mi.mediainfoJson(pr); } catch { /* ignore */ }
+    const st = mi.embeddedSubtitles(pr);
+    const labels = st.zhTracks.map((x) => String(x.DisplayTitle || x.Title || x.DisplayLanguage || x.Language || '中文字幕'));
+    return { hasSub: st.total > 0, hasZh: st.zh > 0, labels, probed: true };
+  } catch { return { hasSub: false, hasZh: false, labels: [], probed: false }; }
+}
+
+/** 下载单条外挂字幕（OpenSubtitles V3，中文字幕优先）；失败/未找到返回 null。 */
+async function fetchSubtitleFor(meta, kind, season, episode, label = '') {
+  try {
+    const { fetchOpenSubsV3 } = await import('./opensubtitles-v3.mjs');
+    const sub = await fetchOpenSubsV3({ imdbId: meta.imdbId, kind, season, episode });
+    if (sub) {
+      console.log(`     · 外挂字幕${label}（opensubtitles-v3）：${sub.ext} ${sub.lang} ${(sub.buf.length / 1024).toFixed(0)}KB`);
+      return sub;
+    }
+    console.log(`     · 外挂字幕${label}：未找到`);
+  } catch (e) {
+    console.log(`     ! 外挂字幕${label}跳过：${String((e && e.message) || e).slice(0, 60)}`);
+  }
+  return null;
 }
 
 export async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCands = null) {
@@ -133,6 +148,9 @@ export async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCand
         if (meta) console.log(`     · 按文件名里的 TMDB ID ${wantId} 直查`);
       }
       if (!meta) meta = await findTitle({ apiKey, kind: KIND, title: c.title, year: c.year });
+      // 字幕每轮重新判断：缓存复用时旧 meta 里的 subtitle 只是 "[buffer N]" 占位文本，必须清掉，
+      // 否则「已有内嵌中文字幕 → 跳过下载」时会把占位文本当字幕写出去。
+      if (meta) delete meta.subtitle;
       if (meta) {
         const label = KIND === 'tv'
           ? `${c.title}${c.season ? ` S${String(c.season).padStart(2, '0')}${c.episode ? 'E' + String(c.episode).padStart(2, '0') : ''}` : ''}`
@@ -166,28 +184,18 @@ export async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCand
           dateAdded: new Date().toISOString().replace('T', ' ').slice(0, 19),
           namedSeasons: KIND === 'tv' ? [{ number: Number(meta.season) || 1, name: `Season ${Number(meta.season) || 1}` }] : [] });
         fs.writeFileSync(path.join(previewDir, `${String(meta.tmdbId)}.nfo`), xml);
-        // 欧美外挂字幕：OpenSubtitles V3（免 key），按 imdbId 取中文字幕优先。
-        // 已有内嵌中文字幕则跳过（与 AV 流程同口径）；meta.subtitle 由 organize.mjs 统一写盘。
-        if (meta.imdbId && pathCfg.downloadSubs !== false) {
+        // 影视剧外挂字幕：OpenSubtitles V3（免 key），按 imdbId 取中文字幕优先。
+        // 已有内嵌中文字幕就跳过下载（用 mediainfo/ffprobe 的字幕轨判断）；剧集目录不在这里下，
+        // 改为下面逐集探测、逐集决定（以前整季只探测首集、还共用一个字幕）。
+        const tvDirCand = KIND === 'tv' && c.isDir && c.handle;
+        if (!tvDirCand && meta.imdbId && pathCfg.downloadSubs !== false) {
           const emb = await probeEmbeddedSub(drive, c);
           if (emb.hasZh) {
-            console.log('     · 外挂字幕：已有内嵌中文字幕，跳过下载');
+            console.log(`     · 外挂字幕：已有内嵌中文字幕（${emb.labels.join('、') || '中文轨'}），跳过下载`);
           } else {
-            try {
-              const { fetchOpenSubsV3 } = await import('./opensubtitles-v3.mjs');
-              const sub = await fetchOpenSubsV3({
-                imdbId: meta.imdbId,
-                kind: KIND === 'tv' ? 'series' : 'movie',
-                season: Number(c.season) || 1,
-                episode: Number(c.episode) || 1,
-              });
-              if (sub) {
-                meta.subtitle = sub;
-                console.log(`     · 外挂字幕（opensubtitles-v3）：${sub.ext} ${sub.lang} ${(sub.buf.length / 1024).toFixed(0)}KB`);
-              } else {
-                console.log('     · 外挂字幕：未找到');
-              }
-            } catch (e) { console.log(`     ! 外挂字幕跳过：${(e.message || '').slice(0, 60)}`); }
+            const sub = await fetchSubtitleFor(meta, KIND === 'tv' ? 'series' : 'movie',
+              Number(c.season) || 1, Number(c.episode) || 1);
+            if (sub) meta.subtitle = sub;
           }
         }
         // 逐条状态机：scraped / moved / failed / no_match（+ 原因 + 重试次数）
@@ -260,16 +268,35 @@ export async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCand
                     }
                   }
                   // 集 mediainfo：探测真实视频文件（之前拿文件夹 id 探测，永远失败）
+                  // 同一份 mediainfo 里看内嵌中文字幕：有就跳过外挂字幕，没有才按集下载本集字幕。
+                  let epPr = null;
+                  const mi = await import('../../lib/mediainfo.mjs');
                   try {
                     if (typeof drive.directUrl === 'function') {
                       // 探测失败返回 null，JSON.stringify(null) 是 "null" 字符串，会往网盘写个假文件
-                      const pr = await probeAndBuild(drive, ep.id, ep.name);
-                      if (pr) epArt.episodeMediainfo = (await import('../../lib/mediainfo.mjs')).mediainfoJson(pr);
+                      epPr = await probeAndBuild(drive, ep.id, ep.name);
+                      if (epPr) epArt.episodeMediainfo = mi.mediainfoJson(epPr);
                     }
                   } catch { /* ignore */ }
+                  let epSubtitle = null;
+                  if (meta.imdbId && pathCfg.downloadSubs !== false) {
+                    const epTag = `S${String(sn).padStart(2, '0')}E${String(en || 1).padStart(2, '0')}`;
+                    if (epPr) {
+                      const st = mi.embeddedSubtitles(epPr);
+                      if (st.zh > 0) {
+                        const labels = st.zhTracks.map((x) => String(x.DisplayTitle || x.Title || x.DisplayLanguage || x.Language || '中文字幕'));
+                        console.log(`     · 第 ${epTag} 集：已有内嵌中文字幕（${labels.join('、')}），跳过外挂字幕`);
+                      } else {
+                        epSubtitle = await fetchSubtitleFor(meta, 'series', sn, en || 1, `（第 ${epTag} 集）`);
+                      }
+                    } else {
+                      // 探测失败（无直链/无 ffprobe）：保守起见仍尝试下载外挂字幕
+                      epSubtitle = await fetchSubtitleFor(meta, 'series', sn, en || 1, `（第 ${epTag} 集）`);
+                    }
+                  }
                   const org = await organizeOne(drive, pathCfg,
                     { kind: 'tv', name: ep.name, id: ep.id, isDir: false, parentId: ep.parentId },
-                    { ...meta, season: sn, episode: en, episodeName: epArt.episodeName }, xml, art.poster, epArt);
+                    { ...meta, season: sn, episode: en, episodeName: epArt.episodeName, subtitle: epSubtitle }, xml, art.poster, epArt);
                   donePaths.push(org.destPath);
                   const tag = en ? `S${String(sn).padStart(2, '0')}E${String(en).padStart(2, '0')}` : '未知集号';
                   console.log(`     → 第 ${tag} 集：${org.ok ? '✓ ' + org.destPath + (org.message ? '（' + org.message + '）' : '') : '✗ ' + org.message}`);
@@ -301,6 +328,9 @@ export async function scrapeMovieTv(drive, rootCid, limit, pathCfg, cfg, preCand
                     if (pr) art.episodeMediainfo = (await import('../../lib/mediainfo.mjs')).mediainfoJson(pr);
                   }
                 } catch { /* ignore */ }
+              } else if (c._mediainfoJson) {
+                // 电影：复用字幕判断阶段的 mediainfo，避免同一视频再探测一次
+                art.mediainfo = c._mediainfoJson;
               }
               const org = await organizeOne(drive, pathCfg, { ...c, kind: KIND },
                 { ...meta, season: c.season, episode: c.episode, episodeName: art.episodeName }, xml, art.poster, art);

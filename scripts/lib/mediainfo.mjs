@@ -209,6 +209,45 @@ export function parseMediainfo(text) {
   return src.MediaSourceInfo || src;
 }
 
+/* ---------- 内嵌字幕识别（影视剧刮削判断是否需要外挂字幕） ---------- */
+
+/**
+ * 从探测结果 / MediaInfo 里取 MediaStreams。
+ * 兼容：probeAndBuild 的 { info: [...] } 包装、Emby 数组、单个 MediaSourceInfo。
+ */
+export function mediaStreamsOf(input) {
+  let v = input;
+  if (v && !Array.isArray(v) && v.info !== undefined) v = v.info;
+  if (Array.isArray(v)) v = v[0];
+  if (!v || typeof v !== 'object') return [];
+  if (Array.isArray(v.MediaStreams)) return v.MediaStreams;
+  if (v.MediaSourceInfo && Array.isArray(v.MediaSourceInfo.MediaStreams)) return v.MediaSourceInfo.MediaStreams;
+  return [];
+}
+
+const ZH_SUB_TEXT = /chinese|mandarin|cantonese|中文|中字|简体|繁体|簡體|繁體|简中|繁中|簡中|简英|繁英|双语|雙語|国语|國語|粤语|粵語|华语|華語|中/i;
+const ZH_SUB_CODE = /(^|[^a-z0-9])(zh|chi|zho|cmn|yue|chs|cht|sc|tc|gb)(?![a-z0-9])/i;
+
+/** 是否中文字幕轨（只看内嵌流；外挂文件不算）。 */
+export function isChineseSubtitleStream(s) {
+  if (!s || String(s.Type || '').toLowerCase() !== 'subtitle') return false;
+  if (s.IsExternal === true || s.DeliveryMethod === 'External' || s.SubtitleLocationType === 'ExternalFile') return false;
+  const text = [s.Language, s.DisplayLanguage, s.Title, s.DisplayTitle].filter(Boolean).join(' ');
+  return ZH_SUB_TEXT.test(text) || ZH_SUB_CODE.test(text);
+}
+
+/**
+ * 统计内嵌字幕轨：{ total, zh, tracks, zhTracks }。
+ * 用于 scraped 时的判断：zh > 0（已有内嵌中文字幕）就不再下载外挂字幕。
+ */
+export function embeddedSubtitles(input) {
+  const tracks = mediaStreamsOf(input).filter((s) =>
+    s && String(s.Type || '').toLowerCase() === 'subtitle'
+    && s.IsExternal !== true && s.DeliveryMethod !== 'External' && s.SubtitleLocationType !== 'ExternalFile');
+  const zhTracks = tracks.filter(isChineseSubtitleStream);
+  return { total: tracks.length, zh: zhTracks.length, tracks, zhTracks };
+}
+
 /**
  * 转换成 Emby / Jellyfin 的媒体信息结构（QMS helpers.BuildMediaInfoJSON 的做法）：
  *   [ { "MediaSourceInfo": { Size, RunTimeTicks, Bitrate, MediaStreams: [...] } } ]
