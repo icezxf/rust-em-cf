@@ -1012,6 +1012,8 @@ class _PathEditorDialogState extends State<_PathEditorDialog> {
               _text('最小体积 (MB)', 'minSizeMb', hint: '100', keyboardType: TextInputType.number),
               _switchRow('同步生成 strm', 'generateStrm', defaultValue: true),
               _switchRow('整理后清理无视频的源目录', 'cleanupSource'),
+              if (widget.group != 'west')
+                _switchRow('下载外挂字幕（有内嵌中文字幕时自动跳过）', 'downloadSubs', defaultValue: true),
               _switchRow('启用此路径', 'enabled', defaultValue: true),
               const SizedBox(height: 8),
             ],

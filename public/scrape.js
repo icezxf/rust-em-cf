@@ -9,9 +9,9 @@
   // 前端分区：影视（电影+剧集）合一，刮削逻辑仍按 kind 区分
   const GROUPS = [
     { id: "video", label: "影视（电影 / 剧集）", icon: "i-movie", kinds: ["movie", "tv"], sources: ["tmdb"],
-      fields: ["kindPick", "organizeMethod", "source", "dest", "folderTemplate", "fileTemplate", "secondary", "categoryRules", "minSize", "generateStrm", "cleanupSource"] },
+      fields: ["kindPick", "organizeMethod", "source", "dest", "folderTemplate", "fileTemplate", "secondary", "categoryRules", "minSize", "generateStrm", "cleanupSource", "downloadSubs"] },
     { id: "av", label: "日系 AV", icon: "i-user", kinds: ["av"], sources: ["javstash", "javdb", "jav8", "jav50", "hbook", "metatube"],
-      fields: ["organizeMethod", "source", "dest", "naming", "removeWords", "minSize", "exts", "stills", "skipNoAvatar", "generateStrm", "cleanupSource", "isVr", "actorSets"] },
+      fields: ["organizeMethod", "source", "dest", "naming", "removeWords", "minSize", "exts", "stills", "skipNoAvatar", "generateStrm", "cleanupSource", "isVr", "actorSets", "downloadSubs"] },
     { id: "west", label: "欧美", icon: "i-user", kinds: ["west"], sources: ["stashdb", "tpdb", "translate"],
       fields: ["organizeMethod", "source", "dest", "naming", "removeWords", "minSize", "exts", "skipNoAvatar", "generateStrm", "cleanupSource", "actorSets"] },
   ];
@@ -33,6 +33,8 @@
     isVr: { label: "VR 路径（封面走官网/DMM兜底，不做 fanart 裁剪）", type: "bool" },
     actorSets: { label: "生成演员合集（共演 + 每个演员一个合集）", type: "bool" },
     generateStrm: { label: "同步生成 strm（免去整库 strm 同步）", type: "bool" },
+    // 默认开启：没存过这个字段的旧路径按开启显示，避免一编辑保存就把字幕下载关掉
+    downloadSubs: { label: "下载外挂字幕（有内嵌中文字幕时自动跳过）", type: "bool", defaultOn: true },
     kindPick:      { label: "媒体类型", type: "select", options: [
       { v: "movie", t: "电影" },
       { v: "tv", t: "剧集" },
@@ -507,7 +509,9 @@
         html += '<div class="field"><label class="flabel">' + spec.label + '</label>' +
           '<textarea id="pf-' + f + '" rows="4" placeholder="' + spec.ph.replace(/"/g, "&quot;") + '">' + esc(p[f] || "") + '</textarea></div>';
       } else if (spec.type === "bool") {
-        html += '<div class="field chk-row"><label><input id="pf-' + f + '" type="checkbox"' + (p[f] ? " checked" : "") + '> ' + spec.label + '</label></div>';
+        // defaultOn 的开关（如 downloadSubs）在旧路径没存过时按开启显示，否则一编辑保存就变成关闭
+        const on = p[f] === undefined ? spec.defaultOn === true : Boolean(p[f]);
+        html += '<div class="field chk-row"><label><input id="pf-' + f + '" type="checkbox"' + (on ? " checked" : "") + '> ' + spec.label + '</label></div>';
       } else {
         const val = spec.type === "num" ? Number(p[f] || 0) : esc(p[f] || "");
         html += '<div class="field"><label class="flabel">' + spec.label + '</label>' +
