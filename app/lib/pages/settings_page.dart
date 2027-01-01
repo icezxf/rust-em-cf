@@ -204,35 +204,15 @@ class SettingsPage extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 10),
-          _acc(context, '系统诊断', Icons.monitor_heart_outlined, _DebugPanel(api: api)),
-          _acc(context, '媒体库', Icons.video_library_outlined, _LibrariesPanel(api: api)),
-          _acc(context, '图片生成', Icons.image_outlined, _ImagesPanel(api: api)),
-          _acc(context, '用户', Icons.manage_accounts_outlined, _UsersPanel(api: api, me: username, onSessionLost: onSessionLost)),
-          _acc(context, '直播 TV', Icons.live_tv_outlined, _LiveTvPanel(api: api)),
-          _acc(context, '播放历史', Icons.history, _HistoryPanel(api: api)),
-          _acc(context, '网盘驱动', Icons.cloud_outlined, DrivesPanel(api: api)),
-          _acc(context, '同步', Icons.sync, SyncPanel(api: api)),
+          _DebugPanel(api: api),
+          DrivesPanel(api: api),
+          SyncPanel(api: api),
+          _LibrariesPanel(api: api),
+          _ImagesPanel(api: api),
+          _UsersPanel(api: api, me: username, onSessionLost: onSessionLost),
+          _LiveTvPanel(api: api),
+          _HistoryPanel(api: api),
         ],
-      ),
-    );
-  }
-
-  Widget _acc(BuildContext context, String title, IconData icon, Widget child) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Card(
-        child: Theme(
-          data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-          child: ExpansionTile(
-            tilePadding: const EdgeInsets.symmetric(horizontal: 12),
-            childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-            iconColor: kAccent,
-            collapsedIconColor: kMuted,
-            leading: Icon(icon, size: 20, color: kMuted),
-            title: Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
-            children: [child],
-          ),
-        ),
       ),
     );
   }
@@ -283,70 +263,60 @@ class _DebugPanelState extends State<_DebugPanel> {
     final checks = ((d?['checks'] as List?) ?? const []).whereType<Map>().toList();
     final stats = d?['stats'] is Map ? d!['stats'] as Map : const {};
     final d1 = stats['d1'] is Map ? stats['d1'] as Map : const {};
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                summary is Map
-                    ? (summary['text'] ?? (summary['healthy'] == true ? '系统健康' : '发现问题')).toString()
-                    : '检查服务端配置、D1、GitHub Actions 等。',
-                style: const TextStyle(fontSize: 12, color: kMuted),
-              ),
-            ),
-            FilledButton.tonalIcon(
-              onPressed: _loading ? null : _load,
-              icon: const Icon(Icons.play_arrow, size: 16),
-              label: Text(_loading ? '诊断中…' : '运行诊断'),
-              style: FilledButton.styleFrom(visualDensity: VisualDensity.compact),
-            ),
-          ],
-        ),
-        if (_error.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: NoticeCard(_error, tone: 'error')),
-        if (d != null) ...[
-          const SizedBox(height: 10),
-          for (final c in checks)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(c['ok'] == true ? Icons.check_circle : Icons.error,
-                      size: 16, color: c['ok'] == true ? const Color(0xFF4ADE80) : kDanger),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(c['name']?.toString() ?? '', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-                        if ((c['detail'] ?? '').toString().isNotEmpty)
-                          Text(c['detail'].toString(), style: const TextStyle(fontSize: 11, color: kMuted)),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          if (d1.isNotEmpty) ...[
-            const SizedBox(height: 6),
-            Panel(
-              color: kPanel2,
-              child: Wrap(
-                spacing: 10,
-                runSpacing: 6,
-                children: [
-                  for (final e in d1.entries)
-                    Text('${_d1Label(e.key.toString())} ${e.value}', style: const TextStyle(fontSize: 12, color: Color(0xFFCBD5E1))),
-                ],
-              ),
-            ),
-          ],
-          const SizedBox(height: 6),
-          Text('生成时间：${fmtTime(d['generatedAt'])}', style: const TextStyle(fontSize: 11, color: kMuted)),
-        ],
+    return SettingsCard(
+      title: '系统诊断',
+      icon: Icons.monitor_heart_outlined,
+      expandable: false,
+      actions: [
+        HeaderButton(_loading ? '诊断中…' : '运行诊断', onPressed: _loading ? null : _load, primary: true),
       ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_error.isNotEmpty) NoticeCard(_error, tone: 'error'),
+          if (d == null && !_loading)
+            const Text('检查服务端配置、D1、GitHub Actions 等。', style: TextStyle(fontSize: 12, color: kMuted)),
+          if (summary is Map)
+            Text(
+              (summary['text'] ?? (summary['healthy'] == true ? '系统健康' : '发现问题')).toString(),
+              style: const TextStyle(fontSize: 12, color: kMuted),
+            ),
+          if (d != null) ...[
+            const SizedBox(height: 6),
+            for (final c in checks)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(c['ok'] == true ? Icons.check_circle : Icons.error,
+                        size: 15, color: c['ok'] == true ? const Color(0xFF4ADE80) : kDanger),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text.rich(
+                        TextSpan(children: [
+                          TextSpan(text: c['name']?.toString() ?? '', style: const TextStyle(fontWeight: FontWeight.w600)),
+                          if ((c['detail'] ?? '').toString().isNotEmpty)
+                            TextSpan(text: '  ${c['detail']}', style: const TextStyle(color: kMuted, fontSize: 11)),
+                        ]),
+                        style: const TextStyle(fontSize: 12.5, height: 1.35),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            if (d1.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 4, bottom: 4),
+                child: Text(
+                  d1.entries.map((e) => '${_d1Label(e.key.toString())} ${e.value}').join(' · '),
+                  style: const TextStyle(fontSize: 12, color: Color(0xFFCBD5E1)),
+                ),
+              ),
+            Text('生成时间：${fmtTime(d['generatedAt'])}', style: const TextStyle(fontSize: 11, color: kMuted)),
+          ],
+        ],
+      ),
     );
   }
 
@@ -461,82 +431,51 @@ class _LibrariesPanelState extends State<_LibrariesPanel> {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            const Expanded(child: Text('扫描/同步任务在 GitHub Actions 执行。', style: TextStyle(fontSize: 12, color: kMuted))),
-            IconButton(tooltip: '刷新', onPressed: _load, icon: const Icon(Icons.refresh, size: 20)),
-            FilledButton.tonalIcon(
-              onPressed: () => _edit(),
-              icon: const Icon(Icons.add, size: 16),
-              label: const Text('添加'),
-              style: FilledButton.styleFrom(visualDensity: VisualDensity.compact),
-            ),
-          ],
-        ),
-        const SizedBox(height: 6),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            OutlinedButton(
-              onPressed: () => triggerAction(context, widget.api, 'sync-incremental', okMessage: '已触发增量同步'),
-              child: const Text('增量同步'),
-            ),
-            OutlinedButton(
-              onPressed: () => triggerAction(context, widget.api, 'scan-incremental', okMessage: '已触发增量扫描'),
-              child: const Text('增量扫描'),
-            ),
-            OutlinedButton(
-              onPressed: () => triggerAction(context, widget.api, 'scan-full',
-                  confirmTitle: '全量扫描', confirmMessage: '重新扫描所有媒体库？可能耗时较长。', okMessage: '已触发全量扫描'),
-              child: const Text('全量扫描'),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        if (_error.isNotEmpty) NoticeCard(_error, tone: 'error'),
-        if (_loading)
-          const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator()))
-        else if (_libs.isEmpty)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 12),
-            child: Text('还没有媒体库', textAlign: TextAlign.center, style: TextStyle(color: kMuted, fontSize: 12)),
-          )
-        else
-          for (final lib in _libs)
-            TileBtn(
-              leading: const Icon(Icons.video_library_outlined, size: 20, color: kMuted),
-              title: lib['name']?.toString() ?? '',
-              sub: [
-                switch (lib['type']) { 'tvshows' => '剧集', 'movies' => '电影', _ => '${lib['type']}' },
-                '${lib['itemCount'] ?? 0} 条',
-                if ((lib['root'] ?? '').toString().isNotEmpty) '${lib['driver'] ?? ''}/${lib['root']}',
-              ].join(' · '),
-              trailing: PopupMenuButton<String>(
-                icon: const Icon(Icons.more_vert, size: 20, color: kMuted),
-                onSelected: (v) async {
-                  if (v == 'edit') _edit(lib);
-                  if (v == 'delete') _delete(lib);
-                  if (v == 'scan') {
-                    triggerAction(context, widget.api, 'scan-incremental', okMessage: '已触发增量扫描');
-                  }
-                  if (v == 'full') {
-                    triggerAction(context, widget.api, 'scan-full', confirmTitle: '全量扫描',
-                        confirmMessage: '重新扫描所有媒体库？可能耗时较长。', okMessage: '已触发全量扫描');
-                  }
-                },
-                itemBuilder: (_) => const [
-                  PopupMenuItem(value: 'scan', child: Text('增量扫描')),
-                  PopupMenuItem(value: 'full', child: Text('全量扫描')),
-                  PopupMenuItem(value: 'edit', child: Text('编辑')),
-                  PopupMenuItem(value: 'delete', child: Text('删除')),
-                ],
-              ),
-            ),
+    return SettingsCard(
+      title: '媒体库',
+      icon: Icons.video_library_outlined,
+      actions: [
+        HeaderButton('增量', onPressed: () => triggerAction(context, widget.api, 'scan-incremental', okMessage: '已触发增量扫描')),
+        HeaderButton('全量', onPressed: () => triggerAction(context, widget.api, 'scan-full',
+            confirmTitle: '全量扫描', confirmMessage: '重新扫描所有媒体库？可能耗时较长。', okMessage: '已触发全量扫描')),
+        HeaderButton('+ 添加', onPressed: () => _edit(), primary: true),
       ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_error.isNotEmpty) NoticeCard(_error, tone: 'error'),
+          if (_loading)
+            const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator()))
+          else if (_libs.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 6),
+              child: Text('还没有媒体库', style: TextStyle(color: kMuted, fontSize: 12)),
+            )
+          else
+            for (final lib in _libs)
+              TileBtn(
+                padding: EdgeInsets.zero,
+                leading: const Icon(Icons.video_library_outlined, size: 18, color: kMuted),
+                title: lib['name']?.toString() ?? '',
+                sub: [
+                  switch (lib['type']) { 'tvshows' => '剧集', 'movies' => '电影', _ => '${lib['type']}' },
+                  '${lib['itemCount'] ?? 0} 条',
+                  if ((lib['root'] ?? '').toString().isNotEmpty) '${lib['driver'] ?? ''}/${lib['root']}',
+                ].join(' · '),
+                trailing: PopupMenuButton<String>(
+                  icon: const Icon(Icons.more_vert, size: 20, color: kMuted),
+                  onSelected: (v) {
+                    if (v == 'edit') _edit(lib);
+                    if (v == 'delete') _delete(lib);
+                  },
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(value: 'edit', child: Text('编辑')),
+                    PopupMenuItem(value: 'delete', child: Text('删除')),
+                  ],
+                ),
+              ),
+        ],
+      ),
     );
   }
 }
@@ -665,26 +604,18 @@ class _ImagesPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const Text('触发 GitHub Actions 补齐缺失的封面/缩略图。', style: TextStyle(fontSize: 12, color: kMuted)),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            OutlinedButton(
-              onPressed: () => triggerAction(context, api, 'covers', okMessage: '已触发封面生成'),
-              child: const Text('生成封面/缩略图'),
-            ),
-            OutlinedButton(
-              onPressed: () => triggerAction(context, api, 'thumbs', okMessage: '已触发生成缩略图'),
-              child: const Text('仅缩略图'),
-            ),
-          ],
+    return SettingsCard(
+      title: '图片生成',
+      icon: Icons.image_outlined,
+      expandable: false,
+      actions: [
+        const Padding(
+          padding: EdgeInsets.only(right: 4),
+          child: Text('每日 03:00 自动生成', style: TextStyle(fontSize: 11, color: kMuted)),
         ),
+        HeaderButton('全部生成', onPressed: () => triggerAction(context, api, 'covers', okMessage: '已触发封面生成'), primary: true),
       ],
+      child: const SizedBox.shrink(),
     );
   }
 }
@@ -897,50 +828,48 @@ class _UsersPanelState extends State<_UsersPanel> {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            const Expanded(child: Text('管理可登录管理端/客户端的用户账号。', style: TextStyle(fontSize: 12, color: kMuted))),
-            IconButton(tooltip: '刷新', onPressed: _load, icon: const Icon(Icons.refresh, size: 20)),
-            FilledButton.tonalIcon(
-              onPressed: _add,
-              icon: const Icon(Icons.person_add_alt, size: 16),
-              label: const Text('添加'),
-              style: FilledButton.styleFrom(visualDensity: VisualDensity.compact),
-            ),
-          ],
-        ),
-        const SizedBox(height: 4),
-        if (_error.isNotEmpty) NoticeCard(_error, tone: 'error'),
-        if (_loading)
-          const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator()))
-        else
-          for (final u in _users)
-            TileBtn(
-              leading: Icon(u['isAdmin'] == true ? Icons.shield_outlined : Icons.person_outline, size: 20, color: kMuted),
-              title: u['username']?.toString() ?? '',
-              sub: u['isAdmin'] == true
-                  ? '管理员'
-                  : ((u['libraryIds'] as List?)?.isNotEmpty == true
-                      ? '${(u['libraryIds'] as List).length} 个媒体库'
-                      : '全部媒体库'),
-              trailing: PopupMenuButton<String>(
-                icon: const Icon(Icons.more_vert, size: 20, color: kMuted),
-                onSelected: (v) {
-                  if (v == 'edit') _edit(u);
-                  if (v == 'libs') _libraries(u);
-                  if (v == 'delete') _delete(u);
-                },
-                itemBuilder: (_) => const [
-                  PopupMenuItem(value: 'edit', child: Text('编辑')),
-                  PopupMenuItem(value: 'libs', child: Text('媒体库权限')),
-                  PopupMenuItem(value: 'delete', child: Text('删除')),
-                ],
+    return SettingsCard(
+      title: '用户与账号',
+      icon: Icons.manage_accounts_outlined,
+      actions: [HeaderButton('+ 添加', onPressed: _add, primary: true)],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_error.isNotEmpty) NoticeCard(_error, tone: 'error'),
+          if (_loading)
+            const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator()))
+          else if (_users.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 6),
+              child: Text('还没有用户', style: TextStyle(color: kMuted, fontSize: 12)),
+            )
+          else
+            for (final u in _users)
+              TileBtn(
+                padding: EdgeInsets.zero,
+                leading: Icon(u['isAdmin'] == true ? Icons.shield_outlined : Icons.person_outline, size: 18, color: kMuted),
+                title: u['username']?.toString() ?? '',
+                sub: u['isAdmin'] == true
+                    ? '管理员'
+                    : ((u['libraryIds'] as List?)?.isNotEmpty == true
+                        ? '${(u['libraryIds'] as List).length} 个媒体库'
+                        : '全部媒体库'),
+                trailing: PopupMenuButton<String>(
+                  icon: const Icon(Icons.more_vert, size: 20, color: kMuted),
+                  onSelected: (v) {
+                    if (v == 'edit') _edit(u);
+                    if (v == 'libs') _libraries(u);
+                    if (v == 'delete') _delete(u);
+                  },
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(value: 'edit', child: Text('编辑')),
+                    PopupMenuItem(value: 'libs', child: Text('媒体库权限')),
+                    PopupMenuItem(value: 'delete', child: Text('删除')),
+                  ],
+                ),
               ),
-            ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -1022,91 +951,106 @@ class _LiveTvPanelState extends State<_LiveTvPanel> {
 
   @override
   Widget build(BuildContext context) {
-    if (_loading) {
-      return const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator()));
-    }
-    if (_error.isNotEmpty) {
-      return Column(children: [
-        NoticeCard(_error, tone: 'error'),
-        const SizedBox(height: 8),
-        OutlinedButton(onPressed: _load, child: const Text('重试')),
-      ]);
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Panel(
-          color: kPanel2,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('订阅地址', style: TextStyle(fontSize: 12, color: kMuted)),
-              const SizedBox(height: 4),
-              SelectableText(_subscribeUrl, style: const TextStyle(fontSize: 12)),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  OutlinedButton.icon(
-                    onPressed: () => copyText(context, _subscribeUrl, label: '订阅地址已复制'),
-                    icon: const Icon(Icons.copy, size: 15),
-                    label: const Text('复制地址'),
-                  ),
-                  const Spacer(),
-                  Text('${_data['channels'] ?? 0} 频道 · ${_data['epgPrograms'] ?? 0} 节目',
-                      style: const TextStyle(fontSize: 12, color: kMuted)),
-                ],
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 8),
-        TileBtn(
-          title: 'M3U 直播源地址',
-          sub: (_data['url'] ?? '').toString().isEmpty ? '未配置' : _data['url'].toString(),
-          trailing: const Icon(Icons.edit_outlined, size: 18, color: kMuted),
-          onTap: () async {
-            final res = await formDialog(context, title: 'M3U 直播源', fields: [
-              FormFieldSpec('url', 'M3U 地址', initial: (_data['url'] ?? '').toString(),
-                  hint: 'https://example.com/playlist.m3u', keyboard: TextInputType.url),
-            ]);
-            if (res != null) await _save({'field': 'm3u', 'url': res['url']}, '已保存并解析');
-          },
-        ),
-        TileBtn(
-          title: 'EPG 节目单地址',
-          sub: (_data['epgUrl'] ?? '').toString().isEmpty ? '未配置' : _data['epgUrl'].toString(),
-          trailing: const Icon(Icons.edit_outlined, size: 18, color: kMuted),
-          onTap: () async {
-            final res = await formDialog(context, title: 'EPG 节目单', fields: [
-              FormFieldSpec('epgUrl', 'EPG 地址', initial: (_data['epgUrl'] ?? '').toString(),
-                  hint: 'https://example.com/epg.xml', keyboard: TextInputType.url),
-            ]);
-            if (res != null) await _save({'field': 'epg', 'epgUrl': res['epgUrl']}, '已保存并解析');
-          },
-        ),
-        TileBtn(
-          title: '订阅用户名 / 密码',
-          sub: '${(_data['subUser'] ?? '').toString().isEmpty ? '未设置' : _data['subUser']} / ${(_data['subPass'] ?? '').toString().isEmpty ? '未设置' : '********'}',
-          trailing: const Icon(Icons.edit_outlined, size: 18, color: kMuted),
-          onTap: () async {
-            final res = await formDialog(context, title: '订阅账号', fields: [
-              FormFieldSpec('subUser', '用户名', initial: (_data['subUser'] ?? '').toString()),
-              const FormFieldSpec('subPass', '密码', obscure: true),
-            ]);
-            if (res != null) {
-              await _save({'field': 'sub', 'subUser': res['subUser'], 'subPass': res['subPass']}, '已保存');
-            }
-          },
-        ),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton.icon(
-            onPressed: _load,
-            icon: const Icon(Icons.refresh, size: 18),
-            label: const Text('重新读取'),
+    return SettingsCard(
+      title: '直播 TV',
+      icon: Icons.live_tv_outlined,
+      actions: [
+        Padding(
+          padding: const EdgeInsets.only(right: 4),
+          child: Text(
+            _loading
+                ? '读取中…'
+                : '${_data['channels'] ?? 0} 频道 · ${_data['epgPrograms'] ?? 0} 节目',
+            style: const TextStyle(fontSize: 11, color: kMuted),
           ),
         ),
       ],
+      child: _loading
+          ? const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator()))
+          : _error.isNotEmpty
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    NoticeCard(_error, tone: 'error'),
+                    const SizedBox(height: 8),
+                    Align(alignment: Alignment.centerLeft, child: OutlinedButton(onPressed: _load, child: const Text('重试'))),
+                  ],
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Panel(
+                      color: kPanel2,
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                      child: Row(
+                        children: [
+                          const Text('订阅地址', style: TextStyle(fontSize: 12, color: kMuted)),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: SelectableText(_subscribeUrl,
+                                maxLines: 2, style: const TextStyle(fontSize: 12)),
+                          ),
+                          IconButton(
+                            tooltip: '复制订阅地址',
+                            visualDensity: VisualDensity.compact,
+                            onPressed: () => copyText(context, _subscribeUrl, label: '订阅地址已复制'),
+                            icon: const Icon(Icons.copy, size: 16, color: kMuted),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    TileBtn(
+                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+                      title: 'M3U 直播源',
+                      sub: (_data['url'] ?? '').toString().isEmpty ? '未配置' : _data['url'].toString().replaceAll('\n', ' '),
+                      trailing: const Icon(Icons.edit_outlined, size: 18, color: kMuted),
+                      onTap: () async {
+                        final res = await showDialog<Map<String, String>>(
+                          context: context,
+                          builder: (_) => _MultiLineFormDialog(
+                            title: 'M3U 直播源',
+                            label: 'M3U 地址（多个源每行一个）',
+                            initial: (_data['url'] ?? '').toString(),
+                          ),
+                        );
+                        if (res != null) await _save({'field': 'm3u', 'url': res['value']}, '已保存并解析');
+                      },
+                    ),
+                    TileBtn(
+                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+                      title: 'EPG 节目单',
+                      sub: (_data['epgUrl'] ?? '').toString().isEmpty ? '未配置' : _data['epgUrl'].toString(),
+                      trailing: const Icon(Icons.edit_outlined, size: 18, color: kMuted),
+                      onTap: () async {
+                        final res = await formDialog(context, title: 'EPG 节目单', fields: [
+                          FormFieldSpec('epgUrl', 'EPG 地址', initial: (_data['epgUrl'] ?? '').toString(),
+                              hint: 'https://example.com/epg.xml', keyboard: TextInputType.url),
+                        ]);
+                        if (res != null) await _save({'field': 'epg', 'epgUrl': res['epgUrl']}, '已保存并解析');
+                      },
+                    ),
+                    TileBtn(
+                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+                      title: '订阅用户名 / 密码',
+                      sub: '${(_data['subUser'] ?? '').toString().isEmpty ? '未设置' : _data['subUser']} / ${(_data['subPass'] ?? '').toString().isEmpty ? '未设置' : '********'}',
+                      trailing: const Icon(Icons.edit_outlined, size: 18, color: kMuted),
+                      onTap: () async {
+                        final res = await formDialog(context, title: '订阅账号', fields: [
+                          FormFieldSpec('subUser', '用户名', initial: (_data['subUser'] ?? '').toString()),
+                          const FormFieldSpec('subPass', '密码', obscure: true),
+                        ]);
+                        if (res != null) {
+                          await _save({'field': 'sub', 'subUser': res['subUser'], 'subPass': res['subPass']}, '已保存');
+                        }
+                      },
+                    ),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: HeaderButton('重新读取', onPressed: _load),
+                    ),
+                  ],
+                ),
     );
   }
 }
@@ -1161,58 +1105,115 @@ class _HistoryPanelState extends State<_HistoryPanel> {
     final users = ((_data['users'] as List?) ?? const []).whereType<Map>().toList();
     final recent = ((_data['recent'] as List?) ?? const []).whereType<Map>().toList();
     final total = _data['total'] is Map ? _data['total'] as Map : const {};
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            for (final d in [1, 7, 30])
-              Padding(
-                padding: const EdgeInsets.only(right: 6),
-                child: Chip2('近 $d 天', selected: _days == d, onTap: () {
-                  setState(() => _days = d);
-                  _load();
-                }),
-              ),
-            const Spacer(),
-            IconButton(tooltip: '刷新', onPressed: _load, icon: const Icon(Icons.refresh, size: 20)),
-          ],
+    return SettingsCard(
+      title: '播放历史',
+      icon: Icons.history,
+      actions: [
+        Padding(
+          padding: const EdgeInsets.only(right: 4),
+          child: Text('近 $_days 天', style: const TextStyle(fontSize: 11, color: kMuted)),
         ),
-        if (_error.isNotEmpty) NoticeCard(_error, tone: 'error'),
-        if (_loading)
-          const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator()))
-        else ...[
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 6),
-            child: Text('总计 ${total['plays'] ?? 0} 次播放 · ${total['minutes'] ?? 0} 分钟',
-                style: const TextStyle(fontSize: 12, color: kMuted)),
+        HeaderButton('刷新', onPressed: _load),
+      ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              for (final d in [1, 7, 30])
+                Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: Chip2('近 $d 天', selected: _days == d, onTap: () {
+                    setState(() => _days = d);
+                    _load();
+                  }),
+                ),
+              const Spacer(),
+              Text('${total['plays'] ?? 0} 次 · ${total['minutes'] ?? 0} 分钟',
+                  style: const TextStyle(fontSize: 11, color: kMuted)),
+            ],
           ),
-          for (final u in users)
-            TileBtn(
-              leading: const Icon(Icons.person_outline, size: 18, color: kMuted),
-              title: u['name']?.toString() ?? '',
-              sub: '${u['plays'] ?? 0} 次 · ${u['minutes'] ?? 0} 分钟 · 最近 ${fmtTime(u['lastAt'])}',
-            ),
-          if (users.isNotEmpty) const Divider(height: 20),
-          if (recent.isEmpty)
-            const Padding(
-              padding: EdgeInsets.all(12),
-              child: Text('这段时间没有播放记录', textAlign: TextAlign.center, style: TextStyle(color: kMuted, fontSize: 12)),
-            )
-          else
-            for (final r in recent)
+          if (_error.isNotEmpty) NoticeCard(_error, tone: 'error'),
+          if (_loading)
+            const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator()))
+          else ...[
+            for (final u in users)
               TileBtn(
-                leading: const Icon(Icons.play_circle_outline, size: 18, color: kMuted),
-                title: (r['item'] is Map ? (r['item'] as Map)['title'] : r['item'])?.toString() ?? '未知条目',
-                sub: [
-                  if ((r['user'] ?? '').toString().isNotEmpty) r['user'].toString(),
-                  if ((r['positionMinutes'] ?? 0).toString() != '0') '看到 ${r['positionMinutes']} 分钟',
-                  '${r['minutes'] ?? 0} 分钟',
-                  fmtTime(r['at']),
-                  if ((r['client'] ?? '').toString().isNotEmpty) r['client'].toString(),
-                ].join(' · '),
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+                leading: const Icon(Icons.person_outline, size: 18, color: kMuted),
+                title: u['name']?.toString() ?? '',
+                sub: '${u['plays'] ?? 0} 次 · ${u['minutes'] ?? 0} 分钟 · 最近 ${fmtTime(u['lastAt'])}',
               ),
+            if (users.isNotEmpty) const Divider(height: 16),
+            if (recent.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 8),
+                child: Text('这段时间没有播放记录', textAlign: TextAlign.center, style: TextStyle(color: kMuted, fontSize: 12)),
+              )
+            else
+              for (final r in recent)
+                TileBtn(
+                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
+                  leading: const Icon(Icons.play_circle_outline, size: 18, color: kMuted),
+                  title: (r['item'] is Map ? (r['item'] as Map)['title'] : r['item'])?.toString() ?? '未知条目',
+                  sub: [
+                    if ((r['user'] ?? '').toString().isNotEmpty) r['user'].toString(),
+                    if ((r['positionMinutes'] ?? 0).toString() != '0') '看到 ${r['positionMinutes']} 分钟',
+                    '${r['minutes'] ?? 0} 分钟',
+                    fmtTime(r['at']),
+                    if ((r['client'] ?? '').toString().isNotEmpty) r['client'].toString(),
+                  ].join(' · '),
+                ),
+          ],
         ],
+      ),
+    );
+  }
+}
+
+
+/// 多行输入弹窗（直播 M3U 多源）。
+class _MultiLineFormDialog extends StatefulWidget {
+  const _MultiLineFormDialog({required this.title, required this.label, required this.initial});
+
+  final String title;
+  final String label;
+  final String initial;
+
+  @override
+  State<_MultiLineFormDialog> createState() => _MultiLineFormDialogState();
+}
+
+class _MultiLineFormDialogState extends State<_MultiLineFormDialog> {
+  late final TextEditingController _ctrl = TextEditingController(text: widget.initial);
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: kPanel,
+      surfaceTintColor: Colors.transparent,
+      title: Text(widget.title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+      content: SizedBox(
+        width: 420,
+        child: TextField(
+          controller: _ctrl,
+          maxLines: 4,
+          autocorrect: false,
+          decoration: InputDecoration(labelText: widget.label, hintText: 'https://.../list.m3u'),
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('取消')),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop({'value': _ctrl.text.trim()}),
+          child: const Text('保存'),
+        ),
       ],
     );
   }

@@ -245,6 +245,7 @@ class TileBtn extends StatelessWidget {
     this.trailing,
     this.onTap,
     this.badge,
+    this.padding = const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
   });
 
   final String title;
@@ -253,6 +254,7 @@ class TileBtn extends StatelessWidget {
   final Widget? trailing;
   final VoidCallback? onTap;
   final String? badge;
+  final EdgeInsetsGeometry padding;
 
   @override
   Widget build(BuildContext context) {
@@ -260,7 +262,7 @@ class TileBtn extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(10),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+        padding: padding,
         child: Row(
           children: [
             if (leading != null) ...[leading!, const SizedBox(width: 10)],
@@ -393,5 +395,111 @@ Future<void> triggerAction(
   );
   if (res != null && context.mounted) {
     toast(context, okMessage.isNotEmpty ? okMessage : '已触发：$action');
+  }
+}
+
+/// 设置页卡片：头部固定一行（图标 + 标题 + 操作 + 展开箭头），内容可折叠也可平铺。
+class SettingsCard extends StatefulWidget {
+  const SettingsCard({
+    super.key,
+    required this.title,
+    required this.icon,
+    required this.child,
+    this.actions = const [],
+    this.initiallyExpanded = false,
+    this.expandable = true,
+  });
+
+  final String title;
+  final IconData icon;
+  final Widget child;
+  final List<Widget> actions;
+  final bool initiallyExpanded;
+  final bool expandable;
+
+  @override
+  State<SettingsCard> createState() => _SettingsCardState();
+}
+
+class _SettingsCardState extends State<SettingsCard> {
+  late bool _open = widget.initiallyExpanded;
+
+  @override
+  Widget build(BuildContext context) {
+    final open = !widget.expandable || _open;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Container(
+        decoration: BoxDecoration(
+          color: kPanel,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: const Color(0xFF262C36)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: widget.expandable ? () => setState(() => _open = !_open) : null,
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(12, 10, 8, widget.expandable && open ? 4 : 10),
+                child: Row(
+                  children: [
+                    Icon(widget.icon, size: 19, color: kMuted),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(widget.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+                    ),
+                    ...widget.actions,
+                    if (widget.expandable)
+                      Icon(_open ? Icons.expand_less : Icons.expand_more, size: 20, color: kMuted),
+                  ],
+                ),
+              ),
+            ),
+            if (open)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+                child: widget.child,
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 设置卡片头部的小按钮（一行放下多个）。
+class HeaderButton extends StatelessWidget {
+  const HeaderButton(this.label, {super.key, this.onPressed, this.danger = false, this.primary = false});
+
+  final String label;
+  final VoidCallback? onPressed;
+  final bool danger;
+  final bool primary;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = danger
+        ? kDanger
+        : primary
+            ? kAccent
+            : const Color(0xFFCBD5E1);
+    return TextButton(
+      onPressed: onPressed,
+      style: TextButton.styleFrom(
+        foregroundColor: color,
+        disabledForegroundColor: kMuted,
+        minimumSize: const Size(0, 34),
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        visualDensity: VisualDensity.compact,
+        textStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+      ),
+      child: Text(label),
+    );
   }
 }

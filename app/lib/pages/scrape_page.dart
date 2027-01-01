@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../api.dart';
-import '../main.dart' show kAccent, kMuted, kPanel, kPanel2;
+import '../main.dart' show kAccent, kDanger, kMuted, kPanel, kPanel2;
 import '../ui.dart';
 
 const _kinds = [
@@ -150,11 +150,6 @@ class _ScrapePageState extends State<ScrapePage> {
       failPrefix: '保存失败：',
     );
     return res != null;
-  }
-
-  Future<void> _savePathsOnly() async {
-    final ok = await _saveConfig();
-    if (ok && mounted) toast(context, '路径配置已保存');
   }
 
   Future<void> _loadRecords() async {
@@ -376,76 +371,67 @@ class _ScrapePageState extends State<ScrapePage> {
     }
   }
 
+  Widget _miniButton(String label, VoidCallback? onTap, {bool primary = false, bool danger = false}) {
+    final color = danger ? kDanger : (primary ? kAccent : const Color(0xFFCBD5E1));
+    return TextButton(
+      onPressed: onTap,
+      style: TextButton.styleFrom(
+        foregroundColor: color,
+        disabledForegroundColor: kMuted,
+        backgroundColor: primary ? kAccent.withValues(alpha: 0.14) : null,
+        minimumSize: const Size(0, 30),
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        visualDensity: VisualDensity.compact,
+        textStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+      ),
+      child: Text(label),
+    );
+  }
+
   Widget _pathCard(Map<String, dynamic> p) {
     final enabled = p['enabled'] != false;
     final driverLabel = _drivers.firstWhere((d) => d.$1 == p['driver'], orElse: () => ('', p['driver']?.toString() ?? '')).$2;
+    final name = (p['name'] ?? '').toString().isNotEmpty ? p['name'].toString() : '(未命名路径)';
+    final account = (p['account'] ?? '').toString();
+    final source = (p['source'] ?? '').toString();
+    final dest = (p['dest'] ?? '').toString();
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.only(bottom: 6),
       child: Panel(
+        padding: const EdgeInsets.fromLTRB(10, 6, 4, 2),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
               children: [
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        (p['name'] ?? '').toString().isNotEmpty ? p['name'].toString() : '(未命名路径)',
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                          color: enabled ? Colors.white : kMuted,
-                        ),
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        '${_kindLabel(p['kind']?.toString())} · $driverLabel${(p['account'] ?? '').toString().isNotEmpty ? ' / ${p['account']}' : ''}',
-                        style: const TextStyle(fontSize: 11, color: kMuted),
-                      ),
-                    ],
-                  ),
+                  child: Text(name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: enabled ? Colors.white : kMuted)),
                 ),
-                Switch(
-                  value: enabled,
-                  onChanged: (v) => _togglePath(p, v),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    '${_kindLabel(p['kind']?.toString())} · $driverLabel${account.isNotEmpty ? ' / $account' : ''}${enabled ? '' : ' · 已停用'}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 11, color: kMuted),
+                  ),
                 ),
               ],
             ),
-            const SizedBox(height: 4),
-            Text('来源：${(p['source'] ?? '').toString().isEmpty ? '(未填)' : p['source']}',
-                style: const TextStyle(fontSize: 12, color: Color(0xFFCBD5E1))),
-            if ((p['dest'] ?? '').toString().isNotEmpty)
-              Text('目标：${p['dest']}', style: const TextStyle(fontSize: 12, color: Color(0xFFCBD5E1))),
-            const SizedBox(height: 8),
+            const SizedBox(height: 2),
+            Text('${source.isEmpty ? '(未填来源)' : source}${dest.isNotEmpty ? ' → $dest' : ''}',
+                maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, color: kMuted)),
             Row(
               children: [
-                FilledButton.tonalIcon(
-                  onPressed: enabled ? () => _runPath(p) : null,
-                  icon: const Icon(Icons.play_arrow, size: 16),
-                  label: const Text('开始'),
-                  style: FilledButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                OutlinedButton(
-                  onPressed: () => _editPath(p, _groupOf(p['kind']?.toString() ?? 'movie')),
-                  style: OutlinedButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                  ),
-                  child: const Text('编辑'),
-                ),
+                _miniButton('开始', enabled ? () => _runPath(p) : null, primary: true),
+                _miniButton('编辑', () => _editPath(p, _groupOf(p['kind']?.toString() ?? 'movie'))),
+                _miniButton(enabled ? '停用' : '启用', () => _togglePath(p, !enabled)),
                 const Spacer(),
-                IconButton(
-                  tooltip: '删除',
-                  visualDensity: VisualDensity.compact,
-                  onPressed: () => _deletePath(p),
-                  icon: const Icon(Icons.delete_outline, size: 20, color: kMuted),
-                ),
+                _miniButton('删除', () => _deletePath(p), danger: true),
               ],
             ),
           ],
@@ -467,60 +453,48 @@ class _ScrapePageState extends State<ScrapePage> {
   Widget _recordCard(Map<String, dynamic> r) {
     final status = (r['status'] ?? '').toString();
     final failed = status == 'failed' || status == 'no_match';
+    final meta = [
+      if ((r['code'] ?? '').toString().isNotEmpty) r['code'].toString(),
+      if ((r['year'] ?? '').toString().isNotEmpty) r['year'].toString(),
+      if ((r['folder_preview'] ?? '').toString().isNotEmpty) '→ ${r['folder_preview']}',
+    ].join(' · ');
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.only(bottom: 6),
       child: Panel(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        padding: const EdgeInsets.fromLTRB(10, 4, 4, 4),
+        child: Row(
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    (r['title'] ?? r['src_name'] ?? r['code'] ?? '').toString(),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          (r['title'] ?? r['src_name'] ?? r['code'] ?? '').toString(),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Chip2(_statusLabels[status] ?? status, selected: failed, onTap: null),
+                    ],
                   ),
-                ),
-                const SizedBox(width: 8),
-                Chip2(_statusLabels[status] ?? status,
-                    selected: failed,
-                    onTap: null),
-              ],
-            ),
-            const SizedBox(height: 4),
-            Text(
-              [
-                if ((r['code'] ?? '').toString().isNotEmpty) r['code'].toString(),
-                if ((r['year'] ?? '').toString().isNotEmpty) r['year'].toString(),
-              ].join(' · '),
-              style: const TextStyle(fontSize: 11, color: kMuted),
-            ),
-            if ((r['folder_preview'] ?? '').toString().isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 2),
-                child: Text('→ ${r['folder_preview']}', style: const TextStyle(fontSize: 11, color: kMuted)),
-              ),
-            if ((r['missing'] ?? '').toString().isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 2),
-                child: Text('缺：${r['missing']}', style: const TextStyle(fontSize: 11, color: Color(0xFFFBBF24))),
-              ),
-            if ((r['message'] ?? '').toString().isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 2),
-                child: Text(r['message'].toString(),
-                    maxLines: 3, overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 11, color: kMuted)),
-              ),
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton(
-                onPressed: () => _editRecord(r),
-                child: const Text('修正'),
+                  if (meta.isNotEmpty)
+                    Text(meta, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, color: kMuted)),
+                  if ((r['missing'] ?? '').toString().isNotEmpty)
+                    Text('缺：${r['missing']}', maxLines: 1, overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 11, color: Color(0xFFFBBF24))),
+                  if ((r['message'] ?? '').toString().isNotEmpty)
+                    Text(r['message'].toString(),
+                        maxLines: 1, overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 11, color: kMuted)),
+                ],
               ),
             ),
+            _miniButton('修正', () => _editRecord(r)),
           ],
         ),
       ),
@@ -574,38 +548,52 @@ class _ScrapePageState extends State<ScrapePage> {
                             children: [
                               Row(
                                 children: [
-                                  const Text('本次每条路径最多处理', style: TextStyle(fontSize: 12, color: kMuted)),
+                                  PopupMenuButton<int>(
+                                    tooltip: '每条路径最多处理条数',
+                                    onSelected: (v) => setState(() => _limit = v),
+                                    itemBuilder: (_) => [
+                                      for (final n in [20, 50, 100, 0])
+                                        PopupMenuItem(
+                                          value: n,
+                                          child: Text('${n == 0 ? '不限' : '$n 条'}${n == 0 ? '' : ' · 每条路径'}'),
+                                        ),
+                                    ],
+                                    child: Container(
+                                      height: 40,
+                                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                                      decoration: BoxDecoration(color: kPanel2, borderRadius: BorderRadius.circular(10)),
+                                      child: Row(
+                                        children: [
+                                          Text(_limit == 0 ? '不限' : '$_limit 条',
+                                              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                                          const Icon(Icons.arrow_drop_down, size: 18, color: kMuted),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
                                   const SizedBox(width: 8),
                                   Expanded(
-                                    child: Wrap(
-                                      spacing: 6,
-                                      children: [
-                                        for (final n in [20, 50, 100, 0])
-                                          Chip2(n == 0 ? '不限' : '$n 条',
-                                              selected: _limit == n,
-                                              onTap: () => setState(() => _limit = n)),
-                                      ],
+                                    child: FilledButton.icon(
+                                      onPressed: _runAll,
+                                      icon: const Icon(Icons.auto_fix_high, size: 18),
+                                      label: const Text('开始刮削', style: TextStyle(fontWeight: FontWeight.w700)),
+                                      style: FilledButton.styleFrom(minimumSize: const Size(0, 40)),
                                     ),
                                   ),
                                 ],
                               ),
-                              const SizedBox(height: 10),
-                              FilledButton.icon(
-                                onPressed: _runAll,
-                                icon: const Icon(Icons.auto_fix_high, size: 18),
-                                label: const Text('开始刮削（已启用路径）'),
-                              ),
                               if (_gh['tokenConfigured'] == false)
                                 const Padding(
-                                  padding: EdgeInsets.only(top: 8),
-                                  child: NoticeCard('服务端尚未配置 GH_TOKEN，无法触发 Actions。', tone: 'warn'),
+                                  padding: EdgeInsets.only(top: 6),
+                                  child: Text('服务端尚未配置 GH_TOKEN，无法触发 Actions。',
+                                      style: TextStyle(fontSize: 11.5, color: Color(0xFFFBBF24))),
                                 ),
                               if (_state.isNotEmpty)
                                 Padding(
-                                  padding: const EdgeInsets.only(top: 8),
-                                  child: NoticeCard(_state, tone: 'ok'),
+                                  padding: const EdgeInsets.only(top: 6),
+                                  child: Text(_state, style: const TextStyle(fontSize: 11.5, color: Color(0xFF4ADE80))),
                                 ),
-                              const SizedBox(height: 12),
+                              const SizedBox(height: 8),
                             ],
                           ),
                         ),
@@ -656,14 +644,11 @@ class _ScrapePageState extends State<ScrapePage> {
                             children: [
                               const Text('刮削记录', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
                               const Spacer(),
-                              TextButton(
-                                onPressed: _savePathsOnly,
-                                child: const Text('保存路径'),
-                              ),
                               IconButton(
                                 tooltip: '刷新记录',
+                                visualDensity: VisualDensity.compact,
                                 onPressed: _loadRecords,
-                                icon: const Icon(Icons.refresh, size: 20),
+                                icon: const Icon(Icons.refresh, size: 19, color: kMuted),
                               ),
                             ],
                           ),
@@ -691,18 +676,22 @@ class _ScrapePageState extends State<ScrapePage> {
                                 ),
                               ),
                               const SizedBox(height: 8),
-                              Wrap(
-                                spacing: 6,
-                                runSpacing: 6,
-                                children: _statusLabels.entries.map((e) {
-                                  final n = _countOf(e.key);
-                                  return Chip2('${e.value}${n > 0 ? ' $n' : ''}',
-                                      selected: _status == e.key,
-                                      onTap: () {
-                                        setState(() => _status = e.key);
-                                        _loadRecords();
-                                      });
-                                }).toList(),
+                              SingleChildScrollView(
+                                scrollDirection: Axis.horizontal,
+                                child: Row(
+                                  children: [
+                                    for (final e in _statusLabels.entries)
+                                      Padding(
+                                        padding: const EdgeInsets.only(right: 6),
+                                        child: Chip2('${e.value}${_countOf(e.key) > 0 ? ' ${_countOf(e.key)}' : ''}',
+                                            selected: _status == e.key,
+                                            onTap: () {
+                                              setState(() => _status = e.key);
+                                              _loadRecords();
+                                            }),
+                                      ),
+                                  ],
+                                ),
                               ),
                               const SizedBox(height: 8),
                             ],

@@ -55,9 +55,11 @@ class _ActorsPageState extends State<ActorsPage> {
       final data = await api.get('/api/actors');
       if (!mounted) return;
       final map = data is Map ? data : <String, dynamic>{};
+      // 与网页端一致：只显示 actor-em 里有数据的演员（纯 TMDB 的普通演员不显示）。
       final items = ((map['items'] as List?) ?? const [])
           .whereType<Map>()
           .map((e) => Map<String, dynamic>.from(e))
+          .where((e) => e['actorEm'] == true)
           .toList();
       final libs = ((map['libraries'] as List?) ?? const [])
           .whereType<Map>()

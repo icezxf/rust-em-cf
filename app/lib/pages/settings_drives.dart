@@ -381,6 +381,7 @@ class _DrivesPanelState extends State<DrivesPanel> {
     final res = await showDialog<Map<String, String>>(
       context: context,
       builder: (_) => _OneDriveDialog(
+        api: api,
         tenant: _odTenant,
         clientId: _odClientId,
         clientSecret: _odSecret,
@@ -406,21 +407,6 @@ class _DrivesPanelState extends State<DrivesPanel> {
     if (saved != null && mounted) {
       toast(context, '凭据已保存');
       _load();
-    }
-  }
-
-  Future<void> _testOneDrive() async {
-    final res = await guard(
-      context,
-      () => api.post('/api/onedrive/test', timeout: const Duration(seconds: 40)),
-      loading: '正在测试连接…',
-    );
-    if (res is Map && mounted) {
-      if (res['ok'] == true) {
-        toast(context, 'OneDrive 连接正常（${res['freeGb'] ?? '?'}/${res['totalGb'] ?? '?'} GB 可用）');
-      } else {
-        toast(context, '连接失败：${res['error'] ?? '未知错误'}', error: true);
-      }
     }
   }
 
@@ -750,31 +736,31 @@ class _DrivesPanelState extends State<DrivesPanel> {
 
   @override
   Widget build(BuildContext context) {
-    if (_loading) {
-      return const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator()));
-    }
-    return Column(
+    return SettingsCard(
+      title: '网盘驱动',
+      icon: Icons.cloud_outlined,
+      child: _loading
+          ? const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator()))
+          : Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (_error.isNotEmpty) ...[NoticeCard(_error, tone: 'warn'), const SizedBox(height: 8)],
-        // OneDrive
+        // OneDrive（只有一份凭据：一行显示状态，编辑/测试在弹窗里）
         Row(
           children: [
             const Icon(Icons.cloud_circle, size: 18, color: kMuted),
             const SizedBox(width: 8),
-            const Expanded(child: Text('OneDrive', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700))),
-            Text(_odConfigured ? (_odUser.isEmpty ? '已配置' : _odUser) : '未配置',
-                style: TextStyle(fontSize: 12, color: _odConfigured ? const Color(0xFF4ADE80) : kMuted)),
-          ],
-        ),
-        Row(
-          children: [
-            OutlinedButton(onPressed: _editOneDrive, child: const Text('编辑凭据')),
+            const Text('OneDrive', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
             const SizedBox(width: 8),
-            OutlinedButton(onPressed: _testOneDrive, child: const Text('测试连接')),
+            Expanded(
+              child: Text(_odConfigured ? (_odUser.isEmpty ? '已配置' : _odUser) : '未配置',
+                  maxLines: 1, overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 12, color: _odConfigured ? const Color(0xFF4ADE80) : kMuted)),
+            ),
+            HeaderButton('编辑', onPressed: _editOneDrive, primary: true),
           ],
         ),
-        const Divider(height: 22),
+        const Divider(height: 14),
         // 115
         Row(
           children: [
@@ -863,18 +849,21 @@ class _DrivesPanelState extends State<DrivesPanel> {
               ),
             ),
       ],
+    ),
     );
   }
 }
 
 class _OneDriveDialog extends StatefulWidget {
   const _OneDriveDialog({
+    required this.api,
     required this.tenant,
     required this.clientId,
     required this.clientSecret,
     required this.user,
   });
 
+  final ApiClient api;
   final String tenant;
   final String clientId;
   final String clientSecret;
@@ -908,6 +897,27 @@ class _OneDriveDialogState extends State<_OneDriveDialog> {
     super.dispose();
   }
 
+  bool _testing = false;
+
+  Future<void> _test() async {
+    if (_testing) return;
+    setState(() => _testing = true);
+    try {
+      final res = await widget.api.post('/api/onedrive/test', timeout: const Duration(seconds: 40));
+      if (!mounted) return;
+      if (res is Map && res['ok'] == true) {
+        toast(context, 'OneDrive 连接正常（${res['freeGb'] ?? '?'}/${res['totalGb'] ?? '?'} GB 可用）');
+      } else {
+        final err = res is Map ? (res['error'] ?? '未知错误') : res;
+        toast(context, '连接失败：$err', error: true);
+      }
+    } catch (e) {
+      if (mounted) toast(context, '测试失败：$e', error: true);
+    } finally {
+      if (mounted) setState(() => _testing = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
@@ -939,6 +949,7 @@ class _OneDriveDialogState extends State<_OneDriveDialog> {
         ),
       ),
       actions: [
+        TextButton(onPressed: _testing ? null : _test, child: Text(_testing ? '测试中…' : '测试连接')),
         TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('取消')),
         FilledButton(
           onPressed: () => Navigator.of(context).pop({
@@ -1306,54 +1317,57 @@ class _SyncPanelState extends State<SyncPanel> {
 
   @override
   Widget build(BuildContext context) {
-    if (_loading) {
-      return const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator()));
-    }
-    return Column(
+    return SettingsCard(
+      title: '同步',
+      icon: Icons.sync,
+      actions: [
+        HeaderButton('增量同步',
+            onPressed: () => triggerAction(context, api, 'sync-incremental', okMessage: '已触发增量同步'),
+            primary: true),
+        PopupMenuButton<String>(
+          tooltip: '更多',
+          padding: EdgeInsets.zero,
+          onSelected: (v) {
+            if (v == 'full') {
+              triggerAction(context, api, 'sync-full',
+                  confirmTitle: '重建映射', confirmMessage: '重建 115 目录映射？不会重新下载文件。', okMessage: '已触发重建映射');
+            } else if (v == 'force') {
+              triggerAction(context, api, 'sync-force',
+                  confirmTitle: '强制重下', confirmMessage: '会覆盖镜像中已存在的文件，确定继续？', okMessage: '已触发强制重下');
+            } else if (v == 'reload') {
+              _load();
+            }
+          },
+          itemBuilder: (_) => const [
+            PopupMenuItem(value: 'full', child: Text('重建映射')),
+            PopupMenuItem(value: 'force', child: Text('强制重下')),
+            PopupMenuItem(value: 'reload', child: Text('刷新')),
+          ],
+          child: const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+            child: Text('更多⋯', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFFCBD5E1))),
+          ),
+        ),
+      ],
+      child: _loading
+          ? const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator()))
+          : Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (_error.isNotEmpty) ...[NoticeCard(_error, tone: 'warn'), const SizedBox(height: 8)],
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            FilledButton.tonalIcon(
-              onPressed: () => triggerAction(context, api, 'sync-incremental', okMessage: '已触发增量同步'),
-              icon: const Icon(Icons.sync, size: 16),
-              label: const Text('增量同步'),
-            ),
-            OutlinedButton(
-              onPressed: () => triggerAction(context, api, 'sync-full',
-                  confirmTitle: '重建映射', confirmMessage: '重建 115 目录映射？不会重新下载文件。', okMessage: '已触发重建映射'),
-              child: const Text('重建映射'),
-            ),
-            OutlinedButton(
-              onPressed: () => triggerAction(context, api, 'sync-force',
-                  confirmTitle: '强制重下', confirmMessage: '会覆盖镜像中已存在的文件，确定继续？', okMessage: '已触发强制重下'),
-              child: const Text('强制重下'),
-            ),
-            OutlinedButton(onPressed: _load, child: const Text('刷新')),
-          ],
-        ),
-        const SizedBox(height: 12),
-        // 媒体根
+        // 媒体根（一行）
         Panel(
+          padding: const EdgeInsets.fromLTRB(10, 4, 4, 4),
           child: Row(
             children: [
-              const Icon(Icons.folder_special_outlined, size: 18, color: kMuted),
+              const Text('媒体根', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
               const SizedBox(width: 8),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text('媒体库根', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
-                    const SizedBox(height: 2),
-                    Text('${_backendLabel(_rootBackend)} / ${_root.isEmpty ? '(未设置)' : _root}',
-                        style: const TextStyle(fontSize: 12, color: kMuted)),
-                  ],
-                ),
+                child: Text('${_backendLabel(_rootBackend)} / ${_root.isEmpty ? '(未设置)' : _root}',
+                    maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 12, color: kMuted)),
               ),
-              OutlinedButton(onPressed: _editRoot, child: const Text('编辑')),
+              HeaderButton('修改', onPressed: _editRoot, primary: true),
             ],
           ),
         ),
@@ -1506,16 +1520,9 @@ class _SyncPanelState extends State<SyncPanel> {
             ],
           ),
         ),
-        const SizedBox(height: 10),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: OutlinedButton.icon(
-            onPressed: _regenToken,
-            icon: const Icon(Icons.refresh, size: 16),
-            label: const Text('重新生成 Token'),
-          ),
-        ),
+        const SizedBox(height: 4),
       ],
+    ),
     );
   }
 
