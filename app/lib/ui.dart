@@ -442,7 +442,7 @@ class _SettingsCardState extends State<SettingsCard> {
               borderRadius: BorderRadius.circular(12),
               onTap: widget.expandable ? () => setState(() => _open = !_open) : null,
               child: Padding(
-                padding: EdgeInsets.fromLTRB(12, 10, 8, widget.expandable && open ? 4 : 10),
+                padding: EdgeInsets.fromLTRB(12, 10, 8, widget.expandable ? (open ? 4 : 10) : 0),
                 child: Row(
                   children: [
                     Icon(widget.icon, size: 19, color: kMuted),
@@ -462,7 +462,7 @@ class _SettingsCardState extends State<SettingsCard> {
             ),
             if (open)
               Padding(
-                padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+                padding: const EdgeInsets.fromLTRB(12, 2, 12, 10),
                 child: widget.child,
               ),
           ],

@@ -1109,10 +1109,6 @@ class _HistoryPanelState extends State<_HistoryPanel> {
       title: '播放历史',
       icon: Icons.history,
       actions: [
-        Padding(
-          padding: const EdgeInsets.only(right: 4),
-          child: Text('近 $_days 天', style: const TextStyle(fontSize: 11, color: kMuted)),
-        ),
         HeaderButton('刷新', onPressed: _load),
       ],
       child: Column(
