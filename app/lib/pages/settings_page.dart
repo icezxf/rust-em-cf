@@ -289,8 +289,6 @@ class _DebugPanelState extends State<_DebugPanel> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (_error.isNotEmpty) NoticeCard(_error, tone: 'error'),
-          if (d == null && !_loading)
-            const Text('检查服务端配置、D1、GitHub Actions 等。', style: TextStyle(fontSize: 12, color: kMuted)),
           if (summary is Map)
             Text(
               (summary['text'] ?? (summary['healthy'] == true ? '系统健康' : '发现问题')).toString(),
@@ -444,6 +442,48 @@ class _LibrariesPanelState extends State<_LibrariesPanel> {
     }
   }
 
+  /// 媒体库一行：名称 + 类型/条数/位置 + 更多菜单。
+  Widget _libRow(Map<String, dynamic> lib) {
+    final meta = [
+      switch (lib['type']) { 'tvshows' => '剧集', 'movies' => '电影', _ => '${lib['type']}' },
+      '${lib['itemCount'] ?? 0} 条',
+      if ((lib['root'] ?? '').toString().isNotEmpty) '${lib['driver'] ?? ''}/${lib['root']}',
+    ].join(' · ');
+    return InkWell(
+      borderRadius: BorderRadius.circular(10),
+      onTap: () => _edit(lib),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 9),
+        child: Row(
+          children: [
+            const Icon(Icons.video_library_outlined, size: 18, color: kMuted),
+            const SizedBox(width: 8),
+            Text(lib['name']?.toString() ?? '',
+                maxLines: 1, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(meta,
+                  maxLines: 1, overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 11.5, color: kMuted)),
+            ),
+            PopupMenuButton<String>(
+              icon: const Icon(Icons.more_vert, size: 20, color: kMuted),
+              padding: EdgeInsets.zero,
+              onSelected: (v) {
+                if (v == 'edit') _edit(lib);
+                if (v == 'delete') _delete(lib);
+              },
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: 'edit', child: Text('编辑')),
+                PopupMenuItem(value: 'delete', child: Text('删除')),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return SettingsCard(
@@ -467,28 +507,7 @@ class _LibrariesPanelState extends State<_LibrariesPanel> {
               child: Text('还没有媒体库', style: TextStyle(color: kMuted, fontSize: 12)),
             )
           else
-            for (final lib in _libs)
-              TileBtn(
-                padding: EdgeInsets.zero,
-                leading: const Icon(Icons.video_library_outlined, size: 18, color: kMuted),
-                title: lib['name']?.toString() ?? '',
-                sub: [
-                  switch (lib['type']) { 'tvshows' => '剧集', 'movies' => '电影', _ => '${lib['type']}' },
-                  '${lib['itemCount'] ?? 0} 条',
-                  if ((lib['root'] ?? '').toString().isNotEmpty) '${lib['driver'] ?? ''}/${lib['root']}',
-                ].join(' · '),
-                trailing: PopupMenuButton<String>(
-                  icon: const Icon(Icons.more_vert, size: 20, color: kMuted),
-                  onSelected: (v) {
-                    if (v == 'edit') _edit(lib);
-                    if (v == 'delete') _delete(lib);
-                  },
-                  itemBuilder: (_) => const [
-                    PopupMenuItem(value: 'edit', child: Text('编辑')),
-                    PopupMenuItem(value: 'delete', child: Text('删除')),
-                  ],
-                ),
-              ),
+            for (final lib in _libs) _libRow(lib),
         ],
       ),
     );
