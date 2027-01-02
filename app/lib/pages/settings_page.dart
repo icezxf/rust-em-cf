@@ -195,6 +195,7 @@ class SettingsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: Colors.transparent,
       body: SafeArea(
         bottom: false,
         child: ListView(
@@ -281,6 +282,7 @@ class _DebugPanelState extends State<_DebugPanel> {
     final d1 = stats['d1'] is Map ? stats['d1'] as Map : const {};
     return SettingsCard(
       title: '系统诊断',
+      accent: kAccent,
       icon: Icons.monitor_heart_outlined,
       expandable: false,
       actions: [
@@ -488,6 +490,7 @@ class _LibrariesPanelState extends State<_LibrariesPanel> {
   Widget build(BuildContext context) {
     return SettingsCard(
       title: '媒体库',
+      accent: kModOrange,
       icon: Icons.video_library_outlined,
       actions: [
         HeaderButton('增量', onPressed: () => triggerAction(context, widget.api, 'scan-incremental', okMessage: '已触发增量扫描')),
@@ -756,6 +759,7 @@ class _ImagesPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     return SettingsCard(
       title: '图片生成',
+      accent: kModIndigo,
       icon: Icons.image_outlined,
       expandable: false,
       actions: [
@@ -1036,6 +1040,7 @@ class _UsersPanelState extends State<_UsersPanel> {
   Widget build(BuildContext context) {
     return SettingsCard(
       title: '用户与账号',
+      accent: kModPink,
       icon: Icons.manage_accounts_outlined,
       actions: [HeaderButton('+ 添加', onPressed: _add, primary: true)],
       child: Column(
@@ -1136,6 +1141,7 @@ class _LiveTvPanelState extends State<_LiveTvPanel> {
   Widget build(BuildContext context) {
     return SettingsCard(
       title: '直播 TV',
+      accent: kModCyan,
       icon: Icons.live_tv_outlined,
       actions: [
         Padding(
@@ -1392,6 +1398,7 @@ class _HistoryPanelState extends State<_HistoryPanel> {
     final total = _data['total'] is Map ? _data['total'] as Map : const {};
     return SettingsCard(
       title: '播放历史',
+      accent: kModAmber,
       icon: Icons.history,
       actions: [
         HeaderButton('刷新', onPressed: _load),

@@ -441,6 +441,7 @@ class _ActorsPageState extends State<ActorsPage> {
     final shown = items.take(_visible).toList();
     final hasMore = items.length > _visible;
     return Scaffold(
+      backgroundColor: Colors.transparent,
       body: SafeArea(
         bottom: false,
         child: Column(

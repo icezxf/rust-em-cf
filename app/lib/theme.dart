@@ -3,19 +3,38 @@ import 'package:flutter/material.dart';
 // ---------------------------------------------------------------------------
 // 设计 token（深色，运营/管理工具方向：低饱和底色 + 单一冷青强调色 + 克制的描边）
 // ---------------------------------------------------------------------------
-const kBg = Color(0xFF0B0E14);
-const kPanel = Color(0xFF131A24);
-const kPanel2 = Color(0xFF1B2433);
-const kBorder = Color(0xFF243040);
-const kBorderStrong = Color(0xFF303D50);
-const kAccent = Color(0xFF4CC3F7);
+// 深海军蓝层次（不用近纯黑：底 → 卡片 → 内嵌块逐级提亮，靠明度差和细描边分层）
+const kBg = Color(0xFF0D141F);
+const kBgTop = Color(0xFF16283C); // 页面顶部环境光
+const kPanel = Color(0xFF172131);
+const kPanel2 = Color(0xFF1F2C3F);
+const kBorder = Color(0xFF2A384B);
+const kBorderStrong = Color(0xFF3D4F67);
+const kAccent = Color(0xFF52C7F8);
 const kAccentInk = Color(0xFF03141D); // 强调色上的深色文字
-const kInk = Color(0xFFE6EDF7);
-const kInk2 = Color(0xFFB9C6D8);
-const kMuted = Color(0xFF8B99AE);
+const kInk = Color(0xFFE8EFF9);
+const kInk2 = Color(0xFFBDCBDB);
+const kMuted = Color(0xFF8D9CB1);
 const kDanger = Color(0xFFFF7B7B);
 const kOk = Color(0xFF58D6A5);
 const kWarn = Color(0xFFF2B45C);
+
+/// 页面背景：顶部一层淡淡的蓝光向下收进底色，避免整屏死黑。
+const kPageGradient = LinearGradient(
+  begin: Alignment.topCenter,
+  end: Alignment.bottomCenter,
+  colors: [kBgTop, kBg],
+  stops: [0.0, 0.55],
+);
+
+// 设置模块各自的图标色相（参考网页端的 --mod-* 一组，每个模块只用一处色）
+const kModBlue = Color(0xFF6FA8FF);
+const kModGreen = Color(0xFF58D6A5);
+const kModOrange = Color(0xFFF5A65B);
+const kModIndigo = Color(0xFF9B8CFF);
+const kModPink = Color(0xFFF472B6);
+const kModCyan = Color(0xFF57D3E0);
+const kModAmber = Color(0xFFF2C15C);
 
 ThemeData buildTheme() {
   final scheme = ColorScheme.fromSeed(

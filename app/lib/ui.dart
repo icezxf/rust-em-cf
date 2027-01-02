@@ -184,6 +184,21 @@ class RowCard extends StatelessWidget {
   }
 }
 
+/// 页面背景包装：应用统一的顶部微光 + 深蓝底色。
+class PageBackground extends StatelessWidget {
+  const PageBackground({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: const BoxDecoration(gradient: kPageGradient),
+      child: child,
+    );
+  }
+}
+
 class Panel extends StatelessWidget {
   const Panel({super.key, required this.child, this.padding = const EdgeInsets.all(12), this.color = kPanel});
 
@@ -467,6 +482,7 @@ class SettingsCard extends StatefulWidget {
     this.actions = const [],
     this.initiallyExpanded = false,
     this.expandable = true,
+    this.accent = kAccent,
   });
 
   final String title;
@@ -475,6 +491,7 @@ class SettingsCard extends StatefulWidget {
   final List<Widget> actions;
   final bool initiallyExpanded;
   final bool expandable;
+  final Color accent;
 
   @override
   State<SettingsCard> createState() => _SettingsCardState();
@@ -508,10 +525,10 @@ class _SettingsCardState extends State<SettingsCard> {
                       width: 26,
                       height: 26,
                       decoration: BoxDecoration(
-                        color: kAccent.withValues(alpha: 0.10),
+                        color: widget.accent.withValues(alpha: 0.14),
                         borderRadius: BorderRadius.circular(8),
                       ),
-                      child: Icon(widget.icon, size: 15, color: kAccent),
+                      child: Icon(widget.icon, size: 15, color: widget.accent),
                     ),
                     const SizedBox(width: 10),
                     Expanded(

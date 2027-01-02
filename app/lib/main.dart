@@ -10,6 +10,7 @@ import 'pages/actors_page.dart';
 import 'pages/scrape_page.dart';
 import 'pages/settings_page.dart';
 import 'theme.dart';
+import 'ui.dart';
 
 export 'theme.dart';
 
@@ -199,7 +200,8 @@ class _MainShellState extends State<MainShell> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: IndexedStack(
+      body: PageBackground(
+        child: IndexedStack(
         index: _tab,
         children: [
           _page(ActorsPage(api: _api)),
@@ -212,6 +214,7 @@ class _MainShellState extends State<MainShell> {
             onSessionLost: widget.onSessionLost,
           )),
         ],
+        ),
       ),
       bottomNavigationBar: DecoratedBox(
         decoration: const BoxDecoration(

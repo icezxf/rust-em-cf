@@ -744,6 +744,7 @@ class _DrivesPanelState extends State<DrivesPanel> {
   Widget build(BuildContext context) {
     return SettingsCard(
       title: '网盘驱动',
+      accent: kModBlue,
       icon: Icons.cloud_outlined,
       child: _loading
           ? const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator()))
@@ -1337,6 +1338,7 @@ class _SyncPanelState extends State<SyncPanel> {
   Widget build(BuildContext context) {
     return SettingsCard(
       title: '同步',
+      accent: kModGreen,
       icon: Icons.sync,
       actions: [
         HeaderButton('增量同步',

@@ -533,6 +533,7 @@ class _ScrapePageState extends State<ScrapePage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: Colors.transparent,
       body: SafeArea(
         bottom: false,
         child: _loading
