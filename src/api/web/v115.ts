@@ -4,6 +4,7 @@
 import { getSetting, setSetting } from "../../infra/db";
 import type { Env } from "../../infra/types";
 import { json } from "../../infra/util";
+import { memoizeEdgeIf } from "../../infra/memo";
 import { loadToken as loadV115Token, forceRefreshToken } from "../../drives/v115";
 import { DEFAULT_115_APPID, qrStatus, getQrCode, pollTokenDirect, saveToken, V115_APPS, loadToken, clearToken as clearV115Token, listDir } from "../../drives/v115";
 import { listAccounts as listDriveAccounts } from "../../drives/driveaccounts";
@@ -168,7 +169,14 @@ export async function webV115Browse(request: Request, env: Env, url: URL): Promi
   try {
     const tok = await loadToken(env);
     if (!tok) return json({ error: "115 未授权" }, 400);
-    const entries = await listDir(tok, cid || "0", { env });
+    // 115 列目录缓存 60s（跨 isolate + 进程内）：目录选择器来回点/重开同一目录不再每次打 115 open API；
+    // 空结果不缓存（115 偶发 770004 限流后重试拿到空，不能把它固化 60s）。
+    const entries = await memoizeEdgeIf(
+      `v115:ls:${tok.uid || ''}:${cid || '0'}`,
+      60 * 1000,
+      () => listDir(tok, cid || "0", { env }),
+      (v) => v.length > 0,
+    );
     return json({ cid, entries: entries.filter((e: { is_dir: boolean }) => e.is_dir).map((e) => ({ name: e.name, fid: e.fid || "", isDir: true })) });
   } catch (e) {
     return json({ error: String(e instanceof Error ? e.message : e).slice(0, 200) }, 500);

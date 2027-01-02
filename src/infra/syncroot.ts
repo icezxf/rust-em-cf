@@ -10,6 +10,7 @@
  *   onedrive_account  { tenant, clientId, clientSecret, user }（由 src/graph.ts 管理，永不回显）
  */
 import type { Env } from './types';
+import { memoizeEdgeIf } from './memo';
 import { json } from './util';
 import { requireAdmin } from '../api/web';
 import { getOdCreds, graphList, graphDriveInfo, graphMkdir } from './graph';
@@ -188,7 +189,13 @@ export async function libraryRootBrowse(request: Request, env: Env): Promise<Res
       const abs = url.searchParams.get('abs') === '1';
       const rel = trim(path);
       const base = abs ? rel : [cfg.root, rel].filter(Boolean).join('/');
-      const entries = await graphList(env, '', base);
+      // OneDrive 目录列表缓存 60s（跨 isolate + 进程内）；空结果不缓存
+      const entries = await memoizeEdgeIf(
+        `lib:od:${abs ? '1' : '0'}:${base}`,
+        60 * 1000,
+        () => graphList(env, '', base),
+        (v) => v.length > 0,
+      );
       // 继承全局根时必须把根前缀去掉：libraries.local_dir / paths 都是「相对媒体库根」
       const strip = (r: string) => (!abs && cfg.root && r.startsWith(`${cfg.root}/`) ? r.slice(cfg.root.length + 1) : r);
       return json({

@@ -1590,7 +1590,7 @@ function askLibraryDialog(item = null) {
           startPath: "",
           fetchDir: async (p) => {
             const d = await japi("/api/library-root/browse?driver=" + encodeURIComponent(driver) +
-              "&path=" + encodeURIComponent(p || "") + (isAbs ? "&abs=1" : ""));
+              "&path=" + encodeURIComponent(p || "") + (isAbs ? "&abs=1" : ""), { timeoutMs: 45000 });
             if (d.error) throw new Error(d.error);
             return { entries: (d.entries || []).map((x) => ({ name: x.name, path: x.path })) };
           },
@@ -1957,7 +1957,7 @@ function openRootPicker(driverOverride) {
     startPath,
     fetchDir: async (p) => {
       const d = await japi("/api/library-root/browse?driver=" + encodeURIComponent(driver) +
-        "&path=" + encodeURIComponent(p || "") + absParam);
+        "&path=" + encodeURIComponent(p || "") + absParam, { timeoutMs: 45000 });
       if (d.error) throw new Error(d.error);
       return { entries: (d.entries || []).map((e) => ({ name: e.name, path: e.path })) };
     },
@@ -2128,7 +2128,7 @@ async function openDirPicker(kind, accountIdx = 0) {
     fetchDir: async (path, cid) => {
       if (byCid) {
         const d = await japi("/api/scrape/browse?driver=" + encodeURIComponent(driver) +
-          "&cid=" + encodeURIComponent(cid || "0"));
+          "&cid=" + encodeURIComponent(cid || "0"), { timeoutMs: 45000 });
         if (d.error) throw new Error(d.error);
         return {
           entries: (d.entries || []).filter((e) => e.isDir !== false).map((e) => ({
@@ -2137,7 +2137,7 @@ async function openDirPicker(kind, accountIdx = 0) {
         };
       }
       const d = await japi("/api/scrape/browse?driver=" + encodeURIComponent(driver) +
-        "&path=" + encodeURIComponent(path || "/"));
+        "&path=" + encodeURIComponent(path || "/"), { timeoutMs: 45000 });
       if (d.error) throw new Error(d.error);
       return {
         entries: (d.entries || []).filter((e) => e.isDir !== false).map((e) => ({

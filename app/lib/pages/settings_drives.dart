@@ -1602,7 +1602,7 @@ class RootBrowserState extends State<RootBrowser> {
         'driver': widget.driver,
         'path': _path,
         if (_abs == 1) 'abs': '1',
-      });
+      }, timeout: const Duration(seconds: 45));
       final map = data is Map ? Map<String, dynamic>.from(data) : <String, dynamic>{};
       if (!mounted) return;
       setState(() {

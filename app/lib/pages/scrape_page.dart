@@ -1381,7 +1381,8 @@ class DirBrowserState extends State<DirBrowser> {
         'account': widget.account,
         if (_is115) 'cid': _cid else 'path': _path,
       };
-      final data = await widget.api.get('/api/scrape/browse', query: query);
+      final data = await widget.api.get('/api/scrape/browse', query: query,
+          timeout: const Duration(seconds: 45));
       final map = data is Map ? Map<String, dynamic>.from(data) : <String, dynamic>{};
       if (!mounted) return;
       setState(() {

@@ -4,6 +4,7 @@
  * 解析逻辑与现有 resolveOpenlistDirect 一致，但实例可配置。
  */
 import type { Env } from "../infra/types";
+import { memoizeEdgeIf } from "../infra/memo";
 
 const PLAY_UA = "Mozilla/5.0 (compatible; rust-em-cf/1.0)";
 
@@ -174,6 +175,18 @@ export async function resolveOpenList(env: Env, strmUrl: string, ua = ""): Promi
 
 /** 列出目录下的子项（供同步目录选择器用，与 115 的 listDir 模式一致） */
 export async function listDir(env: Env, accountId: number, path: string): Promise<{ name: string; isDir: boolean }[]> {
+  // 目录列表缓存 60s（跨 isolate + 进程内）；空结果（OpenList 偶发超时/报错）不缓存，下次仍会重试。
+  try {
+    return await memoizeEdgeIf(
+      `ol:ls:${accountId}:${path}`,
+      60 * 1000,
+      () => listDirRaw(env, accountId, path),
+      (v) => v.length > 0,
+    );
+  } catch { return []; }
+}
+
+async function listDirRaw(env: Env, accountId: number, path: string): Promise<{ name: string; isDir: boolean }[]> {
   const all = await listAccounts(env);
   const acc = all.find((a) => a.id === accountId) || all[0];
   if (!acc) return [];

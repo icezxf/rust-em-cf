@@ -435,12 +435,12 @@
       startCid: "0",
       fetchDir: async (path, cid) => {
         if (driver === "onedrive") {
-          const d = await api("/api/library-root/browse?driver=onedrive&path=" + encodeURIComponent(path || "") + "&abs=1");
+          const d = await api("/api/library-root/browse?driver=onedrive&path=" + encodeURIComponent(path || "") + "&abs=1", { timeoutMs: 45000 });
           if (d.error) throw new Error(d.error);
           return { entries: (d.entries || []).map((e) => ({ name: e.name, path: e.path })) };
         }
         const d = await api("/api/scrape/browse?driver=" + encodeURIComponent(driver) +
-          "&path=" + encodeURIComponent(path || "/") + "&cid=" + encodeURIComponent(cid || "0"));
+          "&path=" + encodeURIComponent(path || "/") + "&cid=" + encodeURIComponent(cid || "0"), { timeoutMs: 45000 });
         if (d.error) throw new Error(d.error);
         return {
           entries: (d.entries || []).map((e) => ({
@@ -462,7 +462,7 @@
       startPath: String(startPath || ""),
       fetchDir: async (path) => {
         const d = await api("/api/library-root/browse?driver=" + encodeURIComponent(driver) +
-          "&path=" + encodeURIComponent(path || ""));
+          "&path=" + encodeURIComponent(path || ""), { timeoutMs: 45000 });
         if (d.error) throw new Error(d.error);
         return { entries: (d.entries || []).map((e) => ({ name: e.name, path: e.path })) };
       },

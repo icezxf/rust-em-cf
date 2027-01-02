@@ -4,6 +4,7 @@
  * 凭据：Authorization 令牌（形如 base64(prefix:account:token)，含过期时间）。
  */
 import type { Env } from "../infra/types";
+import { memoizeEdgeIf } from "../infra/memo";
 
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
 const ROUTE_URL = "https://user-njs.yun.139.com/user/route/qryRoutePolicy";
@@ -303,6 +304,19 @@ async function makeCtx(env: Env, account = ""): Promise<Ctx | null> {
 
 /** 按路径逐段列目录，找到 fileId */
 async function pathToFileId(ctx: Ctx, path: string): Promise<string | null> {
+  // 139 的路径解析是逐级 list（每级还带 300ms 限速），一次浏览深目录可能 10s+；
+  // 缓存「路径 → fileId」10 分钟，重复打开/切回上一级基本 0 延迟。
+  try {
+    return await memoizeEdgeIf(
+      `d139:pathid:${ctx.account || ''}:${path}`,
+      10 * 60 * 1000,
+      () => pathToFileIdRaw(ctx, path),
+      (v) => Boolean(v),
+    );
+  } catch { return null; }
+}
+
+async function pathToFileIdRaw(ctx: Ctx, path: string): Promise<string | null> {
   const host = await personalHost(ctx);
   if (!host) return null;
   const clean = path.replace(/^\/+|\/+$/g, "").split("/").filter(Boolean);
@@ -644,6 +658,19 @@ export async function proxyApi(
 }
 
 export async function listDir(env: Env, path: string, account = ""): Promise<{ name: string; isDir: boolean; id: string }[]> {
+  // 目录列表缓存 60s（跨 isolate 的 Cache API + 进程内）：目录选择器来回点、重新打开同一目录不再回源。
+  // 空结果（往往是 139 偶发限流/AUTH 的错误掩盖）不缓存，下次仍会重试。
+  try {
+    return await memoizeEdgeIf(
+      `d139:ls:${account || 'default'}:${path}`,
+      60 * 1000,
+      () => listDirRaw(env, path, account),
+      (v) => v.length > 0,
+    );
+  } catch { return []; }
+}
+
+async function listDirRaw(env: Env, path: string, account = ""): Promise<{ name: string; isDir: boolean; id: string }[]> {
   const ctx = await makeCtx(env, account);
   if (!ctx) return [];
   const host = await personalHost(ctx);

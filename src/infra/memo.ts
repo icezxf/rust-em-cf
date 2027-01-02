@@ -87,3 +87,45 @@ export async function memoDeleteEdge(key: string): Promise<void> {
     try { await cache.delete(`https://memo.internal/${encodeURIComponent(key)}`); } catch { /* ignore */ }
   }
 }
+
+
+/**
+ * 和 memoizeEdge 一样：进程内 + Cache API 两层缓存；但只在 keep(value) 为真时才写入。
+ * 用于「失败/空结果不缓存」的场景（目录浏览：上游偶发错误返回空，不该把这个空缓存下来）。
+ */
+export async function memoizeEdgeIf<T>(
+  key: string,
+  ttlMs: number,
+  load: () => Promise<T>,
+  keep: (value: T) => boolean,
+): Promise<T> {
+  const mem = memoGet<T>(key);
+  if (mem !== undefined) return mem;
+  const cache = typeof caches !== "undefined" ? (caches as unknown as { default: Cache }).default : null;
+  const cacheKey = `https://memo.internal/${encodeURIComponent(key)}`;
+  if (cache) {
+    try {
+      const hit = await cache.match(cacheKey);
+      if (hit) {
+        const stored = await hit.json<Stored>();
+        if (stored && typeof stored.exp === "number" && stored.exp > Date.now()) {
+          const left = Math.min(ttlMs, stored.exp - Date.now());
+          memoSet(key, stored.v as T, Math.max(1000, left));
+          return stored.v as T;
+        }
+      }
+    } catch { /* 读缓存失败退回加载 */ }
+  }
+  const v = await load();
+  if (!keep(v)) return v;
+  memoSet(key, v, ttlMs);
+  if (cache) {
+    try {
+      const res = new Response(JSON.stringify({ v, exp: Date.now() + ttlMs } satisfies Stored), {
+        headers: { "Content-Type": "application/json", "Cache-Control": `max-age=${Math.ceil(ttlMs / 1000)}` },
+      });
+      await cache.put(cacheKey, res);
+    } catch { /* 写缓存失败不影响结果 */ }
+  }
+  return v;
+}
