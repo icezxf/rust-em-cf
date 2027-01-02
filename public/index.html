@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0f1115">
   <meta name="color-scheme" content="dark">
   <title>Rust-Em CF · 管理端</title>
-  <link rel="stylesheet" href="/style.css?v=20270102a">
+  <link rel="stylesheet" href="/style.css?v=20270102b">
 </head>
 <body>
 
@@ -56,11 +56,11 @@
     <aside class="sidebar" aria-hidden="true">
       <div class="brand"><span class="brand-dot"></span> Rust-Em CF</div>
       <nav class="side-nav">
-        <button type="button" data-nav="movies" class="active"><svg class="ico"><use href="#i-movie"/></svg>电影</button>
-        <button type="button" data-nav="tvshows"><svg class="ico"><use href="#i-tv"/></svg>剧集</button>
-        <button type="button" data-nav="actors"><svg class="ico"><use href="#i-user"/></svg>演员</button>
-        <button type="button" data-nav="scrape"><svg class="ico"><use href="#i-sync"/></svg>刮削</button>
-        <button type="button" data-nav="settings"><svg class="ico"><use href="#i-gear"/></svg>设置</button>
+        <button type="button" data-nav="movies" class="active"><svg class="ico" aria-hidden="true"><use href="#i-movie"/></svg>电影</button>
+        <button type="button" data-nav="tvshows"><svg class="ico" aria-hidden="true"><use href="#i-tv"/></svg>剧集</button>
+        <button type="button" data-nav="actors"><svg class="ico" aria-hidden="true"><use href="#i-user"/></svg>演员</button>
+        <button type="button" data-nav="scrape"><svg class="ico" aria-hidden="true"><use href="#i-sync"/></svg>刮削</button>
+        <button type="button" data-nav="settings"><svg class="ico" aria-hidden="true"><use href="#i-gear"/></svg>设置</button>
       </nav>
       <div class="side-foot">v3 · 管理端</div>
     </aside>
@@ -166,7 +166,7 @@
         <p id="sc-state" class="hint"></p>
         <div id="sc-kinds"></div>
         <details class="card admin-panel" data-group="records" data-accent="cyan">
-          <summary><svg class="ico"><use href="#i-clipboard"/></svg><span class="sum-title">刮削记录</span>
+          <summary><svg class="ico" aria-hidden="true"><use href="#i-clipboard"/></svg><span class="sum-title">刮削记录</span>
             <button id="sc-rec-reload" class="btn-ghost small summary-act" type="button">刷新</button>
           </summary>
           <div class="row-inline">
@@ -181,14 +181,14 @@
         <h1 class="sr-only">设置</h1>
 
         <div class="card admin-panel plain-panel">
-          <div class="sec-row"><span class="sum-title"><svg class="ico"><use href="#i-pulse"/></svg> 系统诊断</span>
+          <div class="sec-row"><span class="sum-title"><svg class="ico" aria-hidden="true"><use href="#i-pulse"/></svg> 系统诊断</span>
             <button id="debug-btn" class="btn-ghost small" type="button">运行诊断</button>
           </div>
           <div id="debug-output" class="diag-output hint"></div>
         </div>
 
 <details class="card admin-panel" id="set-drives" data-accent="blue">
-          <summary><svg class="ico"><use href="#i-globe"/></svg><span class="sum-title">网盘驱动</span></summary>
+          <summary><svg class="ico" aria-hidden="true"><use href="#i-globe"/></svg><span class="sum-title">网盘驱动</span></summary>
 
           <!-- OneDrive 只有一份凭据，表单在弹窗里：这里做成不可展开的普通行 -->
           <div class="sub-panel plain-row">
@@ -224,7 +224,7 @@
         </details>
 
         <details class="card admin-panel" id="set-sync" data-accent="green">
-          <summary><svg class="ico"><use href="#i-sync"/></svg><span class="sum-title">同步</span>
+          <summary><svg class="ico" aria-hidden="true"><use href="#i-sync"/></svg><span class="sum-title">同步</span>
             <span class="summary-acts">
               <button class="btn-ghost small" data-action="sync-incremental" type="button">增量同步</button>
               <button id="sync-more" class="btn-ghost small" type="button">更多⋯</button>
@@ -270,7 +270,7 @@
         </details>
 
         <details class="card admin-panel" data-accent="orange">
-          <summary><svg class="ico"><use href="#i-library"/></svg><span class="sum-title">媒体库</span>
+          <summary><svg class="ico" aria-hidden="true"><use href="#i-library"/></svg><span class="sum-title">媒体库</span>
             <span class="summary-acts">
               <button class="btn-ghost small" data-action="scan-incremental" type="button" title="增量扫描：只重扫变化的条目">增量</button>
               <button class="btn-ghost small" data-action="scan-full" type="button" title="全量扫描：强制重扫所有条目（约 200 秒）">全量</button>
@@ -284,14 +284,14 @@
 
         <div class="card admin-panel one-line" data-accent="indigo">
           <div class="one-line-inner">
-            <span class="one-line-title"><svg class="ico"><use href="#i-image"/></svg>图片生成</span>
+            <span class="one-line-title"><svg class="ico" aria-hidden="true"><use href="#i-image"/></svg>图片生成</span>
             <span id="covers-state" class="hint">每日 03:00 自动生成</span>
             <button class="btn-ghost small" data-action="covers" type="button">全部生成</button>
           </div>
         </div>
 
         <details class="card admin-panel" data-accent="pink">
-          <summary><svg class="ico"><use href="#i-users"/></svg><span class="sum-title">用户与账号</span>
+          <summary><svg class="ico" aria-hidden="true"><use href="#i-users"/></svg><span class="sum-title">用户与账号</span>
             <button id="user-add" class="btn-ghost small summary-act" type="button">+ 添加</button>
           </summary>
           <div id="users-list" class="entity-list"></div>
@@ -299,7 +299,7 @@
         </details>
 
         <details class="card admin-panel" id="set-livetv" data-accent="cyan">
-          <summary><svg class="ico"><use href="#i-broadcast"/></svg><span class="sum-title">直播 TV</span>
+          <summary><svg class="ico" aria-hidden="true"><use href="#i-broadcast"/></svg><span class="sum-title">直播 TV</span>
             <span class="e-count" id="livetv-count">未配置</span>
           </summary>
           <div class="livetv-row">
@@ -328,7 +328,7 @@
         </details>
 
         <details class="card admin-panel" id="set-history" data-accent="amber">
-          <summary><svg class="ico"><use href="#i-history"/></svg><span class="sum-title">播放历史</span>
+          <summary><svg class="ico" aria-hidden="true"><use href="#i-history"/></svg><span class="sum-title">播放历史</span>
             <span class="e-count" id="hist-range">近 7 天</span>
             <button id="hist-reload" class="btn-ghost small summary-act" type="button">刷新</button>
           </summary>
@@ -341,11 +341,11 @@
     </main>
 
     <nav class="bottom-nav" aria-label="主导航">
-      <button type="button" data-nav="movies" class="active"><svg class="ico"><use href="#i-movie"/></svg><span>电影</span></button>
-      <button type="button" data-nav="tvshows"><svg class="ico"><use href="#i-tv"/></svg><span>剧集</span></button>
-      <button type="button" data-nav="actors"><svg class="ico"><use href="#i-user"/></svg><span>演员</span></button>
-      <button type="button" data-nav="scrape"><svg class="ico"><use href="#i-sync"/></svg><span>刮削</span></button>
-      <button type="button" data-nav="settings"><svg class="ico"><use href="#i-gear"/></svg><span>设置</span></button>
+      <button type="button" data-nav="movies" class="active"><svg class="ico" aria-hidden="true"><use href="#i-movie"/></svg><span>电影</span></button>
+      <button type="button" data-nav="tvshows"><svg class="ico" aria-hidden="true"><use href="#i-tv"/></svg><span>剧集</span></button>
+      <button type="button" data-nav="actors"><svg class="ico" aria-hidden="true"><use href="#i-user"/></svg><span>演员</span></button>
+      <button type="button" data-nav="scrape"><svg class="ico" aria-hidden="true"><use href="#i-sync"/></svg><span>刮削</span></button>
+      <button type="button" data-nav="settings"><svg class="ico" aria-hidden="true"><use href="#i-gear"/></svg><span>设置</span></button>
     </nav>
   </div>
 
@@ -357,9 +357,9 @@
   </div>
 
   <!-- 唯一版本源：三个数字必须一致；改前端代码时升这里，浏览器才会重新下载 -->
-  <script>window.APP_VERSION = "20270102a";</script>
-  <script src="/dirpicker.js?v=20270102a"></script>
-  <script src="/app.js?v=20270102a"></script>
+  <script>window.APP_VERSION = "20270102b";</script>
+  <script src="/dirpicker.js?v=20270102b"></script>
+  <script src="/app.js?v=20270102b"></script>
 </body>
 </html>
 

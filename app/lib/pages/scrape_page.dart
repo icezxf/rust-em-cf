@@ -656,7 +656,7 @@ class _ScrapePageState extends State<ScrapePage> {
                                       tooltip: '添加路径',
                                       visualDensity: VisualDensity.compact,
                                       padding: EdgeInsets.zero,
-                                      constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+                                      constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
                                       onPressed: () => _editPath(null, g.$1),
                                       icon: const Icon(Icons.add_circle_outline, size: 20, color: kAccent),
                                     ),

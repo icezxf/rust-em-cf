@@ -166,8 +166,9 @@ body::before {
 img { max-width: 100%; display: block; }
 
 a { color: var(--accent); text-decoration: none; }
-.app-shell a, .main-scroll a, .side-nav a, .modal-box a { color: #b6c6ff; }
-a:hover { text-decoration: underline; }
+.app-shell a, .main-scroll a, .side-nav a, .modal-box a { color: #b6c6ff; }@media (hover: hover) and (pointer: fine) {
+  a:hover{ text-decoration: underline; }
+}
 :where(button,a,input,select,textarea,[tabindex]):focus-visible { outline: 2px solid #b6c6ff; outline-offset: 2px; }
 
 /* 隐藏工具类：写成 .hidden.hidden 提高特异性（0,2,0），
@@ -184,8 +185,9 @@ a:hover { text-decoration: underline; }
   border-radius: var(--r-pill);
   border: 3px solid transparent;
   background-clip: padding-box;
+}@media (hover: hover) and (pointer: fine) {
+  ::-webkit-scrollbar-thumb:hover{ background: var(--scrollbar-hover); background-clip: padding-box; }
 }
-::-webkit-scrollbar-thumb:hover { background: var(--scrollbar-hover); background-clip: padding-box; }
 
 /* 焦点可见性（键盘用户） */
 :focus-visible {
@@ -305,9 +307,9 @@ p { margin: 0 0 var(--sp-3); }
   border-radius: var(--r-pill);
   cursor: pointer;
   transition: color 0.18s var(--ease), background 0.18s var(--ease);
+}@media (hover: hover) and (pointer: fine) {
+  .side-nav button:hover{ color: var(--text); background: var(--overlay-soft); }
 }
-
-.side-nav button:hover { color: var(--text); background: var(--overlay-soft); }
 
 /* 选中态：白字 + 下方短横线（对齐 Lux 的做法） */
 .side-nav button.active { color: var(--text); }
@@ -415,10 +417,10 @@ p { margin: 0 0 var(--sp-3); }
   cursor: pointer;
   white-space: nowrap;
   transition: background 0.16s var(--ease), color 0.16s var(--ease), border-color 0.16s var(--ease);
+}@media (hover: hover) and (pointer: fine) {
+  .chip:hover,
+  .fchip:hover{ background: var(--overlay-soft); color: var(--text); }
 }
-
-.chip:hover,
-.fchip:hover { background: var(--overlay-soft); color: var(--text); }
 
 /* 选中：白底黑字（Lux 的 pill 选中态） */
 .chip.active,
@@ -451,22 +453,25 @@ button.btn {
     border-color 0.16s var(--ease), color 0.16s var(--ease), opacity 0.16s;
 }
 
-.btn-primary { background: var(--text); color: var(--ink); }
-.btn-primary:hover { transform: translateY(-1px); background: var(--white); }
+.btn-primary { background: var(--text); color: var(--ink); }@media (hover: hover) and (pointer: fine) {
+  .btn-primary:hover{ transform: translateY(-1px); background: var(--white); }
+}
 
 .btn-ghost {
   background: transparent;
   border-color: var(--line-strong);
   color: var(--text-dim);
+}@media (hover: hover) and (pointer: fine) {
+  .btn-ghost:hover{ background: var(--overlay); color: var(--text); }
 }
-.btn-ghost:hover { background: var(--overlay); color: var(--text); }
 
 .btn-danger {
   background: var(--danger-soft);
   border-color: var(--danger-edge);
   color: var(--danger-text);
+}@media (hover: hover) and (pointer: fine) {
+  .btn-danger:hover{ background: var(--danger-hover); }
 }
-.btn-danger:hover { background: var(--danger-hover); }
 
 .small.btn-primary,
 .small.btn-ghost,
@@ -536,11 +541,11 @@ textarea {
 textarea { min-height: clamp(96px, 8vw, 120px); resize: vertical; line-height: 1.6; }
 
 input::placeholder,
-textarea::placeholder { color: var(--faint); }
-
-input:hover,
-select:hover,
-textarea:hover { border-color: var(--line-strong); }
+textarea::placeholder { color: var(--faint); }@media (hover: hover) and (pointer: fine) {
+  input:hover,
+  select:hover,
+  textarea:hover{ border-color: var(--line-strong); }
+}
 
 input:focus,
 select:focus,
@@ -591,9 +596,9 @@ select {
   min-width: 0;
   border-radius: var(--r-md);
   transition: transform 0.22s var(--ease);
+}@media (hover: hover) and (pointer: fine) {
+  .poster-card:hover{ transform: translateY(-3px); }
 }
-
-.poster-card:hover { transform: translateY(-3px); }
 
 .poster-wrap {
   position: relative;
@@ -611,9 +616,9 @@ select {
   height: 100%;
   object-fit: cover;
   transition: transform 0.4s var(--ease), filter 0.3s var(--ease);
+}@media (hover: hover) and (pointer: fine) {
+  .poster-card:hover .poster-wrap img{ transform: scale(1.045); filter: brightness(1.06); }
 }
-
-.poster-card:hover .poster-wrap img { transform: scale(1.045); filter: brightness(1.06); }
 
 /* 底部渐隐，让标题浮在图上也不糊 */
 .poster-wrap::after {
@@ -625,9 +630,9 @@ select {
   opacity: 0;
   transition: opacity 0.25s var(--ease);
   pointer-events: none;
+}@media (hover: hover) and (pointer: fine) {
+  .poster-card:hover .poster-wrap::after{ opacity: 1; }
 }
-
-.poster-card:hover .poster-wrap::after { opacity: 1; }
 
 .noimg {
   display: grid;
@@ -702,9 +707,9 @@ select {
   border: 1px solid var(--line);
   border-radius: var(--r-md);
   transition: border-color 0.16s var(--ease), background 0.16s var(--ease);
+}@media (hover: hover) and (pointer: fine) {
+  .erow:hover{ border-color: var(--line-strong); background: var(--surface-3); }
 }
-
-.erow:hover { border-color: var(--line-strong); background: var(--surface-3); }
 
 .e-head {
   display: flex;
@@ -828,8 +833,9 @@ select {
   font: inherit;
   font-size: var(--fs-sm);
   cursor: pointer;
+}@media (hover: hover) and (pointer: fine) {
+  .crumb-link:hover{ color: var(--text); background: var(--overlay-soft); }
 }
-.crumb-link:hover { color: var(--text); background: var(--overlay-soft); }
 
 /* ---------- 弹窗 ---------- */
 .modal {
@@ -1442,9 +1448,9 @@ pre {
   text-align: left;
   cursor: pointer;
   transition: background 0.16s var(--ease), border-color 0.16s var(--ease);
+}@media (hover: hover) and (pointer: fine) {
+  .dir-item:hover{ background: var(--surface-2); border-color: var(--line); color: var(--text); }
 }
-
-.dir-item:hover { background: var(--surface-2); border-color: var(--line); color: var(--text); }
 .dir-item.selected { background: var(--accent-soft); border-color: var(--accent-bound); color: var(--text); }
 .dir-ico { flex: 0 0 auto; color: var(--muted); }
 .dir-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1584,8 +1590,9 @@ pre {
   cursor: pointer;
   transition: background 0.15s var(--ease), border-color 0.15s var(--ease);
   -webkit-tap-highlight-color: transparent;
+}@media (hover: hover) and (pointer: fine) {
+  .dp-tile:hover{ background: var(--surface-3); border-color: var(--line-strong); }
 }
-.dp-tile:hover { background: var(--surface-3); border-color: var(--line-strong); }
 .dp-tile:active { transform: scale(0.97); background: var(--surface-3); }
 .dp-ico {
   flex: 0 0 auto;
@@ -1640,8 +1647,9 @@ pre {
   border-radius: var(--r-md);
   cursor: pointer;
   transition: border-color 0.16s var(--ease), background 0.16s var(--ease);
+}@media (hover: hover) and (pointer: fine) {
+  .ep-card:hover{ border-color: var(--line-strong); background: var(--surface-3); }
 }
-.ep-card:hover { border-color: var(--line-strong); background: var(--surface-3); }
 
 .ep-thumb {
   flex: 0 0 96px;
@@ -2604,4 +2612,18 @@ section[data-page="scrape"] #sc-limit {
   padding: 0 22px 0 8px;
   height: var(--ctrl-h-sm);
   font-size: var(--fs-xs);
+}
+
+
+/* ---------- 触屏平台层（来自 emilkowalski/skills · mobile-native） ---------- */
+/* 去掉移动端 300ms 点击延迟；按钮文字不参与长按选中；页面横向不产生滚动 */
+button, a, [role="button"], .chip, .fchip, .tab, .bottom-nav button, .side-nav button { touch-action: manipulation; }
+button, .btn-primary, .btn-ghost, .btn-danger, .bottom-nav button, .side-nav button, .chip, .fchip {
+  -webkit-user-select: none;
+  user-select: none;
+}
+html, body { overflow-x: clip; }
+/* iOS 聚焦 <16px 的输入框会自动放大页面：触屏上统一 16px */
+@media (pointer: coarse) {
+  input, select, textarea { font-size: 16px !important; }
 }

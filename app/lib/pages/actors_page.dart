@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../api.dart';
@@ -222,6 +223,7 @@ class _ActorsPageState extends State<ActorsPage> {
   }
 
   void _toggleSelect(String name) {
+    HapticFeedback.selectionClick();
     setState(() {
       if (!_selected.add(name)) _selected.remove(name);
     });

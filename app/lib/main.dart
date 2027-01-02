@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
@@ -14,6 +15,15 @@ export 'theme.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  // 状态栏/系统导航栏与深色界面同色，避免边缘出现一条亮色带（emil mobile-native 的「状态栏颜色不匹配」）。
+  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    statusBarIconBrightness: Brightness.light,
+    statusBarBrightness: Brightness.dark,
+    systemNavigationBarColor: kPanel,
+    systemNavigationBarDividerColor: kBorder,
+    systemNavigationBarIconBrightness: Brightness.light,
+  ));
   runApp(const RustEmApp());
 }
 
@@ -209,7 +219,10 @@ class _MainShellState extends State<MainShell> {
         ),
         child: NavigationBar(
         selectedIndex: _tab,
-        onDestinationSelected: (i) => setState(() => _tab = i),
+        onDestinationSelected: (i) {
+          if (i != _tab) HapticFeedback.selectionClick();
+          setState(() => _tab = i);
+        },
         height: 64,
         destinations: const [
           NavigationDestination(
