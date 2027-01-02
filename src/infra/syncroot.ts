@@ -135,7 +135,12 @@ export async function libraryRootSave(request: Request, env: Env): Promise<Respo
 async function browse139(env: Env, path: string): Promise<Response> {
   const p = trim(path);
   try {
-    const { listDir } = await import('../drives/drive139');
+    const { listDir, getAuth } = await import('../drives/drive139');
+    // 授权过期时 139 会返回 401，listDir 静默变成空列表（看起来像"空目录"），这里先明确报错
+    const auth = await getAuth(env);
+    if (auth?.expires && auth.expires <= Date.now()) {
+      return json({ error: '139 授权已过期，请到「网盘驱动」里刷新授权或重新扫码' }, 400);
+    }
     const items = await listDir(env, p ? `/${p}` : '/');
     return json({
       driver: '139',
