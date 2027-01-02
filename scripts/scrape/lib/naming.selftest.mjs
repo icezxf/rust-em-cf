@@ -125,6 +125,9 @@ eq('naming 自定义模板', names('movie', { title: '寒战', date: '2012-11-08
   { folderName: '寒战', fileBase: '寒战.2012' });
 eq('naming 电影用季集变量=空值回退', names('movie', { title: '寒战', date: '2012-11-08' }, { fileTemplate: '{season_episode}' }, '寒战.mkv'),
   { fileBase: '寒战' });
+// 电影没填单文件模板时：文件名沿用目录模板（面板只显示一个命名模板）
+eq('naming 电影文件名跟目录模板', names('movie', { title: '寒战', date: '2012-11-08', resolution: '4K' }, { folderTemplate: '{title} {year} {resolution}' }, 'x.mkv'),
+  { folderName: '寒战 2012 4K', fileBase: '寒战 2012 4K' });
 
 // 新语法子集（QMS Pongo2 里命名会用到的部分）
 const hz = { title: '寒战', date: '2012-11-08' };

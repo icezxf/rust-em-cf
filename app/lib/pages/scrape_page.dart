@@ -936,6 +936,8 @@ class _PathEditorDialogState extends State<_PathEditorDialog> {
     if ((out['name'] ?? '').toString().trim().isEmpty) {
       out['name'] = (out['source'] ?? '').toString().split('/').last;
     }
+    // 电影只有一个命名模板：文件名跟目录模板，清掉单独的文件名模板
+    if (widget.group == 'video' && (out['kind'] ?? 'movie') != 'tv') out['fileTemplate'] = '';
     out['minSizeMb'] = int.tryParse((out['minSizeMb'] ?? '0').toString()) ?? 0;
     out['stillsMax'] = int.tryParse((out['stillsMax'] ?? '0').toString()) ?? 0;
     Navigator.of(context).pop(out);
@@ -945,6 +947,7 @@ class _PathEditorDialogState extends State<_PathEditorDialog> {
   Widget build(BuildContext context) {
     final isVideo = widget.group == 'video';
     final isAv = widget.group == 'av';
+    final kindNow = isVideo ? (_p['kind'] ?? 'movie').toString() : '';
     return AlertDialog(
       scrollable: true,
       backgroundColor: kPanel,
@@ -995,8 +998,11 @@ class _PathEditorDialogState extends State<_PathEditorDialog> {
               _dirField('目标路径（整理后，可留空）', 'dest', '/片片/完成'),
               _selectRow('整理方式', 'organizeMethod', const [('move', '移动（源文件删除）'), ('copy', '复制（保留源文件）')]),
               if (isVideo) ...[
-                _text('目录命名模板', 'folderTemplate', hint: '文件夹名，留空 = {title} ({year})'),
-                _text('文件命名模板', 'fileTemplate', hint: '文件名，留空 = 电影 {title} ({year}) / 剧集 {title} - 第 N 集'),
+                if (kindNow == 'tv') ...[
+                  _text('剧集文件夹模板', 'folderTemplate', hint: '留空 = {title} ({year})'),
+                  _text('单集文件名模板', 'fileTemplate', hint: '留空 = {title} - {season_episode} - 第 {episode_number} 集'),
+                ] else
+                  _text('命名模板（文件夹和文件名共用）', 'folderTemplate', hint: '留空 = {title} ({year})'),
                 _switchRow('按类型建二级目录', 'secondaryCategory'),
                 _text('二级分类规则', 'categoryRules', hint: '每行一条：名称: 流派ID | 语言,国家', maxLines: 2),
               ] else ...[

@@ -334,7 +334,9 @@ export function buildNames({ kind = 'movie', meta = {}, pathCfg = {}, sourceName
     // 欧美没有官方番号，code 为「片商-日期」（如 VR Bangers-20231124），稳定且能去重排序。
     || (isScreenMedia ? DEFAULT_FOLDER_TEMPLATE : '{resolution}/{actors}/{code}');
   const fileTplCfg = String(pathCfg.fileTemplate || '').trim();
-  const fileTpl = fileTplCfg || (isScreenMedia ? (isTv ? DEFAULT_TV_FILE_TEMPLATE : DEFAULT_MOVIE_FILE_TEMPLATE) : '');
+  // 电影：没单独填文件名模板时沿用目录模板（面板里电影只保留一个「命名模板」，文件夹与文件名同名）；
+  // 剧集：目录模板只决定剧集文件夹名，单集文件名仍走默认单集模板。
+  const fileTpl = fileTplCfg || (isScreenMedia ? (isTv ? DEFAULT_TV_FILE_TEMPLATE : folderTpl) : '');
 
   const videoBase = stripExt(isDir ? (m.sourceVideoName || '') : sourceName);
   const sourceDir = isDir ? stripExt(sourceName) : '';

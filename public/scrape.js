@@ -20,8 +20,8 @@
     source:        { label: "来源路径（待刮削）", type: "dir", ph: "/片片/未完成" },
     dest:          { label: "目标路径（整理后，可留空）", type: "dir", ph: "/片片/完成" },
     naming:        { label: "命名模板（可用 / 分层）", type: "text", ph: "默认 {resolution}/{actors}/{code}（欧美 code 为「片商-日期」）" },
-    folderTemplate: { label: "目录命名模板（影视）", type: "text", ph: "留空 = {title} ({year})；也支持 {genre} 等变量与 / 分层" },
-    fileTemplate:   { label: "文件命名模板（影视）", type: "text", ph: "留空 = 电影 {title} ({year})；剧集 {title} - {season_episode} - 第 {episode_number} 集" },
+    folderTemplate: { label: "命名模板（电影：文件夹和文件名共用；剧集：剧集文件夹）", type: "text", ph: "留空 = {title} ({year})；也支持 {genre} 等变量与 / 分层" },
+    fileTemplate:   { label: "单集文件名模板（仅剧集）", type: "text", ph: "留空 = {title} - {season_episode} - 第 {episode_number} 集" },
     secondary:      { label: "按类型建二级目录（影视）", type: "bool" },
     categoryRules:  { label: "二级分类规则（影视）", type: "area", ph: "每行一条：名称: 流派ID | 语言,国家\n例：\n动画: 16\n日本动画: 16 | ja\n其他: *" },
     removeWords:   { label: "要删除的关键词", type: "text", ph: "中文字幕,无码,4K" },
@@ -521,6 +521,17 @@
     html += '<div class="btn-row modal-actions"><button class="btn-primary small" id="pf-save" type="button">保存</button></div>';
     M.body.innerHTML = html;
     M.body.classList.add("form-grid");   // 宽屏两列、窄屏单列，label/输入同行
+    // 影视：电影只保留一个命名模板（文件夹与文件名共用）；单集文件名模板只在剧集下出现
+    {
+      const kindSel = M.body.querySelector("#pf-kindPick");
+      const ftEl = M.body.querySelector("#pf-fileTemplate");
+      const ftWrap = ftEl ? ftEl.closest(".field") : null;
+      if (kindSel && ftWrap) {
+        const syncFt = () => { ftWrap.style.display = kindSel.value === "tv" ? "" : "none"; };
+        kindSel.addEventListener("change", syncFt);
+        syncFt();
+      }
+    }
     if (!M.body.children.length) {
       const st = $("sc-state");
       if (st) st.textContent = "弹层没渲染出内容（字段模板为空）";
@@ -569,6 +580,8 @@
         else if ((FIELD[f] || {}).type === "num") p[f] = Number(el.value) || 0;
         else p[f] = el.value.trim();
       }
+      // 电影只保留一个命名模板：文件名跟目录模板（不保存单独的文件名模板）
+      if (kinds.length > 1 && p.kind === "movie") delete p.fileTemplate;
       // 媒体库根统一用全局设置（这条路径不再覆盖）
       delete p.libraryRoot;
       committed = true;
