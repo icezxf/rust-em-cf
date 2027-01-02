@@ -395,20 +395,18 @@ class _LibrariesPanelState extends State<_LibrariesPanel> {
 
   Future<void> _edit([Map<String, dynamic>? lib]) async {
     final editing = lib != null;
-    final name = await showDialog<Map<String, String>>(
+    final dlg = await showDialog<Map<String, dynamic>>(
       context: context,
-      builder: (_) => _LibraryDialog(lib: lib),
+      builder: (_) => _LibraryDialog(lib: lib, api: widget.api),
     );
-    if (name == null) return;
-    final body = {
-      'name': name['name'],
-      'type': name['type'],
-      'repoPaths': (name['repoPaths'] ?? '').toString().isEmpty
-          ? <String>[]
-          : name['repoPaths']!.split('\n').map((e) => e.trim()).where((e) => e.isNotEmpty).toList(),
-      'driver': name['driver'],
-      'account': name['account'],
-      'root': name['root'] ?? '',
+    if (dlg == null) return;
+    final body = <String, dynamic>{
+      'name': dlg['name'],
+      'type': dlg['type'],
+      'repoPaths': (dlg['repoPaths'] as List?)?.map((e) => e.toString()).toList() ?? <String>[],
+      'driver': dlg['driver'],
+      'account': dlg['account'],
+      'root': dlg['root'] ?? '',
     };
     final res = await guard(
       context,
@@ -517,21 +515,25 @@ class _LibrariesPanelState extends State<_LibrariesPanel> {
 }
 
 class _LibraryDialog extends StatefulWidget {
-  const _LibraryDialog({this.lib});
+  const _LibraryDialog({this.lib, required this.api});
 
   final Map<String, dynamic>? lib;
+  final ApiClient api;
 
   @override
   State<_LibraryDialog> createState() => _LibraryDialogState();
 }
 
+/// 添加 / 编辑媒体库：类型、驱动、账号都是下拉，目录用媒体根目录浏览器多选（不再手写路径）。
 class _LibraryDialogState extends State<_LibraryDialog> {
   late final TextEditingController _name;
-  late final TextEditingController _repoPaths;
-  late final TextEditingController _account;
-  late final TextEditingController _root;
   late String _type;
   late String _driver;
+  late String _account;
+  late List<String> _paths;
+  List<Map<String, dynamic>> _accounts = [];
+  bool _accountsLoading = false;
+  String _globalBackend = 'onedrive';
 
   @override
   void initState() {
@@ -542,24 +544,95 @@ class _LibraryDialogState extends State<_LibraryDialog> {
     _type = (t == 'movies' || t == 'tvshows') ? t : 'movies';
     final drv = (l['driver'] ?? '').toString();
     _driver = const ['onedrive', '139', 'openlist'].contains(drv) ? drv : '';
-    final paths = (l['repoPaths'] as List?)?.map((e) => e.toString()).toList() ??
+    _account = (l['account'] ?? '').toString();
+    final rawPaths = (l['repoPaths'] as List?)?.map((e) => e.toString()).toList() ??
         ((l['repoFullPath'] ?? '').toString().isNotEmpty ? [l['repoFullPath'].toString()] : <String>[]);
-    _repoPaths = TextEditingController(text: paths.join('\n'));
-    _account = TextEditingController(text: (l['account'] ?? '').toString());
-    _root = TextEditingController(text: (l['root'] ?? '').toString());
+    _paths = rawPaths.where((e) => e.trim().isNotEmpty).toList();
+    _loadGlobalBackend();
+    _loadAccounts();
   }
 
   @override
   void dispose() {
     _name.dispose();
-    _repoPaths.dispose();
-    _account.dispose();
-    _root.dispose();
     super.dispose();
+  }
+
+  Future<void> _loadGlobalBackend() async {
+    try {
+      final d = await widget.api.get('/api/library-root');
+      if (mounted && d is Map && (d['backend'] ?? '').toString().isNotEmpty) {
+        setState(() => _globalBackend = d['backend'].toString());
+      }
+    } catch (_) { /* 读不到时退回 onedrive */ }
+  }
+
+  Future<void> _loadAccounts() async {
+    final want = _driver.isNotEmpty && _driver != 'onedrive';
+    setState(() {
+      _accounts = [];
+      _accountsLoading = want;
+    });
+    if (!want) return;
+    try {
+      final d = await widget.api.get('/api/drive/accounts', query: {'driver': _driver});
+      if (!mounted) return;
+      final map = d is Map ? d : const {};
+      setState(() {
+        _accounts = ((map['Items'] as List?) ?? const [])
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList();
+        _accountsLoading = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _accountsLoading = false);
+    }
+  }
+
+  Future<void> _browse() async {
+    final explicit = _driver.isNotEmpty;
+    final driver = explicit ? _driver : (_globalBackend.isEmpty ? 'onedrive' : _globalBackend);
+    final picked = await showDialog<String>(
+      context: context,
+      builder: (_) => RootBrowser(api: widget.api, driver: driver, abs: explicit ? true : false),
+    );
+    if (picked == null) return;
+    final p = picked.trim();
+    if (p.isEmpty || p == '/') {
+      if (mounted) toast(context, '请先进入要选择的目录', error: true);
+      return;
+    }
+    if (!mounted) return;
+    setState(() {
+      if (!_paths.contains(p)) _paths.add(p);
+    });
+  }
+
+  void _submit() {
+    final name = _name.text.trim();
+    if (name.isEmpty) {
+      toast(context, '请填写名称', error: true);
+      return;
+    }
+    if (_paths.isEmpty) {
+      toast(context, '请至少选择一个目录', error: true);
+      return;
+    }
+    Navigator.of(context).pop(<String, dynamic>{
+      'name': name,
+      'type': _type,
+      'repoPaths': List<String>.from(_paths),
+      'driver': _driver,
+      'account': _driver.isEmpty ? '' : _account,
+      'root': '',
+    });
   }
 
   @override
   Widget build(BuildContext context) {
+    final accNames = _accounts.map((a) => (a['name'] ?? '').toString()).where((e) => e.isNotEmpty).toList();
+    final accValue = accNames.contains(_account) ? _account : '';
     return AlertDialog(
       scrollable: true,
       backgroundColor: kPanel,
@@ -568,64 +641,104 @@ class _LibraryDialogState extends State<_LibraryDialog> {
           style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
       content: SizedBox(
         width: 420,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              TextField(controller: _name, decoration: const InputDecoration(labelText: '名称')),
-              const SizedBox(height: 10),
-              DropdownButtonFormField<String>(
-                initialValue: _type,
-                decoration: const InputDecoration(labelText: '类型'),
-                items: const [
-                  DropdownMenuItem(value: 'movies', child: Text('电影')),
-                  DropdownMenuItem(value: 'tvshows', child: Text('剧集')),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextField(
+              controller: _name,
+              decoration: const InputDecoration(labelText: '名称', hintText: '如 日本4K'),
+            ),
+            const SizedBox(height: 10),
+            DropdownButtonFormField<String>(
+              key: ValueKey('lib-type-$_type'),
+              initialValue: _type,
+              decoration: const InputDecoration(labelText: '类型'),
+              items: const [
+                DropdownMenuItem(value: 'movies', child: Text('电影')),
+                DropdownMenuItem(value: 'tvshows', child: Text('剧集')),
+              ],
+              onChanged: (v) => setState(() => _type = v ?? 'movies'),
+            ),
+            const SizedBox(height: 10),
+            DropdownButtonFormField<String>(
+              key: ValueKey('lib-driver-$_driver'),
+              initialValue: _driver,
+              decoration: const InputDecoration(labelText: '驱动（来自「网盘驱动」）'),
+              items: const [
+                DropdownMenuItem(value: '', child: Text('继承全局媒体库根')),
+                DropdownMenuItem(value: 'onedrive', child: Text('OneDrive')),
+                DropdownMenuItem(value: '139', child: Text('移动云盘 139')),
+                DropdownMenuItem(value: 'openlist', child: Text('OpenList')),
+              ],
+              onChanged: (v) {
+                setState(() {
+                  _driver = v ?? '';
+                  _account = '';
+                  _paths = [];
+                });
+                _loadAccounts();
+              },
+            ),
+            const SizedBox(height: 10),
+            DropdownButtonFormField<String>(
+              key: ValueKey('lib-account-$_driver-$_account-${_accounts.length}'),
+              initialValue: accValue,
+              isExpanded: true,
+              decoration: InputDecoration(
+                labelText: '账号',
+                hintText: _accountsLoading ? '正在读取账号…' : null,
+              ),
+              items: [
+                const DropdownMenuItem(value: '', child: Text('默认 / 不适用')),
+                for (final n in accNames)
+                  DropdownMenuItem(
+                    value: n,
+                    child: Text(n, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  ),
+              ],
+              onChanged: (v) => setState(() => _account = v ?? ''),
+            ),
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                const Expanded(
+                  child: Text('目录（可多选）', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+                ),
+                HeaderButton('＋ 添加目录', onPressed: _browse, primary: true),
+              ],
+            ),
+            if (_paths.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 6),
+                child: Text('还没选目录', style: TextStyle(fontSize: 13.5, color: kMuted)),
+              )
+            else
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final p in _paths)
+                    InputChip(
+                      label: Text(p, style: const TextStyle(fontSize: 13.5)),
+                      labelStyle: const TextStyle(color: kInk),
+                      backgroundColor: kPanel2,
+                      side: const BorderSide(color: kBorder),
+                      onDeleted: () => setState(() => _paths.remove(p)),
+                      deleteIconColor: kMuted,
+                      visualDensity: VisualDensity.compact,
+                    ),
                 ],
-                onChanged: (v) => setState(() => _type = v ?? 'movies'),
               ),
-              const SizedBox(height: 10),
-              DropdownButtonFormField<String>(
-                initialValue: _driver,
-                decoration: const InputDecoration(labelText: '驱动'),
-                items: const [
-                  DropdownMenuItem(value: '', child: Text('不使用网盘（仓库目录）')),
-                  DropdownMenuItem(value: 'onedrive', child: Text('OneDrive')),
-                  DropdownMenuItem(value: '139', child: Text('移动云盘 139')),
-                  DropdownMenuItem(value: 'openlist', child: Text('OpenList')),
-                ],
-                onChanged: (v) => setState(() => _driver = v ?? ''),
-              ),
-              const SizedBox(height: 10),
-              TextField(controller: _account, decoration: const InputDecoration(labelText: '账号')),
-              const SizedBox(height: 10),
-              TextField(controller: _root, decoration: const InputDecoration(labelText: '根目录', hintText: '如 strm 或 /media')),
-              const SizedBox(height: 10),
-              TextField(
-                controller: _repoPaths,
-                maxLines: 3,
-                decoration: const InputDecoration(labelText: '仓库路径（每行一个）', hintText: '如 strm/movies'),
-              ),
-              const SizedBox(height: 8),
-              const Text('修改仓库路径/驱动会清空已有条目，需要重新扫描。',
-                  style: TextStyle(fontSize: 13.5, color: kMuted)),
-            ],
-          ),
+            const SizedBox(height: 8),
+            const Text('改动目录/驱动会清空该库已有条目，需要重新扫描。',
+                style: TextStyle(fontSize: 13.5, color: kMuted)),
+          ],
         ),
       ),
       actions: [
         TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('取消')),
-        FilledButton(
-          onPressed: () => Navigator.of(context).pop({
-            'name': _name.text.trim(),
-            'type': _type,
-            'driver': _driver,
-            'account': _account.text.trim(),
-            'root': _root.text.trim(),
-            'repoPaths': _repoPaths.text.trim(),
-          }),
-          child: const Text('保存'),
-        ),
+        FilledButton(onPressed: _submit, child: Text(widget.lib == null ? '添加' : '保存')),
       ],
     );
   }

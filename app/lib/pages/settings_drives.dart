@@ -1218,7 +1218,7 @@ class _SyncPanelState extends State<SyncPanel> {
                     onPressed: () async {
                       final picked = await showDialog<String>(
                         context: ctx,
-                        builder: (_) => _RootBrowser(api: api, driver: backend),
+                        builder: (_) => RootBrowser(api: api, driver: backend),
                       );
                       if (picked != null) {
                         setS(() => root = picked);
@@ -1556,17 +1556,22 @@ class _SyncPanelState extends State<SyncPanel> {
 }
 
 /// 媒体库根目录浏览器（/api/library-root/browse）。
-class _RootBrowser extends StatefulWidget {
-  const _RootBrowser({required this.api, required this.driver});
+class RootBrowser extends StatefulWidget {
+  const RootBrowser({super.key, required this.api, required this.driver, this.abs, this.startPath = ''});
 
   final ApiClient api;
   final String driver;
 
+  /// 显式指定是否用盘内绝对路径（媒体库选目录：显式驱动=true、继承全局=false）；
+  /// 为空时沿用媒体根的老规则（139/OpenList 用相对路径）。
+  final bool? abs;
+  final String startPath;
+
   @override
-  State<_RootBrowser> createState() => _RootBrowserState();
+  State<RootBrowser> createState() => RootBrowserState();
 }
 
-class _RootBrowserState extends State<_RootBrowser> {
+class RootBrowserState extends State<RootBrowser> {
   bool _loading = true;
   String _error = '';
   String _path = '';
@@ -1576,7 +1581,12 @@ class _RootBrowserState extends State<_RootBrowser> {
   @override
   void initState() {
     super.initState();
-    if (widget.driver == 'openlist' || widget.driver == '139') _abs = 0;
+    _path = widget.startPath;
+    if (widget.abs != null) {
+      _abs = widget.abs! ? 1 : 0;
+    } else if (widget.driver == 'openlist' || widget.driver == '139') {
+      _abs = 0;
+    }
     _load();
   }
 
