@@ -337,6 +337,7 @@ class _ActorsPageState extends State<ActorsPage> {
     return Image.network(
       api.actorImage(name, maxWidth: 240, tag: (a['thumbTag'] ?? '').toString()),
       fit: BoxFit.cover,
+      alignment: Alignment.topCenter,
       gaplessPlayback: true,
       loadingBuilder: (ctx, child, progress) {
         if (progress == null) return child;
@@ -412,17 +413,17 @@ class _ActorsPageState extends State<ActorsPage> {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(9, 7, 9, 8),
+              padding: const EdgeInsets.fromLTRB(8, 5, 8, 6),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: kInk)),
-                  const SizedBox(height: 1.5),
+                      style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: kInk)),
+                  const SizedBox(height: 1),
                   Text('${works ?? 0} 部作品',
-                      style: const TextStyle(fontSize: 11.5, color: kMuted)),
+                      style: const TextStyle(fontSize: 10.5, color: kMuted)),
                 ],
               ),
             ),
@@ -600,30 +601,13 @@ class _ActorsPageState extends State<ActorsPage> {
                               physics: const AlwaysScrollableScrollPhysics(),
                               slivers: [
                                 SliverPadding(
-                                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
-                                  sliver: SliverToBoxAdapter(
-                                    child: Row(
-                                      children: [
-                                        Text('共 ${items.length} 位演员',
-                                            style: const TextStyle(fontSize: 13.5, color: kMuted)),
-                                        const Spacer(),
-                                        if (_selected.isNotEmpty && !_selecting)
-                                          TextButton(
-                                            onPressed: () => _refreshActors(names: _selected.toList()),
-                                            child: Text('刷新已选 ${_selected.length}'),
-                                          ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                                SliverPadding(
-                                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                                  padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
                                   sliver: SliverGrid(
                                     gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
                                       maxCrossAxisExtent: 135,
-                                      mainAxisSpacing: 10,
+                                      mainAxisSpacing: 8,
                                       crossAxisSpacing: 10,
-                                      childAspectRatio: 0.72,
+                                      childAspectRatio: 0.50,
                                     ),
                                     delegate: SliverChildBuilderDelegate(
                                       (ctx, i) => _card(shown[i]),

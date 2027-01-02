@@ -651,20 +651,21 @@ class _ScrapePageState extends State<ScrapePage> {
                                     const SizedBox(width: 6),
                                     Text('${_paths.where((p) => _groupOf(p['kind']?.toString() ?? 'movie') == g.$1).length}',
                                         style: const TextStyle(fontSize: 13.5, color: kMuted)),
+                                    const Spacer(),
+                                    IconButton(
+                                      tooltip: '添加路径',
+                                      visualDensity: VisualDensity.compact,
+                                      padding: EdgeInsets.zero,
+                                      constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+                                      onPressed: () => _editPath(null, g.$1),
+                                      icon: const Icon(Icons.add_circle_outline, size: 20, color: kAccent),
+                                    ),
                                   ],
                                 ),
                                 children: [
                                   ..._paths
                                       .where((p) => _groupOf(p['kind']?.toString() ?? 'movie') == g.$1)
                                       .map(_pathCard),
-                                  Align(
-                                    alignment: Alignment.centerLeft,
-                                    child: TextButton.icon(
-                                      onPressed: () => _editPath(null, g.$1),
-                                      icon: const Icon(Icons.add, size: 18),
-                                      label: const Text('添加路径'),
-                                    ),
-                                  ),
                                 ],
                               ),
                             ),
@@ -783,14 +784,14 @@ class _PathEditorDialog extends StatefulWidget {
 class _PathEditorDialogState extends State<_PathEditorDialog> {
   late Map<String, dynamic> _p;
   final Map<String, TextEditingController> _ctrls = {};
-  List<Map<String, dynamic>> _accounts = [];
+  final Map<String, List<Map<String, dynamic>>> _accountsByDriver = {};
   bool _accountsLoading = false;
 
   @override
   void initState() {
     super.initState();
     _p = Map<String, dynamic>.from(widget.path);
-    _loadAccounts();
+    _loadAllAccounts();
   }
 
   @override
@@ -804,22 +805,42 @@ class _PathEditorDialogState extends State<_PathEditorDialog> {
   TextEditingController _ctrl(String key) =>
       _ctrls.putIfAbsent(key, () => TextEditingController(text: (_p[key] ?? '').toString()));
 
-  Future<void> _loadAccounts() async {
+  Future<void> _loadAllAccounts() async {
     setState(() => _accountsLoading = true);
-    try {
-      final data = await widget.api.get('/api/scrape/accounts', query: {'driver': (_p['driver'] ?? '115').toString()});
-      if (!mounted) return;
-      final map = data is Map ? data : const {};
-      setState(() {
-        _accounts = ((map['accounts'] as List?) ?? const [])
+    for (final d in _drivers) {
+      try {
+        final data = await widget.api.get('/api/scrape/accounts', query: {'driver': d.$1});
+        final map = data is Map ? data : const {};
+        _accountsByDriver[d.$1] = ((map['accounts'] as List?) ?? const [])
             .whereType<Map>()
             .map((e) => Map<String, dynamic>.from(e))
             .toList();
-        _accountsLoading = false;
-      });
-    } catch (_) {
-      if (mounted) setState(() => _accountsLoading = false);
+      } catch (_) {
+        _accountsByDriver[d.$1] = [];
+      }
+      if (mounted) setState(() {});
     }
+    if (mounted) setState(() => _accountsLoading = false);
+  }
+
+  /// 网盘驱动 + 账号合并成一个下拉项：账号前带所属驱动，如「移动云盘 139 · 1616」。
+  List<({String key, String label})> _netOptions() {
+    final opts = <({String key, String label})>[];
+    for (final d in _drivers) {
+      for (final a in _accountsByDriver[d.$1] ?? const <Map<String, dynamic>>[]) {
+        final name = (a['name'] ?? '').toString();
+        if (name.isEmpty) continue;
+        opts.add((key: '${d.$1}|$name', label: '${d.$2} · $name'));
+      }
+    }
+    final drv = (_p['driver'] ?? '115').toString();
+    final acc = (_p['account'] ?? '').toString();
+    final key = '$drv|$acc';
+    if (acc.isNotEmpty && !opts.any((o) => o.key == key)) {
+      final label = _drivers.firstWhere((e) => e.$1 == drv, orElse: () => (drv, drv)).$2;
+      opts.add((key: key, label: '$label · $acc'));
+    }
+    return opts;
   }
 
   Future<void> _browse(String field) async {
@@ -907,6 +928,10 @@ class _PathEditorDialogState extends State<_PathEditorDialog> {
       toast(context, '来源路径（待刮削）不能为空', error: true);
       return;
     }
+    if ((out['account'] ?? '').toString().trim().isEmpty) {
+      toast(context, '请选择网盘账号', error: true);
+      return;
+    }
     if ((out['name'] ?? '').toString().trim().isEmpty) {
       out['name'] = (out['source'] ?? '').toString().split('/').last;
     }
@@ -919,16 +944,11 @@ class _PathEditorDialogState extends State<_PathEditorDialog> {
   Widget build(BuildContext context) {
     final isVideo = widget.group == 'video';
     final isAv = widget.group == 'av';
-    final driverValue = (_p['driver'] ?? '115').toString();
-    final accountValue = (_p['account'] ?? '').toString();
-    final accountNames = _accounts.map((a) => a['name'].toString()).toList();
     return AlertDialog(
       scrollable: true,
       backgroundColor: kPanel,
       surfaceTintColor: Colors.transparent,
-      title: Text(widget.path.containsKey('source') && (widget.path['name'] ?? '').toString().isNotEmpty ? '编辑路径' : '添加路径',
-          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
-      contentPadding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      contentPadding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
       content: SizedBox(
         width: 460,
         child: SingleChildScrollView(
@@ -938,68 +958,46 @@ class _PathEditorDialogState extends State<_PathEditorDialog> {
             children: [
               _text('路径名（显示用）', 'name', hint: '例如：未完成电影'),
               if (isVideo) _selectRow('媒体类型', 'kind', const [('movie', '电影'), ('tv', '剧集')]),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text('网盘驱动', style: const TextStyle(fontSize: 14.5)),
+              Builder(builder: (_) {
+                final opts = _netOptions();
+                final cur = '${(_p['driver'] ?? '115').toString()}|${(_p['account'] ?? '').toString()}';
+                final hasCur = opts.any((o) => o.key == cur);
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: DropdownButtonFormField<String>(
+                    key: ValueKey('net-${opts.length}-$cur'),
+                    initialValue: hasCur ? cur : null,
+                    isExpanded: true,
+                    decoration: InputDecoration(
+                      labelText: '网盘 · 账号',
+                      hintText: _accountsLoading ? '正在读取账号…' : '选择网盘驱动和账号',
                     ),
-                    DropdownButton<String>(
-                      value: driverValue,
-                      underline: const SizedBox.shrink(),
-                      items: _drivers.map((d) => DropdownMenuItem(value: d.$1, child: Text(d.$2, style: const TextStyle(fontSize: 14.5)))).toList(),
-                      onChanged: (v) {
-                        setState(() {
-                          _p['driver'] = v;
-                          _p['account'] = '';
-                          _ctrls.remove('account')?.dispose();
-                        });
-                        _loadAccounts();
-                      },
-                    ),
-                  ],
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Row(
-                  children: [
-                    const Expanded(child: Text('账号', style: TextStyle(fontSize: 14.5))),
-                    if (_accountsLoading)
-                      const Padding(
-                        padding: EdgeInsets.only(right: 8),
-                        child: SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
-                      ),
-                    if (accountNames.isNotEmpty)
-                      DropdownButton<String>(
-                        value: accountNames.contains(accountValue) ? accountValue : null,
-                        hint: const Text('选择账号', style: TextStyle(fontSize: 14.5)),
-                        underline: const SizedBox.shrink(),
-                        items: accountNames
-                            .map((n) => DropdownMenuItem(value: n, child: Text(n, style: const TextStyle(fontSize: 14.5))))
-                            .toList(),
-                        onChanged: (v) => setState(() => _p['account'] = v),
-                      )
-                    else
-                      SizedBox(
-                        width: 150,
-                        child: TextField(
-                          controller: _ctrl('account'),
-                          decoration: const InputDecoration(hintText: '账号名'),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
+                    items: opts
+                        .map((o) => DropdownMenuItem(
+                              value: o.key,
+                              child: Text(o.label,
+                                  maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15.5)),
+                            ))
+                        .toList(),
+                    onChanged: (v) {
+                      if (v == null) return;
+                      final i = v.indexOf('|');
+                      setState(() {
+                        _p['driver'] = v.substring(0, i);
+                        _p['account'] = v.substring(i + 1);
+                      });
+                    },
+                  ),
+                );
+              }),
               _dirField('来源路径（待刮削）', 'source', isVideo ? '/片片/未完成' : '/STRM/未完成'),
               _dirField('目标路径（整理后，可留空）', 'dest', '/片片/完成'),
               _selectRow('整理方式', 'organizeMethod', const [('move', '移动（源文件删除）'), ('copy', '复制（保留源文件）')]),
               if (isVideo) ...[
-                _text('目录命名模板', 'folderTemplate', hint: '留空 = {title} ({year})'),
-                _text('文件命名模板', 'fileTemplate', hint: '留空 = 默认 {title} ({year})'),
+                _text('目录命名模板', 'folderTemplate', hint: '文件夹名，留空 = {title} ({year})'),
+                _text('文件命名模板', 'fileTemplate', hint: '文件名，留空 = 电影 {title} ({year}) / 剧集 {title} - 第 N 集'),
                 _switchRow('按类型建二级目录', 'secondaryCategory'),
-                _text('二级分类规则', 'categoryRules', hint: '每行一条：名称: 流派ID | 语言,国家', maxLines: 4),
+                _text('二级分类规则', 'categoryRules', hint: '每行一条：名称: 流派ID | 语言,国家', maxLines: 2),
               ] else ...[
                 _text('命名模板（可用 / 分层）', 'naming', hint: '默认 {resolution}/{actors}/{code}'),
                 _text('要删除的关键词', 'removeWords', hint: '中文字幕,无码,4K'),
